@@ -370,9 +370,39 @@ class AppUpdateService {
     }
   }
 
+  static List<String> buildInstallerArguments({
+    bool silent = true,
+    String? languageCode,
+    String? installDirectory,
+  }) {
+    if (!silent) return const [];
+    final lang = languageCode?.toLowerCase().startsWith('zh') == true
+        ? 'chinesesimplified'
+        : 'english';
+    final dir = installDirectory?.trim();
+    return [
+      '/SILENT',
+      '/SP-',
+      '/SUPPRESSMSGBOXES',
+      '/NORESTART',
+      '/LANG=$lang',
+      if (dir != null && dir.isNotEmpty) '/DIR=$dir',
+    ];
+  }
+
+  static String formatInstallerArguments(List<String> args) => args
+      .map(
+        (arg) => arg.contains(' ') || arg.contains('"')
+            ? '"${arg.replaceAll('"', '\\"')}"'
+            : arg,
+      )
+      .join(' ');
+
   Future<Future<void> Function()> launchInstallerAfterExit(
-    File installer,
-  ) async {
+    File installer, {
+    bool silent = true,
+    String? languageCode,
+  }) async {
     if (!Platform.isWindows) {
       throw const AppUpdateException(AppUpdateFailureKind.installerLaunch);
     }
@@ -386,15 +416,24 @@ class AppUpdateService {
       final script = File('${attempt.path}/install.vbs');
       final ready = File('${attempt.path}/ready');
       final armed = File('${attempt.path}/armed');
+      final installerArgs = formatInstallerArguments(
+        buildInstallerArguments(
+          silent: silent,
+          languageCode: languageCode,
+          installDirectory: File(Platform.resolvedExecutable).parent.path,
+        ),
+      );
       await script.writeAsString(r'''
 Option Explicit
-Dim args, parentPid, installerPath, applicationPath, workPath, attempt
-Dim fileSystem, logFile, shell, wmi, applicationProcess, installerExitCode, ready
+Dim args, parentPid, installerPath, applicationPath, workPath, installerArgs, relaunchOnSuccess, attempt
+Dim fileSystem, logFile, shell, wmi, applicationProcess, installerCommand, installerExitCode, ready
 Set args = WScript.Arguments
 parentPid = CLng(args(0))
 installerPath = args(1)
 applicationPath = args(2)
 workPath = args(3)
+installerArgs = args(4)
+relaunchOnSuccess = args(5)
 Set fileSystem = CreateObject("Scripting.FileSystemObject")
 Set logFile = fileSystem.OpenTextFile(workPath & "\install.log", 8, True)
 Set shell = CreateObject("WScript.Shell")
@@ -435,11 +474,11 @@ Set ready = fileSystem.CreateTextFile(workPath & "\ready", False)
 If Err.Number <> 0 Then Fail "Could not signal installer readiness: " & Err.Description
 ready.Close
 
-For attempt = 1 To 120
+For attempt = 1 To 400
   Set applicationProcess = FindApplicationProcess(wmi, parentPid, applicationPath)
   If Err.Number <> 0 Then Fail "Could not wait for the application process: " & Err.Description
   If applicationProcess Is Nothing Then Exit For
-  WScript.Sleep 500
+  WScript.Sleep 150
 Next
 If Not applicationProcess Is Nothing Then Fail "Application did not exit in time."
 If Not fileSystem.FileExists(workPath & "\armed") Then Fail "Installation was not authorized to start."
@@ -447,7 +486,11 @@ If Not fileSystem.FileExists(installerPath) Then
   RestartApplication
   Fail "Downloaded installer is missing."
 End If
-installerExitCode = shell.Run(Chr(34) & installerPath & Chr(34), 1, True)
+installerCommand = Chr(34) & installerPath & Chr(34)
+If Len(installerArgs) > 0 Then
+  installerCommand = installerCommand & " " & installerArgs
+End If
+installerExitCode = shell.Run(installerCommand, 1, True)
 If Err.Number <> 0 Then
   WriteLog "Could not start installer: " & Err.Description
   Err.Clear
@@ -456,6 +499,9 @@ If Err.Number <> 0 Then
   WScript.Quit 1
 End If
 WriteLog "Installer exited. ExitCode=" & installerExitCode
+If installerExitCode = 0 And relaunchOnSuccess = "1" Then
+  RestartApplication
+End If
 logFile.Close
 WScript.Quit 0
 ''');
@@ -467,6 +513,8 @@ WScript.Quit 0
         installer.path,
         Platform.resolvedExecutable,
         attempt.path,
+        installerArgs,
+        silent ? '1' : '0',
       ], mode: ProcessStartMode.detached);
       final deadline = Stopwatch()..start();
       while (deadline.elapsed < const Duration(seconds: 20)) {

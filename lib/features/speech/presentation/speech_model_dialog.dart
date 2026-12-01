@@ -112,7 +112,7 @@ class SpeechModelIcon extends StatelessWidget {
                   ? Symbols.mic_rounded
                   : Symbols.volume_up_rounded),
           size: size * .65,
-          fill: 1,
+          fill: 0,
           color: iconColor ?? theme.textColorSecondary,
         ),
       ),

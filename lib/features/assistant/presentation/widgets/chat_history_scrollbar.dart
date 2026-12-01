@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show SemanticsAction;
 
@@ -34,6 +35,7 @@ class _ChatHistoryScrollbarState extends State<ChatHistoryScrollbar> {
   final _controller = ScrollController();
   _HistoryScrollbarPosition? _position;
   BuildContext? _notificationContext;
+  Timer? _endScrollTimer;
   bool _scheduled = false;
   bool _synchronizing = false;
   bool _logicalNavigation = false;
@@ -137,9 +139,30 @@ class _ChatHistoryScrollbarState extends State<ChatHistoryScrollbar> {
           context: target,
           scrollDelta: pixels - previous,
         ).dispatch(target);
+        _scheduleScrollEnd(position, target);
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _scheduleScrollEnd(
+    _HistoryScrollbarPosition position,
+    BuildContext target,
+  ) {
+    _endScrollTimer?.cancel();
+    _endScrollTimer = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted ||
+          !identical(_position, position) ||
+          !target.mounted ||
+          position.isScrollingNotifier.value ||
+          widget.isSeeking()) {
+        return;
+      }
+      ScrollEndNotification(
+        metrics: position.copyWith(),
+        context: target,
+      ).dispatch(target);
+    });
   }
 
   void _seek() {
@@ -169,6 +192,7 @@ class _ChatHistoryScrollbarState extends State<ChatHistoryScrollbar> {
 
   @override
   void dispose() {
+    _endScrollTimer?.cancel();
     widget.controller.removeListener(_scheduleSync);
     _detachPosition();
     _controller.dispose();
@@ -191,6 +215,7 @@ class _ChatHistoryScrollbarState extends State<ChatHistoryScrollbar> {
               notification.metrics is _HistoryScrollbarMetrics,
           child: Scrollbar(
             controller: _controller,
+            thumbVisibility: false,
             interactive: true,
             notificationPredicate: (notification) =>
                 notification.metrics is _HistoryScrollbarMetrics,

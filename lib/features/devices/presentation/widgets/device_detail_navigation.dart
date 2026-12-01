@@ -97,7 +97,7 @@ class DeviceDetailNavigation extends StatelessWidget {
                                 children: [
                                   Icon(
                                     icons[tab.index],
-                                    fill: 1,
+                                    fill: 0,
                                     size: 23,
                                     color: selected == tab
                                         ? theme.baseTertiary

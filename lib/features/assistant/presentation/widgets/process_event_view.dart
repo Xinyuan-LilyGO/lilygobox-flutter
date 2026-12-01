@@ -66,7 +66,7 @@ String? aiResponseStatusLabel(
       'stop_agent' || 'stop_agents' => l10n.aiWorkspaceStopAction,
       'delete_agent' || 'delete_agents' => l10n.aiWorkspaceDeleteAction,
       'request_user_input' => l10n.aiAskUser,
-      'read_webpage' => l10n.aiAccessingWeb,
+      'read_webpage' || 'web_search' => l10n.aiAccessingWeb,
       'set_theme' => l10n.aiExecutingSetTheme,
       'set_language' => l10n.aiExecutingSetLanguage,
       'set_font' => l10n.aiExecutingSetFont,
@@ -119,6 +119,7 @@ String? aiResponseStatusLabel(
   final retry = event.retry;
   final isWeb =
       action?.name == 'read_webpage' ||
+      action?.name == 'web_search' ||
       event.status == AiResponseStatus.accessingWeb;
   final failed = _processEventFailed(event);
   final label = switch (event.type) {
@@ -175,7 +176,11 @@ String? aiResponseStatusLabel(
   final args =
       action?.arguments ?? event.toolArguments ?? const <String, Object?>{};
   final target =
-      args['path'] ?? args['url'] ?? args['executable'] ?? args['process_id'];
+      args['path'] ??
+      args['url'] ??
+      args['query'] ??
+      args['executable'] ??
+      args['process_id'];
   final title =
       includeTarget &&
           event.type == AiProcessEventType.status &&
@@ -213,14 +218,7 @@ String? aiResponseStatusLabel(
         : event.type == AiProcessEventType.retry
         ? Symbols.refresh_rounded
         : statusIcon,
-    fill:
-        (!failed && (isWeb || statusIcon == Symbols.block_rounded)) ||
-            (modelNote && isThinking) ||
-            event.status == AiResponseStatus.thinking
-        ? 0
-        : modelNote
-        ? 0
-        : 1,
+    fill: 0,
   );
 }
 
@@ -692,6 +690,7 @@ IconData _toolIcon(String name) => switch (name) {
   'write_file' => Symbols.edit_document_rounded,
   'get_current_time' => Symbols.schedule_rounded,
   'read_webpage' => Symbols.language_rounded,
+  'web_search' => Symbols.search_rounded,
   'run_command' => Symbols.terminal_rounded,
   'get_execution_environment' => Symbols.computer_rounded,
   'read_process' => Symbols.article_rounded,
@@ -823,6 +822,7 @@ String _aiActionSummary(
       '${l10n.aiToolProcessInput}: ${args['process_id']}',
     'stop_process' => '${l10n.aiToolProcessStop}: ${args['process_id']}',
     'read_webpage' => '${l10n.aiToolWeb}: ${args['url']}',
+    'web_search' => '${l10n.aiToolWebSearch}: ${args['query']}',
     'list_directory' => '${l10n.aiToolList}: ${args['path']}',
     'read_file' => '${l10n.aiToolRead}: ${args['path']}',
     'write_file' => '${l10n.aiToolWrite}: ${args['path']}',
@@ -897,7 +897,11 @@ String _operationResultLabel(
     if (args['outcome'] == 'failed') return l10n.aiCompactionFailed;
   }
   final rawTarget =
-      args['path'] ?? args['url'] ?? args['executable'] ?? args['process_id'];
+      args['path'] ??
+      args['url'] ??
+      args['query'] ??
+      args['executable'] ??
+      args['process_id'];
   final target = rawTarget is String
       ? _shortOperationTarget(rawTarget, web: action.name == 'read_webpage')
       : '';
@@ -1035,6 +1039,7 @@ String? _operationSummary(BuildContext context, AiProcessingStep action) {
     'request_user_input' => null,
     'write_process_input' => l10n.aiProcessInputSentSummary,
     'read_webpage' => l10n.aiWebReadSummary,
+    'web_search' => l10n.aiWebSearchSummary,
     'list_directory' => l10n.aiDirectoryReadSummary,
     'read_file' => l10n.aiFileReadSummary,
     'write_file' => l10n.aiFileWriteSummary,

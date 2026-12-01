@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
 import '../../../core/files/package_transfer.dart';
@@ -37,6 +38,26 @@ class SpeechModelStore {
   File get _index => File(path.join(_root.path, 'library.json'));
   File get _hardwareNamesFile =>
       File(path.join(_root.path, 'hardware_names.json'));
+  File get _denoiseModelFile =>
+      File(path.join(_root.path, 'gtcrn_simple.onnx'));
+
+  Future<String?> ensureDenoiseModel() async {
+    final file = _denoiseModelFile;
+    if (await _type(file.path) == .file && await file.length() > 0) {
+      return file.path;
+    }
+    try {
+      final data = await rootBundle.load('assets/models/gtcrn_simple.onnx');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<Map<String, String>> loadHardwareNames() async {
     try {

@@ -189,6 +189,8 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
           _content.hasLaterFor(widget.messages.last.id));
   bool get hasEarlier => _start > 0 || _content.hasEarlier;
   bool get hasUnloadedContent => _content.hasEarlier || _content.hasLater;
+  bool get hasUnloadedSelectionContent =>
+      hasUnloadedContent || _content.hasUnloadedBubbleText;
   int get loadedMessageCount => _end - _start;
 
   void selectionChanged() {

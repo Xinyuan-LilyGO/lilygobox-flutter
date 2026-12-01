@@ -122,7 +122,7 @@ class _TitleBarIconButtonState extends State<TitleBarIconButton> {
                   widget.icon,
                   size: widget.iconSize,
                   color: colors.icon,
-                  fill: 1,
+                  fill: 0,
                   weight: 400,
                 ),
               ),

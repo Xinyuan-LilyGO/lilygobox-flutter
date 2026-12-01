@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 
+import 'lan_device_audio_bridge.dart';
 import 'speech_aec3.dart';
 
 abstract interface class SpeechAudioOutput {
@@ -41,83 +42,76 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
     String? deviceId,
   }) async {
     if (deviceId != null && deviceId.isNotEmpty) {
+      if (parseLanDeviceAudioId(deviceId) != null) {
+        await _playToLanDevice(wavChunks, cancellation, deviceId);
+        return;
+      }
       await _playToTargetDevice(wavChunks, cancellation, deviceId);
       return;
     }
     final queue = StreamIterator(wavChunks);
-    var active = AudioPlayer();
-    AudioPlayer? standby = AudioPlayer();
+    AudioPlayer? active;
     var cancelled = false;
     var disposed = false;
-    var activeCompleted = Completer<void>();
-    late StreamSubscription<void> subscription;
+    Completer<void>? activeCompleted;
+    StreamSubscription<void>? subscription;
 
-    void attach(AudioPlayer player) {
-      subscription = player.onPlayerComplete.listen(
-        (_) {
-          if (!activeCompleted.isCompleted) activeCompleted.complete();
-        },
-        onError: (Object error, StackTrace stack) {
-          if (!activeCompleted.isCompleted) {
-            activeCompleted.completeError(error, stack);
-          }
-        },
-      );
-    }
-
-    attach(active);
     final stopping = cancellation.then((_) {
       cancelled = true;
       if (disposed) return;
-      unawaited(active.setVolume(0));
-      unawaited(active.pause());
-      unawaited(active.stop());
-      if (standby case final preloaded?) {
-        unawaited(preloaded.setVolume(0));
+      if (active case final player?) {
+        unawaited(player.setVolume(0));
+        unawaited(player.stop());
       }
-      if (!activeCompleted.isCompleted) activeCompleted.complete();
+      if (activeCompleted case final done? when !done.isCompleted) {
+        done.complete();
+      }
     });
     try {
-      if (!await queue.moveNext() || cancelled) return;
-      await active.setSource(BytesSource(queue.current, mimeType: 'audio/wav'));
-      while (!cancelled) {
-        activeCompleted = Completer<void>();
-        final playing = active.resume();
-        Future<bool>? preload;
-        if (standby != null) {
-          final nextPlayer = standby;
-          preload = () async {
-            if (!await queue.moveNext() || cancelled) return false;
-            await nextPlayer.setSource(
-              BytesSource(queue.current, mimeType: 'audio/wav'),
-            );
-            return !cancelled;
-          }();
-        }
+      var hasCurrent = await queue.moveNext();
+      while (hasCurrent && !cancelled) {
+        final currentWav = queue.current;
+        final player = AudioPlayer();
+        active = player;
+        final done = Completer<void>();
+        activeCompleted = done;
+        subscription = player.onPlayerComplete.listen(
+          (_) {
+            if (!done.isCompleted) done.complete();
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!done.isCompleted) done.completeError(error, stack);
+          },
+        );
+        // 在播放当前句的同时预拉取并合成下一句，避免句间停顿，
+        // 同时每句使用全新 AudioPlayer 并直接 play，规避 Windows 复用播放器状态异常。
+        final nextChunk = queue.moveNext();
+        final playing = player.play(
+          BytesSource(currentWav, mimeType: 'audio/wav'),
+        );
         await Future.any<void>([
           stopping,
-          Future.wait([playing, activeCompleted.future]),
+          Future.wait([playing, done.future]),
         ]);
+        await subscription.cancel();
+        subscription = null;
         if (cancelled) {
-          await active.setVolume(0);
-          await active.stop();
+          await player.setVolume(0);
+          await player.stop();
           await playing;
+          await player.dispose();
+          active = null;
           break;
         }
-        final hasNext = preload != null ? await preload : false;
-        if (!hasNext || cancelled) break;
-        await subscription.cancel();
-        final previous = active;
-        active = standby!;
-        standby = previous;
-        attach(active);
+        await player.dispose();
+        active = null;
+        hasCurrent = await nextChunk;
       }
     } finally {
       disposed = true;
       await queue.cancel();
-      await subscription.cancel();
-      await active.dispose();
-      await standby?.dispose();
+      await subscription?.cancel();
+      await active?.dispose();
     }
   }
 
@@ -176,6 +170,70 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
       }
     } finally {
       playback?.stop();
+    }
+  }
+
+  Future<void> _playToLanDevice(
+    Stream<Uint8List> wavChunks,
+    Future<void> cancellation,
+    String deviceId,
+  ) async {
+    final lanConn = LanDeviceAudioBridge.instance.activeConnectionFor(deviceId);
+    if (lanConn == null) return;
+    LanDeviceAudioBridge.instance.acquireAec3();
+    var cancelled = false;
+    unawaited(
+      cancellation.then((_) {
+        cancelled = true;
+      }),
+    );
+    var sentBytes = 0;
+    final watch = Stopwatch();
+    try {
+      final err = await lanConn.startVoiceSession(
+        agentName: lanConn.device?.name ?? 'AI',
+        state: 'speaking',
+      );
+      if (err != null || cancelled || !lanConn.connected) return;
+      watch.start();
+      await for (final wav in wavChunks) {
+        if (cancelled || !lanConn.connected) break;
+        final parsed = _parseWavPcm16(wav);
+        if (parsed == null || parsed.pcm.isEmpty) continue;
+        final mono16k = LanDeviceAudioBridge.resampleToMono16k(
+          parsed.pcm,
+          parsed.sampleRate,
+          parsed.channels,
+        );
+        const chunkBytes = 640; // 20ms @ 16kHz mono 16-bit
+        for (
+          var offset = 0;
+          offset < mono16k.length && !cancelled && lanConn.connected;
+          offset += chunkBytes
+        ) {
+          final end = math.min(offset + chunkBytes, mono16k.length);
+          final slice = Uint8List.sublistView(mono16k, offset, end);
+          LanDeviceAudioBridge.instance.feedRenderPcm(slice);
+          lanConn.sendVoiceDownlinkPcm(slice);
+          sentBytes += slice.length;
+          final targetMs = (sentBytes * 1000) ~/ 32000;
+          final aheadMs = targetMs - watch.elapsedMilliseconds;
+          if (aheadMs > 240) {
+            await Future<void>.delayed(
+              Duration(milliseconds: math.min(aheadMs - 200, 40)),
+            );
+          }
+        }
+      }
+      final tailMs = (sentBytes * 1000) ~/ 32000 - watch.elapsedMilliseconds;
+      if (!cancelled && tailMs > 0) {
+        await Future.any([
+          cancellation,
+          Future<void>.delayed(Duration(milliseconds: tailMs)),
+        ]);
+      }
+    } finally {
+      LanDeviceAudioBridge.instance.releaseAec3();
     }
   }
 

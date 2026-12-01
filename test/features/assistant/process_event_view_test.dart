@@ -304,7 +304,7 @@ void main() {
       );
       expect(done!.label, 'Completed');
       expect(done.icon, Symbols.check_circle_rounded);
-      expect(done.fill, 1);
+      expect(done.fill, 0);
       final stopped = aiMessageProcessSummary(
         context,
         reply.copyWith(status: AiResponseStatus.stopped),
@@ -682,7 +682,7 @@ void main() {
       final shield = tester.widget<Icon>(
         find.byIcon(Symbols.safety_check_rounded),
       );
-      expect(shield.fill, 1);
+      expect(shield.fill, 0);
       expect(find.byType(InkWell), findsNothing);
     },
   );
@@ -943,7 +943,7 @@ void main() {
     expect(find.textContaining('"url"'), findsNothing);
     expect(
       tester.widget<Icon>(find.byIcon(Symbols.safety_check_rounded)).fill,
-      1,
+      0,
     );
     expect(tester.takeException(), isNull);
   });

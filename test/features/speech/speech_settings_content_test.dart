@@ -45,6 +45,7 @@ class _Engine implements SpeechEngine {
     SpeechModelFormat format,
     Directory directory,
     Stream<SpeechAudioChunk> audio, {
+    String? denoiseModelPath,
     void Function(String)? onPartial,
     required Future<void> cancellation,
   }) async {
@@ -104,6 +105,7 @@ class _Engine implements SpeechEngine {
     Directory directory,
     Stream<SpeechAudioChunk> audio, {
     double silenceSeconds = defaultSpeechSendSilenceSeconds,
+    String? denoiseModelPath,
     void Function(String)? onPartial,
     required void Function(String) onUtterance,
     required Future<void> cancellation,

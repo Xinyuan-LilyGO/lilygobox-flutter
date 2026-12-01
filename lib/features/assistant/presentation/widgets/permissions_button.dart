@@ -126,7 +126,7 @@ class _AssistantPermissionsButtonState
                   Icon(
                     modeIcon,
                     size: 16,
-                    fill: modeIcon == Symbols.front_hand_rounded ? 0 : 1,
+                    fill: 0,
                     color: theme.textColorSecondary,
                   ),
                   if (!compact) ...[
@@ -329,7 +329,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
             Icon(
               Symbols.shield_rounded,
               size: 16,
-              fill: 1,
+              fill: 0,
               color: _fileAccessColor(access),
             ),
             const SizedBox(width: 6),
@@ -403,7 +403,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     leading: Icon(
       icon,
       size: 16,
-      fill: icon == Symbols.front_hand_rounded ? 0 : 1,
+      fill: 0,
     ),
     title: title,
     description: description,
@@ -434,7 +434,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
             : l10n.aiPermissionFullFilesWarningTitle,
         titleLeading: Icon(
           Symbols.warning_rounded,
-          fill: 1,
+          fill: 0,
           size: 22,
           color: theme.permissionWarningColor,
         ),
@@ -896,7 +896,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                                                 Symbols
                                                                     .folder_rounded,
                                                                 size: 16,
-                                                                fill: 1,
+                                                                fill: 0,
                                                                 color: theme
                                                                     .textColorSecondary,
                                                               ),

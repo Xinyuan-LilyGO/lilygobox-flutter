@@ -339,7 +339,7 @@ class _SidebarButtonTemplateState extends State<SidebarButtonTemplate>
                             weight: widget.iconWeight,
                             grade: widget.grade,
                             opticalSize: widget.opticalSize,
-                            fill: 1.0,
+                            fill: 0,
                           ),
                         ),
                       ),

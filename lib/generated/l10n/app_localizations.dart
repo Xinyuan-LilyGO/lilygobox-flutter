@@ -942,6 +942,12 @@ abstract class AppLocalizations {
   /// **'Read the webpage content.'**
   String get aiWebReadSummary;
 
+  /// No description provided for @aiWebSearchSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched the web.'**
+  String get aiWebSearchSummary;
+
   /// No description provided for @aiDirectoryReadSummary.
   ///
   /// In en, this message translates to:
@@ -1043,6 +1049,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This turn failed'**
   String get aiTurnFailed;
+
+  /// No description provided for @agentDeviceReplyHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply failed (HTTP {status}).'**
+  String agentDeviceReplyHttpError(int status);
 
   /// No description provided for @aiRetryingRequest.
   ///
@@ -3953,6 +3965,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Access webpage'**
   String get aiToolWeb;
+
+  /// No description provided for @aiToolWebSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search web'**
+  String get aiToolWebSearch;
 
   /// No description provided for @aiToolList.
   ///
@@ -7636,6 +7654,12 @@ abstract class AppLocalizations {
   /// **'Enable speech recognition'**
   String get speechEnableRecognition;
 
+  /// No description provided for @speechEnableDenoise.
+  ///
+  /// In en, this message translates to:
+  /// **'Noise suppression (GTCRN)'**
+  String get speechEnableDenoise;
+
   /// No description provided for @speechContinuousRecognition.
   ///
   /// In en, this message translates to:
@@ -7924,6 +7948,12 @@ abstract class AppLocalizations {
   /// **'Could not record from the default microphone. Check Windows microphone access and the input device.'**
   String get speechMicrophoneError;
 
+  /// No description provided for @speechDeviceOfflineError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not use the selected hardware device. Check that the device is online and connected.'**
+  String get speechDeviceOfflineError;
+
   /// No description provided for @speechNoSpeech.
   ///
   /// In en, this message translates to:
@@ -8035,7 +8065,7 @@ abstract class AppLocalizations {
   /// No description provided for @speechNoHardwareDevice.
   ///
   /// In en, this message translates to:
-  /// **'No device (disabled)'**
+  /// **'Disabled · No device'**
   String get speechNoHardwareDevice;
 
   /// No description provided for @speechDefaultDevice.
@@ -8049,6 +8079,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Follow Windows default audio device.'**
   String get speechDefaultDeviceDescription;
+
+  /// No description provided for @speechExternalDeviceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Device · {name}'**
+  String speechExternalDeviceLabel(String name);
+
+  /// No description provided for @speechExternalOfflineDeviceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · Device · {name}'**
+  String speechExternalOfflineDeviceLabel(String name);
 
   /// No description provided for @speechHardwareDeviceTitle.
   ///
@@ -8065,7 +8107,7 @@ abstract class AppLocalizations {
   /// No description provided for @speechHardwareInputFieldDescription.
   ///
   /// In en, this message translates to:
-  /// **'Select the input hardware for speech recognition. Choosing \"No device (disabled)\" disables the microphone; choosing a specific device claims it exclusively.'**
+  /// **'Select the input hardware for speech recognition. Choosing \"Disabled · No device\" disables the microphone; choosing a specific device claims it exclusively.'**
   String get speechHardwareInputFieldDescription;
 
   /// No description provided for @speechHardwareOutputFieldTitle.
@@ -8077,7 +8119,7 @@ abstract class AppLocalizations {
   /// No description provided for @speechHardwareOutputFieldDescription.
   ///
   /// In en, this message translates to:
-  /// **'Select the output hardware for speech synthesis. Choosing \"No device (disabled)\" disables speaker playback; choosing a specific device claims it exclusively.'**
+  /// **'Select the output hardware for speech synthesis. Choosing \"Disabled · No device\" disables speaker playback; choosing a specific device claims it exclusively.'**
   String get speechHardwareOutputFieldDescription;
 
   /// No description provided for @speechNoAudioDevicesFound.

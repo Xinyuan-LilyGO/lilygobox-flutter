@@ -23,6 +23,16 @@ class ChatContentRegistry {
   final bool Function()? isSeeking;
   final Object? storageId;
   final _windows = <ChatContentWindowState>{};
+  final _bubbleRegistries = <ChatContentRegistry>{};
+  bool get hasUnloadedBubbleText =>
+      _bubbleRegistries.any((bubble) => bubble.hasEarlier || bubble.hasLater);
+
+  /// 独立气泡只参与全文复制判定，不改变外层历史滑块的逻辑范围。
+  void registerBubble(ChatContentRegistry bubble) =>
+      _bubbleRegistries.add(bubble);
+
+  void unregisterBubble(ChatContentRegistry bubble) =>
+      _bubbleRegistries.remove(bubble);
   final _pointers = <int>{};
   bool _notificationPending = false;
   bool _disposed = false;
@@ -371,6 +381,9 @@ class ChatContentWindowState extends State<ChatContentWindow> {
         saved.end <= widget.childCount) {
       _start = saved.start;
       _end = saved.end;
+    } else if (!_registry!.controller.startAtEnd) {
+      _start = 0;
+      _end = math.min(widget.childCount, initialChildren);
     } else {
       _end = widget.childCount;
       _start = math.max(0, _end - initialChildren);
@@ -545,7 +558,7 @@ class ChatContentWindowState extends State<ChatContentWindow> {
       _updatePending = false;
       if (!mounted ||
           _registry == null ||
-          _registry!._trackingPointer ||
+          (_registry!._trackingPointer && !_registry!.hasSelection()) ||
           (_registry!.isSeeking?.call() ?? false)) {
         return;
       }

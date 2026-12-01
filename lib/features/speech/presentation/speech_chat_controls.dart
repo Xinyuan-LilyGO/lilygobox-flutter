@@ -24,6 +24,7 @@ import '../../../core/widgets/settings/search_field.dart';
 import '../../../core/widgets/settings/select.dart';
 import '../../../core/widgets/title_bar_icon_button.dart';
 import '../../settings/presentation/widgets/content_layout.dart';
+import '../data/lan_device_audio_bridge.dart';
 import '../domain/speech_model.dart';
 import '../state/speech_provider.dart';
 import 'speech_labels.dart';
@@ -135,8 +136,14 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                 },
                 overlayBuilder: (context, info) =>
                     _buildPanel(context, info, kind),
-                builder: (context, menu, _) =>
-                    _buildTrigger(context, menu, kind),
+                builder: (context, menu, _) {
+                  final trigger = _buildTrigger(context, menu, kind);
+                  if (widget.compact || widget.fieldStyle) return trigger;
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 220),
+                    child: trigger,
+                  );
+                },
               ),
             ),
         ],
@@ -208,7 +215,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                           ? Symbols.volume_up_rounded
                           : Symbols.mic_rounded,
                       size: 16,
-                      fill: model == null ? 0 : 1,
+                      fill: 0,
                     ),
                     const SizedBox(width: 4),
                     Flexible(
@@ -260,7 +267,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                       ? Symbols.volume_up_rounded
                       : Symbols.mic_rounded,
                   size: 22,
-                  fill: 1,
+                  fill: 0,
                   color: disabled
                       ? _theme.textColorTertiary
                       : _theme.textColorSecondary,
@@ -522,24 +529,21 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
     final description = model.available
         ? speechModelSubtitle(l10n, model)
         : l10n.speechUnavailableModel;
-    return AppTooltip(
-      message: description,
-      child: buildPopupMenuOption(
-        key: ValueKey('speech-chat-model-${model.id}'),
+    return buildPopupMenuOption(
+      key: ValueKey('speech-chat-model-${model.id}'),
+      theme: _theme,
+      leading: SpeechModelIcon(
         theme: _theme,
-        leading: SpeechModelIcon(
-          theme: _theme,
-          kind: model.kind,
-          size: 28,
-          backgroundColor: selected ? _theme.primary : null,
-        ),
-        title: model.name,
-        description: description,
-        uniformHeight: true,
-        selected: selected,
-        next: true,
-        onPressed: () => _select(model.kind, model),
+        kind: model.kind,
+        size: 28,
+        backgroundColor: selected ? _theme.primary : null,
       ),
+      title: model.name,
+      description: description,
+      uniformHeight: true,
+      selected: selected,
+      next: true,
+      onPressed: () => _select(model.kind, model),
     );
   }
 
@@ -583,6 +587,31 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
           ),
         ),
         if (model.available && model.kind == .recognition)
+          MergeSemantics(
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.speechEnableDenoise,
+                    style: AppDialogStyle.fieldTitleStyle(_theme),
+                  ),
+                ),
+                CompactSettingSwitch(
+                  controlKey: const ValueKey('speech-chat-toggle-denoise'),
+                  theme: _theme,
+                  surface: PopupMenuSurface.backgroundColorFor(_theme),
+                  value: widget.bindings.recognitionDenoise,
+                  onChanged: !widget.speech.busy
+                      ? (enabled) => widget.onChanged(
+                          widget.bindings.withRecognitionDenoise(enabled),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        if (model.available && model.kind == .recognition)
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -594,7 +623,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                 surfaceColor: PopupMenuSurface.backgroundColorFor(_theme),
                 label: l10n.speechRecognitionSettings,
                 icon: Symbols.tune_rounded,
-                iconFill: 1,
+                iconFill: 0,
                 iconSize: 15,
                 iconSpacing: 5,
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -618,7 +647,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                 surfaceColor: PopupMenuSurface.backgroundColorFor(_theme),
                 label: l10n.speechSynthesisSettings,
                 icon: Symbols.tune_rounded,
-                iconFill: 1,
+                iconFill: 0,
                 iconSize: 15,
                 iconSpacing: 5,
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -634,6 +663,17 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
     );
   }
 
+  String _externalDeviceLabel(
+    BuildContext context,
+    String deviceId,
+    String name,
+  ) {
+    final l10n = context.l10n;
+    return LanDeviceAudioBridge.instance.isDeviceOnline(deviceId)
+        ? l10n.speechExternalDeviceLabel(name)
+        : l10n.speechExternalOfflineDeviceLabel(name);
+  }
+
   String _hardwareDeviceLabel(
     BuildContext context,
     SpeechModelKind kind,
@@ -645,7 +685,11 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
         .listAudioDevices(kind)
         .where((d) => d.id == deviceId)
         .firstOrNull;
-    if (live != null) return live.name;
+    if (live != null) {
+      return parseLanDeviceAudioId(deviceId) != null
+          ? _externalDeviceLabel(context, deviceId, live.name)
+          : live.name;
+    }
     final known = widget.speech.knownHardwareName(deviceId);
     return known != null && known.isNotEmpty
         ? l10n.speechDisconnectedNamedDevice(known)
@@ -670,7 +714,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
         icon: kind == .recognition
             ? Symbols.mic_rounded
             : Symbols.volume_up_rounded,
-        iconFill: selectedId != null ? 1 : 0,
+        iconFill: 0,
         iconSize: 15,
         iconSpacing: 5,
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -716,8 +760,10 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                 child: Text(
                   owners[device.id] != null
                       ? '${owners[device.id]!.busy ? l10n.speechHardwareBusy : l10n.speechHardwareOccupied} · ${device.name}'
+                      : parseLanDeviceAudioId(device.id) != null
+                      ? _externalDeviceLabel(context, device.id, device.name)
                       : device.isDefault
-                      ? '${device.name} (${l10n.speechDefaultDevice})'
+                      ? '${l10n.speechDefaultDevice} · ${device.name}'
                       : device.name,
                 ),
               ),
@@ -1395,7 +1441,7 @@ showSpeechRecognitionSettingsDialog(
   int initialIdleTimeoutSeconds = defaultSpeechIdleTimeoutSeconds,
   double initialSendSilenceSeconds = defaultSpeechSendSilenceSeconds,
   int initialMinTriggerLength = defaultSpeechMinTriggerLength,
-  bool initialInterruptStopsGeneration = false,
+  bool initialInterruptStopsGeneration = true,
   double initialMicGain = defaultSpeechMicGain,
   bool initialIncludeWakeWordInCommand = true,
 }) => showDialog<

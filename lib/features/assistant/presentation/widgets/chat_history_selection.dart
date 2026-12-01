@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show SelectionEdgeUpdateEvent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +32,44 @@ class ChatHistorySelection extends StatefulWidget {
 class ChatHistorySelectionState extends State<ChatHistorySelection> {
   bool _allSelected = false;
   bool hasSelection = false;
+  int? _mousePointer;
+  Offset? _dragPosition;
+  bool _refreshPending = false;
+
+  /// 滚轮动画会移动正文而不产生鼠标移动事件；布局完成后重新定位拖选终点。
+  bool _followDrag(ScrollUpdateNotification notification, BuildContext region) {
+    final pointer = _mousePointer;
+    if (pointer == null ||
+        _dragPosition == null ||
+        !hasSelection ||
+        notification.metrics.axis != Axis.vertical ||
+        _refreshPending) {
+      return false;
+    }
+    _refreshPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshPending = false;
+      final position = _dragPosition;
+      if (!region.mounted ||
+          pointer != _mousePointer ||
+          position == null ||
+          !widget.focusNode.hasFocus ||
+          !hasSelection) {
+        return;
+      }
+      final status = SelectableRegionSelectionStatusScope.maybeOf(region);
+      if (status?.value != SelectableRegionSelectionStatus.changing) return;
+      final registrar = region
+          .getInheritedWidgetOfExactType<SelectionRegistrarScope>()
+          ?.registrar;
+      if (registrar is SelectionContainerDelegate) {
+        registrar.dispatchSelectionEvent(
+          SelectionEdgeUpdateEvent.forEnd(globalPosition: position),
+        );
+      }
+    });
+    return false;
+  }
 
   Future<void> _copyAll() async {
     final contents = [for (final message in widget.messages) message.content];
@@ -86,6 +125,20 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
       child: Listener(
         onPointerDown: (event) {
           if (event.buttons == kPrimaryMouseButton) _allSelected = false;
+          if (event.kind == PointerDeviceKind.mouse &&
+              event.buttons == kPrimaryMouseButton) {
+            _mousePointer = event.pointer;
+            _dragPosition = null;
+          }
+        },
+        onPointerMove: (event) {
+          if (event.pointer == _mousePointer) _dragPosition = event.position;
+        },
+        onPointerUp: (event) {
+          if (event.pointer == _mousePointer) _mousePointer = null;
+        },
+        onPointerCancel: (event) {
+          if (event.pointer == _mousePointer) _mousePointer = null;
         },
         child: SelectionArea(
           focusNode: widget.focusNode,
@@ -96,10 +149,16 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
             if (previous != hasSelection) widget.onSelectionChanged?.call();
           },
           contextMenuBuilder: _contextMenu,
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            child: widget.child,
+          child: Builder(
+            builder: (region) => NotificationListener<ScrollUpdateNotification>(
+              onNotification: (notification) =>
+                  _followDrag(notification, region),
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: widget.child,
+              ),
+            ),
           ),
         ),
       ),

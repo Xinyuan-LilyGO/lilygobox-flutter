@@ -4,9 +4,10 @@ import '../../../../core/widgets/app_scroll_behavior.dart';
 
 /// 打开历史时默认定位最新消息；已有有效阅读位置则恢复该位置。
 class ConversationScrollController extends WindowedScrollController {
-  ConversationScrollController({this.pinToLatest});
+  ConversationScrollController({this.pinToLatest, this.startAtEnd = true});
 
   final bool Function()? pinToLatest;
+  final bool startAtEnd;
 
   bool get _shouldPinToLatest =>
       !hasUnloadedAfter && (pinToLatest?.call() ?? false);
@@ -46,6 +47,7 @@ class ConversationScrollController extends WindowedScrollController {
     context: context,
     oldPosition: oldPosition,
     shouldPinToLatest: () => _shouldPinToLatest,
+    startAtEnd: startAtEnd,
   );
 }
 
@@ -54,6 +56,7 @@ class _ConversationScrollPosition extends ScrollPositionWithSingleContext {
     required super.physics,
     required super.context,
     required this.shouldPinToLatest,
+    required this.startAtEnd,
     ScrollPosition? oldPosition,
   }) : super(oldPosition: oldPosition) {
     if (oldPosition != null && oldPosition.hasPixels) {
@@ -67,6 +70,7 @@ class _ConversationScrollPosition extends ScrollPositionWithSingleContext {
   bool _initialPositionResolved = false;
   bool initiallyFollowsLatest = true;
   final bool Function() shouldPinToLatest;
+  final bool startAtEnd;
 
   bool get pinsLatest => _initialPositionResolved && shouldPinToLatest();
 
@@ -93,7 +97,11 @@ class _ConversationScrollPosition extends ScrollPositionWithSingleContext {
       final saved = _savedOffset;
       final valid =
           saved != null && saved >= minScrollExtent && saved <= maxScrollExtent;
-      final target = valid ? saved : maxScrollExtent;
+      final target = valid
+          ? saved
+          : startAtEnd
+          ? maxScrollExtent
+          : minScrollExtent;
       initiallyFollowsLatest = maxScrollExtent - target <= 1;
       if (pixels != target) {
         // 聊天布局已包含完整滚动范围；提交尺寸之前设置

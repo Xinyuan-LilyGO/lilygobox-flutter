@@ -281,7 +281,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
         if (phase == DiscoveryPhase.connected) ...[
           Icon(
             Symbols.check_circle_rounded,
-            fill: 1,
+            fill: 0,
             size: 56,
             color: theme.baseTertiary,
           ),

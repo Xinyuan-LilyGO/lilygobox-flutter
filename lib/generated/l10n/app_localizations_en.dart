@@ -488,6 +488,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiWebReadSummary => 'Read the webpage content.';
 
   @override
+  String get aiWebSearchSummary => 'Searched the web.';
+
+  @override
   String get aiDirectoryReadSummary => 'Listed the directory entries.';
 
   @override
@@ -539,6 +542,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiTurnFailed => 'This turn failed';
+
+  @override
+  String agentDeviceReplyHttpError(int status) {
+    return 'Reply failed (HTTP $status).';
+  }
 
   @override
   String aiRetryingRequest(int attempt, int total) {
@@ -2215,6 +2223,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiToolWeb => 'Access webpage';
+
+  @override
+  String get aiToolWebSearch => 'Search web';
 
   @override
   String get aiToolList => 'List directory';
@@ -4429,6 +4440,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speechEnableRecognition => 'Enable speech recognition';
 
   @override
+  String get speechEnableDenoise => 'Noise suppression (GTCRN)';
+
+  @override
   String get speechContinuousRecognition => 'Continuous conversation';
 
   @override
@@ -4595,6 +4609,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not record from the default microphone. Check Windows microphone access and the input device.';
 
   @override
+  String get speechDeviceOfflineError =>
+      'Could not use the selected hardware device. Check that the device is online and connected.';
+
+  @override
   String get speechNoSpeech => 'No speech was recognized. Try recording again.';
 
   @override
@@ -4660,7 +4678,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bind the computer microphone and speaker exclusively to this agent. While bound, other agents cannot use them.';
 
   @override
-  String get speechNoHardwareDevice => 'No device (disabled)';
+  String get speechNoHardwareDevice => 'Disabled · No device';
 
   @override
   String get speechDefaultDevice => 'Default device';
@@ -4670,6 +4688,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow Windows default audio device.';
 
   @override
+  String speechExternalDeviceLabel(String name) {
+    return 'Device · $name';
+  }
+
+  @override
+  String speechExternalOfflineDeviceLabel(String name) {
+    return 'Offline · Device · $name';
+  }
+
+  @override
   String get speechHardwareDeviceTitle => 'Hardware device settings';
 
   @override
@@ -4677,14 +4705,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechHardwareInputFieldDescription =>
-      'Select the input hardware for speech recognition. Choosing \"No device (disabled)\" disables the microphone; choosing a specific device claims it exclusively.';
+      'Select the input hardware for speech recognition. Choosing \"Disabled · No device\" disables the microphone; choosing a specific device claims it exclusively.';
 
   @override
   String get speechHardwareOutputFieldTitle => 'Speaker output device';
 
   @override
   String get speechHardwareOutputFieldDescription =>
-      'Select the output hardware for speech synthesis. Choosing \"No device (disabled)\" disables speaker playback; choosing a specific device claims it exclusively.';
+      'Select the output hardware for speech synthesis. Choosing \"Disabled · No device\" disables speaker playback; choosing a specific device claims it exclusively.';
 
   @override
   String get speechNoAudioDevicesFound => 'No audio devices detected.';

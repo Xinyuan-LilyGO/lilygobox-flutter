@@ -175,7 +175,7 @@ void main() {
         final hover = tester.widget<MenuItemSurface>(item).hoverColor!;
         expect(idle, PopupMenuSurface.backgroundColorFor(theme));
         expect(tester.getSize(item).height, 28);
-        expect(tester.widget<Icon>(find.byType(Icon).first).fill, 1);
+        expect(tester.widget<Icon>(find.byType(Icon).first).fill, 0);
         await mouse.moveTo(tester.getCenter(item));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 75));

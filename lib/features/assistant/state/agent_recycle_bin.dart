@@ -75,6 +75,7 @@ class AiRecycledAgent {
       conversation.remove('speechVoiceInterrupt');
       conversation.remove('speechWakeWords');
       conversation.remove('speechIdleTimeoutSeconds');
+      conversation.remove('speechRecognitionDenoise');
     }
     return AiRecycledAgent(
       record: updated,

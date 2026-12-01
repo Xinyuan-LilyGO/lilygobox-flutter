@@ -711,7 +711,7 @@ void main() {
           matching: find.byIcon(leadingIcon),
         );
         expect(tester.getSize(icon), const Size.square(16));
-        expect(tester.widget<Icon>(icon).fill, 1);
+        expect(tester.widget<Icon>(icon).fill, 0);
         final arrow = find.descendant(
           of: field,
           matching: find.byIcon(Symbols.expand_more_rounded),
@@ -2818,7 +2818,7 @@ void main() {
         of: roleRow,
         matching: find.byIcon(Symbols.person_rounded),
       );
-      expect(tester.widget<Icon>(fallback).fill, 1);
+      expect(tester.widget<Icon>(fallback).fill, 0);
       final activeConversation = workspaces.activeConversationId;
       await tester.tap(roleRow);
       await tester.pumpAndSettle();
@@ -2908,7 +2908,7 @@ void main() {
         of: menu,
         matching: find.byIcon(Symbols.badge_rounded),
       );
-      expect(tester.widget<Icon>(badge).fill, 1);
+      expect(tester.widget<Icon>(badge).fill, 0);
       expect(find.byKey(const ValueKey('roleplay-menu-opening')), findsNothing);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
@@ -2919,7 +2919,7 @@ void main() {
         of: startStory,
         matching: find.byIcon(Symbols.auto_stories_rounded),
       );
-      expect(tester.widget<Icon>(storyIcon).fill, 1);
+      expect(tester.widget<Icon>(storyIcon).fill, 0);
       await tester.tap(startStory);
       await tester.pumpAndSettle();
       expect(session.assistant.messages, isEmpty);
@@ -3014,7 +3014,7 @@ void main() {
         of: menu,
         matching: find.byIcon(Symbols.badge_rounded),
       );
-      expect(tester.widget<Icon>(noCardIcon).fill, 1);
+      expect(tester.widget<Icon>(noCardIcon).fill, 0);
       expect(session.assistant.messages, orderedEquals(previousMessages));
       expect(currentDraft(), session.task);
       expect(greeting.hitTestable(), findsOneWidget);
@@ -8750,7 +8750,7 @@ void main() {
           find.descendant(of: info, matching: find.byType(Icon)),
         );
         expect(infoIcon.icon, Symbols.hub_rounded);
-        expect(infoIcon.fill, 1);
+        expect(infoIcon.fill, 0);
         expect(tester.getRect(info).right, closeTo(1180 - 16, 1));
         final headerId = tester.widget<Text>(
           find.byKey(ValueKey('topology-conversation-task-id-${root.id}')),

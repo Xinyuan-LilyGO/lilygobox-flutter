@@ -115,7 +115,7 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
                   child: Icon(
                     Symbols.blur_on,
                     size: 80,
-                    fill: 1,
+                    fill: 0,
                     weight: 400,
                     color: theme.textColorTertiary,
                   ),
@@ -146,7 +146,7 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
                     usesWifi
                         ? deviceWifiIconForRssi(wifiRssi, online: connected)
                         : Symbols.link,
-                    fill: usesWifi && !connected ? 1 : null,
+                    fill: 0,
                     size: 20,
                     color: connected
                         ? theme.basePrimary

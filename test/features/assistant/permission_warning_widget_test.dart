@@ -208,7 +208,7 @@ void main() {
               expect(find.byType(Dialog), findsOneWidget);
               final dialog = tester.widget<AppDialog>(find.byType(AppDialog));
               final warning = find.byIcon(Symbols.warning_rounded);
-              expect(tester.widget<Icon>(warning).fill, 1);
+              expect(tester.widget<Icon>(warning).fill, 0);
               expect(
                 tester.getRect(warning).right,
                 lessThan(tester.getRect(find.text(dialog.title)).left),

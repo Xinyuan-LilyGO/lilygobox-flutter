@@ -595,7 +595,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
               child: Icon(
                 Symbols.link,
                 size: 21,
-                fill: 1,
+                fill: 0,
                 color: theme.textColorPrimary,
               ),
             ),
@@ -825,7 +825,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                 if (_controlState?.battery?.charging == true) ...[
                   Icon(
                     Symbols.bolt,
-                    fill: 1,
+                    fill: 0,
                     size: 22,
                     color: theme.textColorPrimary,
                   ),
@@ -1103,7 +1103,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       children: [
         Row(
           children: [
-            Icon(icon, fill: 1, size: 18, color: theme.basePrimary),
+            Icon(icon, fill: 0, size: 18, color: theme.basePrimary),
             const SizedBox(width: 8),
             Flexible(child: _detailText(label, theme, size: 12, muted: true)),
           ],
@@ -1258,7 +1258,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                         _controlState?.wifiRssi,
                         online: online,
                       ),
-                      fill: online ? null : 1,
+                      fill: 0,
                       size: 17,
                       color: online
                           ? theme.basePrimary
@@ -1365,7 +1365,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                         children: [
                           Icon(
                             Symbols.circle,
-                            fill: 1,
+                            fill: 0,
                             size: 6,
                             color: deviceStatusColor(
                               theme,
@@ -1454,7 +1454,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                   child: Icon(
                     Symbols.link,
                     size: 21,
-                    fill: 1,
+                    fill: 0,
                     color: theme.textColorPrimary,
                   ),
                 ),
@@ -1549,7 +1549,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
               color: theme.primary,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Icon(icon, fill: 1, size: 26, color: theme.basePrimary),
+            child: Icon(icon, fill: 0, size: 26, color: theme.basePrimary),
           ),
           const SizedBox(height: 8),
           Text(

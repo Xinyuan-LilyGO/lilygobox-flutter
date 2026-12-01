@@ -46,7 +46,7 @@ class AgentMessageSource extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 14, fill: 1, color: style.color),
+          Icon(icon, size: 14, fill: 0, color: style.color),
           const SizedBox(width: 4),
         ],
         Flexible(

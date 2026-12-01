@@ -275,7 +275,7 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                         children: [
                           Icon(
                             Symbols.help_rounded,
-                            fill: 1,
+                            fill: 0,
                             size: 20,
                             color: theme.textColorPrimary,
                           ),

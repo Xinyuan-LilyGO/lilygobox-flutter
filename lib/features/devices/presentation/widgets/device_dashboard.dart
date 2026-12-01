@@ -152,7 +152,7 @@ class DeviceDashboard extends StatelessWidget {
               ),
               Icon(
                 deviceWifiIconForRssi(controlState?.wifiRssi, online: online),
-                fill: online ? null : 1,
+                fill: 0,
                 size: 17,
                 color: theme.textColorTertiary,
               ),
@@ -401,7 +401,7 @@ class DeviceDashboard extends StatelessWidget {
                   if (controlState?.battery?.charging == true) ...[
                     Icon(
                       Symbols.bolt,
-                      fill: 1,
+                      fill: 0,
                       size: 22,
                       color: colors.foreground,
                     ),
@@ -461,7 +461,7 @@ class DeviceDashboard extends StatelessWidget {
     ),
     child: Icon(
       icon,
-      fill: 1,
+      fill: 0,
       size: 21,
       color: accent ? theme.basePrimary : theme.textColorPrimary,
     ),
@@ -634,7 +634,7 @@ class DeviceDashboard extends StatelessWidget {
         child: SizedBox(
           width: 34,
           height: 34,
-          child: Icon(icon, fill: 1, size: 21, color: theme.textColorPrimary),
+          child: Icon(icon, fill: 0, size: 21, color: theme.textColorPrimary),
         ),
       ),
     ),

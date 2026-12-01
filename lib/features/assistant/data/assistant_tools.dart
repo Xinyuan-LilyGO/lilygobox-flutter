@@ -10,6 +10,7 @@ import '../domain/command_policy.dart';
 import '../domain/permissions.dart';
 import 'command_policy_store.dart';
 import 'local_process_runner.dart';
+import 'web_search.dart';
 import 'webpage_reader.dart';
 
 /// 固化待批准参数，执行前再次校验实际路径，防止批准期间目标发生变化。
@@ -64,7 +65,7 @@ class AssistantTools {
     }
     if (await isAllowed(tool, permissions)) return const [];
     return [
-      tool.name == 'read_webpage'
+      tool.name == 'read_webpage' || tool.name == 'web_search'
           ? AiPermissionCategory.network
           : AiPermissionCategory.fullFiles,
     ];
@@ -200,8 +201,13 @@ class AssistantTools {
       return AiPreparedTool(name, args, target: target);
     }
     if (name == 'read_webpage') WebpageReader.validateUri(args['url']);
+    if (name == 'web_search') {
+      WebSearchService.validateQuery(args['query']);
+      WebSearchService.validateLimit(args['limit']);
+    }
     if (!const {
       'read_webpage',
+      'web_search',
       'get_current_time',
       'get_execution_environment',
     }.contains(name)) {
@@ -220,7 +226,8 @@ class AssistantTools {
         write: tool.writesFile,
       );
     }
-    return tool.name != 'read_webpage' || permissions.allowsNetwork();
+    return (tool.name != 'read_webpage' && tool.name != 'web_search') ||
+        permissions.allowsNetwork();
   }
 
   Future<String> execute(
@@ -370,6 +377,12 @@ class AssistantTools {
         return jsonEncode({'written': tool.target});
       case 'read_webpage':
         return WebpageReader().read(tool.arguments['url'], abort: abort);
+      case 'web_search':
+        return WebSearchService().search(
+          tool.arguments['query'],
+          rawLimit: tool.arguments['limit'],
+          abort: abort,
+        );
       default:
         throw const FormatException('Unsupported tool');
     }

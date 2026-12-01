@@ -7,7 +7,9 @@ import 'dart:typed_data';
 
 import 'package:record/record.dart';
 
+import '../../devices/state/lan_connection.dart';
 import '../domain/speech_model.dart';
+import 'lan_device_audio_bridge.dart';
 import 'speech_aec3.dart';
 import 'speech_engine.dart';
 
@@ -43,6 +45,22 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
     Timer? limit;
     var stopping = false;
     try {
+      final lanConn = LanDeviceAudioBridge.instance.activeConnectionFor(
+        captureDeviceId,
+      );
+      if (lanConn != null) {
+        await _recordFromLanDevice(
+          lanConn,
+          stop: stop,
+          continuous: continuous,
+          started: started,
+          onAudio: onAudio,
+        );
+        return;
+      }
+      if (parseLanDeviceAudioId(captureDeviceId) != null) {
+        throw const SpeechFailure(.deviceOffline);
+      }
       if (captureDeviceId != null &&
           captureDeviceId.isNotEmpty &&
           !WebRtcAec3Library.listAudioDevices(
@@ -186,6 +204,69 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
       limit?.cancel();
       await subscription?.cancel();
       await recorder?.dispose();
+    }
+  }
+
+  Future<void> _recordFromLanDevice(
+    LanConnection lanConn, {
+    required Future<bool> stop,
+    required bool continuous,
+    required void Function() started,
+    required void Function(SpeechAudioChunk) onAudio,
+  }) async {
+    LanDeviceAudioBridge.instance.acquireAec3();
+    final closed = Completer<bool>();
+    final limitReached = Completer<bool>();
+    StreamSubscription<Uint8List>? subscription;
+    Timer? limit;
+    var capturedBytes = 0;
+    try {
+      final err = await lanConn.startVoiceSession(
+        agentName: lanConn.device?.name ?? 'AI',
+      );
+      if (err != null) {
+        throw const SpeechFailure(.deviceOffline);
+      }
+      subscription = lanConn.voiceUplinkPcm.listen(
+        (pcm) {
+          if (closed.isCompleted || pcm.isEmpty) return;
+          final cleaned = LanDeviceAudioBridge.instance.processCapturePcm(pcm);
+          if (cleaned.isEmpty) return;
+          if (continuous) {
+            onAudio((pcm: cleaned, sampleRate: speechSampleRate, channels: 1));
+            return;
+          }
+          final maximum = speechSampleRate * 2 * speechMaxRecordingSeconds;
+          final remaining = maximum - capturedBytes;
+          if (remaining > 0) {
+            final slice = cleaned.length <= remaining
+                ? cleaned
+                : Uint8List.sublistView(cleaned, 0, remaining);
+            capturedBytes += slice.length;
+            onAudio((pcm: slice, sampleRate: speechSampleRate, channels: 1));
+          }
+        },
+        onError: (Object _) {
+          if (!closed.isCompleted) closed.complete(false);
+        },
+        onDone: () {
+          if (!closed.isCompleted) closed.complete(true);
+        },
+      );
+      if (!continuous) {
+        limit = Timer(
+          const Duration(seconds: speechMaxRecordingSeconds),
+          () {
+            if (!limitReached.isCompleted) limitReached.complete(true);
+          },
+        );
+      }
+      started();
+      await Future.any([stop, limitReached.future, closed.future]);
+    } finally {
+      limit?.cancel();
+      await subscription?.cancel();
+      LanDeviceAudioBridge.instance.releaseAec3();
     }
   }
 }

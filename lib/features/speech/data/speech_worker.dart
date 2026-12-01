@@ -48,12 +48,17 @@ Future<void> runSpeechWorker({String? dllDirectory}) async {
         final num value => clampSpeechSendSilenceSeconds(value.toDouble()),
         _ => defaultSpeechSendSilenceSeconds,
       };
+      final denoiseModelPath = switch (request['denoiseModelPath']) {
+        final String p when p.isNotEmpty => p,
+        _ => null,
+      };
       if (format == .senseVoice) {
         await _recognizeContinuousOffline(
           directory,
           format,
           input,
           silenceSeconds: silence,
+          denoiseModelPath: denoiseModelPath,
         );
       } else {
         await _recognizeContinuous(
@@ -62,10 +67,15 @@ Future<void> runSpeechWorker({String? dllDirectory}) async {
           input,
           partialResults,
           silenceSeconds: silence,
+          denoiseModelPath: denoiseModelPath,
         );
       }
       exit(0);
     }
+    final denoiseModelPath = switch (request['denoiseModelPath']) {
+      final String p when p.isNotEmpty => p,
+      _ => null,
+    };
     final response = switch (request) {
       {
         'operation': 'recognize',
@@ -79,12 +89,14 @@ Future<void> runSpeechWorker({String? dllDirectory}) async {
                   directory,
                   SpeechModelFormat.values.byName(formatName),
                   input,
+                  denoiseModelPath: denoiseModelPath,
                 )
               : await _recognize(
                   directory,
                   SpeechModelFormat.values.byName(formatName),
                   input,
                   partialResults,
+                  denoiseModelPath: denoiseModelPath,
                 ),
         },
       _ => _process(request),
@@ -236,9 +248,11 @@ Future<String> _recognize(
   String directory,
   SpeechModelFormat format,
   StreamIterator<String> input,
-  bool partialResults,
-) async {
+  bool partialResults, {
+  String? denoiseModelPath,
+}) async {
   final recognizer = _recognizer(directory, format);
+  final denoiser = _createDenoiser(denoiseModelPath);
   try {
     final stream = recognizer.createStream();
     try {
@@ -268,9 +282,14 @@ Future<String> _recognize(
               totalFrames > rate * speechMaxRecordingSeconds) {
             throw const FormatException();
           }
+          final denoised = _denoiseSegment(
+            denoiser,
+            _pcmSamples(pcm, frameSize),
+            rate,
+          );
           stream.acceptWaveform(
-            samples: _pcmSamples(pcm, frameSize),
-            sampleRate: rate,
+            samples: denoised.samples,
+            sampleRate: denoised.sampleRate,
           );
           if (!recognizer.isReady(stream)) continue;
           while (recognizer.isReady(stream)) {
@@ -300,6 +319,7 @@ Future<String> _recognize(
       stream.free();
     }
   } finally {
+    denoiser?.free();
     recognizer.free();
   }
 }
@@ -310,6 +330,7 @@ Future<void> _recognizeContinuous(
   StreamIterator<String> input,
   bool partialResults, {
   double silenceSeconds = defaultSpeechSendSilenceSeconds,
+  String? denoiseModelPath,
 }) async {
   final recognizer = _recognizer(
     directory,
@@ -317,6 +338,7 @@ Future<void> _recognizeContinuous(
     enableEndpoint: true,
     sendSilenceSeconds: silenceSeconds,
   );
+  final denoiser = _createDenoiser(denoiseModelPath);
   try {
     final stream = recognizer.createStream();
     try {
@@ -344,9 +366,14 @@ Future<void> _recognizeContinuous(
             throw const FormatException();
           }
           hasAudio = true;
+          final denoised = _denoiseSegment(
+            denoiser,
+            _pcmSamples(pcm, frameSize),
+            rate,
+          );
           stream.acceptWaveform(
-            samples: _pcmSamples(pcm, frameSize),
-            sampleRate: rate,
+            samples: denoised.samples,
+            sampleRate: denoised.sampleRate,
           );
           while (recognizer.isReady(stream)) {
             recognizer.decode(stream);
@@ -391,6 +418,7 @@ Future<void> _recognizeContinuous(
       stream.free();
     }
   } finally {
+    denoiser?.free();
     recognizer.free();
   }
 }
@@ -398,9 +426,11 @@ Future<void> _recognizeContinuous(
 Future<String> _recognizeOffline(
   String directory,
   SpeechModelFormat format,
-  StreamIterator<String> input,
-) async {
+  StreamIterator<String> input, {
+  String? denoiseModelPath,
+}) async {
   final recognizer = _offlineRecognizer(directory, format);
+  final denoiser = _createDenoiser(denoiseModelPath);
   try {
     var rate = 0;
     var frameSize = 0;
@@ -439,8 +469,14 @@ Future<String> _recognizeOffline(
       combined.setRange(offset, offset + chunk.length, chunk);
       offset += chunk.length;
     }
-    return _decodeOfflineSegment(recognizer, combined, rate);
+    final denoised = _denoiseSegment(denoiser, combined, rate);
+    return _decodeOfflineSegment(
+      recognizer,
+      denoised.samples,
+      denoised.sampleRate,
+    );
   } finally {
+    denoiser?.free();
     recognizer.free();
   }
 }
@@ -450,8 +486,10 @@ Future<void> _recognizeContinuousOffline(
   SpeechModelFormat format,
   StreamIterator<String> input, {
   double silenceSeconds = defaultSpeechSendSilenceSeconds,
+  String? denoiseModelPath,
 }) async {
   final recognizer = _offlineRecognizer(directory, format);
+  final denoiser = _createDenoiser(denoiseModelPath);
   final trailingSilence = clampSpeechSendSilenceSeconds(silenceSeconds);
   try {
     var rate = 0;
@@ -482,7 +520,12 @@ Future<void> _recognizeContinuousOffline(
       speechSamples = 0;
       silenceSamples = 0;
       hasSpeech = false;
-      final text = _decodeOfflineSegment(recognizer, combined, rate);
+      final denoised = _denoiseSegment(denoiser, combined, rate);
+      final text = _decodeOfflineSegment(
+        recognizer,
+        denoised.samples,
+        denoised.sampleRate,
+      );
       if (text.isNotEmpty) {
         stdout.writeln(
           '$speechWorkerResultPrefix${jsonEncode({'utterance': text})}',
@@ -547,8 +590,35 @@ Future<void> _recognizeContinuousOffline(
     }
     await flush();
   } finally {
+    denoiser?.free();
     recognizer.free();
   }
+}
+
+sherpa.OfflineSpeechDenoiser? _createDenoiser(String? modelPath) {
+  if (modelPath == null || modelPath.isEmpty) return null;
+  if (!File(modelPath).existsSync()) return null;
+  return sherpa.OfflineSpeechDenoiser(
+    sherpa.OfflineSpeechDenoiserConfig(
+      model: sherpa.OfflineSpeechDenoiserModelConfig(
+        gtcrn: sherpa.OfflineSpeechDenoiserGtcrnModelConfig(model: modelPath),
+        numThreads: 1,
+        provider: 'cpu',
+      ),
+    ),
+  );
+}
+
+({Float32List samples, int sampleRate}) _denoiseSegment(
+  sherpa.OfflineSpeechDenoiser? denoiser,
+  Float32List samples,
+  int sampleRate,
+) {
+  if (denoiser == null || samples.isEmpty) {
+    return (samples: samples, sampleRate: sampleRate);
+  }
+  final result = denoiser.run(samples: samples, sampleRate: sampleRate);
+  return (samples: result.samples, sampleRate: result.sampleRate);
 }
 
 String _decodeOfflineSegment(

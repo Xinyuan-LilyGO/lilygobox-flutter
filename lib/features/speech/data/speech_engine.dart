@@ -41,6 +41,7 @@ class SpeechEngine {
     SpeechModelFormat format,
     Directory directory,
     Stream<SpeechAudioChunk> audio, {
+    String? denoiseModelPath,
     void Function(String)? onPartial,
     required Future<void> cancellation,
   }) async {
@@ -48,7 +49,7 @@ class SpeechEngine {
       format,
       directory,
       'recognize',
-      const {},
+      {'denoiseModelPath': ?denoiseModelPath},
       audio: audio,
       onPartial: onPartial,
       cancellation: cancellation,
@@ -62,6 +63,7 @@ class SpeechEngine {
     Directory directory,
     Stream<SpeechAudioChunk> audio, {
     double silenceSeconds = defaultSpeechSendSilenceSeconds,
+    String? denoiseModelPath,
     void Function(String)? onPartial,
     required void Function(String) onUtterance,
     required Future<void> cancellation,
@@ -69,7 +71,10 @@ class SpeechEngine {
     format,
     directory,
     'recognize-continuous',
-    {'silenceSeconds': silenceSeconds},
+    {
+      'silenceSeconds': silenceSeconds,
+      'denoiseModelPath': ?denoiseModelPath,
+    },
     audio: audio,
     onPartial: onPartial,
     onUtterance: onUtterance,

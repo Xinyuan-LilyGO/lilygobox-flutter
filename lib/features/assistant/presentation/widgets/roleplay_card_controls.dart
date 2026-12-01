@@ -153,7 +153,7 @@ class _RoleplayMenuButtonState extends State<RoleplayMenuButton> {
                       Icon(
                         Symbols.badge_rounded,
                         size: 22,
-                        fill: 1,
+                        fill: 0,
                         color: theme.textColorSecondary,
                       ),
                     if (!widget.compact) ...[
@@ -260,7 +260,7 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
                 theme: widget.theme,
                 size: 16,
               ),
-              _ => const Icon(Symbols.badge_rounded, fill: 1),
+              _ => const Icon(Symbols.badge_rounded, fill: 0),
             },
             expanded: controller.isOpen,
             onPressed: widget.onSelected == null
@@ -673,7 +673,7 @@ class _RoleplayMenuAction extends StatelessWidget {
     label: label,
     surfaceColor: PopupMenuSurface.backgroundColorFor(theme),
     icon: icon,
-    iconFill: 1,
+    iconFill: 0,
     iconSize: 15,
     iconSpacing: 5,
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -979,7 +979,7 @@ Future<({int index, bool clearExisting})?> pickRoleplayOpening(
                   backgroundColor: surface,
                   leading: const SizedBox.square(
                     dimension: 28,
-                    child: Icon(Symbols.edit_note_rounded, size: 16, fill: 1),
+                    child: Icon(Symbols.edit_note_rounded, size: 16, fill: 0),
                   ),
                   title: l10n.aiRoleplayManualOpening,
                   description: l10n.aiRoleplayManualOpeningSummary,
@@ -999,7 +999,7 @@ Future<({int index, bool clearExisting})?> pickRoleplayOpening(
                     child: Icon(
                       Symbols.auto_stories_rounded,
                       size: 16,
-                      fill: 1,
+                      fill: 0,
                     ),
                   ),
                   title: l10n.aiRoleplayOpeningNumber(index + 1),
@@ -1216,7 +1216,7 @@ class RoleplayAvatar extends StatelessWidget {
         Symbols.person_rounded,
         color: theme.textColorSecondary,
         size: size * .65,
-        fill: 1,
+        fill: 0,
       ),
     );
     return ExcludeSemantics(

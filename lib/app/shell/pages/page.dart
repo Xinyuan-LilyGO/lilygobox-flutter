@@ -200,7 +200,7 @@ class _AppShellState extends State<AppShell> {
                 key: const ValueKey('sidebar-home'),
                 showIndicator: false,
                 icon: Symbols.blur_on,
-                iconFill: 1,
+                iconFill: 0,
                 iconColor: theme.textColorSecondary,
                 label: context.l10n.sidebarHome,
                 onPressed: () {
@@ -214,7 +214,7 @@ class _AppShellState extends State<AppShell> {
                 key: const ValueKey('sidebar-devices'),
                 showIndicator: false,
                 icon: Symbols.devices_other_rounded,
-                iconFill: 1,
+                iconFill: 0,
                 iconColor: theme.textColorSecondary,
                 label: context.l10n.deviceManagement,
                 onPressed: () {

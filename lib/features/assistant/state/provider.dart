@@ -248,6 +248,7 @@ class AiAssistantProvider extends ChangeNotifier {
   String? get speechRecognitionHardwareId =>
       _speechBindings.recognitionHardwareId;
   String? get speechSynthesisHardwareId => _speechBindings.synthesisHardwareId;
+  bool get speechRecognitionDenoise => _speechBindings.recognitionDenoise;
   bool _speechContinuousPaused = false;
   bool _speechWakeActive = false;
   bool get speechContinuousPaused => _speechContinuousPaused;
@@ -808,8 +809,8 @@ class AiAssistantProvider extends ChangeNotifier {
       'speechSendSilenceSeconds': _speechBindings.sendSilenceSeconds,
     if (_speechBindings.minTriggerLength != defaultSpeechMinTriggerLength)
       'speechMinTriggerLength': _speechBindings.minTriggerLength,
-    if (_speechBindings.interruptStopsGeneration)
-      'speechInterruptStopsGeneration': true,
+    if (!_speechBindings.interruptStopsGeneration)
+      'speechInterruptStopsGeneration': false,
     if (_speechBindings.micGain != defaultSpeechMicGain)
       'speechMicGain': _speechBindings.micGain,
     if (_speechBindings.synthesisGain != defaultSpeechSynthesisGain)
@@ -823,6 +824,7 @@ class AiAssistantProvider extends ChangeNotifier {
       'speechRecognitionHardwareId': _speechBindings.recognitionHardwareId,
     if (_speechBindings.synthesisHardwareId != null)
       'speechSynthesisHardwareId': _speechBindings.synthesisHardwareId,
+    if (_speechBindings.recognitionDenoise) 'speechRecognitionDenoise': true,
     if (_speechContinuousPaused) 'speechContinuousPaused': true,
   };
 
@@ -927,7 +929,7 @@ class AiAssistantProvider extends ChangeNotifier {
           _ => defaultSpeechMinTriggerLength,
         })
         .withInterruptStopsGeneration(
-          snapshot['speechInterruptStopsGeneration'] == true,
+          snapshot['speechInterruptStopsGeneration'] != false,
         )
         .withMicGain(switch (snapshot['speechMicGain']) {
           final num gain => gain.toDouble(),
@@ -956,7 +958,8 @@ class AiAssistantProvider extends ChangeNotifier {
             final String id when id.isNotEmpty => id,
             _ => null,
           },
-        );
+        )
+        .withRecognitionDenoise(snapshot['speechRecognitionDenoise'] == true);
     _speechContinuousPaused = snapshot['speechContinuousPaused'] == true;
     _speechWakeActive = false;
     _notify();
@@ -3859,7 +3862,9 @@ class AiAssistantProvider extends ChangeNotifier {
                     _tools.requiredApprovals(tool, checkedPermissions),
                   );
             if (checkedPermissions.mode == AiApprovalMode.custom &&
-                (tool.target != null || tool.name == 'read_webpage') &&
+                (tool.target != null ||
+                    tool.name == 'read_webpage' ||
+                    tool.name == 'web_search') &&
                 !_pendingSteerOrStop &&
                 !_disposed) {
               _appendStatusEvent(
@@ -3905,7 +3910,7 @@ class AiAssistantProvider extends ChangeNotifier {
               );
             }
             _recordStatus(
-              call.name == 'read_webpage'
+              call.name == 'read_webpage' || call.name == 'web_search'
                   ? AiResponseStatus.accessingWeb
                   : AiResponseStatus.executingTools,
               toolName: call.name,
@@ -4727,9 +4732,20 @@ final _additionalTools = <Map<String, Object?>>[
     [],
   ),
   _tool(
+    'web_search',
+    'Search the public web by keywords without an API key and return matching '
+        'titles, URLs and snippets. Use read_webpage on relevant result URLs when '
+        'full page text is needed.',
+    {
+      'query': {'type': 'string'},
+      'limit': {'type': 'integer'},
+    },
+    ['query'],
+  ),
+  _tool(
     'read_webpage',
     'Read public HTTPS source text on port 443 (1 MiB, 30s). '
-        'No private networks, URL credentials, login, JavaScript rendering or search. '
+        'No private networks, URL credentials, login or JavaScript rendering. '
         'On failure check error_code and status_code; do not infer the cause from 403 alone.',
     {
       'url': {'type': 'string'},

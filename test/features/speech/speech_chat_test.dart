@@ -78,6 +78,7 @@ class _Engine implements SpeechEngine {
     SpeechModelFormat format,
     Directory directory,
     Stream<SpeechAudioChunk> audio, {
+    String? denoiseModelPath,
     void Function(String)? onPartial,
     required Future<void> cancellation,
   }) async {
@@ -97,6 +98,7 @@ class _Engine implements SpeechEngine {
     Directory directory,
     Stream<SpeechAudioChunk> audio, {
     double silenceSeconds = defaultSpeechSendSilenceSeconds,
+    String? denoiseModelPath,
     void Function(String)? onPartial,
     required void Function(String) onUtterance,
     required Future<void> cancellation,
@@ -421,7 +423,7 @@ void main() {
         find.descendant(of: row, matching: find.text(subtitle)),
         findsOneWidget,
       );
-      expect(voiceTooltip(row, subtitle), findsOneWidget);
+      expect(voiceTooltip(row, subtitle), findsNothing);
       expect(tester.getSize(row).height, height);
     }
 
@@ -441,8 +443,8 @@ void main() {
         matching: find.byIcon(Symbols.mic_rounded),
       ),
     );
-    expect(synthesisIcon.fill, 1);
-    expect(recognitionIcon.fill, 1);
+    expect(synthesisIcon.fill, 0);
+    expect(recognitionIcon.fill, 0);
     Color background(Finder menu) => tester
         .widgetList<DecoratedBox>(
           find.descendant(of: menu, matching: find.byType(DecoratedBox)),

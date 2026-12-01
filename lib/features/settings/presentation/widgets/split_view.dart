@@ -447,7 +447,7 @@ class _SettingsSplitViewState extends State<SettingsSplitView> {
         children: [
           Icon(
             icon,
-            fill: 1,
+            fill: 0,
             size: 16,
             color: selected ? theme.textColorPrimary : theme.textColorTertiary,
           ),

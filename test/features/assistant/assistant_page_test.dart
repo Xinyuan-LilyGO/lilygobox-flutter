@@ -368,7 +368,7 @@ void main() {
               ? Symbols.hub_rounded
               : Symbols.account_tree_rounded,
         );
-        expect(icon.fill, 1);
+        expect(icon.fill, 0);
         expect(
           find.byKey(ValueKey('agent-message-source-id-${message.id}')),
           findsOneWidget,
@@ -2798,6 +2798,48 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('select all copies a capped windowed user bubble in full', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    final text = List.generate(4000, (index) => 'Code line $index;').join('\n');
+    final messages = [
+      AiMessage(id: 'code', role: 'user', content: text),
+      AiMessage(id: 'response', role: 'assistant', content: 'Received.'),
+    ];
+    scope.provider.restoreWorkspaceConversation({
+      'messages': messages.map(ConversationCodec.message).toList(),
+      'history': <Map<String, Object?>>[],
+    });
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final bubble = find.byKey(const ValueKey('ai-user-bubble-scroll-code'));
+    expect(tester.getSize(bubble).height, 800);
+    final scroll = tester.widget<SingleChildScrollView>(bubble).controller!;
+    expect(scroll.offset, 0);
+    final window = tester.state<ChatContentWindowState>(
+      find.descendant(of: bubble, matching: find.byType(ChatContentWindow)),
+    );
+    expect(window.firstChildIndex, 0);
+    expect(window.loadedChildCount, lessThan(window.widget.childCount));
+    await tester.tap(find.text('Received.', findRichText: true), kind: PointerDeviceKind.mouse);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(copied, '$text\n\nReceived.');
+  });
 
   testWidgets('time tool uses a clock for execution and result', (
     tester,

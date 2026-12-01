@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
@@ -310,6 +311,91 @@ Future<void> _scrollMessageToBeginning(
 }
 
 void main() {
+  testWidgets('fast reverse drag and wheel keep consecutive rows selected', (
+    tester,
+  ) async {
+    final clipboard = _captureClipboard(tester);
+    final messages = List.generate(
+      180,
+      (index) => AiMessage(
+        id: 'row-$index',
+        role: index.isEven ? 'user' : 'assistant',
+        content: 'Message-$index.',
+      ),
+    );
+    final harness = await _showMessages(tester, messages);
+    harness.controller.jumpTo(harness.controller.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    Finder row(int index) => find.byWidgetPredicate(
+      (widget) =>
+          widget is RichText &&
+          widget.text.toPlainText() == messages[index].content,
+    );
+    final start = tester.getRect(row(178)).centerLeft + const Offset(1, 0);
+    final target = tester.getRect(row(169)).centerLeft + const Offset(1, 0);
+    final viewport = tester.getRect(find.byKey(_viewportKey));
+    expect(viewport.contains(start) && viewport.contains(target), isTrue);
+    final mouse = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveTo(target);
+    await tester.pump();
+    void expectSelected(int index) {
+      final ranges = tester
+          .renderObject<RenderParagraph>(row(index))
+          .selections;
+      expect(
+        ranges.any(
+          (r) => r.start == 0 && r.end == messages[index].content.length,
+        ),
+        isTrue,
+        reason: 'row $index: $ranges',
+      );
+    }
+
+    for (var index = 170; index < 178; index++) {
+      expectSelected(index);
+    }
+    for (var tick = 0; tick < 8; tick++) {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: target,
+          scrollDelta: const Offset(0, -100),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    final firstWholeRow = messages.indexWhere((message) {
+      final finder = find.byKey(PageStorageKey(message.id));
+      return finder.evaluate().isNotEmpty &&
+          tester.getTopLeft(finder).dy > target.dy;
+    });
+    expect(firstWholeRow, inInclusiveRange(0, 158));
+    for (var index = firstWholeRow; index < 178; index++) {
+      expectSelected(index);
+    }
+    await mouse.up();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(
+      clipboard.text,
+      stringContainsInOrder([
+        for (var index = firstWholeRow; index < 178; index++)
+          messages[index].content,
+      ]),
+    );
+    expect(clipboard.text, isNot(contains(messages[179].content)));
+    expect(
+      clipboard.text,
+      isNot(contains(messages[firstWholeRow - 2].content)),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets(
     'dragged thumb retains its position after loading more body sections',
     (tester) async {

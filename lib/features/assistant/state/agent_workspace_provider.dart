@@ -3,12 +3,19 @@
  */
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show Offset;
+import 'dart:ui' show Locale, Offset, PlatformDispatcher;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../generated/l10n/app_localizations.dart';
+import '../../devices/domain/device_control.dart';
+import '../../devices/state/lan_connection.dart';
+import '../../devices/state/manager_provider.dart';
+import '../../speech/data/lan_device_audio_bridge.dart' show lanDeviceAudioId;
 import '../../speech/domain/speech_model.dart';
+import '../../speech/domain/speech_reply_text.dart';
+import '../data/chat_completion_client.dart' show AiRequestException;
 import '../domain/models.dart';
 import '../domain/permissions.dart';
 import '../domain/reasoning.dart';
@@ -22,6 +29,7 @@ export 'agent_workspace.dart';
 part 'agent_recycle_bin.dart';
 part 'agent_topology_tools.dart';
 part 'agent_timers.dart';
+part 'agent_device_bindings.dart';
 
 /// A real message dispatch, retained only for the short transport animation.
 class AiAgentTransfer {
@@ -89,7 +97,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
   AiWorkspaceProvider(this.main, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now {
     // 模板会话提供共享配置；拓扑主智能体各自使用专属分派闭包。
-    main.workspaceToolDefinitions = _tools;
+    main.workspaceToolDefinitions = _allTools;
     main.workspaceToolHandler = (name, args) =>
         _executeTool('main', name, args);
     initialized = _restore().then((_) async {
@@ -108,6 +116,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
     });
   }
   static const canvasStyleStorageKey = 'ai.agentCanvasStyle.v1';
+  LanConnection? _deviceConnection;
+  DeviceManagerProvider? _deviceManager;
+  Timer? _deviceChatTimer;
   final ValueNotifier<List<AiAgentTransfer>> _transfers = ValueNotifier(
     const [],
   );
@@ -1961,7 +1972,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
       final group = _rootId(session.id);
       _deliveredMessages.remove(group);
     };
-    assistant.workspaceToolDefinitions = _tools;
+    assistant.workspaceToolDefinitions = _allTools;
     assistant.workspaceToolHandler = (name, args) =>
         _executeTool(session.id, name, args);
     assistant.workspaceRuntimeContext = () => _timerContext(session.id);
@@ -1973,6 +1984,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     void listener() {
       if (persistenceRevision == assistant.persistenceRevision) return;
       persistenceRevision = assistant.persistenceRevision;
+      _scheduleDeviceChat();
       final binding = assistant.roleplayBinding;
       if (!identical(roleplay, binding)) {
         roleplay = binding;
@@ -3268,6 +3280,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
                   : {'agent_id': s.id, 'status': 'closed'},
           ],
         };
+      case 'get_device_state' ||
+          'set_device_screen' ||
+          'set_device_audio' ||
+          'set_device_haptic':
+        return _executeDeviceTool(sourceId ?? 'main', name, args);
       default:
         throw StateError('Unknown workspace tool');
     }
@@ -3275,6 +3292,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _detachDeviceChat();
     _timerTick?.cancel();
     for (final timer in _timers.values) {
       timer.finishWaits();
@@ -3340,6 +3358,8 @@ const _batchAgentIds = {
   'minItems': 1,
   'maxItems': 100,
 };
+
+final _allTools = [..._tools, ..._deviceControlTools];
 
 final _tools = [
   _tool(

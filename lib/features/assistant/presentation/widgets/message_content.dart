@@ -278,28 +278,26 @@ class _ChatUserTextState extends State<_ChatUserText> {
 
   @override
   Widget build(BuildContext context) {
-    if (_segments.length == 1) {
+    if (_segments.length == 1 || ChatContentScope.maybeOf(context) == null) {
       return EmptyLineSelection(
         child: Text(widget.content, style: widget.style),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var index = 0; index < _segments.length; index++)
-          RepaintBoundary(
-            key: ValueKey('ai-user-text-${widget.messageId}-$index'),
-            child: EmptyLineSelection(
-              child: Text(
-                index < _segments.length - 1 && _segments[index].endsWith('\r')
-                    ? _segments[index].substring(0, _segments[index].length - 1)
-                    : _segments[index],
-                style: widget.style,
-              ),
-            ),
+    return ChatContentWindow(
+      childCount: _segments.length,
+      revision: widget.content.hashCode,
+      storageId: ('chat-text', widget.messageId),
+      itemBuilder: (context, index) => RepaintBoundary(
+        key: ValueKey('ai-user-text-${widget.messageId}-$index'),
+        child: EmptyLineSelection(
+          child: Text(
+            index < _segments.length - 1 && _segments[index].endsWith('\r')
+                ? _segments[index].substring(0, _segments[index].length - 1)
+                : _segments[index],
+            style: widget.style,
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -1095,7 +1093,7 @@ class _SpeechReplyCardState extends State<SpeechReplyCard> {
               Icon(
                 Symbols.record_voice_over_rounded,
                 size: 16,
-                fill: 1,
+                fill: 0,
                 color: accent,
               ),
               Expanded(
@@ -1187,7 +1185,7 @@ class _SpeechReplyCardState extends State<SpeechReplyCard> {
                             playing
                                 ? Symbols.brand_awareness_rounded
                                 : Symbols.volume_up_rounded,
-                            fill: playing ? 1 : 0,
+                            fill: 0,
                             size: 18,
                             color: playing
                                 ? theme.materialColors.onPrimary

@@ -12,7 +12,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/navigation/provider.dart';
-import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
@@ -24,6 +23,8 @@ import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_transition.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
+import '../../../devices/state/lan_connection.dart';
+import '../../../speech/data/lan_device_audio_bridge.dart';
 import '../../../speech/data/speech_aec3.dart';
 import '../../../speech/domain/speech_model.dart';
 import '../../../speech/domain/speech_reply_text.dart';
@@ -36,6 +37,7 @@ import '../../state/provider.dart';
 import '../widgets/agent_message_source.dart';
 import '../widgets/chat_bottom_fade.dart';
 import '../widgets/chat_composer.dart';
+import '../widgets/chat_content_window.dart';
 import '../widgets/chat_history_selection.dart';
 import '../widgets/chat_history_window.dart';
 import '../widgets/conversation_scroll_controller.dart';
@@ -93,6 +95,13 @@ class _AssistantPageState extends State<AssistantPage> {
   int _scrollToEndVersion = 0;
   List<AiImageAttachment> _attachments = const [];
   String? _lastAutoReadMessageId;
+  StreamSubscription<String>? _lanVoiceActionSub;
+  LanConnection? _lanConnection;
+  VoidCallback? _onLanVoiceToggle;
+  VoidCallback? _onLanVoiceStop;
+  String? _lastPushedLanVoiceState;
+  String? _lastPushedLanMicMode;
+  String? _lastPushedLanSubtitle;
   bool _autoReadInitialized = false;
   bool _continuousStartPending = false;
   bool _continuousErrorBlocked = false;
@@ -105,6 +114,7 @@ class _AssistantPageState extends State<AssistantPage> {
   int? _lastIdleTimeoutSeconds;
   double? _continuousSilenceSeconds;
   double? _continuousMicGain;
+  bool? _continuousDenoise;
   final _messageViews = <String, (AiMessage, AppTheme, Widget)>{};
 
   Widget _messageView(AiMessage message, AppTheme theme) {
@@ -214,6 +224,7 @@ class _AssistantPageState extends State<AssistantPage> {
 
   @override
   void dispose() {
+    _lanVoiceActionSub?.cancel();
     _playbackCooldownTimer?.cancel();
     _wakeIdleTimer?.cancel();
     final speech = _speech;
@@ -252,6 +263,7 @@ class _AssistantPageState extends State<AssistantPage> {
     final (:text, :error) = await speech.startRecording(
       _speechConversation,
       modelId: modelId,
+      denoise: context.read<AiAssistantProvider>().speechRecognitionDenoise,
       onPartial: updateInput,
     );
     if (!mounted ||
@@ -343,8 +355,10 @@ class _AssistantPageState extends State<AssistantPage> {
     var activeStart = false;
     final silenceSeconds = assistant.speechSendSilenceSeconds;
     final micGain = assistant.speechMicGain;
+    final denoise = assistant.speechRecognitionDenoise;
     _continuousSilenceSeconds = silenceSeconds;
     _continuousMicGain = micGain;
+    _continuousDenoise = denoise;
     final error = await () async {
       try {
         activeStart = true;
@@ -354,6 +368,7 @@ class _AssistantPageState extends State<AssistantPage> {
           allowDuringPlayback: assistant.speechVoiceInterrupt,
           silenceSeconds: silenceSeconds,
           micGain: micGain,
+          denoise: denoise,
           onPartial: (partial) {
             if (!mounted) return;
             final current = context.read<AiAssistantProvider>();
@@ -395,10 +410,14 @@ class _AssistantPageState extends State<AssistantPage> {
                 return;
               }
               final minLength = current.speechMinTriggerLength;
+              final effectiveLength = partial
+                  .replaceAll(RegExp(r'[\s\p{P}\p{S}]', unicode: true), '')
+                  .runes
+                  .length;
               if (playingText == null) {
                 if (current.busy &&
                     current.speechInterruptStopsGeneration &&
-                    partial.trim().runes.length >= minLength) {
+                    effectiveLength >= minLength) {
                   _bargedInDuringPlayback = true;
                   current.stopGeneration();
                 }
@@ -407,7 +426,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     playingText,
                     rejectShort: true,
                   ) ||
-                  partial.trim().runes.length < minLength) {
+                  effectiveLength < minLength) {
                 return;
               } else {
                 _bargedInDuringPlayback = true;
@@ -486,11 +505,16 @@ class _AssistantPageState extends State<AssistantPage> {
                 }
                 return;
               }
-              if (isLikelyPlaybackEcho(
-                utterance,
-                echoSource,
-                rejectShort: stillPlaying && !hasAec3,
-              )) {
+              final effectiveLength = utterance
+                  .replaceAll(RegExp(r'[\s\p{P}\p{S}]', unicode: true), '')
+                  .runes
+                  .length;
+              if (effectiveLength < current.speechMinTriggerLength ||
+                  isLikelyPlaybackEcho(
+                    utterance,
+                    echoSource,
+                    rejectShort: stillPlaying && !hasAec3,
+                  )) {
                 _input.clear();
                 return;
               }
@@ -568,6 +592,7 @@ class _AssistantPageState extends State<AssistantPage> {
     }();
     if (!mounted) return;
     if (error != null) {
+      assistant.setSpeechContinuousState(paused: true, wakeActive: false);
       setState(() => _continuousErrorBlocked = true);
       showAppNotice(
         ScaffoldMessenger.of(context),
@@ -994,7 +1019,8 @@ class _AssistantPageState extends State<AssistantPage> {
       if (shouldListen) {
         if (isContinuous &&
             (_continuousSilenceSeconds != assistant.speechSendSilenceSeconds ||
-                _continuousMicGain != assistant.speechMicGain)) {
+                _continuousMicGain != assistant.speechMicGain ||
+                _continuousDenoise != assistant.speechRecognitionDenoise)) {
           scheduleMicrotask(
             () => speech.stopConversation(
               _speechConversation,
@@ -1041,6 +1067,108 @@ class _AssistantPageState extends State<AssistantPage> {
             isContinuous,
             theme,
           );
+    final workspaces = context.read<AiWorkspaceProvider?>();
+    final lanConn = context.watch<LanConnection?>();
+    final agentId =
+        workspaces?.sessions
+            .where((s) => identical(s.assistant, assistant))
+            .firstOrNull
+            ?.id ??
+        'main';
+    final recLanId = parseLanDeviceAudioId(
+      assistant.speechRecognitionHardwareId,
+    );
+    final synLanId = parseLanDeviceAudioId(
+      assistant.speechSynthesisHardwareId,
+    );
+    final connectedLanId = lanConn != null && lanConn.connected
+        ? lanConn.device?.id
+        : null;
+    final isBoundToConnectedLan =
+        connectedLanId != null &&
+        (recLanId == connectedLanId || synLanId == connectedLanId);
+    if (!identical(_lanConnection, lanConn)) {
+      _lanVoiceActionSub?.cancel();
+      _lanConnection = lanConn;
+      _lanVoiceActionSub = lanConn?.voiceActions.listen((action) {
+        if (!mounted) return;
+        if (action == 'toggle') {
+          _onLanVoiceToggle?.call();
+        } else if (action == 'stop') {
+          _onLanVoiceStop?.call();
+        }
+      });
+    }
+    if (isBoundToConnectedLan && speech != null && canKeepRecording) {
+      _onLanVoiceToggle = () => _handleLanVoiceToggle(
+        speech,
+        assistant,
+        phase,
+        hasPlayback,
+        isContinuous,
+      );
+      _onLanVoiceStop = () => _handleLanVoiceStop(
+        speech,
+        assistant,
+        phase,
+        hasPlayback,
+      );
+    } else {
+      _onLanVoiceToggle = null;
+      _onLanVoiceStop = null;
+    }
+
+    final hasWakeWords = assistant.speechWakeWords.isNotEmpty;
+    final standby = hasWakeWords && !assistant.speechWakeActive;
+    final paused =
+        assistant.speechContinuousPaused || _continuousErrorBlocked;
+    if (isBoundToConnectedLan) {
+      final latest = messages.lastOrNull;
+      final companionSubtitle = latest?.role == 'assistant'
+          ? parseSpeechReply(latest!.content).speech ?? ''
+          : '';
+      final wireState = hasPlayback
+          ? 'speaking'
+          : assistant.busy
+          ? 'thinking'
+          : assistant.speechContinuousRecognition
+          ? (paused
+                ? 'muted'
+                : standby
+                ? 'standby'
+                : 'listening')
+          : (phase == .recording ? 'listening' : 'muted');
+      final micMode = switch ((voiceButton != null, assistant.speechContinuousRecognition)) {
+        (false, _) => 'disabled',
+        (true, true) => paused ? 'idle' : standby ? 'standby' : 'listening',
+        (true, false) => switch (isContinuous ? null : phase) {
+          .recording => 'recording',
+          .starting || .transcribing => 'working',
+          null => canRecord ? 'idle' : 'disabled',
+        },
+      };
+      if (wireState != _lastPushedLanVoiceState ||
+          micMode != _lastPushedLanMicMode ||
+          companionSubtitle != _lastPushedLanSubtitle) {
+        _lastPushedLanVoiceState = wireState;
+        _lastPushedLanMicMode = micMode;
+        _lastPushedLanSubtitle = companionSubtitle;
+        final agentTitle = workspaces?.find(agentId)?.title ?? 'AI';
+        scheduleMicrotask(() {
+          if (!mounted) return;
+          lanConn?.sendVoiceState(
+            state: wireState,
+            micMode: micMode,
+            agentName: agentTitle,
+            subtitle: companionSubtitle,
+          );
+        });
+      }
+    } else {
+      _lastPushedLanVoiceState = null;
+      _lastPushedLanMicMode = null;
+      _lastPushedLanSubtitle = null;
+    }
 
     return ClipRRect(
       borderRadius: const BorderRadius.only(topLeft: Radius.circular(10)),
@@ -1077,7 +1205,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                       false) ||
                                   (_historyWindow
                                           .currentState
-                                          ?.hasUnloadedContent ??
+                                          ?.hasUnloadedSelectionContent ??
                                       false),
                               child: NotificationListener<Notification>(
                                 key: PageStorageKey(
@@ -1240,6 +1368,77 @@ class _AssistantPageState extends State<AssistantPage> {
     );
   }
 
+  void _handleLanVoiceToggle(
+    SpeechProvider speech,
+    AiAssistantProvider assistant,
+    SpeechCapturePhase? phase,
+    bool hasPlayback,
+    bool isContinuous,
+  ) {
+    if (assistant.speechContinuousRecognition) {
+      final hasWakeWords = assistant.speechWakeWords.isNotEmpty;
+      final standby = hasWakeWords && !assistant.speechWakeActive;
+      final paused =
+          assistant.speechContinuousPaused || _continuousErrorBlocked;
+      if (hasPlayback && !isContinuous) {
+        _playbackCooldownTimer?.cancel();
+        _inPlaybackCooldown = false;
+        _wasPlaying = false;
+        speech.stopConversation(_speechConversation, kind: .synthesis);
+        setState(() => _continuousErrorBlocked = false);
+        assistant.setSpeechContinuousState(paused: false, wakeActive: true);
+        _resetWakeIdleTimer();
+        return;
+      }
+      if (paused) {
+        setState(() => _continuousErrorBlocked = false);
+        assistant.setSpeechContinuousState(
+          paused: false,
+          wakeActive: !hasWakeWords,
+        );
+        if (!hasWakeWords) _resetWakeIdleTimer();
+        return;
+      }
+      if (standby) {
+        assistant.setSpeechContinuousState(wakeActive: true);
+        _resetWakeIdleTimer();
+        return;
+      }
+      _wakeIdleTimer?.cancel();
+      assistant.setSpeechContinuousState(paused: true, wakeActive: false);
+      speech.stopConversation(_speechConversation, kind: .recognition);
+      return;
+    }
+    if (phase == .recording) {
+      speech.finishRecording(_speechConversation);
+    } else if (phase == null && !speech.busy) {
+      unawaited(_transcribe(speech));
+    }
+  }
+
+  void _handleLanVoiceStop(
+    SpeechProvider speech,
+    AiAssistantProvider assistant,
+    SpeechCapturePhase? phase,
+    bool hasPlayback,
+  ) {
+    if (hasPlayback) {
+      _playbackCooldownTimer?.cancel();
+      _inPlaybackCooldown = false;
+      _wasPlaying = false;
+      speech.stopConversation(_speechConversation, kind: .synthesis);
+    }
+    if (assistant.speechContinuousRecognition) {
+      _wakeIdleTimer?.cancel();
+      assistant.setSpeechContinuousState(paused: true, wakeActive: false);
+      speech.stopConversation(_speechConversation, kind: .recognition);
+      return;
+    }
+    if (phase != null) {
+      speech.stopConversation(_speechConversation, kind: .recognition);
+    }
+  }
+
   Widget _voiceButton(
     SpeechProvider speech,
     AiAssistantProvider assistant,
@@ -1335,7 +1534,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 height: 30,
                 child: Icon(
                   paused ? Symbols.mic_rounded : Symbols.graphic_eq_rounded,
-                  fill: paused ? 1 : 0,
+                  fill: 0,
                   size: 19,
                   color: directListening
                       ? theme.materialColors.onError
@@ -1390,7 +1589,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 .starting || .transcribing => Symbols.hourglass_top_rounded,
                 null => Symbols.mic_rounded,
               },
-              fill: manualPhase == null || manualPhase == .recording ? 1 : 0,
+              fill: 0,
               size: 19,
               color: manualRecording
                   ? theme.materialColors.onError
@@ -1574,13 +1773,37 @@ class _MessageViewState extends State<_MessageView> {
   bool _detailsFocused = false;
   bool _detailsRestored = false;
   bool _userBubbleHasOverflow = false;
-  ScrollController? _userBubbleScrollController;
+  ConversationScrollController? _userBubbleScrollController;
+  ChatContentRegistry? _bubbleRegistry;
+  ChatContentRegistry? _historyRegistry;
 
-  ScrollController _ensureUserBubbleScrollController() =>
-      _userBubbleScrollController ??= ScrollController();
+  ConversationScrollController _ensureUserBubbleScrollController() =>
+      _userBubbleScrollController ??= ConversationScrollController(startAtEnd: false);
+
+  /// 长气泡跟踪自己的阅读位置，不把内部文字的补载位移传给历史列表。
+  Widget _windowBubbleContent(Widget child) {
+    final registry = _bubbleRegistry ??= ChatContentRegistry(
+      controller: _ensureUserBubbleScrollController(),
+      followsLatest: () => false,
+      hasSelection: () => _historyRegistry?.hasSelection() ?? false,
+      storageId: ('user-bubble', widget.message.id),
+      onChanged: () {
+        final registry = _bubbleRegistry;
+        if (registry == null) return;
+        registry.controller.hasUnloadedBefore = registry.hasEarlier;
+        registry.controller.hasUnloadedAfter = registry.hasLater;
+      },
+    );
+    _historyRegistry?.registerBubble(registry);
+    return ChatContentScope(state: registry, child: child);
+  }
 
   @override
   void dispose() {
+    if (_bubbleRegistry case final registry?) {
+      _historyRegistry?.unregisterBubble(registry);
+      registry.dispose();
+    }
     _userBubbleScrollController?.dispose();
     super.dispose();
   }
@@ -1588,6 +1811,14 @@ class _MessageViewState extends State<_MessageView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final history = ChatContentScope.maybeOf(context);
+    if (!identical(history, _historyRegistry)) {
+      if (_bubbleRegistry case final registry?) {
+        _historyRegistry?.unregisterBubble(registry);
+        history?.registerBubble(registry);
+      }
+      _historyRegistry = history;
+    }
     if (_detailsRestored) return;
     _detailsRestored = true;
     _detailsExpanded =
@@ -1693,74 +1924,105 @@ class _MessageViewState extends State<_MessageView> {
           ),
       ],
     );
+    // 即使每个字符独占一行也放得下时，短消息不创建内层滚动视口。
+    final needsBubbleViewport = isUser &&
+        (message.attachments.isNotEmpty || message.toolName == 'agent_message' ||
+            (message.content.length + 1) * MediaQuery.textScalerOf(context).scale(14) * 1.5 > _maxUserBubbleHeight);
+    Widget buildBubble({bool isSingleLine = false}) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: isUser ? widget.theme.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(isSingleLine ? 999 : 10),
+      ),
+      child: needsBubbleViewport
+          ? Padding(
+              padding: EdgeInsets.symmetric(vertical: verticalPadding),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: _maxUserBubbleHeight,
+                ),
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (notification) {
+                    final overflow = notification.metrics.maxScrollExtent > 0;
+                    if (overflow != _userBubbleHasOverflow) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && overflow != _userBubbleHasOverflow) {
+                          setState(() => _userBubbleHasOverflow = overflow);
+                        }
+                      });
+                    }
+                    return false;
+                  },
+                  child: ScrollbarTheme(
+                    data: ScrollbarTheme.of(context).copyWith(
+                      crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                    ),
+                    child: Scrollbar(
+                      controller: _ensureUserBubbleScrollController(),
+                      child: SingleChildScrollView(
+                        key: ValueKey('ai-user-bubble-scroll-${message.id}'),
+                        controller: _ensureUserBubbleScrollController(),
+                        padding: EdgeInsets.only(
+                          left: horizontalPadding,
+                          right: _userBubbleHasOverflow
+                              ? 24.0
+                              : horizontalPadding,
+                        ),
+                        child: ChatMessageBody.usesContentSegments(message)
+                            ? _windowBubbleContent(bubbleContent)
+                            : bubbleContent,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: verticalPadding,
+              ),
+              child: bubbleContent,
+            ),
+    );
     final messageContent = Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: isUser ? widget.theme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: isUser
-              ? Padding(
-                  padding: EdgeInsets.symmetric(vertical: verticalPadding),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxHeight: _maxUserBubbleHeight,
-                    ),
-                    child: SelectionArea(
-                      contextMenuBuilder: AppTextSelectionMenu.buildRegion,
-                      child: NotificationListener<ScrollMetricsNotification>(
-                        onNotification: (notification) {
-                          final overflow =
-                              notification.metrics.maxScrollExtent > 0;
-                          if (overflow != _userBubbleHasOverflow) {
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted &&
-                                  overflow != _userBubbleHasOverflow) {
-                                setState(
-                                  () => _userBubbleHasOverflow = overflow,
-                                );
-                              }
-                            });
-                          }
-                          return false;
-                        },
-                        child: ScrollbarTheme(
-                          data: ScrollbarTheme.of(context).copyWith(
-                            crossAxisMargin:
-                                AppScrollBehavior.scrollbarEdgeInset,
-                          ),
-                          child: Scrollbar(
-                            controller: _ensureUserBubbleScrollController(),
-                            child: SingleChildScrollView(
-                              key: ValueKey(
-                                'ai-user-bubble-scroll-${message.id}',
+        child:
+            isUser &&
+                message.attachments.isEmpty &&
+                message.toolName != 'agent_message' &&
+                !needsBubbleViewport
+            ? LayoutBuilder(
+                builder: (context, constraints) {
+                  var isSingleLine = false;
+                  if (!message.content.contains('\n')) {
+                    final painter =
+                        TextPainter(
+                          text: TextSpan(
+                            text: message.content,
+                            style: DefaultTextStyle.of(context).style.merge(
+                              TextStyle(
+                                color: widget.theme.textColorPrimary,
+                                fontSize: 14,
+                                height: 1.5,
                               ),
-                              controller: _ensureUserBubbleScrollController(),
-                              padding: EdgeInsets.only(
-                                left: horizontalPadding,
-                                right: _userBubbleHasOverflow
-                                    ? 24.0
-                                    : horizontalPadding,
-                              ),
-                              child: bubbleContent,
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              : Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: horizontalPadding,
-                    vertical: verticalPadding,
-                  ),
-                  child: bubbleContent,
-                ),
-        ),
+                          textDirection: Directionality.of(context),
+                          textScaler: MediaQuery.textScalerOf(context),
+                          locale: Localizations.maybeLocaleOf(context),
+                        )..layout(
+                          maxWidth: (constraints.maxWidth - horizontalPadding * 2)
+                              .clamp(0.0, double.infinity),
+                        );
+                    isSingleLine = painter.computeLineMetrics().length <= 1;
+                    painter.dispose();
+                  }
+                  return buildBubble(isSingleLine: isSingleLine);
+                },
+              )
+            : buildBubble(),
       ),
     );
     final content = Semantics(
@@ -1949,7 +2211,7 @@ class _MessageViewState extends State<_MessageView> {
               children: [
                 Icon(
                   Symbols.error_outline_rounded,
-                  fill: 1,
+                  fill: 0,
                   size: 16,
                   color: Theme.of(context).colorScheme.error,
                 ),

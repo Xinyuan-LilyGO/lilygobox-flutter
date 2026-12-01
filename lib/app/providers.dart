@@ -24,6 +24,7 @@ import '../features/assistant/state/provider.dart';
 import '../features/devices/data/pairing_store.dart';
 import '../features/devices/state/lan_connection.dart';
 import '../features/devices/state/manager_provider.dart';
+import '../features/speech/data/lan_device_audio_bridge.dart';
 import '../features/speech/data/speech_audio_output.dart';
 import '../features/speech/data/speech_engine.dart';
 import '../features/speech/data/speech_model_store.dart';
@@ -170,6 +171,8 @@ class _AppProvidersState extends State<AppProviders>
               pairingStore: pairingStore,
               clientIdProvider: pairingStore.getClientId,
             );
+            LanDeviceAudioBridge.instance.attach(connection, devices);
+            _workspaces?.attachDeviceConnection(connection, devices);
             unawaited(
               connection.restorePairings(
                 devices.addedDevices.map(devices.lanDevice).whereType(),

@@ -218,6 +218,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final installer = _installer;
     if (installer == null || _installing) return;
     final windowProvider = context.read<WindowProvider>();
+    final languageCode = Localizations.localeOf(context).languageCode;
     setState(() => _installing = true);
     Future<void> Function()? cancelLaunch;
     try {
@@ -229,7 +230,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             );
           }
           cancelLaunch = await const AppUpdateService()
-              .launchInstallerAfterExit(installer);
+              .launchInstallerAfterExit(installer, languageCode: languageCode);
           if (!mounted) {
             throw const AppUpdateException(
               AppUpdateFailureKind.installerLaunch,

@@ -453,7 +453,7 @@ void main() {
             matching: find.byType(Icon),
           )
           .first;
-      expect(tester.widget<Icon>(deviceNavigationIcon).fill, 1);
+      expect(tester.widget<Icon>(deviceNavigationIcon).fill, 0);
       expect(find.text('个人中心'), findsOneWidget);
       expect(find.text('未登录'), findsOneWidget);
 

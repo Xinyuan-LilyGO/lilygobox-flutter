@@ -459,6 +459,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiWebReadSummary => '已读取网页内容。';
 
   @override
+  String get aiWebSearchSummary => '已搜索网页。';
+
+  @override
   String get aiDirectoryReadSummary => '已查看目录中的项目。';
 
   @override
@@ -510,6 +513,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiTurnFailed => '本轮运行失败';
+
+  @override
+  String agentDeviceReplyHttpError(int status) {
+    return '本轮回复失败（HTTP $status）';
+  }
 
   @override
   String aiRetryingRequest(int attempt, int total) {
@@ -2072,6 +2080,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiToolWeb => '访问网页';
+
+  @override
+  String get aiToolWebSearch => '搜索网页';
 
   @override
   String get aiToolList => '查看目录';
@@ -4105,6 +4116,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechEnableRecognition => '启用语音识别';
 
   @override
+  String get speechEnableDenoise => '语音降噪 (GTCRN)';
+
+  @override
   String get speechContinuousRecognition => '连续对话';
 
   @override
@@ -4254,6 +4268,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechMicrophoneError => '无法从默认麦克风录音。请检查 Windows 麦克风权限和输入设备。';
 
   @override
+  String get speechDeviceOfflineError => '无法使用所选硬件设备。请检查设备是否在线并已连接。';
+
+  @override
   String get speechNoSpeech => '未识别到语音，请重新录制。';
 
   @override
@@ -4314,13 +4331,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechHardwareHelp => '将当前电脑的麦克风与扬声器独占绑定到此智能体；绑定后其他智能体将无法使用。';
 
   @override
-  String get speechNoHardwareDevice => '无设备（禁用）';
+  String get speechNoHardwareDevice => '禁用 · 无设备';
 
   @override
   String get speechDefaultDevice => '默认设备';
 
   @override
   String get speechDefaultDeviceDescription => '跟随 Windows 系统默认音频设备。';
+
+  @override
+  String speechExternalDeviceLabel(String name) {
+    return '设备 · $name';
+  }
+
+  @override
+  String speechExternalOfflineDeviceLabel(String name) {
+    return '离线 · 设备 · $name';
+  }
 
   @override
   String get speechHardwareDeviceTitle => '硬件设备设置';
@@ -4330,14 +4357,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speechHardwareInputFieldDescription =>
-      '选择用于语音识别的输入硬件；选「无设备（禁用）」将停用麦克风，选中具体设备后将由当前智能体独占。';
+      '选择用于语音识别的输入硬件；选「禁用 · 无设备」将停用麦克风，选中具体设备后将由当前智能体独占。';
 
   @override
   String get speechHardwareOutputFieldTitle => '扬声器输出设备';
 
   @override
   String get speechHardwareOutputFieldDescription =>
-      '选择用于语音合成的输出硬件；选「无设备（禁用）」将停用扬声器播放，选中具体设备后将由当前智能体独占。';
+      '选择用于语音合成的输出硬件；选「禁用 · 无设备」将停用扬声器播放，选中具体设备后将由当前智能体独占。';
 
   @override
   String get speechNoAudioDevicesFound => '未检测到可用音频设备。';

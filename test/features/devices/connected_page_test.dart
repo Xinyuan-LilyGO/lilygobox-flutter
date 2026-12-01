@@ -434,7 +434,7 @@ void main() {
       await tester.tap(find.text(l10n.deviceInformationConnection));
       await tester.pumpAndSettle();
       for (final symbol in [Symbols.laptop, Symbols.desktop_windows]) {
-        expect(tester.widget<Icon>(find.byIcon(symbol)).fill, 1);
+        expect(tester.widget<Icon>(find.byIcon(symbol)).fill, 0);
       }
 
       expect(tester.takeException(), isNull);

@@ -381,3 +381,91 @@ class WebRtcAec3Playback {
     _lib.playStop!(_session);
   }
 }
+
+/// 面向远程局域网设备双向 PCM 流的 WebRTC AEC3 处理器（16 kHz 单声道）。
+class WebRtcAec3StreamProcessor {
+  WebRtcAec3StreamProcessor._(this._lib, this._handle, this._frameSamples)
+    : _frameBytes = _frameSamples * 2;
+
+  final WebRtcAec3Library _lib;
+  final Pointer<Void> _handle;
+  final int _frameSamples;
+  final int _frameBytes;
+  final BytesBuilder _renderPending = BytesBuilder(copy: false);
+  final BytesBuilder _capturePending = BytesBuilder(copy: false);
+  bool _closed = false;
+
+  static WebRtcAec3StreamProcessor? create({int sampleRateHz = 16000}) {
+    final lib = WebRtcAec3Library.tryLoad();
+    if (lib == null) return null;
+    final handle = lib.create(sampleRateHz, 1);
+    if (handle == nullptr) return null;
+    final frameSamples = sampleRateHz ~/ 100;
+    if (frameSamples <= 0) return null;
+    return WebRtcAec3StreamProcessor._(lib, handle, frameSamples);
+  }
+
+  void feedRenderPcm16Bytes(Uint8List pcmBytes) {
+    if (_closed || pcmBytes.isEmpty) return;
+    _renderPending.add(pcmBytes);
+    final buffered = _renderPending.takeBytes();
+    final fullFrames = buffered.length ~/ _frameBytes;
+    final consumed = fullFrames * _frameBytes;
+    if (consumed < buffered.length) {
+      _renderPending.add(Uint8List.sublistView(buffered, consumed));
+    }
+    if (fullFrames == 0) return;
+    final ptr = _lib.allocI16(_frameSamples);
+    if (ptr == nullptr) return;
+    try {
+      final nativeView = ptr.cast<Uint8>().asTypedList(_frameBytes);
+      for (var offset = 0; offset < consumed; offset += _frameBytes) {
+        nativeView.setRange(0, _frameBytes, buffered, offset);
+        _lib.processRender(_handle, ptr, _frameSamples);
+      }
+    } finally {
+      _lib.freePtr(ptr.cast<Void>());
+    }
+  }
+
+  Uint8List processCapturePcm16Bytes(Uint8List pcmBytes, {int delayMs = 40}) {
+    if (_closed || pcmBytes.isEmpty) return pcmBytes;
+    _capturePending.add(pcmBytes);
+    final buffered = _capturePending.takeBytes();
+    final fullFrames = buffered.length ~/ _frameBytes;
+    final consumed = fullFrames * _frameBytes;
+    if (consumed < buffered.length) {
+      _capturePending.add(Uint8List.sublistView(buffered, consumed));
+    }
+    if (fullFrames == 0) return Uint8List(0);
+    final inPtr = _lib.allocI16(_frameSamples);
+    final outPtr = _lib.allocI16(_frameSamples);
+    if (inPtr == nullptr || outPtr == nullptr) {
+      if (inPtr != nullptr) _lib.freePtr(inPtr.cast<Void>());
+      if (outPtr != nullptr) _lib.freePtr(outPtr.cast<Void>());
+      return Uint8List.sublistView(buffered, 0, consumed);
+    }
+    try {
+      final inView = inPtr.cast<Uint8>().asTypedList(_frameBytes);
+      final outView = outPtr.cast<Uint8>().asTypedList(_frameBytes);
+      final result = Uint8List(consumed);
+      for (var offset = 0; offset < consumed; offset += _frameBytes) {
+        inView.setRange(0, _frameBytes, buffered, offset);
+        _lib.processCapture(_handle, inPtr, outPtr, _frameSamples, delayMs);
+        result.setRange(offset, offset + _frameBytes, outView);
+      }
+      return result;
+    } finally {
+      _lib.freePtr(inPtr.cast<Void>());
+      _lib.freePtr(outPtr.cast<Void>());
+    }
+  }
+
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    _renderPending.clear();
+    _capturePending.clear();
+    _lib.destroy(_handle);
+  }
+}

@@ -25,7 +25,7 @@ class AccountAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = Icon(
       Symbols.person_rounded,
-      fill: 1,
+      fill: 0,
       size: radius * 1.3,
       color: theme.textColorSecondary,
     );

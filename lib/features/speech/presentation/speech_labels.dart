@@ -51,6 +51,7 @@ String speechErrorLabel(AppLocalizations l10n, SpeechFailureReason reason) =>
       .storage => l10n.speechStorageError,
       .engine => l10n.speechEngineError,
       .microphone => l10n.speechMicrophoneError,
+      .deviceOffline => l10n.speechDeviceOfflineError,
       .noSpeech => l10n.speechNoSpeech,
       .playback => l10n.speechPlaybackError,
     };

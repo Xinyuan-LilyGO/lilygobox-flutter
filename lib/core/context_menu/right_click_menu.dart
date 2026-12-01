@@ -565,7 +565,7 @@ class RightClickMenuBuilder {
               Icon(
                 item.icon,
                 size: _iconSize,
-                fill: 1,
+                fill: 0,
                 grade: 200,
                 opticalSize: 20,
                 weight: 300,
@@ -678,7 +678,7 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
             : Icon(
                 item.icon,
                 size: RightClickMenuBuilder._iconSize,
-                fill: 1,
+                fill: 0,
                 grade: 200,
                 opticalSize: 20,
                 weight: 300,

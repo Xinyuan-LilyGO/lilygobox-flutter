@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../domain/models.dart';
 import '../domain/reasoning.dart';
 import '../domain/web_failure.dart';
+import 'chat_completion_client.dart' show AiRequestException;
 
 abstract final class ConversationCodec {
   static Map<String, Object?> step(AiProcessingStep s) => {
@@ -51,6 +52,8 @@ abstract final class ConversationCodec {
     'protocol': m.protocol?.name,
     'status': m.status?.name,
     'error': m.requestError?.toString(),
+    if (m.requestError case AiRequestException(statusCode: final int code))
+      'errorHttpStatus': code,
     'steps': m.processingSteps.map(step).toList(),
     'retries': m.retries.map(_writeRetry).toList(),
     'attachments': [
@@ -134,7 +137,11 @@ abstract final class ConversationCodec {
       reasoningEffort: value(AiReasoningEffort.values, m['effort']),
       protocol: value(AiApiProtocol.values, m['protocol']),
       status: status(m['status']),
-      requestError: m['error'],
+      requestError: switch ((m['error'], m['errorHttpStatus'])) {
+        (final String description, final int code) =>
+          AiRequestException(description, statusCode: code),
+        _ => m['error'],
+      },
       processingSteps: [for (final s in m['steps'] as List) readStep(s as Map)],
       retries: [for (final r in m['retries'] as List) retry(r as Map)],
       attachments: [

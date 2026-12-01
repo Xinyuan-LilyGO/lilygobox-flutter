@@ -66,6 +66,7 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
     final args = widget.request.toolArguments ?? const <String, Object?>{};
     final title = switch (widget.request.toolName) {
       'read_webpage' => l10n.aiToolWeb,
+      'web_search' => l10n.aiToolWebSearch,
       'list_directory' => l10n.aiToolList,
       'read_file' => l10n.aiToolRead,
       'write_file' => l10n.aiToolWrite,
@@ -142,7 +143,7 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                       children: [
                         Icon(
                           Symbols.shield_rounded,
-                          fill: 1,
+                          fill: 0,
                           size: 20,
                           color: theme.textColorPrimary,
                         ),

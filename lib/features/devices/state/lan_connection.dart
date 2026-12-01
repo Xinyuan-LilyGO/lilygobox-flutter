@@ -23,6 +23,8 @@ enum LanConnectionPhase {
   failed,
 }
 
+typedef DeviceChatEntry = ({bool outgoing, String text, String? error});
+
 class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   LanConnection({
     this.discovery = const LanDiscovery(),
@@ -75,6 +77,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   int _controlRequestId = 0;
   bool _controlsReady = false;
   String? lastControlError;
+  String? lastDisconnectReason;
   final Map<DeviceControlField, Completer<bool>> _controlCompletions = {};
 
   /// 等待设备确认保存结果；断线或失败时返回 false，不把目标值当成成功值。
@@ -353,6 +356,17 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   DateTime? lastSeen;
   final Stopwatch _sinceReply = Stopwatch();
   WebSocket? _socket;
+  WebSocket? _audioSocket;
+  final _voiceUplink = StreamController<Uint8List>.broadcast();
+  final _voiceActions = StreamController<String>.broadcast();
+  bool agentChatSupported = false;
+  bool Function(String deviceId, String scope, String text)? onAgentChatText;
+  ({String scope, String title, bool canSend})? _chatHeader;
+  List<DeviceChatEntry> _chatEntries = const [];
+  final _chatReceipts = <int, bool>{};
+  Completer<String?>? _voiceSessionAck;
+  void Function(String action)? onVoiceAction;
+  Stream<String> get voiceActions => _voiceActions.stream;
   HttpClient? _client;
   Timer? _poll;
   Timer? _deadline;
@@ -680,6 +694,10 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   }
 
   void _close() {
+    agentChatSupported = false;
+    _chatHeader = null;
+    _chatEntries = const [];
+    _chatReceipts.clear();
     if (!(_firmwareCancelReply?.isCompleted ?? true)) {
       _firmwareCancelReply!.complete(false);
     }
@@ -689,6 +707,11 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     if (!(_firmwareInstallReply?.isCompleted ?? true)) {
       _firmwareInstallReply!.complete(false);
     }
+    if (!(_voiceSessionAck?.isCompleted ?? true)) {
+      _voiceSessionAck!.complete('offline');
+    }
+    unawaited(_audioSocket?.close());
+    _audioSocket = null;
     unawaited(_closeLocalFirmwareServer());
     _controlDebounce?.cancel();
     _controlPoll?.cancel();
@@ -728,7 +751,10 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
 
   void _fail(int generation, {String? reason}) {
     if (_disposed || generation != _generation) return;
-    if (reason != null) debugPrint('LAN connection ended: $reason');
+    if (reason != null) {
+      lastDisconnectReason = reason;
+      debugPrint('LAN connection ended: $reason');
+    }
     final wasConnected = connected;
     _close();
     phase = wasConnected
@@ -765,6 +791,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     firmwareRelease = null;
     firmwareRestartRequested = false;
     firmwareUpdateError = null;
+    lastDisconnectReason = null;
     uptimeMs = 0;
     lastSeen = null;
     phase = LanConnectionPhase.connecting;
@@ -991,8 +1018,37 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
         if (!(_firmwareCancelReply?.isCompleted ?? true)) {
           _firmwareCancelReply!.complete(false);
         }
-        firmwareUpdateError = 'Firmware cancellation unavailable in this stage';
-        _notify();
+      } else if (type == 'voice.session.ack' && connected) {
+        final ok = data['ok'] == true;
+        final error = data['error'] is String ? data['error'] as String : null;
+        if (!(_voiceSessionAck?.isCompleted ?? true)) {
+          _voiceSessionAck!.complete(ok ? null : (error ?? 'busy'));
+        }
+      } else if (type == 'agent.chat.send' && connected && agentChatSupported) {
+        final id = data['requestId'];
+        if (id is! int || id <= 0 || id > 0x7fffffff) return;
+        final scope = data['scope'];
+        final text = data['text'];
+        final accepted = _chatReceipts[id] ??=
+            scope is String &&
+            scope.isNotEmpty &&
+            scope == _chatHeader?.scope &&
+            _chatHeader?.canSend == true &&
+            text is String &&
+            text.trim().isNotEmpty &&
+            !text.contains('\u0000') &&
+            utf8.encode(text).length <= 384 &&
+            onAgentChatText?.call(device!.id, scope, text) == true;
+        if (_chatReceipts.length > 32) {
+          _chatReceipts.remove(_chatReceipts.keys.first);
+        }
+        _send({'type': 'agent.chat.result', 'requestId': id, 'ok': accepted});
+      } else if (type == 'voice.action' && connected) {
+        final action = data['action'];
+        if (action is String && action.isNotEmpty) {
+          onVoiceAction?.call(action);
+          if (!_voiceActions.isClosed) _voiceActions.add(action);
+        }
       } else if ((type == 'firmware.task.install.result' ||
               type == 'firmware.task.cancel.result') &&
           connected) {
@@ -1176,6 +1232,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
           _poll?.cancel();
           _deadline?.cancel();
           phase = LanConnectionPhase.connected;
+          agentChatSupported = data['agentChatVersion'] == 1;
           _readControlState(data);
           if (data['controlVersion'] == 1) {
             _statePoll = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -1310,11 +1367,190 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     if (busy) disconnect();
   }
 
+  Stream<Uint8List> get voiceUplinkPcm => _voiceUplink.stream;
+
+  /// 发布当前设备的聊天快照。固件按 UTF-8 字节限制标题和正文，并在 end 后换批。
+  void publishAgentChat({
+    required String scope,
+    required String title,
+    required bool canSend,
+    required Iterable<DeviceChatEntry> newestFirst,
+  }) {
+    if (!connected || !agentChatSupported) return;
+    final header = (
+      scope: scope,
+      title: _chatPreview(title, 95),
+      canSend: canSend,
+    );
+    final entries = newestFirst
+        .take(20)
+        .map(
+          (entry) => (
+            outgoing: entry.outgoing,
+            text: _chatPreview(entry.text, 384),
+            error: entry.error == null ? null : _chatPreview(entry.error!, 128),
+          ),
+        )
+        .toList()
+        .reversed
+        .toList();
+    if (header == _chatHeader && listEquals(entries, _chatEntries)) return;
+    _chatHeader = header;
+    _chatEntries = entries;
+    _send({
+      'type': 'agent.chat.begin',
+      'scope': scope,
+      'title': header.title,
+      'canSend': canSend,
+    });
+    for (final entry in entries) {
+      _send({
+        'type': 'agent.chat.entry',
+        'outgoing': entry.outgoing,
+        'text': entry.text,
+        'error': ?entry.error,
+      });
+    }
+    _send({'type': 'agent.chat.end'});
+  }
+
+  static String _chatPreview(String text, int limit) {
+    final preview = StringBuffer();
+    var bytes = 0;
+    var beforeEllipsis = 0;
+    for (final rune in text.runes) {
+      final width = rune < 0x80
+          ? 1
+          : rune < 0x800
+          ? 2
+          : rune < 0x10000
+          ? 3
+          : 4;
+      bytes += width;
+      if (bytes > limit) {
+        return '${preview.toString().substring(0, beforeEllipsis)}…';
+      }
+      preview.writeCharCode(rune < 32 && rune != 10 && rune != 9 ? 32 : rune);
+      if (bytes <= limit - 3) beforeEllipsis = preview.length;
+    }
+    return preview.toString();
+  }
+
+  Future<String?> startVoiceSession({
+    required String agentName,
+    String state = 'listening',
+  }) async {
+    final target = device;
+    if (_disposed || !connected || target == null) return 'offline';
+    if (!(_voiceSessionAck?.isCompleted ?? true)) {
+      _voiceSessionAck!.complete('superseded');
+    }
+    final ack = Completer<String?>();
+    _voiceSessionAck = ack;
+    _send({
+      'type': 'voice.session.start',
+      'agentName': agentName,
+      'state': state,
+    });
+    final error = await ack.future.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () => 'timeout',
+    );
+    if (error != null) return error;
+    final opened = await _ensureAudioSocket(target);
+    if (!opened) {
+      stopVoiceSession();
+      return 'audio_socket_failed';
+    }
+    return null;
+  }
+
+  Future<bool> _ensureAudioSocket(LanDevice target) async {
+    if (_audioSocket != null) return true;
+    final client = _client;
+    if (client == null || !connected) return false;
+    final generation = _generation;
+    try {
+      final socket = await WebSocket.connect(
+        Uri(
+          scheme: 'wss',
+          host: target.address,
+          port: target.port,
+          path: '/api/v1/audio',
+        ).toString(),
+        customClient: client,
+        compression: CompressionOptions.compressionOff,
+      );
+      if (_disposed || generation != _generation || !connected) {
+        await socket.close();
+        return false;
+      }
+      _audioSocket = socket;
+      socket.listen(
+        (message) {
+          if (message is Uint8List) {
+            _voiceUplink.add(message);
+          } else if (message is List<int>) {
+            _voiceUplink.add(Uint8List.fromList(message));
+          }
+        },
+        onError: (_) {
+          if (identical(_audioSocket, socket)) _audioSocket = null;
+        },
+        onDone: () {
+          if (identical(_audioSocket, socket)) _audioSocket = null;
+        },
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void sendVoiceState({
+    required String state,
+    String? micMode,
+    String? agentName,
+    String? subtitle,
+  }) {
+    if (_disposed || !connected) return;
+    final clipped = subtitle == null
+        ? null
+        : (subtitle.length > 260 ? '${subtitle.substring(0, 260)}…' : subtitle);
+    _send({
+      'type': 'voice.state',
+      'state': state,
+      'micMode': ?micMode,
+      'agentName': ?agentName,
+      'subtitle': ?clipped,
+    });
+  }
+
+  void sendVoiceDownlinkPcm(Uint8List pcmBytes) {
+    final socket = _audioSocket;
+    if (_disposed || !connected || socket == null || pcmBytes.isEmpty) return;
+    try {
+      socket.add(pcmBytes);
+    } catch (_) {
+      if (identical(_audioSocket, socket)) _audioSocket = null;
+    }
+  }
+
+  void stopVoiceSession() {
+    unawaited(_audioSocket?.close());
+    _audioSocket = null;
+    if (connected) {
+      _send({'type': 'voice.session.stop'});
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _stopAutoScan();
     _close();
+    unawaited(_voiceUplink.close());
+    unawaited(_voiceActions.close());
     super.dispose();
   }
 }

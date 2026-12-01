@@ -27,7 +27,7 @@ class ModelBrandIcon extends StatelessWidget {
     };
     const size = 16.0;
     if (brand == null) {
-      return Icon(Symbols.blur_on, size: size, fill: 1);
+      return Icon(Symbols.blur_on, size: size, fill: 0);
     }
     final artworkSize = brand == 'openai' ? 14.0 : size;
     final color = switch (brand) {

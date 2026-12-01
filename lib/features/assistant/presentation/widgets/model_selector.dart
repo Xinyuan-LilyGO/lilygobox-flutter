@@ -366,7 +366,12 @@ class _ModelSelectorState extends State<ModelSelector> {
                         ),
                       ],
                     )
-                  : Icon(Symbols.bolt_rounded, fill: 1, size: 19, color: color),
+                  : Icon(
+                      Symbols.bolt_rounded,
+                      fill: speed == AiProcessingSpeed.standard ? 0 : 1,
+                      size: 19,
+                      color: color,
+                    ),
             ),
           ),
         ),

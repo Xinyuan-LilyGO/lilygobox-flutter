@@ -371,5 +371,28 @@ void main() {
         '1.0.0-beta.4',
       );
     });
+
+    test('should build silent installer arguments with language and dir', () {
+      final args = AppUpdateService.buildInstallerArguments(
+        silent: true,
+        languageCode: 'zh',
+        installDirectory: r'C:\Users\Test User\Programs\LilygoBox',
+      );
+      expect(args, [
+        '/SILENT',
+        '/SP-',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/LANG=chinesesimplified',
+        r'/DIR=C:\Users\Test User\Programs\LilygoBox',
+      ]);
+      expect(
+        AppUpdateService.formatInstallerArguments(args),
+        '/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART '
+        '/LANG=chinesesimplified '
+        r'"/DIR=C:\Users\Test User\Programs\LilygoBox"',
+      );
+      expect(AppUpdateService.buildInstallerArguments(silent: false), isEmpty);
+    });
   });
 }

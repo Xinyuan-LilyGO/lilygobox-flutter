@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/files/package_transfer.dart';
+import '../data/lan_device_audio_bridge.dart';
 import '../data/speech_aec3.dart';
 import '../data/speech_audio_input.dart';
 import '../data/speech_audio_output.dart';
@@ -33,9 +34,13 @@ class SpeechProvider extends ChangeNotifier {
   final Map<String, String> _knownHardwareNames = {};
 
   List<SpeechAudioDevice> listAudioDevices(SpeechModelKind kind) {
-    final devices = WebRtcAec3Library.listAudioDevices(
-      isCapture: kind == .recognition,
-    );
+    final devices = [
+      ...WebRtcAec3Library.listAudioDevices(
+        isCapture: kind == .recognition,
+      ),
+      for (final d in LanDeviceAudioBridge.instance.availableDevices())
+        (id: d.id, name: d.name, isDefault: false),
+    ];
     var changed = false;
     for (final device in devices) {
       if (device.name.isNotEmpty &&
@@ -519,6 +524,7 @@ class SpeechProvider extends ChangeNotifier {
   Future<({String? text, SpeechFailureReason? error})> startRecording(
     SpeechConversation owner, {
     required String? modelId,
+    bool denoise = false,
     void Function(String)? onPartial,
   }) async {
     if (_disposed ||
@@ -549,6 +555,8 @@ class SpeechProvider extends ChangeNotifier {
         await playback.finished.future;
       }
       final directory = await _store.directoryFor(selected);
+      final denoiseModelPath =
+          denoise ? await _store.ensureDenoiseModel() : null;
       if (task.cancellation.isCompleted) return (text: null, error: null);
       final audio = StreamController<SpeechAudioChunk>();
       final abortRecognition = Completer<void>();
@@ -585,6 +593,7 @@ class SpeechProvider extends ChangeNotifier {
         selected.format,
         directory,
         audio.stream,
+        denoiseModelPath: denoiseModelPath,
         cancellation: Future.any<void>([
           task.cancellation.future,
           abortRecognition.future,
@@ -658,6 +667,7 @@ class SpeechProvider extends ChangeNotifier {
     bool allowDuringPlayback = false,
     double silenceSeconds = defaultSpeechSendSilenceSeconds,
     double micGain = defaultSpeechMicGain,
+    bool denoise = false,
     void Function(String)? onPartial,
     required void Function(String) onUtterance,
   }) async {
@@ -689,6 +699,8 @@ class SpeechProvider extends ChangeNotifier {
         await playback.finished.future;
       }
       final directory = await _store.directoryFor(selected);
+      final denoiseModelPath =
+          denoise ? await _store.ensureDenoiseModel() : null;
       if (task.cancellation.isCompleted) return null;
       final audio = StreamController<SpeechAudioChunk>();
       final abortRecognition = Completer<void>();
@@ -733,6 +745,7 @@ class SpeechProvider extends ChangeNotifier {
         directory,
         audio.stream,
         silenceSeconds: silenceSeconds,
+        denoiseModelPath: denoiseModelPath,
         cancellation: Future.any<void>([
           task.cancellation.future,
           abortRecognition.future,

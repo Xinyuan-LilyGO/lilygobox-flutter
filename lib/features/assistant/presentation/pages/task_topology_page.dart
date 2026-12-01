@@ -3955,7 +3955,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                                   l10n.aiTopologyAutoLayout,
                                   Symbols.grid_view_rounded,
                                   () => _autoLayout(sessions),
-                                  iconFill: 1,
+                                  iconFill: 0,
                                 ),
                               ),
                               const SizedBox(width: 4),
@@ -4059,7 +4059,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
               Icon(
                 Symbols.blur_on,
                 size: 18,
-                fill: 1,
+                fill: 0,
                 color: theme.textColorPrimary,
               ),
               const SizedBox(width: 6),
@@ -4103,7 +4103,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 17, fill: 1, grade: 200, weight: 300),
+              Icon(icon, size: 17, fill: 0, grade: 200, weight: 300),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -4674,7 +4674,7 @@ class _TaskNode extends StatelessWidget {
                     children: [
                       Icon(
                         _kindIcon(session.kind),
-                        fill: 1,
+                        fill: 0,
                         size: _taskKindIconSize,
                         color: theme.textColorTertiary,
                       ),
@@ -5026,7 +5026,7 @@ IconData _kindIcon(AiWorkspaceKind kind) => switch (kind) {
     );
   }
   if (session.status == 'unavailable') {
-    return (label: l10n.aiSelectModel, icon: Symbols.error_rounded, fill: 1);
+    return (label: l10n.aiSelectModel, icon: Symbols.error_rounded, fill: 0);
   }
   final response = session.latestProcessMessage;
   if (session.assistant.stopRequested ||
@@ -5045,14 +5045,14 @@ IconData _kindIcon(AiWorkspaceKind kind) => switch (kind) {
     return (
       label: l10n.aiWorkspaceNeedsApproval,
       icon: Symbols.safety_check_rounded,
-      fill: 1,
+      fill: 0,
     );
   }
   if (session.assistant.pendingUserInput != null) {
     return (
       label: l10n.aiWorkspaceNeedsAnswer,
       icon: Symbols.help_rounded,
-      fill: 1,
+      fill: 0,
     );
   }
   if (session.busy) {
@@ -5066,14 +5066,14 @@ IconData _kindIcon(AiWorkspaceKind kind) => switch (kind) {
     return (
       label: l10n.aiWorkspaceFailed,
       icon: Symbols.error_rounded,
-      fill: 1,
+      fill: 0,
     );
   }
   return session.assistant.messages.isEmpty
       ? (
           label: l10n.aiWorkspaceIdle,
           icon: Symbols.chat_bubble_rounded,
-          fill: 1,
+          fill: 0,
         )
       : (
           label: l10n.aiWorkspaceCompleted,
@@ -5242,7 +5242,7 @@ class _TopologyConversation extends StatelessWidget {
           children: [
             Icon(
               _kindIcon(session.kind),
-              fill: 1,
+              fill: 0,
               size: _taskKindIconSize,
               color: theme.textColorTertiary,
             ),
@@ -5284,14 +5284,20 @@ class _TopologyConversation extends StatelessWidget {
               );
               final width = math.min(
                 available,
-                math.max(speech == null ? 100.0 : 176.0, available * .4),
+                math.max(
+                  speech == null ? 100.0 : 176.0,
+                  available * (speech == null ? .4 : .68),
+                ),
               );
               final compact = width < (speech == null ? 232 : 320);
               final speechWidth = speech == null
                   ? 0.0
                   : compact
                   ? 80.0
-                  : math.min(200.0, width / 2);
+                  : math.min(
+                      444.0,
+                      math.max(0.0, width - menuGap - math.min(220.0, width / 3)),
+                    );
               final remainingWidth =
                   width - (speech == null ? 0 : speechWidth + menuGap);
               return Row(
@@ -5617,7 +5623,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                 _roleplayOpening == null
                     ? Symbols.edit_note_rounded
                     : Symbols.auto_stories_rounded,
-                fill: 1,
+                fill: 0,
               ),
               onPressed: enabled ? () => _chooseOpening(theme, binding) : null,
             ),

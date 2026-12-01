@@ -11,6 +11,7 @@ import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/data/agent_storage.dart';
+import 'package:lilygobox/features/assistant/data/chat_completion_client.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
 import 'package:lilygobox/features/assistant/domain/agent_link.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
@@ -19,9 +20,12 @@ import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 import 'package:lilygobox/features/assistant/domain/roleplay_card.dart';
 import 'package:lilygobox/features/assistant/domain/task_canvas_style.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
+import 'package:lilygobox/features/devices/data/lan_discovery.dart';
+import 'package:lilygobox/features/devices/state/lan_connection.dart';
 import 'package:lilygobox/features/speech/domain/speech_model.dart';
 
 import 'assistant_test_scope.dart';
+import '../devices/lan_connection_test.dart' show deviceTlsContext;
 
 class _WorkflowSaveFailureStorage extends AgentStorage {
   _WorkflowSaveFailureStorage() : super(path: ':memory:');
@@ -361,6 +365,145 @@ void main() {
     language.dispose();
     shell.dispose();
     split.dispose();
+  });
+
+  test('P4 exchanges chat with its bound agent across window switches and reconnects', () async {
+    const deviceId = '000000123456';
+    const audioId = 'lan-device:$deviceId';
+    final owner = await workspaces.create(
+      title: 'Owner',
+      task: 'Handle device input',
+      startImmediately: false,
+      speechBindings: emptySpeechBindings.withRecognitionHardwareId(audioId),
+    );
+    final other = await workspaces.create(
+      title: 'Other',
+      task: 'Other conversation',
+      startImmediately: false,
+      speechBindings: emptySpeechBindings.withSynthesisHardwareId(audioId),
+    );
+    workspaces.select(other.id);
+    final server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      deviceTlsContext(),
+    );
+    final connection = LanConnection();
+    final device = LanDevice(
+      id: deviceId,
+      name: 'P4',
+      address: '127.0.0.1',
+      port: server.port,
+      model: 'P4',
+    );
+    final events = StreamController<Map<String, dynamic>>();
+    final deliveredTexts = <String>[];
+    final frames = StreamIterator(events.stream);
+    late WebSocket peer;
+    server.listen((request) async {
+      final socket = await WebSocketTransformer.upgrade(request);
+      peer = socket;
+      socket.listen((raw) {
+        final frame = jsonDecode(raw as String) as Map<String, dynamic>;
+        if (frame['type'] == 'hello' || frame['type'] == 'ping') {
+          socket.add(
+            jsonEncode({
+              'v': 1,
+              'deviceId': deviceId,
+              'type': frame['type'] == 'hello' ? 'ready' : 'pong',
+              'agentChatVersion': 1,
+              'model': 'P4',
+              'firmware': 'test',
+              'uptimeMs': 1,
+            }),
+          );
+        } else if (frame['type'].toString().startsWith('agent.chat.')) {
+          if (frame['type'] == 'agent.chat.entry') deliveredTexts.add(frame['text'] as String);
+          events.add(frame);
+        }
+      });
+    });
+    Future<Map<String, dynamic>> next(String type, [String? text]) async {
+      while (await frames.moveNext().timeout(const Duration(seconds: 3),
+          onTimeout: () => throw StateError('Missing $type/$text, received $deliveredTexts'))) {
+        if (frames.current['type'] == 'agent.chat.$type' &&
+            (text == null || frames.current['text'] == text))
+          return frames.current;
+      }
+      throw StateError('Missing $type');
+    }
+
+    void send(int id, String scope) => peer.add(
+      jsonEncode({
+        'v': 1,
+        'deviceId': deviceId,
+        'type': 'agent.chat.send',
+        'requestId': id,
+        'scope': scope,
+        'text': 'from board',
+      }),
+    );
+    try {
+      workspaces.attachDeviceConnection(connection);
+      expect(await connection.connect(device), isTrue);
+      expect((await next('begin'))['scope'], owner.id);
+      routeConversation = (messages) => {
+        'content': '<speech>Spoken ${messages.lastWhere((m) => m["role"] == "user")["content"]}</speech>Desktop only',
+      };
+      await owner.assistant.sendMessage('from desktop');
+      expect((await next('entry', 'from desktop'))['outgoing'], isTrue);
+      expect((await next('entry', 'Spoken from desktop'))['outgoing'], isFalse);
+      send(1, other.id);
+      expect((await next('result'))['ok'], isFalse);
+      send(2, owner.id);
+      expect((await next('result'))['ok'], isTrue);
+      expect((await next('entry', 'from board'))['outgoing'], isTrue);
+      expect((await next('entry', 'Spoken from board'))['outgoing'], isFalse);
+      send(2, owner.id);
+      expect((await next('result'))['ok'], isTrue);
+      expect(
+        owner.assistant.messages.where((m) => m.content == 'from board'),
+        hasLength(1),
+      );
+      expect(other.assistant.messages, isEmpty);
+      connection.disconnect();
+      expect(await connection.connect(device), isTrue);
+      for (final text in ['from desktop', 'from board']) {
+        expect((await next('entry', text))['outgoing'], isTrue);
+        expect((await next('entry', 'Spoken $text'))['outgoing'], isFalse);
+      }
+      owner.assistant.workspacePreferences.setValue('language', 'zh');
+      other.assistant.restoreWorkspaceConversation({
+        ...other.assistant.snapshotWorkspaceConversation(),
+        'messages': [
+          ConversationCodec.message(const AiMessage(id: 'internal', role: 'user', content: '智能体内部消息', toolName: 'agent_message')),
+          ConversationCodec.message(const AiMessage(id: 'plain', role: 'assistant', content: '仅电脑正文')),
+          ConversationCodec.message(const AiMessage(id: 'stop', role: 'assistant', content: '', status: AiResponseStatus.stopped)),
+          for (final body in ['仅电脑正文', '<speech>部分台词</speech>仅电脑正文'])
+            ConversationCodec.message(AiMessage(
+              id: 'failed-$body', role: 'assistant', content: body,
+              requestError: const AiRequestException('private provider detail', statusCode: 400),
+            )),
+        ],
+      });
+      owner.assistant.setSpeechBindings(emptySpeechBindings);
+      await next('entry', '已停止');
+      for (final body in ['', '部分台词']) {
+        final entry = await next('entry', body);
+        expect(entry['outgoing'], isFalse);
+        expect(entry['error'], '本轮回复失败（HTTP 400）');
+      }
+      await next('end');
+      expect(deliveredTexts.toSet(), {
+        'from desktop', 'Spoken from desktop', 'from board', 'Spoken from board',
+        '已停止', '', '部分台词',
+      });
+    } finally {
+      connection.dispose();
+      await frames.cancel();
+      await events.close();
+      await server.close(force: true);
+    }
   });
 
   for (final (existing, revoke) in [
