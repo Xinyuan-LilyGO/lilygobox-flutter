@@ -89,10 +89,14 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
         final playing = player.play(
           BytesSource(currentWav, mimeType: 'audio/wav'),
         );
+        final renderFeed = LanDeviceAudioBridge.instance.isAec3Active
+            ? _feedCrossDeviceRenderWav(currentWav, () => cancelled || done.isCompleted)
+            : null;
         await Future.any<void>([
           stopping,
           Future.wait([playing, done.future]),
         ]);
+        await renderFeed;
         await subscription.cancel();
         subscription = null;
         if (cancelled) {
@@ -160,6 +164,15 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
           if (cancelled) break;
           final slice = Uint8List.sublistView(parsed.pcm, offset, end);
           playback.writePcm16Bytes(slice);
+          if (LanDeviceAudioBridge.instance.isAec3Active) {
+            LanDeviceAudioBridge.instance.feedRenderPcm(
+              LanDeviceAudioBridge.resampleToMono16k(
+                slice,
+                parsed.sampleRate,
+                parsed.channels,
+              ),
+            );
+          }
           writtenBytes += slice.length;
         }
       }
@@ -180,7 +193,6 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
   ) async {
     final lanConn = LanDeviceAudioBridge.instance.activeConnectionFor(deviceId);
     if (lanConn == null) return;
-    LanDeviceAudioBridge.instance.acquireAec3();
     var cancelled = false;
     unawaited(
       cancellation.then((_) {
@@ -233,7 +245,38 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
         ]);
       }
     } finally {
-      LanDeviceAudioBridge.instance.releaseAec3();
+      // Capture side owns cross-device AEC3 lifecycle.
+    }
+  }
+
+  Future<void> _feedCrossDeviceRenderWav(
+    Uint8List wav,
+    bool Function() isStopped,
+  ) async {
+    final parsed = _parseWavPcm16(wav);
+    if (parsed == null || parsed.pcm.isEmpty) return;
+    final mono16k = LanDeviceAudioBridge.resampleToMono16k(
+      parsed.pcm,
+      parsed.sampleRate,
+      parsed.channels,
+    );
+    const chunkBytes = 640; // 20ms @ 16kHz mono 16-bit
+    final watch = Stopwatch()..start();
+    var sentBytes = 0;
+    for (
+      var offset = 0;
+      offset < mono16k.length && !isStopped();
+      offset += chunkBytes
+    ) {
+      final end = math.min(offset + chunkBytes, mono16k.length);
+      final slice = Uint8List.sublistView(mono16k, offset, end);
+      LanDeviceAudioBridge.instance.feedRenderPcm(slice);
+      sentBytes += slice.length;
+      final targetMs = (sentBytes * 1000) ~/ 32000;
+      final aheadMs = targetMs - watch.elapsedMilliseconds;
+      if (aheadMs > 20) {
+        await Future<void>.delayed(Duration(milliseconds: aheadMs - 10));
+      }
     }
   }
 

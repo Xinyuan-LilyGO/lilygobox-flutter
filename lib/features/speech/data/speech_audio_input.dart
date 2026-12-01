@@ -49,10 +49,13 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
         captureDeviceId,
       );
       if (lanConn != null) {
+        final useBridgeAec3 =
+            parseLanDeviceAudioId(playbackDeviceId) != lanConn.device?.id;
         await _recordFromLanDevice(
           lanConn,
           stop: stop,
           continuous: continuous,
+          useBridgeAec3: useBridgeAec3,
           started: started,
           onAudio: onAudio,
         );
@@ -68,10 +71,12 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
           ).any((device) => device.id == captureDeviceId)) {
         throw const SpeechFailure(.microphone);
       }
+      final crossDevicePlaybackIsLan =
+          parseLanDeviceAudioId(playbackDeviceId) != null;
       final aec3 = WebRtcAec3LiveCapture.start(
         speechSampleRate,
         captureDeviceId: captureDeviceId,
-        playbackDeviceId: playbackDeviceId,
+        playbackDeviceId: crossDevicePlaybackIsLan ? null : playbackDeviceId,
       );
       if (aec3 == null &&
           captureDeviceId != null &&
@@ -79,6 +84,9 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
         throw const SpeechFailure(.microphone);
       }
       if (aec3 != null) {
+        if (crossDevicePlaybackIsLan) {
+          LanDeviceAudioBridge.instance.acquireAec3();
+        }
         try {
           var running = true;
           final done = Completer<bool>();
@@ -97,10 +105,13 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
           );
           started();
           while (running && !done.isCompleted) {
-            final pcm = aec3.readAvailablePcm();
-            if (pcm == null) {
+            final rawPcm = aec3.readAvailablePcm();
+            if (rawPcm == null) {
               throw const SpeechFailure(.microphone);
             }
+            final pcm = crossDevicePlaybackIsLan && rawPcm.isNotEmpty
+                ? LanDeviceAudioBridge.instance.processCapturePcm(rawPcm)
+                : rawPcm;
             if (pcm.isNotEmpty) {
               if (continuous) {
                 onAudio((
@@ -130,6 +141,9 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
           }
           return;
         } finally {
+          if (crossDevicePlaybackIsLan) {
+            LanDeviceAudioBridge.instance.releaseAec3();
+          }
           limit?.cancel();
           aec3.close();
         }
@@ -211,10 +225,13 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
     LanConnection lanConn, {
     required Future<bool> stop,
     required bool continuous,
+    required bool useBridgeAec3,
     required void Function() started,
     required void Function(SpeechAudioChunk) onAudio,
   }) async {
-    LanDeviceAudioBridge.instance.acquireAec3();
+    if (useBridgeAec3) {
+      LanDeviceAudioBridge.instance.acquireAec3();
+    }
     final closed = Completer<bool>();
     final limitReached = Completer<bool>();
     StreamSubscription<Uint8List>? subscription;
@@ -230,7 +247,9 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
       subscription = lanConn.voiceUplinkPcm.listen(
         (pcm) {
           if (closed.isCompleted || pcm.isEmpty) return;
-          final cleaned = LanDeviceAudioBridge.instance.processCapturePcm(pcm);
+          final cleaned = useBridgeAec3
+              ? LanDeviceAudioBridge.instance.processCapturePcm(pcm)
+              : pcm;
           if (cleaned.isEmpty) return;
           if (continuous) {
             onAudio((pcm: cleaned, sampleRate: speechSampleRate, channels: 1));
@@ -266,7 +285,9 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
     } finally {
       limit?.cancel();
       await subscription?.cancel();
-      LanDeviceAudioBridge.instance.releaseAec3();
+      if (useBridgeAec3) {
+        LanDeviceAudioBridge.instance.releaseAec3();
+      }
     }
   }
 }

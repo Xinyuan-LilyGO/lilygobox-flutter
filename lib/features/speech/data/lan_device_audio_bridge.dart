@@ -73,6 +73,8 @@ class LanDeviceAudioBridge {
     return devices.values.toList();
   }
 
+  bool get isAec3Active => _aec3 != null;
+
   WebRtcAec3StreamProcessor? acquireAec3() {
     _activeUsers++;
     return _aec3 ??= WebRtcAec3StreamProcessor.create();
@@ -88,6 +90,7 @@ class LanDeviceAudioBridge {
   }
 
   void feedRenderPcm(Uint8List mono16kPcm) {
+    if (_aec3 == null) return;
     final now = DateTime.now();
     final wasIdle =
         _lastRenderAt == null || now.difference(_lastRenderAt!) > _renderTailWindow;
