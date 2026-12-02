@@ -217,7 +217,7 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
           parsed.sampleRate,
           parsed.channels,
         );
-        const chunkBytes = 640; // 20ms @ 16kHz mono 16-bit
+        const chunkBytes = 1280; // 40ms @ 16kHz mono 16-bit
         for (
           var offset = 0;
           offset < mono16k.length && !cancelled && lanConn.connected;
@@ -225,14 +225,21 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
         ) {
           final end = math.min(offset + chunkBytes, mono16k.length);
           final slice = Uint8List.sublistView(mono16k, offset, end);
+          if ((sentBytes * 1000) ~/ 32000 < watch.elapsedMilliseconds) {
+            // 句间合成停顿后重置节拍基准，避免突发灌满设备下行缓冲丢帧。
+            sentBytes = 0;
+            watch
+              ..reset()
+              ..start();
+          }
           LanDeviceAudioBridge.instance.feedRenderPcm(slice);
           lanConn.sendVoiceDownlinkPcm(slice);
           sentBytes += slice.length;
           final targetMs = (sentBytes * 1000) ~/ 32000;
           final aheadMs = targetMs - watch.elapsedMilliseconds;
-          if (aheadMs > 240) {
+          if (aheadMs > 360) {
             await Future<void>.delayed(
-              Duration(milliseconds: math.min(aheadMs - 200, 40)),
+              Duration(milliseconds: math.min(aheadMs - 320, 40)),
             );
           }
         }

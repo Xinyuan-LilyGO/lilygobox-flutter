@@ -1852,5 +1852,6 @@
   "@speechMatchaCardSubtitle": {"placeholders": {"voiceCount": {"type": "int"}}},
   "speechStreamingParaformerFormat": "流式 Paraformer（encoder + decoder）",
   "speechSenseVoiceFormat": "SenseVoice 多语高精识别",
-  "speechMatchaFormat": "Matcha + Vocoder 语音合成"
+  "speechMatchaFormat": "Matcha + Vocoder 语音合成",
+  "agentDeviceImagePlaceholder": "[图片]"
 }

@@ -94,10 +94,17 @@ extension AiWorkspaceDeviceTools on AiWorkspaceProvider {
       AiAssistantProvider? assistant, AppLocalizations l10n) sync* {
     if (assistant == null) return;
     for (final message in messages.reversed) {
-      if (message.role == 'user' &&
-          message.toolName != 'agent_message' &&
-          message.content.trim().isNotEmpty) {
-        yield (outgoing: true, text: message.content, error: null);
+      if (message.role == 'user' && message.toolName != 'agent_message') {
+        final text = message.content.trim();
+        final hasImage = message.attachments.isNotEmpty;
+        if (text.isNotEmpty || hasImage) {
+          final synced = !hasImage
+              ? message.content
+              : (text.isEmpty
+                  ? l10n.agentDeviceImagePlaceholder
+                  : '$text ${l10n.agentDeviceImagePlaceholder}');
+          yield (outgoing: true, text: synced, error: null);
+        }
       }
       if (message.role != 'assistant' || assistant.isActiveReply(message.id)) continue;
       final error = message.requestError;
@@ -256,6 +263,26 @@ extension AiWorkspaceDeviceTools on AiWorkspaceProvider {
           DeviceControlField.hapticStrength,
           (args['hapticStrength'] as num?)?.round(),
         );
+      case 'capture_device_camera':
+        final snapshot = await conn.captureCameraSnapshot();
+        if (snapshot == null) {
+          return const {
+            'ok': false,
+            'error': 'Failed to capture camera snapshot from connected device.',
+          };
+        }
+        return {
+          'ok': true,
+          'deviceId': onlineDev.id,
+          'deviceName': onlineDev.name,
+          'width': snapshot.width,
+          'height': snapshot.height,
+          '_imageAttachment': AiImageAttachment(
+            name: 'device_camera_${DateTime.now().millisecondsSinceEpoch}.jpg',
+            bytes: snapshot.bytes,
+            mimeType: 'image/jpeg',
+          ),
+        };
       default:
         throw StateError('Unknown device tool: $name');
     }
@@ -308,6 +335,12 @@ final _deviceControlTools = <Map<String, Object?>>[
       'hapticEnabled': {'type': 'boolean'},
       'hapticStrength': {'type': 'integer', 'minimum': 0, 'maximum': 100},
     },
+    const [],
+  ),
+  _tool(
+    'capture_device_camera',
+    'Capture a single photo from the connected hardware device camera and attach it to the conversation so you can see what the device sees.',
+    const {},
     const [],
   ),
 ];

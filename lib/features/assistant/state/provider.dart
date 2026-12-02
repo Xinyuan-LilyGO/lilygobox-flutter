@@ -3336,6 +3336,7 @@ class AiAssistantProvider extends ChangeNotifier {
           role: 'assistant',
           content: prefix + content,
           continuesReply: index >= 0 && _messages[index].continuesReply,
+          attachments: index >= 0 ? _messages[index].attachments : const [],
         ),
       );
       if (index < 0) {
@@ -3676,6 +3677,7 @@ class AiAssistantProvider extends ChangeNotifier {
             },
         ],
       });
+      final capturedImages = <AiImageAttachment>[];
       for (final call in calls) {
         if (_stopRequested || _disposed) {
           _appendHistory({
@@ -3814,7 +3816,7 @@ class AiAssistantProvider extends ChangeNotifier {
             );
             final operation = workspaceToolHandler!(call.name, call.arguments);
             final abort = _abortRequest?.future;
-            result = jsonEncode(
+            final rawMap = Map<String, Object?>.from(
               await (abort == null
                   ? operation
                   : Future.any([
@@ -3824,6 +3826,11 @@ class AiAssistantProvider extends ChangeNotifier {
                       ),
                     ])),
             );
+            if (rawMap.remove('_imageAttachment')
+                case final AiImageAttachment image) {
+              capturedImages.add(image);
+            }
+            result = jsonEncode(rawMap);
           } else if (userInputTool) {
             final request = AiUserInputRequest.fromArguments(
               _newId(),
@@ -3988,6 +3995,32 @@ class AiAssistantProvider extends ChangeNotifier {
           'role': 'tool',
           'tool_call_id': call.id,
           'content': result,
+        });
+      }
+      if (capturedImages.isNotEmpty && !_stopRequested && !_disposed) {
+        final activeIndex = _activeMessageId == null
+            ? -1
+            : _messages.indexWhere((message) => message.id == _activeMessageId);
+        final imageMessage = AiMessage(
+          id: _newId(),
+          role: 'user',
+          content: '',
+          toolName: 'capture_device_camera',
+          attachments: List.unmodifiable(capturedImages),
+          createdAt: DateTime.now(),
+        );
+        if (activeIndex >= 0) {
+          _messages.insert(activeIndex, imageMessage);
+        } else {
+          _messages.add(imageMessage);
+        }
+        _notify();
+        _appendHistory({
+          'role': 'user',
+          'content': _messageContent(
+            'Captured image from connected device camera:',
+            capturedImages,
+          ),
         });
       }
       if (!_stopRequested) {

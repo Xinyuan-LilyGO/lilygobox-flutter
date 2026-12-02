@@ -89,3 +89,8 @@ TLS 握手只发生在建立连接时，已连接后的指令和心跳共用同�
 - 两个安装标识不同但电脑名称相同的应用应保留独立记录。
 - 拒绝、超时或存储失败时，设备原有凭据和排序保持不变。
 - 普通断线和应用重启仍走已有密钥的挑战应答，不重复弹出授权确认。
+
+### 远程摄像头抓拍与局域网下行节奏
+
+- **原生摄像头抓拍**：`LanConnection.captureCameraSnapshot()` 通过设备 `GET /api/v1/camera/snapshot` 获取经 ISP 管线处理后的原生 JPEG，AI 工具 `capture_device_camera` 以纯图片独立气泡展示在用户侧并将 `[图片]` 同步回设备端。
+- **局域网语音下行节拍**：`WindowsSpeechAudioOutput._playToLanDevice` 使用 `1280` 字节（40 ms）分片发送，在句间 TTS 合成停顿后重置 `watch` 节拍基准，并将提前缓冲上限控制在 `360 ms`，避免设备端拍照恢复后 TCP 突发灌满下行缓冲。

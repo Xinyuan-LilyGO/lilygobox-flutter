@@ -4769,4 +4769,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechMatchaFormat => 'Matcha + Vocoder TTS';
+
+  @override
+  String get agentDeviceImagePlaceholder => '[Image]';
 }

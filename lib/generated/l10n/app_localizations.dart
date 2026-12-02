@@ -8217,6 +8217,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Matcha + Vocoder TTS'**
   String get speechMatchaFormat;
+
+  /// No description provided for @agentDeviceImagePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'[Image]'**
+  String get agentDeviceImagePlaceholder;
 }
 
 class _AppLocalizationsDelegate

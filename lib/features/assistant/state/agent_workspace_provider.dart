@@ -3283,7 +3283,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
       case 'get_device_state' ||
           'set_device_screen' ||
           'set_device_audio' ||
-          'set_device_haptic':
+          'set_device_haptic' ||
+          'capture_device_camera':
         return _executeDeviceTool(sourceId ?? 'main', name, args);
       default:
         throw StateError('Unknown workspace tool');

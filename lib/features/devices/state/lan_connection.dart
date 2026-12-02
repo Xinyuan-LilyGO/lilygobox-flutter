@@ -1544,6 +1544,38 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     }
   }
 
+  Future<({Uint8List bytes, int width, int height})?> captureCameraSnapshot() async {
+    final target = device;
+    final client = _client;
+    if (_disposed || !connected || target == null || client == null) {
+      return null;
+    }
+    try {
+      final request = await client
+          .getUrl(
+            Uri(
+              scheme: 'https',
+              host: target.address,
+              port: target.port,
+              path: '/api/v1/camera/snapshot',
+            ),
+          )
+          .timeout(const Duration(seconds: 6));
+      final response = await request.close().timeout(const Duration(seconds: 10));
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
+        return null;
+      }
+      final bytes = await consolidateHttpClientResponseBytes(response);
+      if (bytes.isEmpty) return null;
+      final width = int.tryParse(response.headers.value('x-image-width') ?? '') ?? 0;
+      final height = int.tryParse(response.headers.value('x-image-height') ?? '') ?? 0;
+      return (bytes: bytes, width: width, height: height);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;

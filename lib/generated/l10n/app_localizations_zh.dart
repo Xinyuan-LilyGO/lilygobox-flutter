@@ -4420,4 +4420,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speechMatchaFormat => 'Matcha + Vocoder 语音合成';
+
+  @override
+  String get agentDeviceImagePlaceholder => '[图片]';
 }

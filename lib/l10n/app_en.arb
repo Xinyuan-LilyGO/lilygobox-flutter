@@ -2271,5 +2271,6 @@
   "@speechMatchaCardSubtitle": {"placeholders": {"voiceCount": {"type": "int"}}},
   "speechStreamingParaformerFormat": "Streaming Paraformer (encoder + decoder)",
   "speechSenseVoiceFormat": "SenseVoice Multi-language ASR",
-  "speechMatchaFormat": "Matcha + Vocoder TTS"
+  "speechMatchaFormat": "Matcha + Vocoder TTS",
+  "agentDeviceImagePlaceholder": "[Image]"
 }
