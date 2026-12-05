@@ -384,85 +384,89 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                   ),
                 ),
                 if (online && !session.firmwareRestartRequested)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: session.firmwareRelease == null
-                              ? checkBackground
-                              : const Color(0xFFE8F1FF),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          session.firmwareTaskActive
-                              ? context.l10n.otaUpdating
-                              : session.firmwareRelease == null
-                              ? context.l10n.otaCheck
-                              : context.l10n.otaNewVersion,
-                          style: TextStyle(
-                            color: session.firmwareRelease == null
-                                ? theme.textColorSecondary
-                                : const Color(0xFF2878D4),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: session.firmwareRelease == null
+                                  ? checkBackground
+                                  : const Color(0xFFE8F1FF),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              session.firmwareTaskActive
+                                  ? context.l10n.otaUpdating
+                                  : session.firmwareRelease == null
+                                  ? context.l10n.otaCheck
+                                  : context.l10n.otaNewVersion,
+                              style: TextStyle(
+                                color: session.firmwareRelease == null
+                                    ? theme.textColorSecondary
+                                    : const Color(0xFF2878D4),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      AppTooltip(
-                        message: session.firmwareTaskActive
-                            ? context.l10n.otaViewStatus
-                            : session.firmwareRelease == null
-                            ? context.l10n.otaCheckTitle
-                            : context.l10n.otaDeviceTitle,
-                        child: Semantics(
-                          button: true,
-                          enabled: !_firmwareDialogOpen,
-                          label: session.firmwareRelease == null
+                        const SizedBox(width: 6),
+                        AppTooltip(
+                          message: session.firmwareTaskActive
+                              ? context.l10n.otaViewStatus
+                              : session.firmwareRelease == null
                               ? context.l10n.otaCheckTitle
                               : context.l10n.otaDeviceTitle,
-                          child: SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: MenuItemSurface(
-                              theme: theme,
-                              borderRadius: BorderRadius.circular(14),
-                              backgroundColor: session.firmwareRelease == null
-                                  ? checkBackground
-                                  : const Color(0xFF4B9AF5),
-                              foregroundColor: session.firmwareRelease == null
-                                  ? theme.iconColor
-                                  : Colors.white,
-                              hoverColor: session.firmwareRelease == null
-                                  ? theme.secondaryTextHoverColor
-                                  : const Color(0xFF367FCF),
-                              onPressed: _firmwareDialogOpen
-                                  ? null
-                                  : () => _showFirmwareUpdate(
-                                      theme,
-                                      checkForUpdate:
-                                          session.firmwareRelease == null,
-                                    ),
-                              child: Center(
-                                child: Icon(
-                                  session.firmwareTaskActive
-                                      ? Symbols.sync
-                                      : session.firmwareRelease == null
-                                      ? Symbols.refresh
-                                      : Symbols.download,
-                                  size: 18,
+                          child: Semantics(
+                            button: true,
+                            enabled: !_firmwareDialogOpen,
+                            label: session.firmwareRelease == null
+                                ? context.l10n.otaCheckTitle
+                                : context.l10n.otaDeviceTitle,
+                            child: SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: MenuItemSurface(
+                                theme: theme,
+                                borderRadius: BorderRadius.circular(14),
+                                backgroundColor: session.firmwareRelease == null
+                                    ? checkBackground
+                                    : const Color(0xFF4B9AF5),
+                                foregroundColor: session.firmwareRelease == null
+                                    ? theme.iconColor
+                                    : Colors.white,
+                                hoverColor: session.firmwareRelease == null
+                                    ? theme.secondaryTextHoverColor
+                                    : const Color(0xFF367FCF),
+                                onPressed: _firmwareDialogOpen
+                                    ? null
+                                    : () => _showFirmwareUpdate(
+                                        theme,
+                                        checkForUpdate:
+                                            session.firmwareRelease == null,
+                                      ),
+                                child: Center(
+                                  child: Icon(
+                                    session.firmwareTaskActive
+                                        ? Symbols.sync
+                                        : session.firmwareRelease == null
+                                        ? Symbols.refresh
+                                        : Symbols.download,
+                                    size: 18,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
               ],
             ),

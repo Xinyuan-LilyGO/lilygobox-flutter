@@ -89,7 +89,9 @@ class _AppShellState extends State<AppShell> {
           borderRadius: const BorderRadius.only(topLeft: Radius.circular(10)),
           clipBehavior: Clip.antiAlias,
           child: RetainedPageStack(
-            animateTransitions: false,
+            animateTransitions: true,
+            shouldAnimateTransition: (fromKey, toKey) =>
+                fromKey != AppPage.home && toKey != AppPage.home,
             activeKey: addingDevice
                 ? AppPage.addDevice
                 : deviceManagementSelected

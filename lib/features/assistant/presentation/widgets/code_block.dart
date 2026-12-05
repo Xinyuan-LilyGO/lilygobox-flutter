@@ -294,7 +294,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       controller: _scroll,
       scrollDirection: Axis.horizontal,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
         child: _MeasuredCodeWidth(
           minimumWidth: _measuredCodeWidth,
           onMeasured: (width) => _measuredCodeWidth = width,
@@ -328,7 +328,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
           behavior: const AppScrollBehavior(scrollbars: false),
           child: ClipRect(
             key: const ValueKey('ai-code-scroll-gutter'),
-            clipper: const _CodeBodyClipper(EdgeInsets.fromLTRB(12, 0, 12, 20)),
+            clipper: const _CodeBodyClipper(EdgeInsets.fromLTRB(12, 0, 12, 6)),
             child: body,
           ),
         ),
@@ -359,7 +359,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       vertical = maxHeight != null && textHeight + 12 > maxHeight;
       horizontal = textWidth > maxWidth - 12 - (vertical ? 20 : 12);
       vertical =
-          maxHeight != null && textHeight + (horizontal ? 20 : 12) > maxHeight;
+          maxHeight != null && textHeight + (horizontal ? 6 : 12) > maxHeight;
       horizontal = textWidth > maxWidth - 12 - (vertical ? 20 : 12);
     }
     if (!vertical && !horizontal) {
@@ -372,7 +372,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     final gutter = EdgeInsets.only(
       left: 12,
       right: vertical ? 20 : 12,
-      bottom: horizontal ? 20 : 12,
+      bottom: horizontal ? 6 : 12,
     );
     Widget body = Padding(
       padding: gutter,

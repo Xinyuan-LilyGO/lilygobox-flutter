@@ -5,64 +5,67 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lilygobox/features/devices/data/firmware_update_service.dart';
 
-Map<String, dynamic> manifest({String version = '2.0'}) =>
-    jsonDecode(
-          jsonEncode({
-            'kind': 'lilygobox#otaManifest',
-            'manifestVersion': version,
-            'channel': 'stable',
-            'release': {
-              'publisherId': 'lilygo',
-              'deviceId': 't-display-p4',
-              'version': '1.1.3',
-            },
-            'targets': [
-              {
-                'compatibility': {
-                  'deviceVersion': '1.0',
-                  'chips': {
-                    'main': {
-                      'model': 'esp32p4',
-                      if (version == '1.0')
-                        'revision': '1.0'
-                      else ...{
-                        'minRevision': '0.0',
-                        'maxRevision': '1.99',
-                      },
-                    },
-                    'wireless': {
-                      'model': 'esp32c6',
-                      if (version == '1.0')
-                        'revision': '0.0'
-                      else ...{
-                        'minRevision': '0.0',
-                        'maxRevision': '0.0',
-                      },
-                    },
-                  },
-                },
-                'components': {'main': 'main', 'wireless': 'wireless'},
+Map<String, dynamic> manifest({
+  String version = '2.0',
+  String deviceId = 't-display-p4',
+  String deviceVersion = '1.0',
+  String wirelessChip = 'esp32c6',
+}) => jsonDecode(
+  jsonEncode({
+    'kind': 'lilygobox#otaManifest',
+    'manifestVersion': version,
+    'channel': 'stable',
+    'release': {
+      'publisherId': 'lilygo',
+      'deviceId': deviceId,
+      'version': '1.1.3',
+    },
+    'targets': [
+      {
+        'compatibility': {
+          'deviceVersion': deviceVersion,
+          'chips': {
+            'main': {
+              'model': 'esp32p4',
+              if (version == '1.0')
+                'revision': '1.0'
+              else ...{
+                'minRevision': '0.0',
+                'maxRevision': '1.99',
               },
-            ],
-            'files': {
-              for (final role in ['main', 'wireless'])
-                role: {
-                  'chip': role == 'main' ? 'esp32p4' : 'esp32c6',
-                  'projectName': role == 'main'
-                      ? 'lilygobox-espidf'
-                      : 'network_adapter',
-                  'version': role == 'main' ? '1.1.3' : '2.12.3',
-                  'sizeBytes': 123,
-                  'hashes': {'sha256': List.filled(64, 'a').join()},
-                  if (version == '1.0')
-                    'downloadUrls': ['https://example.com/$role.bin']
-                  else
-                    'downloadUrl': 'https://example.com/$role.bin',
-                },
             },
-          }),
-        )
-        as Map<String, dynamic>;
+            'wireless': {
+              'model': wirelessChip,
+              if (version == '1.0')
+                'revision': '0.0'
+              else ...{
+                'minRevision': '0.0',
+                'maxRevision': '0.0',
+              },
+            },
+          },
+        },
+        'components': {'main': 'main', 'wireless': 'wireless'},
+      },
+    ],
+    'files': {
+      for (final role in ['main', 'wireless'])
+        role: {
+          'chip': role == 'main' ? 'esp32p4' : wirelessChip,
+          'projectName': role == 'main'
+              ? 'lilygobox-espidf'
+              : 'network_adapter',
+          'version': role == 'main' ? '1.1.3' : '2.12.3',
+          'sizeBytes': 123,
+          'hashes': {'sha256': List.filled(64, 'a').join()},
+          if (version == '1.0')
+            'downloadUrls': ['https://example.com/$role.bin']
+          else
+            'downloadUrl': 'https://example.com/$role.bin',
+        },
+    },
+  }),
+) as Map<String, dynamic>;
 
 Future<FirmwareRelease?> check(
   Map<String, dynamic> data, {
@@ -154,6 +157,8 @@ void main() {
       ('T-Display-P4', 'v2.0', 't-display-p4'),
       ('T-Display-P4-Air', '1.0', 't-display-p4-air'),
       ('T-Display-P4-Air', 'v2.0', 't-display-p4-air'),
+      ('T-Glasses-P4', '1.0', 't-glasses-p4'),
+      ('T-Glasses-P4', 'v1.0', 't-glasses-p4'),
     ]) {
       expect(
         FirmwareUpdateService.manifestUriFor(model, version).path,
@@ -164,6 +169,126 @@ void main() {
       () => FirmwareUpdateService.manifestUriFor('Other', '1.0'),
       throwsFormatException,
     );
+  });
+
+  test('T-Glasses-P4 manifest URI follows the selected release channel', () {
+    for (final channel in FirmwareReleaseChannel.values) {
+      expect(
+        FirmwareUpdateService.manifestUriFor(
+          'T-Glasses-P4',
+          'v1.0',
+          channel: channel,
+        ),
+        Uri.parse(
+          'https://github.com/Xinyuan-LilyGO/lilygobox-espidf/releases/download/'
+          'ota-${channel.value}/lilygobox-t-glasses-p4-ota-manifest-${channel.value}-v2.json',
+        ),
+      );
+    }
+    for (final version in ['', 'invalid', '1.100']) {
+      expect(
+        () => FirmwareUpdateService.manifestUriFor('T-Glasses-P4', version),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('product hardware defaults preserve the wireless coprocessor', () async {
+    for (final (model, product, board, wireless) in [
+      ('T-Display-P4', 't-display-p4', '1.0', 'esp32c6'),
+      ('T-Display-P4', 't-display-p4', '2.0', 'esp32c5'),
+      ('T-Display-P4-Air', 't-display-p4-air', '1.0', 'esp32c5'),
+      ('T-Display-P4-Air', 't-display-p4-air', '2.0', 'esp32c5'),
+      ('T-Glasses-P4', 't-glasses-p4', '1.0', 'esp32c5'),
+    ]) {
+      final release = await check(
+        manifest(
+          deviceId: product,
+          deviceVersion: board,
+          wirelessChip: wireless,
+        ),
+        model: model,
+        modelVersion: 'v$board',
+      );
+      expect(release?.mainVersion, '1.1.3', reason: '$model v$board');
+      expect(release?.wirelessVersion, '2.12.3');
+    }
+  });
+
+  group('T-Glasses-P4 manifest compatibility', () {
+    const hardware = FirmwareHardware(
+      main: FirmwareChip(model: 'esp32p4', revision: '1.0'),
+      wireless: FirmwareChip(model: 'esp32c5', revision: '0.0'),
+    );
+
+    test('selects P4 and C5 firmware with or without chip metadata', () async {
+      for (final version in ['1.0', '2.0']) {
+        for (final chips in [null, hardware]) {
+          final release = await check(
+            manifest(
+              version: version,
+              deviceId: 't-glasses-p4',
+              wirelessChip: 'esp32c5',
+            ),
+            model: 'T-Glasses-P4',
+            hardware: chips,
+          );
+          expect(release?.mainUrl, Uri.parse('https://example.com/main.bin'));
+          expect(
+            release?.wirelessUrl,
+            Uri.parse('https://example.com/wireless.bin'),
+          );
+        }
+      }
+    });
+
+    test(
+      'rejects another product even when its chips are compatible',
+      () async {
+        for (final (model, product) in [
+          ('T-Display-P4', 't-display-p4'),
+          ('T-Display-P4-Air', 't-display-p4-air'),
+        ]) {
+          await expectLater(
+            check(
+              manifest(deviceId: product, wirelessChip: 'esp32c5'),
+              model: 'T-Glasses-P4',
+            ),
+            throwsFormatException,
+          );
+          await expectLater(
+            check(
+              manifest(deviceId: 't-glasses-p4', wirelessChip: 'esp32c5'),
+              model: model,
+              hardware: hardware,
+            ),
+            throwsFormatException,
+          );
+        }
+      },
+    );
+
+    test('rejects C6 targets and mislabeled wireless files', () async {
+      for (final chips in [null, hardware]) {
+        await expectLater(
+          check(
+            manifest(deviceId: 't-glasses-p4'),
+            model: 'T-Glasses-P4',
+            hardware: chips,
+          ),
+          throwsFormatException,
+        );
+        final data = manifest(
+          deviceId: 't-glasses-p4',
+          wirelessChip: 'esp32c5',
+        );
+        data['files']['wireless']['chip'] = 'esp32c6';
+        await expectLater(
+          check(data, model: 'T-Glasses-P4', hardware: chips),
+          throwsFormatException,
+        );
+      }
+    });
   });
 
   test('v2 ranges and legacy exact manifest select the release', () async {

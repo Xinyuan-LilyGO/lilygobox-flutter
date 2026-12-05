@@ -120,9 +120,15 @@ void main() {
       ),
     );
     await tester.pumpWidget(app(true));
-    expect(find.text('75% · 22 min'), findsOneWidget);
+    expect(
+      find.text('75% · 22 min to full', findRichText: true),
+      findsOneWidget,
+    );
     await tester.pumpWidget(app(false));
-    expect(find.text('75% · 6 hr 48 min'), findsOneWidget);
+    expect(
+      find.text('75% · 6 hr 48 min remaining', findRichText: true),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
   test(
@@ -215,9 +221,8 @@ void main() {
       }
       final old = snapshot()..remove('lockTimeoutSeconds');
       expect(
-        DeviceControlState.parse(
-          old,
-        ).supports(DeviceControlField.lockTimeoutSeconds),
+        DeviceControlState.parse(old)
+            .supports(DeviceControlField.lockTimeoutSeconds),
         isFalse,
       );
     },

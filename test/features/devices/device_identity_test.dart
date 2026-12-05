@@ -74,6 +74,22 @@ void main() {
     );
   });
 
+  test('LAN model and hardware version survive discovery and storage', () {
+    for (final model in ['T-Display-P4', 'T-Display-P4-Air', 'T-Glasses-P4']) {
+      final device = LanDevice.fromJson({
+        ...record,
+        'model': model,
+        'modelVersion': 'v1.0',
+      })!;
+      expect(device.model, model);
+      expect(device.modelVersion, '1.0');
+      expect(device.modelLabel, '$model v1.0');
+      final restored = LanDevice.fromJson(device.toJson())!;
+      expect(restored.model, device.model);
+      expect(restored.modelLabel, device.modelLabel);
+    }
+  });
+
   test(
     'current device records restore without rewriting unrelated preferences',
     () async {

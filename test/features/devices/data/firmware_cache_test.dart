@@ -27,7 +27,6 @@ void main() {
       wirelessUrl: Uri.https('example.com', '/wireless'),
       wirelessSize: bytes.length,
       wirelessSha256: hash,
-      notes: const [],
     );
   });
   tearDown(() async => directory.delete(recursive: true));

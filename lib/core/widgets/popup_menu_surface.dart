@@ -52,14 +52,16 @@ class PopupMenuSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: backgroundColor ?? backgroundColorFor(theme),
-        borderRadius: borderRadius,
-        boxShadow: shadows ?? shadowsFor(theme),
+    return RepaintBoundary(
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: backgroundColor ?? backgroundColorFor(theme),
+          borderRadius: borderRadius,
+          boxShadow: shadows ?? shadowsFor(theme),
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 }

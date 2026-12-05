@@ -66,7 +66,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final information = find.byKey(const ValueKey('device-card-information'));
+      await tester.ensureVisible(information);
+      await tester.tap(information);
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ConnectedDevicePage)),
+      );
+      final connectionEntry = find.text(l10n.deviceInformationConnection);
+      await tester.ensureVisible(connectionEntry);
+      await tester.tap(connectionEntry);
+      await tester.pumpAndSettle();
       expect(find.textContaining('设备身份已变化'), findsOneWidget);
+      await tester.ensureVisible(find.text('重新配对'));
       await tester.tap(find.text('重新配对'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);

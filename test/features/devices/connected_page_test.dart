@@ -2,6 +2,7 @@
  * @Description: 验证设备详情导航、旋转确认、真实会话操作及窄窗口和大字体布局。
  */
 import 'package:lilygobox/core/l10n/delegates.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -15,7 +16,6 @@ import 'package:lilygobox/features/devices/data/firmware_update_service.dart';
 import 'package:lilygobox/features/devices/domain/discovery_service.dart';
 import 'package:lilygobox/features/devices/domain/device_control.dart';
 import 'package:lilygobox/features/devices/presentation/pages/connected_page.dart';
-import 'package:lilygobox/features/devices/presentation/widgets/device_detail_navigation.dart';
 import 'package:lilygobox/features/devices/presentation/widgets/device_page_frame.dart';
 import 'package:lilygobox/features/devices/state/lan_connection.dart';
 import 'package:lilygobox/features/devices/state/manager_provider.dart';
@@ -92,11 +92,15 @@ void main() {
   late DeviceManagerProvider devices;
   late AppNavigationProvider navigation;
   late _Session session;
+  late ValueNotifier<bool> detailView;
+  late ValueNotifier<DevicePageTitle?> detailTitle;
 
   setUp(() {
     theme = ThemeProvider()..setTheme(ThemeType.light);
     devices = DeviceManagerProvider()..addLanDevice(_device);
     navigation = AppNavigationProvider();
+    detailView = ValueNotifier(false);
+    detailTitle = ValueNotifier(null);
     session = _Session()
       ..device = _device
       ..phase = LanConnectionPhase.connected
@@ -109,6 +113,8 @@ void main() {
     devices.dispose();
     navigation.dispose();
     session.dispose();
+    detailView.dispose();
+    detailTitle.dispose();
   });
 
   Widget app({
@@ -129,37 +135,59 @@ void main() {
       localizationsDelegates: appLocalizationDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(scale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
         child: child!,
       ),
       home: Scaffold(
         backgroundColor: theme.themeData.secondary,
         body: DevicePageFrame(
           active: active,
-          pageTitle: pageTitle,
-          onBack: navigation.goHome,
+          pageTitle: pageTitle ?? detailTitle,
+          onBack: () {
+            final nested = nestedView ?? detailView;
+            if (nested.value) {
+              nested.value = false;
+            } else {
+              navigation.goHome();
+            }
+          },
           child: ConnectedDevicePage(
             active: active,
             deviceId: '001122334455',
-            pageTitle: pageTitle,
-            nestedView: nestedView,
+            pageTitle: pageTitle ?? detailTitle,
+            nestedView: nestedView ?? detailView,
           ),
         ),
       ),
     ),
   );
 
-  Future<void> select(WidgetTester tester, String tab) async {
-    await tester.tap(find.byKey(ValueKey('device-tab-$tab')));
+  Future<void> select(WidgetTester tester, String view) async {
+    while (detailView.value) {
+      await tester.tap(find.byKey(const ValueKey('device-back-home')));
+      await tester.pumpAndSettle();
+    }
+    if (view == 'control') return;
+    final information = find.byKey(const ValueKey('device-card-information'));
+    await tester.ensureVisible(information);
+    await tester.tap(information);
     await tester.pumpAndSettle();
+    if (view == 'connection') {
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ConnectedDevicePage)),
+      );
+      final connection = find.text(l10n.deviceInformationConnection);
+      await tester.ensureVisible(connection);
+      await tester.tap(connection);
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> openUpdateCheck(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1100, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(app());
+    await tester.pumpWidget(app(language: 'zh'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('device-card-information')));
     await tester.pumpAndSettle();
@@ -227,7 +255,10 @@ void main() {
         ModalRoute.of(tester.element(find.byType(AlertDialog))),
         same(route),
       );
-      expect(find.text('发现固件更新'), findsOneWidget);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(AlertDialog)),
+      );
+      expect(find.text(l10n.otaDeviceTitle), findsOneWidget);
       expect(find.textContaining('1.1.2  →  1.1.3'), findsOneWidget);
       expect(find.textContaining('无线固件版本\n'), findsNothing);
       expect(find.text('有新版本'), findsOneWidget);
@@ -483,49 +514,48 @@ void main() {
     },
   );
 
-  testWidgets('tabs show live information and preserve the connection', (
-    tester,
-  ) async {
-    await tester.pumpWidget(app());
-    await tester.pumpAndSettle();
-    expect(find.text('Screen controls'), findsOneWidget);
-    await select(tester, 'info');
-    expect(find.text('1.1.2'), findsOneWidget);
-    expect(find.text('00:11:22:33:44:55'), findsOneWidget);
-    expect(find.text('64 s'), findsOneWidget);
-    session.uptimeMs = 69000;
-    session.publish(LanConnectionPhase.connected);
-    await tester.pumpAndSettle();
-    expect(find.text('69 s'), findsOneWidget);
-    expect(
-      tester
-          .widget<DeviceDetailNavigation>(find.byType(DeviceDetailNavigation))
-          .selected,
-      DeviceDetailTab.info,
-    );
-    await select(tester, 'connection');
-    expect(find.text('192.0.2.1'), findsOneWidget);
-    expect(find.text('Connection help'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('device-help-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('open-device-help')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Refer to the instructions'), findsOneWidget);
-    final panel = tester.getRect(
-      find.byKey(const ValueKey('device-help-panel')),
-    );
-    expect(panel.width, 400);
-    expect(panel.right, 784);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('device-help-panel')), findsNothing);
-    await select(tester, 'control');
-    await select(tester, 'connection');
-    expect(find.text('Connection help'), findsNothing);
-    expect(session.disconnects, 0);
-    expect(session.connections, 0);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'detail views show live information and preserve the connection',
+    (tester) async {
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('device-card-information')),
+        findsOneWidget,
+      );
+      await select(tester, 'info');
+      expect(find.text('1.1.2'), findsOneWidget);
+      expect(find.text('00:11:22:33:44:55'), findsOneWidget);
+      expect(find.text('0 days 00:01:04'), findsOneWidget);
+      session.uptimeMs = 69000;
+      session.publish(LanConnectionPhase.connected);
+      await tester.pumpAndSettle();
+      expect(find.text('0 days 00:01:09'), findsOneWidget);
+      expect(detailTitle.value, DevicePageTitle.information);
+      await select(tester, 'connection');
+      expect(find.text('192.0.2.1'), findsOneWidget);
+      expect(find.text('Connection help'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('device-help-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('open-device-help')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Refer to the instructions'), findsOneWidget);
+      final panel = tester.getRect(
+        find.byKey(const ValueKey('device-help-panel')),
+      );
+      expect(panel.width, 400);
+      expect(panel.right, 784);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('device-help-panel')), findsNothing);
+      await select(tester, 'control');
+      await select(tester, 'connection');
+      expect(find.text('Connection help'), findsNothing);
+      expect(session.disconnects, 0);
+      expect(session.connections, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('confirmation hint is only shown while awaiting approval', (
     tester,
@@ -533,7 +563,6 @@ void main() {
     session.publish(LanConnectionPhase.connecting);
     await tester.pumpWidget(app(language: 'zh'));
     await tester.pumpAndSettle();
-    expect(find.text('正在建立连接，请稍候。'), findsOneWidget);
     expect(find.text('请在设备上允许本次连接。'), findsNothing);
     await select(tester, 'connection');
     expect(find.text('正在建立连接，请稍候。'), findsOneWidget);
@@ -564,7 +593,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-device-disconnect')));
     await tester.pumpAndSettle();
     expect(session.disconnects, 1);
-    expect(find.text('192.0.2.1'), findsNothing);
+    expect(find.text('192.0.2.1'), findsOneWidget);
     expect(find.text('Search again'), findsNothing);
     await tester.ensureVisible(find.text('Try again'));
     await tester.tap(find.text('Try again'));
@@ -575,7 +604,7 @@ void main() {
     session.publish(LanConnectionPhase.offline);
     await tester.pumpAndSettle();
     expect(find.text('1.1.2'), findsNothing);
-    expect(find.text('64 s'), findsNothing);
+    expect(find.text('0 days 00:01:04'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -605,7 +634,7 @@ void main() {
   );
 
   testWidgets(
-    'bottom navigation remains visible with long names and large text',
+    'back navigation remains visible with long names and large text',
     (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       session.device = const LanDevice(
@@ -623,13 +652,14 @@ void main() {
           await tester.pumpAndSettle();
           for (final tab in ['control', 'connection', 'info']) {
             await select(tester, tab);
-            final before = tester.getRect(find.byType(DeviceDetailNavigation));
+            final back = find.byKey(const ValueKey('device-back-home'));
+            final before = tester.getRect(back);
             await tester.drag(
               find.byType(SingleChildScrollView).first,
               const Offset(0, -900),
             );
             await tester.pumpAndSettle();
-            expect(tester.getRect(find.byType(DeviceDetailNavigation)), before);
+            expect(tester.getRect(back), before);
             expect(before.bottom, lessThanOrEqualTo(640));
             expect(tester.takeException(), isNull);
           }
@@ -637,4 +667,27 @@ void main() {
       }
     },
   );
+
+  testWidgets('T-Glasses-P4 model appears on the card and in device details', (
+    tester,
+  ) async {
+    const glasses = LanDevice(
+      id: '001122334455',
+      name: 'Desk Glasses',
+      address: '192.0.2.1',
+      port: 18464,
+      model: 'T-Glasses-P4',
+      modelVersion: '1.0',
+    );
+    devices.addLanDevice(glasses);
+    session.device = glasses;
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('T-Glasses-P4 v1.0'), findsOneWidget);
+    await select(tester, 'info');
+    expect(find.text('T-Glasses-P4'), findsOneWidget);
+    expect(find.text('Desk Glasses'), findsNWidgets(2));
+    expect(find.text('1.0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

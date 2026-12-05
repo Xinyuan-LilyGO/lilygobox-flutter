@@ -135,6 +135,13 @@ class FirmwareUpdateService {
 
   final http.Client? _client;
 
+  static String _deviceIdFor(String model) => switch (model) {
+    'T-Display-P4-Air' => 't-display-p4-air',
+    'T-Display-P4' => 't-display-p4',
+    'T-Glasses-P4' => 't-glasses-p4',
+    _ => throw const FormatException('Unsupported device model'),
+  };
+
   static Uri manifestUriFor(
     String model,
     String modelVersion, {
@@ -144,11 +151,7 @@ class FirmwareUpdateService {
     if (_chipRevision(normalizedVersion) == null) {
       throw const FormatException('Invalid device hardware version');
     }
-    final device = switch (model) {
-      'T-Display-P4-Air' => 't-display-p4-air',
-      'T-Display-P4' => 't-display-p4',
-      _ => throw const FormatException('Unsupported device model'),
-    };
+    final device = _deviceIdFor(model);
     final channelName = channel.value;
     final file = 'lilygobox-$device-ota-manifest-$channelName-v2.json';
     return Uri.parse(
@@ -468,9 +471,7 @@ class FirmwareUpdateService {
         files is! Map<String, dynamic>) {
       return null;
     }
-    final deviceId = model == 'T-Display-P4-Air'
-        ? 't-display-p4-air'
-        : 't-display-p4';
+    final deviceId = _deviceIdFor(model);
     if (release['deviceId'] != deviceId) return null;
     Map<String, dynamic>? components;
     final wirelessChip =

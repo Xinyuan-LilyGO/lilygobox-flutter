@@ -76,7 +76,7 @@ class _ModelSelectorState extends State<ModelSelector> {
   final _buttonKey = GlobalKey();
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
-  final _scroll = ScrollController();
+  ScrollController _scroll = ScrollController();
   final _selectedModelKey = GlobalKey();
   final _serviceHeaderKeys = <String, GlobalKey>{};
   bool _revealSelected = false;
@@ -167,18 +167,26 @@ class _ModelSelectorState extends State<ModelSelector> {
     if (name != _pinnedService.value) _pinnedService.value = name;
   }
 
+  void _resetScrollController(double initialOffset) {
+    _scroll.removeListener(_updatePinnedService);
+    _scroll.dispose();
+    _scroll = ScrollController(initialScrollOffset: initialOffset)
+      ..addListener(_updatePinnedService);
+  }
+
   void _positionModelList() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_menu.isOpen || !_scroll.hasClients) return;
       if (_revealSelected && _search.text.isEmpty) {
         if (_selectedTargetOffset case final target?) {
           _revealSelected = false;
-          _scroll.jumpTo(
-            target.clamp(
-              _scroll.position.minScrollExtent,
-              _scroll.position.maxScrollExtent,
-            ),
+          final clamped = target.clamp(
+            _scroll.position.minScrollExtent,
+            _scroll.position.maxScrollExtent,
           );
+          if ((_scroll.offset - clamped).abs() > 0.5) {
+            _scroll.jumpTo(clamped);
+          }
         }
       }
       _updatePinnedService();
@@ -569,6 +577,20 @@ class _ModelSelectorState extends State<ModelSelector> {
     }
     _headerOffsets = headerOffsets;
     _selectedTargetOffset = selectedTargetOffset;
+    final listMaxHeight = (MediaQuery.sizeOf(context).height * .36).clamp(
+      100.0,
+      280.0,
+    );
+    if (!_scroll.hasClients && _revealSelected && _search.text.isEmpty) {
+      final maxExtent = math.max(0.0, cursor - listMaxHeight);
+      final initialOffset = (selectedTargetOffset ?? 0.0).clamp(
+        0.0,
+        maxExtent,
+      );
+      if (_scroll.initialScrollOffset != initialOffset) {
+        _resetScrollController(initialOffset);
+      }
+    }
     _positionModelList();
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -612,23 +634,28 @@ class _ModelSelectorState extends State<ModelSelector> {
               // 菜单右侧已有 4 px 留白，总距离保持全局 6 px。
               crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
             ),
-            child: Scrollbar(
-              key: const ValueKey('ai-model-list-scrollbar'),
+            child: AppScrollDecoration(
               controller: _scroll,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(end: 14),
-                child: ScrollConfiguration(
-                  behavior: const AppScrollBehavior(scrollbars: false),
-                  child: ValueListenableBuilder<String?>(
-                    valueListenable: _pinnedService,
-                    builder: (context, name, child) => Stack(
-                      children: [
-                        child!,
-                        if (name != null)
+              builder: (context, child) => Scrollbar(
+                key: const ValueKey('ai-model-list-scrollbar'),
+                controller: _scroll,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 16),
+                  child: child,
+                ),
+              ),
+              child: ScrollConfiguration(
+                behavior: const AppScrollBehavior(scrollbars: false),
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: _pinnedService,
+                  builder: (context, name, child) => Stack(
+                    children: [
+                      child!,
+                      if (name != null)
                         Positioned(
                           top: 0,
                           left: 0,
-                          right: 0,
+                          right: 16,
                           child: IgnorePointer(
                             child: _serviceHeading(
                               name,
@@ -683,7 +710,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                                 ),
                               )
                             : SizedBox(
-                                width: (menuWidth - 28.0).clamp(
+                                width: (menuWidth - 14.0).clamp(
                                   0.0,
                                   double.infinity,
                                 ),
@@ -696,6 +723,8 @@ class _ModelSelectorState extends State<ModelSelector> {
                                   key: const ValueKey('ai-model-list-scroll'),
                                   controller: _scroll,
                                   primary: false,
+                                  itemExtentBuilder: (index, _) =>
+                                      entries[index].height,
                                   itemCount: entries.length,
                                   itemBuilder: (context, index) {
                                   final entry = entries[index];
@@ -793,7 +822,6 @@ class _ModelSelectorState extends State<ModelSelector> {
                               ),
                             ),
                       ),
-                    ),
                 ),
               ),
             ),

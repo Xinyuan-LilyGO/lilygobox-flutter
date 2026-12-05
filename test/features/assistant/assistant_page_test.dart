@@ -3352,6 +3352,14 @@ void main() {
         );
         final viewport = tester.getRect(list);
         final row = tester.getRect(selected);
+        final menuRect = tester.getRect(
+          find.byKey(const ValueKey('ai-model-menu-surface')),
+        );
+        final sbRect = tester.getRect(
+          find.byKey(const ValueKey('ai-model-list-scrollbar')),
+        );
+        expect(menuRect.right - sbRect.right, closeTo(4, .1));
+        expect(menuRect.right - row.right, closeTo(20, .1));
         final pinned = find.byKey(const ValueKey('ai-model-pinned-service'));
         expect(row.top, closeTo(tester.getRect(pinned).bottom, 1));
         expect(row.bottom, lessThanOrEqualTo(viewport.bottom));
@@ -3746,10 +3754,18 @@ void main() {
       );
       expect(menuRect.width, lessThanOrEqualTo(280));
       final scrollbar = find.byKey(const ValueKey('ai-model-list-scrollbar'));
-      final list = find.byKey(const ValueKey('ai-model-list-scroll'));
+      final content = find.descendant(
+        of: scrollbar,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Padding &&
+              w.padding ==
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        ),
+      );
       expect(tester.widget<Scrollbar>(scrollbar).thumbVisibility, isNull);
       expect(
-        tester.getRect(scrollbar).right - tester.getRect(list).right,
+        tester.getRect(scrollbar).right - tester.getRect(content).right,
         closeTo(16, .1),
       );
       expect(menuRect.right - tester.getRect(scrollbar).right, closeTo(4, .1));

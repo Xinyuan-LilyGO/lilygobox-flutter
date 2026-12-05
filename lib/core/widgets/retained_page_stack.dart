@@ -13,11 +13,13 @@ class RetainedPageStack extends StatefulWidget {
     required this.activeKey,
     this.eagerKeys = const {},
     this.animateTransitions = true,
+    this.shouldAnimateTransition,
   });
   final Map<Object, Widget> pages;
   final Object activeKey;
   final Set<Object> eagerKeys;
   final bool animateTransitions;
+  final bool Function(Object fromKey, Object toKey)? shouldAnimateTransition;
 
   @override
   State<RetainedPageStack> createState() => _RetainedPageStackState();
@@ -39,7 +41,17 @@ class _RetainedPageStackState extends State<RetainedPageStack>
     if (!widget.animateTransitions || MediaQuery.disableAnimationsOf(context)) {
       _fade.value = 1;
     } else if (oldWidget.activeKey != widget.activeKey) {
-      _fade.forward(from: 0);
+      final animate =
+          widget.shouldAnimateTransition?.call(
+            oldWidget.activeKey,
+            widget.activeKey,
+          ) ??
+          true;
+      if (animate) {
+        _fade.forward(from: 0);
+      } else {
+        _fade.value = 1;
+      }
     }
   }
 
