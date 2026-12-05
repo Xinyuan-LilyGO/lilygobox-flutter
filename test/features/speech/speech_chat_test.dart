@@ -16,6 +16,7 @@ import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/pages/page.dart';
+import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
 import 'package:lilygobox/features/assistant/state/provider.dart';
 import 'package:lilygobox/features/speech/data/speech_audio_input.dart';
 import 'package:lilygobox/features/speech/data/speech_audio_output.dart';
@@ -38,6 +39,7 @@ import 'speech_package_fixture.dart';
 class _Microphone implements SpeechAudioInput {
   Completer<void> opened = Completer<void>();
   bool available = true;
+  bool? lastEchoCancellation;
 
   @override
   Future<void> record({
@@ -45,10 +47,12 @@ class _Microphone implements SpeechAudioInput {
     required void Function() started,
     required void Function(SpeechAudioChunk) onAudio,
     bool continuous = false,
+    bool echoCancellation = true,
     String? captureDeviceId,
     String? playbackDeviceId,
   }) async {
     if (!available) throw const SpeechFailure(.microphone);
+    lastEchoCancellation = echoCancellation;
     started();
     if (!opened.isCompleted) opened.complete();
     onAudio((pcm: Uint8List(32000), sampleRate: 16000, channels: 1));
@@ -506,6 +510,18 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<Switch>(toggle(.recognition)).value, isTrue);
+    final echoCancellation = find.byKey(
+      const ValueKey('speech-chat-toggle-echo-cancellation'),
+    );
+    final denoise = find.byKey(const ValueKey('speech-chat-toggle-denoise'));
+    expect(tester.widget<Switch>(echoCancellation).value, isTrue);
+    expect(
+      tester.getTopLeft(echoCancellation).dy,
+      lessThan(tester.getTopLeft(denoise).dy),
+    );
+    await tester.tap(echoCancellation);
+    await tester.pumpAndSettle();
+    expect(assistant.speechRecognitionEchoCancellation, isFalse);
     Future<void> waitFor(bool Function() ready) async {
       for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
         await tester.runAsync(
@@ -732,6 +748,7 @@ void main() {
     engine.recognized = Completer<void>();
 
     await tapAndWait(mic, microphone.opened);
+    expect(microphone.lastEchoCancellation, isFalse);
     await waitFor(() => engine.partial.isCompleted);
     await tester.pumpAndSettle();
     expect(speech.hasCapture, isTrue);
@@ -858,6 +875,13 @@ void main() {
     expect(assistant.speechContinuousRecognition, isTrue);
     await waitFor(() => engine.continuousStarted.isCompleted);
     expect(speech.hasCapture, isTrue);
+    expect(microphone.lastEchoCancellation, isFalse);
+    microphone.opened = Completer<void>();
+    assistant.setSpeechBindings(
+      assistant.speechBindings.withRecognitionEchoCancellation(true),
+    );
+    await waitFor(() => microphone.opened.isCompleted);
+    expect(microphone.lastEchoCancellation, isTrue);
     engine.emitUtterance?.call('无关的背景对话');
     await tester.pump();
     expect(requestCount, 1);
@@ -1050,16 +1074,33 @@ void main() {
         SpeechModelFormat.kokoroMultiLanguage,
       );
       expect(await provider.import(source), isNull);
+      final recognitionSource = await speechArchiveFixture(
+        root,
+        SpeechModelFormat.bilingualZipformer.name,
+        SpeechModelFormat.bilingualZipformer,
+      );
+      expect(await provider.import(recognitionSource), isNull);
       return provider;
     }))!;
 
     final assistant = scope.provider.forkForWorkspace();
     addTearDown(assistant.dispose);
-    final tts = speech.library.models.single;
+    final workspace = AiWorkspaceProvider(assistant);
+    addTearDown(workspace.dispose);
+    await tester.runAsync(() => workspace.initialized);
+    final tts = speech.library.models.singleWhere(
+      (model) => model.kind == .synthesis,
+    );
+    final asr = speech.library.models.singleWhere(
+      (model) => model.kind == .recognition,
+    );
     assistant.setSpeechBindings(
       emptySpeechBindings
           .withVoice((modelId: tts.id, voice: 0))
           .withSynthesisHardwareId('spk-1')
+          .withRecognition(asr.id)
+          .withRecognitionHardwareId('mic-1')
+          .withIdleTimeoutSeconds(0)
           .withAutoPlay(true),
     );
 
@@ -1085,7 +1126,10 @@ void main() {
     final sending = assistant.sendMessage('你好');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    for (var i = 0; i < 100 && engine.synthesisCalls == 0; i++) {
+    for (var i = 0;
+        i < 100 &&
+            (!speaker.started.isCompleted || !microphone.opened.isCompleted);
+        i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
@@ -1104,6 +1148,21 @@ void main() {
     );
     expect(speech.hasPlayback || engine.synthesisCalls == 1, isTrue);
     expect(engine.synthesisCalls, 1);
+    expect(speaker.started.isCompleted, isTrue);
+    expect(speech.hasCapture, isTrue);
+    expect(
+      await assistant.workspaceToolHandler!('set_voice_listening_mode', {
+        'mode': 'paused',
+      }),
+      {'mode': 'paused'},
+    );
+    for (var attempt = 0; attempt < 100 && speech.hasCapture; attempt++) {
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    }
+    expect(speech.hasCapture, isFalse);
+    expect(speech.hasPlayback, isTrue);
+    expect(speaker.stopped.isCompleted, isFalse);
     expect(engine.spoken, '先说这句。');
 
     firstChunk.complete();

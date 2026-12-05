@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../domain/command_policy.dart';
+import '../domain/permissions.dart';
 
 /// 只读取应用配置目录内的用户规则，不从项目或模型参数加载可执行规则。
 class AiCommandPolicyStore {
@@ -70,10 +71,15 @@ class AiCommandPolicyStore {
     }
   }
 
-  Future<AiCommandAssessment> assess(Map<String, Object?> args) async =>
-      (await load()).assess(
-        args['executable'] as String,
-        (args['arguments'] as List).cast<String>(),
-        windows: Platform.isWindows,
-      );
+  Future<AiCommandAssessment> assess(
+    Map<String, Object?> args, {
+    required String resolvedDirectory,
+  }) async => (await load()).assess(
+    args['executable'] as String,
+    (args['arguments'] as List).cast<String>(),
+    windows: Platform.isWindows,
+    protectedWorkingDirectory:
+        isProtectedAiWritePath(args['working_directory'] as String) ||
+        isProtectedAiWritePath(resolvedDirectory),
+  );
 }

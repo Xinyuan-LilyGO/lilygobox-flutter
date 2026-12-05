@@ -261,6 +261,8 @@ class _PermissionsPanel extends StatefulWidget {
 
 enum _PermissionsPage { modes, automatic, custom }
 
+enum _SensitivePermission { all, commands, files }
+
 class _PermissionsPanelState extends State<_PermissionsPanel> {
   final _scroll = ScrollController();
   final _foldersScroll = ScrollController();
@@ -270,6 +272,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
 
   void _update({
     AiApprovalMode? mode,
+    bool? allowAllPermissions,
     bool? network,
     bool? execution,
     bool? commandNoApproval,
@@ -282,6 +285,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     widget.assistant.setPermissions(
       current.copyWith(
         mode: mode,
+        allowAllPermissions: allowAllPermissions,
         network: network,
         execution: execution,
         commandNoApproval: commandNoApproval,
@@ -418,20 +422,36 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     child: Text(title, style: AppDialogStyle.fieldTitleStyle(widget.theme)),
   );
 
-  Future<void> _confirmSensitivePermission({required bool commands}) async {
+  Future<void> _confirmSensitivePermission(
+    _SensitivePermission permission,
+  ) async {
     // 提示框可能关闭菜单，确认后通过预先捕获的 provider 更新当前权限。
     final assistant = widget.assistant;
     final theme = widget.theme;
     final l10n = context.l10n;
     final navigator = Navigator.of(context, rootNavigator: true);
-    final actionKey = commands ? 'command-no-approval' : 'full-files';
+    final (actionKey, title, description) = switch (permission) {
+      _SensitivePermission.all => (
+        'all',
+        l10n.aiPermissionAllowAllWarningTitle,
+        l10n.aiPermissionAllowAllWarningDescription,
+      ),
+      _SensitivePermission.commands => (
+        'command-no-approval',
+        l10n.aiPermissionCommandNoApprovalWarningTitle,
+        l10n.aiPermissionCommandNoApprovalWarningDescription,
+      ),
+      _SensitivePermission.files => (
+        'full-files',
+        l10n.aiPermissionFullFilesWarningTitle,
+        l10n.aiPermissionFullFilesWarningDescription,
+      ),
+    };
     final confirmed = await showDialog<bool>(
       context: navigator.context,
       builder: (dialogContext) => AppDialog(
         theme: theme,
-        title: commands
-            ? l10n.aiPermissionCommandNoApprovalWarningTitle
-            : l10n.aiPermissionFullFilesWarningTitle,
+        title: title,
         titleLeading: Icon(
           Symbols.warning_rounded,
           fill: 0,
@@ -447,9 +467,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                commands
-                    ? l10n.aiPermissionCommandNoApprovalWarningDescription
-                    : l10n.aiPermissionFullFilesWarningDescription,
+                description,
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.5,
@@ -488,8 +506,13 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     if (confirmed != true || !navigator.mounted) return;
     assistant.setPermissions(
       assistant.permissions.copyWith(
-        commandNoApproval: commands ? true : null,
-        fullFiles: commands ? null : true,
+        allowAllPermissions: permission == _SensitivePermission.all
+            ? true
+            : null,
+        commandNoApproval: permission == _SensitivePermission.commands
+            ? true
+            : null,
+        fullFiles: permission == _SensitivePermission.files ? true : null,
       ),
     );
   }
@@ -501,6 +524,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     required bool value,
     required ValueChanged<bool> onChanged,
     bool warning = false,
+    Color? activeTrackColor,
     double top = 16,
   }) {
     final theme = widget.theme;
@@ -527,6 +551,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                   controlKey: ValueKey(key),
                   theme: theme,
                   surface: theme.popupSurfaceColor,
+                  activeTrackColor: activeTrackColor,
                   value: value,
                   onChanged: onChanged,
                 ),
@@ -566,19 +591,34 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
       AiPermissionCategory.network => permissions.network,
     },
     warning: category == AiPermissionCategory.fullFiles,
-    top: category == AiPermissionCategory.execution ? 0 : 16,
     onChanged: (enabled) {
       switch (category) {
         case AiPermissionCategory.execution:
           _update(execution: enabled);
         case AiPermissionCategory.fullFiles:
           if (enabled) {
-            _confirmSensitivePermission(commands: false);
+            _confirmSensitivePermission(_SensitivePermission.files);
           } else {
             _update(fullFiles: false);
           }
         case AiPermissionCategory.network:
           _update(network: enabled);
+      }
+    },
+  );
+
+  Widget _allowAllSwitch(AiPermissions permissions) => _permissionToggle(
+    title: context.l10n.aiPermissionAllowAll,
+    description: context.l10n.aiPermissionAllowAllHelp,
+    key: 'ai-permission-all',
+    value: permissions.allowAllPermissions,
+    warning: true,
+    top: 0,
+    onChanged: (enabled) {
+      if (enabled) {
+        _confirmSensitivePermission(_SensitivePermission.all);
+      } else {
+        _update(allowAllPermissions: false);
       }
     },
   );
@@ -592,7 +632,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
         warning: true,
         onChanged: (enabled) {
           if (enabled) {
-            _confirmSensitivePermission(commands: true);
+            _confirmSensitivePermission(_SensitivePermission.commands);
           } else {
             _update(commandNoApproval: false);
           }
@@ -620,7 +660,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
             key: ValueKey(_page),
             padding: _subpage
                 ? const EdgeInsets.fromLTRB(8, 8, 4, 12)
-                : const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                : const EdgeInsets.all(8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -682,15 +722,15 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                           padding: _subpage
                               ? const EdgeInsets.only(
                                   left: 4,
-                                  right: popupMenuOptionsTrailingInset - 4,
+                                  right: popupMenuOptionsTrailingInset - 2,
                                 )
-                              : const EdgeInsets.only(
-                                  right: popupMenuOptionsTrailingInset - 4,
-                                ),
+                              : EdgeInsets.zero,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (_page == _PermissionsPage.custom)
+                                _allowAllSwitch(permissions),
                               if (_page == _PermissionsPage.modes) ...[
                                 _option(
                                   key: const ValueKey(
@@ -765,7 +805,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                     ),
                                   ),
                                 ),
-                              ] else ...[
+                              ] else if (!permissions.allowAllPermissions) ...[
                                 for (final category
                                     in AiPermissionCategory.values) ...[
                                   _capabilitySwitch(category, permissions),

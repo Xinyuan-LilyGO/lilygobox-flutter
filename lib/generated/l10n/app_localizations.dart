@@ -4038,6 +4038,18 @@ abstract class AppLocalizations {
   /// **'Allow access to all files?'**
   String get aiPermissionFullFilesWarningTitle;
 
+  /// No description provided for @aiPermissionAllowAllWarningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow all permissions?'**
+  String get aiPermissionAllowAllWarningTitle;
+
+  /// No description provided for @aiPermissionAllowAllWarningDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI will be allowed to run non-high-risk commands, access local files, and use the web without asking each time. This can expose sensitive information or change files on your computer. High-risk operations will still be blocked.'**
+  String get aiPermissionAllowAllWarningDescription;
+
   /// No description provided for @aiPermissionFullFilesWarningDescription.
   ///
   /// In en, this message translates to:
@@ -4164,6 +4176,18 @@ abstract class AppLocalizations {
   /// **'Allow access to all files'**
   String get aiPermissionFullFiles;
 
+  /// No description provided for @aiPermissionAllowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow all permissions'**
+  String get aiPermissionAllowAll;
+
+  /// No description provided for @aiPermissionAllowAllHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically allow all AI actions except high-risk operations; high-risk operations will still be blocked.'**
+  String get aiPermissionAllowAllHelp;
+
   /// No description provided for @aiPermissionFullFilesHelp.
   ///
   /// In en, this message translates to:
@@ -4260,6 +4284,18 @@ abstract class AppLocalizations {
   /// **'Contains a script or dynamic expressions whose behavior cannot be fully predicted.'**
   String get aiCommandRiskOpaqueScript;
 
+  /// No description provided for @aiCommandRiskWindowsLaunch.
+  ///
+  /// In en, this message translates to:
+  /// **'This command opens a web address through a Windows application or shell handler.'**
+  String get aiCommandRiskWindowsLaunch;
+
+  /// No description provided for @aiCommandRiskProtectedMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'This command references protected application or repository metadata.'**
+  String get aiCommandRiskProtectedMetadata;
+
   /// No description provided for @aiCommandRulePrompt.
   ///
   /// In en, this message translates to:
@@ -4275,7 +4311,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiCommandPolicyForbidden.
   ///
   /// In en, this message translates to:
-  /// **'A forbidden rule blocked this command. It was not executed.'**
+  /// **'The command policy blocked execution.'**
   String get aiCommandPolicyForbidden;
 
   /// No description provided for @aiCommandPolicyAutomaticDiskWrite.
@@ -7653,6 +7689,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable speech recognition'**
   String get speechEnableRecognition;
+
+  /// No description provided for @speechEnableEchoCancellation.
+  ///
+  /// In en, this message translates to:
+  /// **'Echo cancellation (AEC)'**
+  String get speechEnableEchoCancellation;
 
   /// No description provided for @speechEnableDenoise.
   ///

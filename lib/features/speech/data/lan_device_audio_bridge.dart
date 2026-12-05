@@ -5,6 +5,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+
 import '../../devices/state/lan_connection.dart';
 import '../../devices/state/manager_provider.dart';
 import 'speech_aec3.dart';
@@ -22,11 +24,24 @@ String? parseLanDeviceAudioId(String? hardwareId) {
 }
 
 class LanDeviceAudioBridge {
-  LanDeviceAudioBridge._();
+  LanDeviceAudioBridge._(this._now, this._createAec3);
 
-  static final LanDeviceAudioBridge instance = LanDeviceAudioBridge._();
+  @visibleForTesting
+  factory LanDeviceAudioBridge.forTesting({
+    required DateTime Function() now,
+    required WebRtcAec3StreamProcessor? Function() createAec3,
+  }) => LanDeviceAudioBridge._(now, createAec3);
+
+  static final instance = LanDeviceAudioBridge._(
+    DateTime.now,
+    WebRtcAec3StreamProcessor.create,
+  );
 
   static const _renderTailWindow = Duration(milliseconds: 1000);
+  static const _renderResetIdleGap = Duration(seconds: 30);
+
+  final DateTime Function() _now;
+  final WebRtcAec3StreamProcessor? Function() _createAec3;
 
   LanConnection? _connection;
   DeviceManagerProvider? _deviceManager;
@@ -77,7 +92,7 @@ class LanDeviceAudioBridge {
 
   WebRtcAec3StreamProcessor? acquireAec3() {
     _activeUsers++;
-    return _aec3 ??= WebRtcAec3StreamProcessor.create();
+    return _aec3 ??= _createAec3();
   }
 
   void releaseAec3() {
@@ -90,14 +105,17 @@ class LanDeviceAudioBridge {
   }
 
   void feedRenderPcm(Uint8List mono16kPcm) {
-    if (_aec3 == null) return;
-    final now = DateTime.now();
-    final wasIdle =
-        _lastRenderAt == null || now.difference(_lastRenderAt!) > _renderTailWindow;
-    if (wasIdle && _activeUsers > 0 && _lastRenderAt != null) {
-      // 重建 AEC3 实例，避免空闲期与上一轮播音的 block 计数差触发延迟估计漂移。
-      _aec3?.dispose();
-      _aec3 = WebRtcAec3StreamProcessor.create();
+    final aec3 = _aec3;
+    if (aec3 == null) return;
+    final now = _now();
+    final lastRenderAt = _lastRenderAt;
+    if (lastRenderAt != null &&
+        now.difference(lastRenderAt) > _renderResetIdleGap) {
+      final replacement = _createAec3();
+      if (replacement != null) {
+        _aec3 = replacement;
+        aec3.dispose();
+      }
     }
     _lastRenderAt = now;
     _aec3?.feedRenderPcm16Bytes(mono16kPcm);
@@ -108,7 +126,7 @@ class LanDeviceAudioBridge {
     final lastRenderAt = _lastRenderAt;
     if (aec3 == null ||
         lastRenderAt == null ||
-        DateTime.now().difference(lastRenderAt) > _renderTailWindow) {
+        _now().difference(lastRenderAt) > _renderTailWindow) {
       return mono16kPcm;
     }
     return aec3.processCapturePcm16Bytes(mono16kPcm);

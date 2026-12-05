@@ -29,10 +29,14 @@ class AiPreparedTool {
 }
 
 class AssistantTools {
-  AssistantTools({AiCommandPolicyStore? commandPolicy})
-    : _commandPolicy = commandPolicy ?? AiCommandPolicyStore();
+  AssistantTools({
+    AiCommandPolicyStore? commandPolicy,
+    WebpageReader? webpageReader,
+  }) : _commandPolicy = commandPolicy ?? AiCommandPolicyStore(),
+       _webpageReader = webpageReader ?? WebpageReader();
 
   final AiCommandPolicyStore _commandPolicy;
+  final WebpageReader _webpageReader;
   static const maxFileBytes = 1024 * 1024;
   final LocalProcessRunner _processes = LocalProcessRunner();
   int _generation = 0;
@@ -56,7 +60,8 @@ class AssistantTools {
     if (tool.name == 'run_command') {
       // 命令统一检查执行权限；不按模型自报用途重复申请设备、安装等权限。
       final assessment = tool.commandAssessment!;
-      _checkForbidden(assessment);
+      _checkForbidden(assessment, allowAllPermissions: permissions.allowsAll);
+      if (permissions.allowsAll) return const [];
       return [
         if (!permissions.allowsCategory(AiPermissionCategory.execution) ||
             (assessment.needsApproval && !permissions.skipsCommandApproval))
@@ -71,11 +76,16 @@ class AssistantTools {
     ];
   }
 
-  void _checkForbidden(AiCommandAssessment assessment) {
-    if (assessment.decision == AiCommandDecision.forbidden) {
+  void _checkForbidden(
+    AiCommandAssessment assessment, {
+    bool allowAllPermissions = false,
+  }) {
+    if (assessment.decision == AiCommandDecision.forbidden ||
+        (allowAllPermissions && assessment.risks.isNotEmpty)) {
       throw AiCommandPolicyFailure(
         AiCommandPolicyProblem.forbidden,
         rules: assessment.rules,
+        risks: allowAllPermissions ? assessment.risks : const [],
       );
     }
   }
@@ -141,7 +151,10 @@ class AssistantTools {
         'timeout_seconds': _integer(args, 'timeout_seconds', 600, 1, 3600),
         'yield_ms': _integer(args, 'yield_ms', 1000, 0, 5000),
       });
-      final assessment = await _commandPolicy.assess(commandArgs);
+      final assessment = await _commandPolicy.assess(
+        commandArgs,
+        resolvedDirectory: target,
+      );
       _checkForbidden(assessment);
       return AiPreparedTool(
         name,
@@ -235,6 +248,7 @@ class AssistantTools {
     Future<void>? abort,
     bool Function()? isCancelled,
     bool commandSafetyApproved = false,
+    bool allowAllPermissions = false,
   }) async {
     final generation = _generation;
     void checkCancelled() {
@@ -264,6 +278,10 @@ class AssistantTools {
               'unsandboxed; all capability categories require authorization',
         });
       case 'run_command':
+        _checkForbidden(
+          tool.commandAssessment!,
+          allowAllPermissions: allowAllPermissions,
+        );
         await _processCleanup;
         checkCancelled();
         return jsonEncode(
@@ -281,14 +299,22 @@ class AssistantTools {
                   'Target changed while waiting to launch',
                 );
               }
-              final assessment = await _commandPolicy.assess(tool.arguments);
-              _checkForbidden(assessment);
+              final assessment = await _commandPolicy.assess(
+                tool.arguments,
+                resolvedDirectory: tool.target!,
+              );
+              _checkForbidden(
+                assessment,
+                allowAllPermissions: allowAllPermissions,
+              );
               if (assessment.revision != tool.commandAssessment?.revision) {
                 throw const AiCommandPolicyFailure(
                   AiCommandPolicyProblem.changed,
                 );
               }
-              if (assessment.needsApproval && !commandSafetyApproved) {
+              if (assessment.needsApproval &&
+                  !commandSafetyApproved &&
+                  !allowAllPermissions) {
                 throw const AiCommandPolicyFailure(
                   AiCommandPolicyProblem.approvalRequired,
                 );
@@ -376,7 +402,7 @@ class AssistantTools {
         }
         return jsonEncode({'written': tool.target});
       case 'read_webpage':
-        return WebpageReader().read(tool.arguments['url'], abort: abort);
+        return _webpageReader.read(tool.arguments['url'], abort: abort);
       case 'web_search':
         return WebSearchService().search(
           tool.arguments['query'],

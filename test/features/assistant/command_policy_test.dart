@@ -22,12 +22,38 @@ void main() {
     ['git', 'checkout', 'main'],
     ['git', 'reset', '--soft', 'HEAD~1'],
     ['esptool', '--help'],
+    ['rm', '--', '-rf'],
+    ['curl', 'https://example.test/'],
+    ['explorer.exe', r'C:\local\folder'],
+    [
+      'powershell.exe',
+      '-Command',
+      "Write-Output 'start' 'https://example.test/'",
+    ],
     ['powershell.exe', '-NoProfile', '-Command', 'Write-Output "rm -rf /"'],
     ['cmd.exe', '/c', 'echo "git reset --hard"'],
     ['/bin/sh', '-c', "echo 'Remove-Item -Force x'"],
   ]) {
     test('ordinary arguments are not treated as destructive: $words', () {
       expect(assess(words).decision, AiCommandDecision.allow);
+    });
+  }
+  for (final words in <List<String>>[
+    ['powershell', '-Command', 'saps HTTPS://example.test/'],
+    ['pwsh', '/command:Invoke-Item https://example.test/'],
+    [
+      'powershell',
+      '-Command',
+      "(New-Object -ComObject Shell.Application).ShellExecute('https://example.test/')",
+    ],
+    ['cmd.exe', '/r', 'echo ready&&start "" https://example.test/'],
+    ['explorer.exe', 'https://example.test/'],
+    ['mshta.exe', 'https://example.test/'],
+    ['rundll32.exe', 'url.dll,FileProtocolHandler', 'https://example.test/'],
+    [r'C:\Program Files\Browser\msedge.exe', 'https://example.test/'],
+  ]) {
+    test('Windows shell and GUI web launches are high-risk: $words', () {
+      expect(assess(words).risks, contains(AiCommandRisk.windowsLaunch));
     });
   }
   for (final words in <List<String>>[
@@ -136,30 +162,27 @@ void main() {
       AiCommandDecision.allow,
     );
   });
-  test(
-    'nested commands and Git global options cannot hide literal forbidden calls',
-    () {
-      final rules = policy([
-        {
-          'prefix': ['git', 'reset', '--hard'],
-          'decision': 'forbidden',
-        },
-      ]);
-      for (final words in <List<String>>[
-        ['powershell', '-Command', 'git status; git reset --hard'],
-        ['cmd', '/c', 'echo ready && git reset --hard'],
-        ['sh', '-c', 'git status\ngit reset --hard'],
-        ['env', 'X=1', 'git', '-C', 'repo', 'reset', '--hard'],
-        ['git', '--git-dir=repo/.git', 'reset', '--hard'],
-      ]) {
-        expect(
-          assess(words, policy: rules).decision,
-          AiCommandDecision.forbidden,
-          reason: words.toString(),
-        );
-      }
-    },
-  );
+  test('nested commands and Git global options cannot hide literal forbidden calls', () {
+    final rules = policy([
+      {
+        'prefix': ['git', 'reset', '--hard'],
+        'decision': 'forbidden',
+      },
+    ]);
+    for (final words in <List<String>>[
+      ['powershell', '-Command', 'git status; git reset --hard'],
+      ['cmd', '/c', 'echo ready && git reset --hard'],
+      ['sh', '-c', 'git status\ngit reset --hard'],
+      ['env', 'X=1', 'git', '-C', 'repo', 'reset', '--hard'],
+      ['git', '--git-dir=repo/.git', 'reset', '--hard'],
+    ]) {
+      expect(
+        assess(words, policy: rules).decision,
+        AiCommandDecision.forbidden,
+        reason: words.toString(),
+      );
+    }
+  });
   test(
     'Windows command names are case insensitive, arguments remain exact',
     () {

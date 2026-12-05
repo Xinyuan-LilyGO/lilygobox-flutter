@@ -9,6 +9,8 @@ String aiCommandRiskText(AppLocalizations l10n, AiCommandRisk risk) =>
       AiCommandRisk.discardChanges => l10n.aiCommandRiskDiscardChanges,
       AiCommandRisk.diskWrite => l10n.aiCommandRiskDiskWrite,
       AiCommandRisk.opaqueScript => l10n.aiCommandRiskOpaqueScript,
+      AiCommandRisk.windowsLaunch => l10n.aiCommandRiskWindowsLaunch,
+      AiCommandRisk.protectedMetadata => l10n.aiCommandRiskProtectedMetadata,
     };
 
 String aiCommandPolicyFailureText(
@@ -30,11 +32,16 @@ String? aiCommandPolicyOutputText(AppLocalizations l10n, String output) {
     if (value is! Map || value['ok'] != false) return null;
     for (final problem in AiCommandPolicyProblem.values) {
       if (value['error_code'] == 'command_${problem.name}') {
-        final message = aiCommandPolicyFailureText(l10n, problem);
         final rules = value['rules'];
-        return rules is List && rules.isNotEmpty
-            ? '$message\n${l10n.aiCommandMatchedRules}: ${rules.join(', ')}'
-            : message;
+        final risks = value['risks'];
+        return [
+          aiCommandPolicyFailureText(l10n, problem),
+          if (risks is List)
+            for (final risk in AiCommandRisk.values)
+              if (risks.contains(risk.name)) aiCommandRiskText(l10n, risk),
+          if (rules is List && rules.isNotEmpty)
+            '${l10n.aiCommandMatchedRules}: ${rules.join(', ')}',
+        ].join('\n');
       }
     }
   } catch (_) {

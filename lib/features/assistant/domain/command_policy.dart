@@ -3,7 +3,14 @@ import 'dart:convert';
 /// 命令规则只约束当前可分析的调用，不替代操作系统沙箱。
 enum AiCommandDecision { allow, prompt, forbidden }
 
-enum AiCommandRisk { forceDelete, discardChanges, diskWrite, opaqueScript }
+enum AiCommandRisk {
+  forceDelete,
+  discardChanges,
+  diskWrite,
+  opaqueScript,
+  windowsLaunch,
+  protectedMetadata,
+}
 
 enum AiCommandPolicyProblem {
   forbidden,
@@ -14,13 +21,19 @@ enum AiCommandPolicyProblem {
 }
 
 class AiCommandPolicyFailure implements Exception {
-  const AiCommandPolicyFailure(this.problem, {this.rules = const []});
+  const AiCommandPolicyFailure(
+    this.problem, {
+    this.rules = const [],
+    this.risks = const [],
+  });
   final AiCommandPolicyProblem problem;
   final List<String> rules;
+  final List<AiCommandRisk> risks;
   Map<String, Object?> toJson() => {
     'ok': false,
     'error_code': 'command_${problem.name}',
     if (rules.isNotEmpty) 'rules': rules,
+    if (risks.isNotEmpty) 'risks': risks.map((risk) => risk.name).toList(),
   };
   @override
   String toString() => 'Command policy: ${problem.name}';
@@ -98,6 +111,7 @@ class AiCommandPolicy {
     String executable,
     List<String> arguments, {
     required bool windows,
+    bool protectedWorkingDirectory = false,
   }) {
     var decision = AiCommandDecision.allow;
     final risks = <AiCommandRisk>{};
@@ -121,15 +135,32 @@ class AiCommandPolicy {
           if (rule.decision.index > decision.index) decision = rule.decision;
         }
       }
-      final name = _name(command.first).toLowerCase();
+      final basename = _name(command.first).toLowerCase();
+      final name = windows
+          ? basename.replaceAll(RegExp(r'^[a-z]:|\.(bat|cmd)$'), '')
+          : basename;
+      if (RegExp(
+        r'\.(ps1|bat|cmd|sh|py|js|vbs)$',
+        caseSensitive: false,
+      ).hasMatch(command.first)) {
+        risk(AiCommandRisk.opaqueScript);
+      }
       final args = command.skip(1).toList();
       final lower = args.map((arg) => arg.toLowerCase()).toList();
-      final force = lower.any(
-        (arg) =>
-            arg == '--force' ||
-            arg == '--recursive' ||
-            RegExp(r'^-[a-z]*[fr][a-z]*$').hasMatch(arg),
-      );
+      if (command.any(_protectedMetadataPath.hasMatch)) {
+        risk(AiCommandRisk.protectedMetadata);
+      }
+      if (windows && _isWindowsUrlLaunch(name, args, lower)) {
+        risk(AiCommandRisk.windowsLaunch);
+      }
+      final force = args
+          .takeWhile((arg) => arg != '--')
+          .any(
+            (arg) =>
+                arg == '--force' ||
+                arg == '--recursive' ||
+                RegExp(r'^-[a-zA-Z]*[frR][a-zA-Z]*$').hasMatch(arg),
+          );
       if ((name == 'rm' && force) ||
           (const {
                 'remove-item',
@@ -142,7 +173,9 @@ class AiCommandPolicy {
               lower.any(
                 (arg) =>
                     arg == '-force' ||
+                    arg.startsWith('-force:') ||
                     arg == '-recurse' ||
+                    arg.startsWith('-recurse:') ||
                     arg == '-r' ||
                     RegExp(r'^-fo(?:r(?:c(?:e)?)?)?$').hasMatch(arg) ||
                     arg == '-f' ||
@@ -183,6 +216,10 @@ class AiCommandPolicy {
             'format-volume',
             'clear-disk',
             'initialize-disk',
+            'new-partition',
+            'remove-partition',
+            'resize-partition',
+            'set-partition',
             'diskpart',
             'wipefs',
             'fdisk',
@@ -201,6 +238,16 @@ class AiCommandPolicy {
       }
       if (const {
             'eval',
+            'trap',
+            'if',
+            'for',
+            'foreach',
+            'while',
+            'function',
+            'set-alias',
+            'new-alias',
+            'sal',
+            'nal',
             'invoke-expression',
             'iex',
             'invoke-command',
@@ -210,6 +257,7 @@ class AiCommandPolicy {
             'start',
             'call',
             'xargs',
+            'runas',
             'forfiles',
             'wsl',
             'ssh',
@@ -274,14 +322,25 @@ class AiCommandPolicy {
         final powershell = name == 'powershell' || name == 'pwsh';
         for (var i = 0; i < args.length; i++) {
           final flag = args[i].toLowerCase();
+          if (powershell && const {'-f', '-file', '/file'}.contains(flag)) {
+            break;
+          }
           final encoded =
               powershell &&
               const {'-enc', '-e', '-ec', '-encodedcommand'}.contains(flag);
           final isCommand = powershell
-              ? const {'-c', '-command'}.contains(flag)
+              ? const {'-c', '-command', '/command'}.contains(flag)
               : name == 'cmd'
-              ? const {'/c', '/k', '/r'}.contains(flag)
+              ? const {'/c', '/k', '/r', '-c'}.contains(flag)
               : RegExp(r'^-[a-z]*c[a-z]*$').hasMatch(flag);
+          if (powershell &&
+              (flag.startsWith('-command:') || flag.startsWith('/command:'))) {
+            script = [
+              args[i].substring(args[i].indexOf(':') + 1),
+              ...args.skip(i + 1),
+            ].join(' ');
+            break;
+          }
           if (encoded || isCommand) {
             if (i + 1 >= args.length) break;
             if (encoded) {
@@ -309,6 +368,12 @@ class AiCommandPolicy {
           risk(AiCommandRisk.opaqueScript);
           return;
         }
+        if (windows &&
+            powershell &&
+            _webUrl.hasMatch(script) &&
+            _shellExecute.hasMatch(script)) {
+          risk(AiCommandRisk.windowsLaunch);
+        }
         final parsed = _splitScript(
           script,
           powershell: powershell,
@@ -321,16 +386,13 @@ class AiCommandPolicy {
         return;
       }
       if (RegExp(
-            r'^(python\d*(?:\.\d+)?|node|nodejs|ruby|perl|php|dart|wscript|cscript|mshta)$',
-          ).hasMatch(name) ||
-          RegExp(
-            r'\.(ps1|bat|cmd|sh|py|js|vbs)$',
-            caseSensitive: false,
-          ).hasMatch(command.first)) {
+        r'^(python\d*(?:\.\d+)?|node|nodejs|ruby|perl|php|dart|wscript|cscript|mshta)$',
+      ).hasMatch(name)) {
         risk(AiCommandRisk.opaqueScript);
       }
     }
 
+    if (protectedWorkingDirectory) risk(AiCommandRisk.protectedMetadata);
     visit([executable, ...arguments], 0);
     return AiCommandAssessment(
       decision: decision,
@@ -340,6 +402,34 @@ class AiCommandPolicy {
     );
   }
 }
+
+final _protectedMetadataPath = RegExp(
+  r'''(?:^|[\\/:="'])(?:\.git|\.codex|\.agents|\.aws|\.ssh)(?:[ .]*)(?:$|[\\/"'])''',
+  caseSensitive: false,
+);
+final _webUrl = RegExp(r'''https?://[^\s"'<>]+''', caseSensitive: false);
+final _shellExecute = RegExp(
+  r'shellexecute|shell\.application',
+  caseSensitive: false,
+);
+
+bool _isWindowsUrlLaunch(String name, List<String> args, List<String> lower) =>
+    args.any(_webUrl.hasMatch) &&
+    (const {
+          'start',
+          'start-process',
+          'saps',
+          'invoke-item',
+          'ii',
+          'explorer',
+          'mshta',
+          'chrome',
+          'msedge',
+          'firefox',
+          'iexplore',
+        }.contains(name) ||
+        (name == 'rundll32' &&
+            lower.any((arg) => arg.contains('url.dll,fileprotocolhandler'))));
 
 String _name(String value) {
   final name = value.replaceAll('\\', '/').split('/').last;

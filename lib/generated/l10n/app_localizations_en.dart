@@ -2263,6 +2263,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiPermissionFullFilesWarningTitle => 'Allow access to all files?';
 
   @override
+  String get aiPermissionAllowAllWarningTitle => 'Allow all permissions?';
+
+  @override
+  String get aiPermissionAllowAllWarningDescription =>
+      'The AI will be allowed to run non-high-risk commands, access local files, and use the web without asking each time. This can expose sensitive information or change files on your computer. High-risk operations will still be blocked.';
+
+  @override
   String get aiPermissionFullFilesWarningDescription =>
       'Within system permissions, this allows reading, creating, modifying or deleting any local file, without folder restrictions.\n\nThis may cause loss of important files or disclosure of sensitive information.';
 
@@ -2331,6 +2338,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiPermissionFullFiles => 'Allow access to all files';
 
   @override
+  String get aiPermissionAllowAll => 'Allow all permissions';
+
+  @override
+  String get aiPermissionAllowAllHelp =>
+      'Automatically allow all AI actions except high-risk operations; high-risk operations will still be blocked.';
+
+  @override
   String get aiPermissionFullFilesHelp =>
       'Allow access to local files without folder grants, within system permissions.';
 
@@ -2385,6 +2399,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Contains a script or dynamic expressions whose behavior cannot be fully predicted.';
 
   @override
+  String get aiCommandRiskWindowsLaunch =>
+      'This command opens a web address through a Windows application or shell handler.';
+
+  @override
+  String get aiCommandRiskProtectedMetadata =>
+      'This command references protected application or repository metadata.';
+
+  @override
   String get aiCommandRulePrompt =>
       'A command rule requires approval for this call.';
 
@@ -2393,7 +2415,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiCommandPolicyForbidden =>
-      'A forbidden rule blocked this command. It was not executed.';
+      'The command policy blocked execution.';
 
   @override
   String get aiCommandPolicyAutomaticDiskWrite =>
@@ -4438,6 +4460,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechEnableRecognition => 'Enable speech recognition';
+
+  @override
+  String get speechEnableEchoCancellation => 'Echo cancellation (AEC)';
 
   @override
   String get speechEnableDenoise => 'Noise suppression (GTCRN)';

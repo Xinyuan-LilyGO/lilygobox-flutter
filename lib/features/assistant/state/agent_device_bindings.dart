@@ -237,6 +237,24 @@ extension AiWorkspaceDeviceTools on AiWorkspaceProvider {
     }
 
     switch (name) {
+      case 'open_device_page':
+        final page = args['page'];
+        const field = DeviceControlField.openPage;
+        if (page is! String || !field.accepts(page)) {
+          return const {'ok': false, 'error': 'Unsupported device page.'};
+        }
+        if (!await conn.saveControl(field, page)) {
+          return const {
+            'ok': false,
+            'error': 'The connected device could not open the requested page.',
+          };
+        }
+        return {
+          'ok': true,
+          'deviceId': onlineDev.id,
+          'deviceName': onlineDev.name,
+          'page': page,
+        };
       case 'set_device_screen':
         applyField(DeviceControlField.screenEnabled, args['enabled']);
         applyField(
@@ -295,12 +313,43 @@ extension AiWorkspaceDeviceTools on AiWorkspaceProvider {
   }
 }
 
+final _voiceListeningTool = _tool(
+  'set_voice_listening_mode',
+  'Use when the user asks the assistant to stop listening, be quiet, go to '
+      'standby or sleep, pause or mute the microphone, or end the voice '
+      'conversation. Recognize this intent however it is phrased, including '
+      'Chinese, English, or a mix of languages. Use standby for sleep, '
+      'ending the voice conversation, or waiting for the wake word; use '
+      'paused when the user wants the microphone muted or all listening '
+      'stopped. Standby falls back to paused if no wake words are configured. '
+      'This only changes microphone listening; the final spoken reply can '
+      'still play.',
+  {
+    'mode': {
+      'type': 'string',
+      'enum': ['standby', 'paused'],
+    },
+  },
+  ['mode'],
+);
+
 final _deviceControlTools = <Map<String, Object?>>[
   _tool(
     'get_device_state',
     'Read currently connected hardware device state (controls, battery, model) and the paired devices list with online status.',
     const {},
     const [],
+  ),
+  _tool(
+    'open_device_page',
+    'Open a top-level page or app on the connected device screen. This does '
+        'not automatically run sub-page tests or connection-disrupting actions '
+        'such as disabling Wi-Fi, rebooting, shutting down, performing a '
+        'factory reset, or installing an OTA update.',
+    const {
+      'page': {'type': 'string', 'enum': [...allowedDeviceOpenPages]},
+    },
+    const ['page'],
   ),
   _tool(
     'set_device_screen',

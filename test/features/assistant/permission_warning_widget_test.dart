@@ -169,8 +169,8 @@ void main() {
             final lastRect = tester.getRect(
               find.byKey(const ValueKey('ai-permission-mode-custom')),
             );
-            expect(firstRect.left - panelRect.left, closeTo(12, .01));
-            expect(panelRect.right - lastRect.right, closeTo(12, .01));
+            expect(firstRect.left - panelRect.left, closeTo(8, .01));
+            expect(panelRect.right - lastRect.right, closeTo(8, .01));
             expect(panelRect.bottom - lastRect.bottom, closeTo(8, .01));
             await capture('menu');
             await openCustom();
@@ -240,6 +240,58 @@ void main() {
             await toggle('ai-permission-full-files');
             expect(scope.provider.permissions.fullFiles, isFalse);
             expect(find.byType(Dialog), findsNothing);
+            scope.provider.setPermissions(
+              scope.provider.permissions.copyWith(
+                folders: [Directory.current.path],
+                network: false,
+              ),
+            );
+            await tester.pumpAndSettle();
+            final master = find.byKey(const ValueKey('ai-permission-all'));
+            expect(tester.widget<Switch>(master).activeTrackColor,
+                theme.themeData.permissionWarningColor);
+            final otherControls = [
+              for (final key in [
+                'execution',
+                'command-no-approval',
+                'full-files',
+                'network',
+                'files',
+                'folders-label',
+                'add-folder',
+                'folders-scroll',
+              ])
+                find.byKey(ValueKey('ai-permission-$key')),
+            ];
+            expect(
+              tester.getTopLeft(master).dy,
+              lessThan(tester.getTopLeft(otherControls.first).dy),
+            );
+            expect(
+              tester.widget<Text>(find.text('允许全部权限')).style?.color,
+              theme.themeData.permissionWarningColor,
+            );
+            final previous = scope.provider.permissions.toJson();
+            await toggle('ai-permission-all');
+            expect(find.text('要允许全部权限吗？'), findsOneWidget);
+            expect(scope.provider.permissions.allowAllPermissions, isFalse);
+            await tester.tap(find.byKey(const ValueKey('cancel-enable-all')));
+            await tester.pumpAndSettle();
+            expect(scope.provider.permissions.toJson(), previous);
+            await toggle('ai-permission-all');
+            await tester.tap(find.byKey(const ValueKey('confirm-enable-all')));
+            await tester.pumpAndSettle();
+            await openCustom();
+            expect(scope.provider.permissions.allowAllPermissions, isTrue);
+            for (final control in otherControls) {
+              expect(control, findsNothing);
+            }
+            await toggle('ai-permission-all');
+            expect(find.byType(Dialog), findsNothing);
+            expect(scope.provider.permissions.toJson(), previous);
+            for (final control in otherControls) {
+              expect(control, findsOneWidget);
+            }
             await toggle('ai-permission-execution');
             expect(scope.provider.permissions.commandNoApproval, isFalse);
             expect(

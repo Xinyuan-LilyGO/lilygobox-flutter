@@ -59,34 +59,31 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  test(
-    'full access cannot bypass a dangerous command, approval permits only the prepared call',
-    () async {
-      await marker.writeAsString('keep');
-      final script = Platform.isWindows
-          ? "Remove-Item -Force -LiteralPath '${marker.path}'"
-          : "rm -f -- '${marker.path}'";
-      final prepared = await tools.prepare('run_command', command(script));
-      expect(
-        prepared.commandAssessment!.risks,
-        contains(AiCommandRisk.forceDelete),
-      );
-      expect(await tools.requiredApprovals(prepared, full), [
-        AiPermissionCategory.execution,
-      ]);
-      expect(await tools.isAllowed(prepared, full), isFalse);
-      await expectLater(
-        tools.execute(prepared),
-        throwsA(problem(AiCommandPolicyProblem.approvalRequired)),
-      );
-      expect(await marker.readAsString(), 'keep');
-      final result = jsonDecode(
-        await tools.execute(prepared, commandSafetyApproved: true),
-      );
-      expect(result['ok'], isTrue);
-      expect(await marker.exists(), isFalse);
-    },
-  );
+  test('full access cannot bypass a dangerous command, approval permits only the prepared call', () async {
+    await marker.writeAsString('keep');
+    final script = Platform.isWindows
+        ? "Remove-Item -Force -LiteralPath '${marker.path}'"
+        : "rm -f -- '${marker.path}'";
+    final prepared = await tools.prepare('run_command', command(script));
+    expect(
+      prepared.commandAssessment!.risks,
+      contains(AiCommandRisk.forceDelete),
+    );
+    expect(await tools.requiredApprovals(prepared, full), [
+      AiPermissionCategory.execution,
+    ]);
+    expect(await tools.isAllowed(prepared, full), isFalse);
+    await expectLater(
+      tools.execute(prepared),
+      throwsA(problem(AiCommandPolicyProblem.approvalRequired)),
+    );
+    expect(await marker.readAsString(), 'keep');
+    final result = jsonDecode(
+      await tools.execute(prepared, commandSafetyApproved: true),
+    );
+    expect(result['ok'], isTrue);
+    expect(await marker.exists(), isFalse);
+  });
   test('forbidden fails before any approval or process start', () async {
     await saveRules('forbidden');
     await expectLater(
@@ -95,6 +92,90 @@ void main() {
     );
     expect(await marker.exists(), isFalse);
   });
+
+  test(
+    'the master switch hard-blocks risky commands at approval and launch',
+    () async {
+      final permissions = full.copyWith(
+        allowAllPermissions: true,
+        execution: false,
+      );
+      final commands = <List<String>>[
+        ['diskpart'],
+        ['dd', 'of=/dev/sda'],
+        ['rm', '-rf', marker.path],
+        ['git', 'reset', '--hard'],
+        ['git', 'clean', '-fd'],
+        ['git', 'checkout', '--', marker.path],
+        ['mkdir', '.git/hooks'],
+        ['python', '-c', 'print(1)'],
+        if (Platform.isWindows) ...[
+          ['powershell.exe', '-Command', 'Remove-Item -Force ${marker.path}'],
+          ['cmd.exe', '/c', 'echo ready&del /f "${marker.path}"'],
+          ['powershell.exe', '-Command', 'Start-Process https://example.test'],
+          ['cmd.exe', '/c', 'start "" https://example.test'],
+          ['msedge.exe', 'https://example.test'],
+          [
+            'rundll32.exe',
+            'url.dll,FileProtocolHandler',
+            'https://example.test',
+          ],
+        ],
+      ];
+      for (final words in commands) {
+        final tool = await tools.prepare('run_command', {
+          ...command('echo fixture'),
+          'executable': words.first,
+          'arguments': words.skip(1).toList(),
+        });
+        final blocked = throwsA(problem(AiCommandPolicyProblem.forbidden));
+        await expectLater(tools.requiredApprovals(tool, permissions), blocked);
+        if (words.first == 'rm') {
+          await marker.writeAsString('keep');
+          await expectLater(
+            tools.execute(
+              tool,
+              allowAllPermissions: true,
+              commandSafetyApproved: true,
+            ),
+            blocked,
+          );
+          expect(await marker.readAsString(), 'keep');
+        }
+      }
+    },
+  );
+
+  test(
+    'the master switch bypasses prompt rules and rechecks forbidden rules',
+    () async {
+      final permissions = full.copyWith(
+        allowAllPermissions: true,
+        execution: false,
+      );
+      await saveRules('prompt');
+      final prepared = await tools.prepare(
+        'run_command',
+        command('echo fixture'),
+      );
+      expect(await tools.requiredApprovals(prepared, permissions), isEmpty);
+      expect(
+        jsonDecode(
+          await tools.execute(prepared, allowAllPermissions: true),
+        )['ok'],
+        isTrue,
+      );
+      await saveRules('forbidden');
+      await expectLater(
+        tools.execute(prepared, allowAllPermissions: true),
+        throwsA(problem(AiCommandPolicyProblem.forbidden)),
+      );
+      await expectLater(
+        tools.prepare('run_command', command('echo fixture')),
+        throwsA(problem(AiCommandPolicyProblem.forbidden)),
+      );
+    },
+  );
   test('literal forbidden nested command cannot run', () async {
     await rules.writeAsString(
       jsonEncode({

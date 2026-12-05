@@ -138,12 +138,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     _controlTargets.remove(target.key);
     _inFlightControl = target;
     final requestId = ++_controlRequestId;
-    _send({
-      'type': 'control.set',
-      'requestId': requestId,
-      'field': target.key.wireName,
-      'value': target.value,
-    });
+    final opensPage = target.key == DeviceControlField.openPage;
     final generation = _generation;
     _controlTimeout = Timer(const Duration(seconds: 10), () {
       if (_generation != generation) return;
@@ -151,6 +146,33 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
       // 执行结果不确定时结束会话，重新认证与同步后才允许继续操作。
       _fail(generation);
     });
+    _send({
+      'type': opensPage ? 'device.control' : 'control.set',
+      'requestId': requestId,
+      'field': target.key.wireName,
+      'value': target.value,
+    });
+  }
+
+  void _scheduleControlPoll() {
+    final requestId = _controlRequestId;
+    _controlPoll?.cancel();
+    _controlPoll = Timer(const Duration(milliseconds: 150), () {
+      _send({'type': 'control.poll', 'requestId': requestId});
+    });
+  }
+
+  void _finishControl(bool ok, String error) {
+    _controlPoll?.cancel();
+    _controlTimeout?.cancel();
+    _controlCompletions.remove(_inFlightControl!.key)?.complete(ok);
+    _inFlightControl = null;
+    lastControlError = ok ? null : error;
+    if (lastControlError != null) {
+      debugPrint('Device control failed: $lastControlError');
+    }
+    _notify();
+    _flushControls();
   }
 
   void _readControlState(Map<String, dynamic> data) {
@@ -1088,39 +1110,36 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
           unawaited(_closeLocalFirmwareServer());
         }
         _notify();
+      } else if (type == 'device.control.ack' && connected) {
+        if (data['requestId'] != _controlRequestId ||
+            _inFlightControl?.key != DeviceControlField.openPage) {
+          return;
+        }
+        final ok = data['ok'];
+        if (ok is! bool) throw const FormatException();
+        if (ok && data['queued'] == true) {
+          _scheduleControlPoll();
+          return;
+        }
+        _readControlState(data);
+        final error = data['error'];
+        _finishControl(ok, error is String ? error : 'page_rejected');
       } else if ((type == 'control.queued' || type == 'control.result') &&
           connected) {
-        if (data['requestId'] != _controlRequestId ||
-            _inFlightControl == null) {
+        if (data['requestId'] != _controlRequestId || _inFlightControl == null) {
           return;
         }
         if (type == 'control.queued') {
-          _controlPoll?.cancel();
-          _controlPoll = Timer(const Duration(milliseconds: 150), () {
-            _send({'type': 'control.poll', 'requestId': _controlRequestId});
-          });
+          _scheduleControlPoll();
         } else {
           if (data['ok'] is! bool ||
               data['error'] is! String ||
               !data.containsKey('state')) {
             throw const FormatException();
           }
-          _controlPoll?.cancel();
-          _controlTimeout?.cancel();
           _readDeviceName(data);
           _readControlState(data);
-          _controlCompletions
-              .remove(_inFlightControl!.key)
-              ?.complete(data['ok'] == true);
-          _inFlightControl = null;
-          lastControlError = data['ok'] == true
-              ? null
-              : data['error'] as String;
-          if (lastControlError != null) {
-            debugPrint('Device control failed: $lastControlError');
-          }
-          _notify();
-          _flushControls();
+          _finishControl(data['ok'] as bool, data['error'] as String);
         }
       } else if (type == 'challenge' && busy && _sessionToken != null) {
         final challenge = data['challenge'];

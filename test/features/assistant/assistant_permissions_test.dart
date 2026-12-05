@@ -64,31 +64,44 @@ void main() {
     expect(AiPermissions(commandNoApproval: true).commandNoApproval, isFalse);
   });
 
+  test('the master switch round-trips and defaults off for older packages', () {
+    final permissions = custom(AiFileAccess.none)
+        .copyWith(allowAllPermissions: true, network: false);
+    final json = permissions.toJson();
+    final restored = AiPermissions.fromJson(json);
+    expect(restored.toJson(), json);
+    expect(restored.allowsAll, isTrue);
+    expect(
+      restored.copyWith(mode: AiApprovalMode.automatic).allowsAll,
+      isFalse,
+    );
+    final legacy = AiPermissions.fromJson(json..remove('allowAllPermissions'));
+    expect(legacy.allowAllPermissions, isFalse);
+    expect(legacy.mode, AiApprovalMode.custom);
+    expect(legacy.accessForFolder(root.path), AiFileAccess.none);
+  });
+
   test(
     'read only grants reads in selected directory and rejects writes',
     () async {
       expect(
-        await custom(
-          AiFileAccess.readOnly,
-        ).allowsFile(path('a.txt'), write: false),
+        await custom(AiFileAccess.readOnly)
+            .allowsFile(path('a.txt'), write: false),
         isTrue,
       );
       expect(
-        await custom(
-          AiFileAccess.readOnly,
-        ).allowsFile(path('a.txt'), write: true),
+        await custom(AiFileAccess.readOnly)
+            .allowsFile(path('a.txt'), write: true),
         isFalse,
       );
       expect(
-        await custom(
-          AiFileAccess.readWrite,
-        ).allowsFile('${outside.path}/a.txt', write: true),
+        await custom(AiFileAccess.readWrite)
+            .allowsFile('${outside.path}/a.txt', write: true),
         isFalse,
       );
       expect(
-        await custom(
-          AiFileAccess.readWrite,
-        ).allowsFile('${root.path}/../outside.txt', write: true),
+        await custom(AiFileAccess.readWrite)
+            .allowsFile('${root.path}/../outside.txt', write: true),
         isFalse,
       );
       expect(
@@ -267,9 +280,8 @@ void main() {
   });
 
   test('oversized files cannot be read', () async {
-    await File(
-      path('a.txt'),
-    ).writeAsBytes(List.filled(AssistantTools.maxFileBytes + 1, 65));
+    await File(path('a.txt'))
+        .writeAsBytes(List.filled(AssistantTools.maxFileBytes + 1, 65));
     final tool = await tools.prepare('read_file', {'path': path('a.txt')});
     await expectLater(tools.execute(tool), throwsA(isA<FileSystemException>()));
   });
@@ -288,30 +300,26 @@ void main() {
       );
     }
   });
-  test(
-    'directory links cannot escape authorized roots and retargeting invalidates approval',
-    () async {
-      final link = Link(path('linked'));
-      await link.create(outside.path);
-      await File('${outside.path}/a.txt').writeAsString('outside');
-      expect(
-        await custom(
-          AiFileAccess.readWrite,
-        ).allowsFile(path('linked/a.txt'), write: false),
-        isFalse,
-      );
-      final prepared = await tools.prepare('read_file', {
-        'path': path('linked/a.txt'),
-      });
-      await link.delete();
-      await Directory(path('replacement')).create();
-      await File(path('replacement/a.txt')).writeAsString('different');
-      await link.create(path('replacement'));
-      await expectLater(
-        tools.execute(prepared),
-        throwsA(isA<FileSystemException>()),
-      );
-      await link.delete();
-    },
-  );
+  test('directory links cannot escape authorized roots and retargeting invalidates approval', () async {
+    final link = Link(path('linked'));
+    await link.create(outside.path);
+    await File('${outside.path}/a.txt').writeAsString('outside');
+    expect(
+      await custom(AiFileAccess.readWrite)
+          .allowsFile(path('linked/a.txt'), write: false),
+      isFalse,
+    );
+    final prepared = await tools.prepare('read_file', {
+      'path': path('linked/a.txt'),
+    });
+    await link.delete();
+    await Directory(path('replacement')).create();
+    await File(path('replacement/a.txt')).writeAsString('different');
+    await link.create(path('replacement'));
+    await expectLater(
+      tools.execute(prepared),
+      throwsA(isA<FileSystemException>()),
+    );
+    await link.delete();
+  });
 }

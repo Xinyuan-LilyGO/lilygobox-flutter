@@ -11,6 +11,7 @@ class CompactSettingSwitch extends StatelessWidget {
     required this.surface,
     required this.value,
     required this.onChanged,
+    this.activeTrackColor,
   });
 
   final Key controlKey;
@@ -18,6 +19,7 @@ class CompactSettingSwitch extends StatelessWidget {
   final Color surface;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final Color? activeTrackColor;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -28,7 +30,7 @@ class CompactSettingSwitch extends StatelessWidget {
         key: controlKey,
         value: value,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        activeTrackColor: theme.basePrimary,
+        activeTrackColor: activeTrackColor ?? theme.basePrimary,
         inactiveTrackColor: theme.selectControlColorForSurface(surface),
         activeThumbColor: theme.materialColors.onPrimary,
         inactiveThumbColor: theme.materialColors.onPrimary,

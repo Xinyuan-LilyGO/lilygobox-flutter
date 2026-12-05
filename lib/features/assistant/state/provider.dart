@@ -249,6 +249,8 @@ class AiAssistantProvider extends ChangeNotifier {
       _speechBindings.recognitionHardwareId;
   String? get speechSynthesisHardwareId => _speechBindings.synthesisHardwareId;
   bool get speechRecognitionDenoise => _speechBindings.recognitionDenoise;
+  bool get speechRecognitionEchoCancellation =>
+      _speechBindings.recognitionEchoCancellation;
   bool _speechContinuousPaused = false;
   bool _speechWakeActive = false;
   bool get speechContinuousPaused => _speechContinuousPaused;
@@ -825,6 +827,8 @@ class AiAssistantProvider extends ChangeNotifier {
     if (_speechBindings.synthesisHardwareId != null)
       'speechSynthesisHardwareId': _speechBindings.synthesisHardwareId,
     if (_speechBindings.recognitionDenoise) 'speechRecognitionDenoise': true,
+    if (!_speechBindings.recognitionEchoCancellation)
+      'speechRecognitionEchoCancellation': false,
     if (_speechContinuousPaused) 'speechContinuousPaused': true,
   };
 
@@ -959,7 +963,10 @@ class AiAssistantProvider extends ChangeNotifier {
             _ => null,
           },
         )
-        .withRecognitionDenoise(snapshot['speechRecognitionDenoise'] == true);
+        .withRecognitionDenoise(snapshot['speechRecognitionDenoise'] == true)
+        .withRecognitionEchoCancellation(
+          snapshot['speechRecognitionEchoCancellation'] != false,
+        );
     _speechContinuousPaused = snapshot['speechContinuousPaused'] == true;
     _speechWakeActive = false;
     _notify();
@@ -1928,6 +1935,11 @@ class AiAssistantProvider extends ChangeNotifier {
 
   void setPermissions(AiPermissions value) {
     if (_permissions.mode != value.mode) _cancelApprovalReview();
+    if (_permissions.allowsAll != value.allowsAll) {
+      for (final id in _approvals.keys.toList()) {
+        _decideApproval(id, AiResponseStatus.manualApprovalCancelled);
+      }
+    }
     _permissions = value;
     _notify();
   }
@@ -3891,6 +3903,7 @@ class AiAssistantProvider extends ChangeNotifier {
               // 每次批准只适用于本次固化的操作，不会打开自定义权限开关。
               if (_pendingSteerOrStop ||
                   _disposed ||
+                  _permissions.allowsAll != checkedPermissions.allowsAll ||
                   _permissions.mode != checkedPermissions.mode) {
                 approved = false;
                 break;
@@ -3911,6 +3924,7 @@ class AiAssistantProvider extends ChangeNotifier {
             if (!approved ||
                 _stopRequested ||
                 _disposed ||
+                _permissions.allowsAll != checkedPermissions.allowsAll ||
                 _permissions.mode != checkedPermissions.mode) {
               throw StateError(
                 'Operation denied or cancelled; do not retry without a new user request',
@@ -3927,12 +3941,14 @@ class AiAssistantProvider extends ChangeNotifier {
             result = await _awaitTurn(
               _tools.execute(
                 tool,
+                allowAllPermissions: checkedPermissions.allowsAll,
                 commandSafetyApproved:
                     commandSafetyApproved || _permissions.skipsCommandApproval,
                 abort: _abortRequest?.future,
                 isCancelled: () =>
                     _disposed ||
                     turnAbort?.isCompleted == true ||
+                    _permissions.allowsAll != checkedPermissions.allowsAll ||
                     (automatic &&
                         (_permissions.mode != AiApprovalMode.automatic ||
                             auxiliaryModels.approval != reviewSelection ||

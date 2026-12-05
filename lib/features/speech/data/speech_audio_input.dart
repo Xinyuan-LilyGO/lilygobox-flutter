@@ -19,6 +19,7 @@ abstract interface class SpeechAudioInput {
     required void Function() started,
     required void Function(SpeechAudioChunk) onAudio,
     bool continuous = false,
+    bool echoCancellation = true,
     String? captureDeviceId,
     String? playbackDeviceId,
   });
@@ -33,6 +34,7 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
     required void Function() started,
     required void Function(SpeechAudioChunk) onAudio,
     bool continuous = false,
+    bool echoCancellation = true,
     String? captureDeviceId,
     String? playbackDeviceId,
   }) async {
@@ -49,13 +51,11 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
         captureDeviceId,
       );
       if (lanConn != null) {
-        final useBridgeAec3 =
-            parseLanDeviceAudioId(playbackDeviceId) != lanConn.device?.id;
         await _recordFromLanDevice(
           lanConn,
           stop: stop,
           continuous: continuous,
-          useBridgeAec3: useBridgeAec3,
+          useBridgeAec3: echoCancellation,
           started: started,
           onAudio: onAudio,
         );
@@ -64,7 +64,8 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
       if (parseLanDeviceAudioId(captureDeviceId) != null) {
         throw const SpeechFailure(.deviceOffline);
       }
-      if (captureDeviceId != null &&
+      if (echoCancellation &&
+          captureDeviceId != null &&
           captureDeviceId.isNotEmpty &&
           !WebRtcAec3Library.listAudioDevices(
             isCapture: true,
@@ -73,12 +74,17 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
       }
       final crossDevicePlaybackIsLan =
           parseLanDeviceAudioId(playbackDeviceId) != null;
-      final aec3 = WebRtcAec3LiveCapture.start(
-        speechSampleRate,
-        captureDeviceId: captureDeviceId,
-        playbackDeviceId: crossDevicePlaybackIsLan ? null : playbackDeviceId,
-      );
-      if (aec3 == null &&
+      final aec3 = echoCancellation
+          ? WebRtcAec3LiveCapture.start(
+              speechSampleRate,
+              captureDeviceId: captureDeviceId,
+              playbackDeviceId: crossDevicePlaybackIsLan
+                  ? null
+                  : playbackDeviceId,
+            )
+          : null;
+      if (echoCancellation &&
+          aec3 == null &&
           captureDeviceId != null &&
           captureDeviceId.isNotEmpty) {
         throw const SpeechFailure(.microphone);
@@ -152,6 +158,13 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
       if (!await recorder.hasPermission(request: false)) {
         throw const SpeechFailure(.microphone);
       }
+      InputDevice? device;
+      if (captureDeviceId != null && captureDeviceId.isNotEmpty) {
+        device = (await recorder.listInputDevices())
+            .where((input) => input.id == captureDeviceId)
+            .firstOrNull;
+        if (device == null) throw const SpeechFailure(.microphone);
+      }
       await recorder.setOnConfigChanged((config) {
         if (capturedBytes != 0 &&
             (config.sampleRate != sampleRate ||
@@ -162,11 +175,12 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
         channels = config.numChannels;
       });
       final stream = await recorder.startStream(
-        const RecordConfig(
+        RecordConfig(
           encoder: AudioEncoder.pcm16bits,
           sampleRate: speechSampleRate,
           numChannels: 1,
-          echoCancel: true,
+          device: device,
+          echoCancel: echoCancellation,
           noiseSuppress: true,
         ),
       );

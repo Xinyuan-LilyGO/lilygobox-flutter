@@ -33,6 +33,45 @@ Map<String, Object> snapshot() => {
 };
 
 void main() {
+  test('openPage validates the exact firmware whitelist', () {
+    const field = DeviceControlField.openPage;
+    expect(field.wireName, 'openPage');
+    expect(field.capability, 'screen');
+    expect(allowedDeviceOpenPages, {
+      'home',
+      'cit',
+      'radio',
+      'music',
+      'files',
+      'compass',
+      'agent',
+      'camera',
+      'settings',
+    });
+    for (final page in allowedDeviceOpenPages) {
+      expect(field.accepts(page), isTrue, reason: page);
+    }
+    for (final value in ['reboot', 'unknown', 'Home', ' home', '', 1]) {
+      expect(field.accepts(value), isFalse, reason: '$value');
+    }
+  });
+
+  test('openPage uses screen capability without changing snapshot values', () {
+    const field = DeviceControlField.openPage;
+    final state = DeviceControlState.parse(snapshot());
+    expect(state.supports(field), isTrue);
+    expect(state.values, isNot(contains(field)));
+    expect(
+      DeviceControlState.parse({...snapshot(), 'openPage': 'home'}).values,
+      state.values,
+    );
+    expect(state.withTargets({field: 'camera'}).values, state.values);
+    expect(
+      DeviceControlState.parse({...snapshot(), 'ready': false}).supports(field),
+      isFalse,
+    );
+  });
+
   test('device names validate UTF-8 byte limits and legacy support', () {
     expect(isValidDeviceName('设备' * 10), isTrue);
     expect(isValidDeviceName('设备' * 11), isFalse);
@@ -231,6 +270,7 @@ void main() {
     'malformed values fail parsing and unavailable battery is not invented',
     () {
       for (final field in DeviceControlField.values) {
+        if (field == DeviceControlField.openPage) continue;
         expect(
           () => DeviceControlState.parse({
             ...snapshot(),

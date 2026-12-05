@@ -21,11 +21,23 @@ import 'package:lilygobox/features/assistant/domain/roleplay_card.dart';
 import 'package:lilygobox/features/assistant/domain/task_canvas_style.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
 import 'package:lilygobox/features/devices/data/lan_discovery.dart';
+import 'package:lilygobox/features/devices/domain/device_control.dart';
 import 'package:lilygobox/features/devices/state/lan_connection.dart';
 import 'package:lilygobox/features/speech/domain/speech_model.dart';
 
 import 'assistant_test_scope.dart';
 import '../devices/lan_connection_test.dart' show deviceTlsContext;
+
+class _PageNavigationConnection extends LanConnection {
+  final commands = <(DeviceControlField, Object)>[];
+  bool acceptsCommand = true;
+
+  @override
+  Future<bool> saveControl(DeviceControlField field, Object value) async {
+    commands.add((field, value));
+    return acceptsCommand;
+  }
+}
 
 class _WorkflowSaveFailureStorage extends AgentStorage {
   _WorkflowSaveFailureStorage() : super(path: ':memory:');
@@ -365,6 +377,118 @@ void main() {
     language.dispose();
     shell.dispose();
     split.dispose();
+  });
+
+  test('voice listening tool works without a device and targets its caller', () async {
+    final agent = await workspaces.create(
+      title: 'Voice agent',
+      task: 'Manage voice listening',
+      startImmediately: false,
+    );
+    final assistant = agent.assistant;
+    const toolName = 'set_voice_listening_mode';
+    final definition = assistant.workspaceToolDefinitions
+        .map((spec) => spec['function'] as Map)
+        .singleWhere((function) => function['name'] == toolName);
+    expect(definition['parameters']['properties']['mode']['enum'], [
+      'standby',
+      'paused',
+    ]);
+    expect(assistant.speechRecognitionHardwareId, isNull);
+    final invoke = assistant.workspaceToolHandler!;
+
+    assistant.setSpeechContinuousState(wakeActive: true);
+    expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'paused'});
+    expect(assistant.speechContinuousPaused, isTrue);
+    expect(assistant.speechWakeActive, isFalse);
+
+    assistant.setSpeechBindings(
+      assistant.speechBindings.withWakeWords(['Hello']),
+    );
+    expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'standby'});
+    expect(assistant.speechContinuousPaused, isFalse);
+    expect(assistant.speechWakeActive, isFalse);
+
+    assistant.setSpeechContinuousState(wakeActive: true);
+    expect(await invoke(toolName, {'mode': 'paused'}), {'mode': 'paused'});
+    expect(assistant.speechContinuousPaused, isTrue);
+    expect(assistant.speechWakeActive, isFalse);
+    expect(scope.provider.speechContinuousPaused, isFalse);
+    await expectLater(invoke(toolName, {'mode': 'active'}), throwsArgumentError);
+    expect(assistant.speechContinuousPaused, isTrue);
+  });
+
+  test('open_device_page validates and reports the device result', () async {
+    const toolName = 'open_device_page';
+    final definition = scope.provider.workspaceToolDefinitions
+        .map((spec) => spec['function'] as Map)
+        .singleWhere((function) => function['name'] == toolName);
+    final parameters = definition['parameters'] as Map;
+    expect(parameters['required'], ['page']);
+    expect(parameters['properties'], {
+      'page': {
+        'type': 'string',
+        'enum': allowedDeviceOpenPages.toList(),
+      },
+    });
+
+    final invoke = scope.provider.workspaceToolHandler!;
+    expect(await invoke(toolName, {'page': 'home'}), containsPair('ok', false));
+
+    final connection = _PageNavigationConnection()
+      ..phase = LanConnectionPhase.connected
+      ..device = const LanDevice(
+        id: '000000123456',
+        name: 'Desk device',
+        address: '192.0.2.1',
+        port: 18464,
+        model: 'T-Display-P4',
+      );
+    addTearDown(connection.dispose);
+    workspaces.attachDeviceConnection(connection);
+
+    for (final page in [null, 'reboot', 'unknown', 1]) {
+      expect(await invoke(toolName, {'page': page}), {
+        'ok': false,
+        'error': isNotEmpty,
+      });
+    }
+    expect(connection.commands, isEmpty);
+    expect(await invoke(toolName, {'page': 'cit'}), {
+      'ok': true,
+      'deviceId': '000000123456',
+      'deviceName': 'Desk device',
+      'page': 'cit',
+    });
+    expect(connection.commands, [(DeviceControlField.openPage, 'cit')]);
+
+    connection.acceptsCommand = false;
+    expect(await invoke(toolName, {'page': 'home'}), {
+      'ok': false,
+      'error': isNotEmpty,
+    });
+    expect(connection.commands.last, (DeviceControlField.openPage, 'home'));
+  });
+
+  test('AEC defaults on for new and legacy snapshots and persists when off', () {
+    final assistant = scope.provider.forkForWorkspace();
+    addTearDown(assistant.dispose);
+    const key = 'speechRecognitionEchoCancellation';
+    expect(assistant.speechRecognitionEchoCancellation, isTrue);
+    final legacy = assistant.snapshotWorkspaceConversation();
+    expect(legacy, isNot(contains(key)));
+
+    final disabled = assistant.speechBindings
+        .withRecognitionEchoCancellation(false);
+    expect(disabled, isNot(assistant.speechBindings));
+    assistant.setSpeechBindings(disabled.withRecognitionDenoise(true));
+    final saved = assistant.snapshotWorkspaceConversation();
+    expect(saved[key], isFalse);
+
+    assistant.restoreWorkspaceConversation(legacy);
+    expect(assistant.speechRecognitionEchoCancellation, isTrue);
+    assistant.restoreWorkspaceConversation(saved);
+    expect(assistant.speechRecognitionEchoCancellation, isFalse);
   });
 
   test('P4 exchanges chat with its bound agent across window switches and reconnects', () async {
@@ -3901,7 +4025,11 @@ void main() {
       title: 'Source agent',
       task: 'Do not start on import',
       startImmediately: false,
-      permissions: AiPermissions(mode: AiApprovalMode.custom, network: false),
+      permissions: AiPermissions(
+        mode: AiApprovalMode.custom,
+        allowAllPermissions: true,
+        network: false,
+      ),
     );
     final permissions = source.assistant.permissions;
     Map<String, dynamic> exported() =>
@@ -4405,7 +4533,8 @@ void main() {
           .withSynthesisGain(1.2)
           .withSynthesisSpeed(1.1)
           .withFallbackReadBody(true)
-          .withIncludeWakeWordInCommand(false);
+          .withIncludeWakeWordInCommand(false)
+          .withRecognitionEchoCancellation(false);
       source.assistant.setSpeechBindings(configured);
 
       final exported = Map<String, dynamic>.from(
@@ -4443,6 +4572,7 @@ void main() {
       expect(importedBoth.speechBindings.synthesisSpeed, 1.1);
       expect(importedBoth.speechBindings.fallbackReadBody, isTrue);
       expect(importedBoth.speechBindings.includeWakeWordInCommand, isFalse);
+      expect(importedBoth.speechRecognitionEchoCancellation, isFalse);
 
       final withMissing = await workspaces.importData(
         exported,
@@ -4456,6 +4586,7 @@ void main() {
       expect(importedMissing.speechRecognitionId, isNull);
       expect(importedMissing.speechAutoPlay, isFalse);
       expect(importedMissing.speechContinuousRecognition, isFalse);
+      expect(importedMissing.speechRecognitionEchoCancellation, isFalse);
 
       final outOfRangeVoice = await workspaces.importData(
         exported,

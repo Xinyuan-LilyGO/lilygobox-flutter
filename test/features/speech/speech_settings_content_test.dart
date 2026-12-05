@@ -121,6 +121,7 @@ class _Input implements SpeechAudioInput {
     required void Function() started,
     required void Function(SpeechAudioChunk) onAudio,
     bool continuous = false,
+    bool echoCancellation = true,
     String? captureDeviceId,
     String? playbackDeviceId,
   }) async {

@@ -15,6 +15,7 @@ enum AiPermissionCategory { execution, fullFiles, network }
 class AiPermissions {
   AiPermissions({
     this.mode = AiApprovalMode.onRequest,
+    this.allowAllPermissions = false,
     this.network = true,
     this.execution = false,
     bool commandNoApproval = false,
@@ -54,6 +55,7 @@ class AiPermissions {
       }
       return AiPermissions(
         mode: mode,
+        allowAllPermissions: value['allowAllPermissions'] == true,
         network: network,
         execution: execution,
         commandNoApproval: commandNoApproval,
@@ -71,6 +73,7 @@ class AiPermissions {
 
   bool get isDefault =>
       mode == AiApprovalMode.onRequest &&
+      !allowAllPermissions &&
       network &&
       !execution &&
       !commandNoApproval &&
@@ -80,6 +83,7 @@ class AiPermissions {
 
   Map<String, Object?> toJson() => {
     'mode': mode.name,
+    'allowAllPermissions': allowAllPermissions,
     'network': network,
     'execution': execution,
     'commandNoApproval': commandNoApproval,
@@ -91,6 +95,8 @@ class AiPermissions {
   };
 
   final AiApprovalMode mode;
+  final bool allowAllPermissions;
+  bool get allowsAll => mode == AiApprovalMode.custom && allowAllPermissions;
   final bool network;
   final bool execution;
 
@@ -102,11 +108,12 @@ class AiPermissions {
 
   bool allowsCategory(AiPermissionCategory category) =>
       mode == AiApprovalMode.custom &&
-      switch (category) {
-        AiPermissionCategory.execution => execution,
-        AiPermissionCategory.fullFiles => fullFiles,
-        AiPermissionCategory.network => network,
-      };
+      (allowsAll ||
+          switch (category) {
+            AiPermissionCategory.execution => execution,
+            AiPermissionCategory.fullFiles => fullFiles,
+            AiPermissionCategory.network => network,
+          });
   final AiFileAccess files;
   final List<String> folders;
 
@@ -117,6 +124,7 @@ class AiPermissions {
 
   AiPermissions copyWith({
     AiApprovalMode? mode,
+    bool? allowAllPermissions,
     bool? network,
     bool? execution,
     bool? commandNoApproval,
@@ -126,6 +134,7 @@ class AiPermissions {
     Map<String, AiFileAccess>? folderAccess,
   }) => AiPermissions(
     mode: mode ?? this.mode,
+    allowAllPermissions: allowAllPermissions ?? this.allowAllPermissions,
     network: network ?? this.network,
     execution: execution ?? this.execution,
     commandNoApproval: commandNoApproval ?? this.commandNoApproval,
@@ -135,12 +144,14 @@ class AiPermissions {
     folderAccess: folderAccess ?? this.folderAccess,
   );
 
-  bool allowsNetwork() => mode != AiApprovalMode.custom || network;
+  bool allowsNetwork() =>
+      mode != AiApprovalMode.custom ||
+      allowsCategory(AiPermissionCategory.network);
 
   Future<bool> allowsFile(String path, {required bool write}) async {
     if (mode != AiApprovalMode.custom) return false;
     final target = await canonicalAiPath(path);
-    if (fullFiles) return true;
+    if (allowsCategory(AiPermissionCategory.fullFiles)) return true;
     final lexicalTarget = _absolute(path);
     // 优先采用最具体的目录设置，避免父目录授权覆盖子目录的限制。
     final ordered = [...folders]
@@ -216,9 +227,9 @@ Future<String> canonicalAiPath(String path) async {
     throw const FileSystemException('Path does not exist');
   }
   final resolved = await canonicalAiPath(parent.path);
-  final name = File(
-    absolute,
-  ).uri.pathSegments.where((part) => part.isNotEmpty).last;
+  final name = File(absolute).uri.pathSegments
+      .where((part) => part.isNotEmpty)
+      .last;
   return '$resolved${resolved.endsWith(Platform.pathSeparator) ? '' : Platform.pathSeparator}$name';
 }
 

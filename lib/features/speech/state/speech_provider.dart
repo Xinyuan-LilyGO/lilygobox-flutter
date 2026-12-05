@@ -138,13 +138,13 @@ class SpeechProvider extends ChangeNotifier {
     return null;
   }
 
-  String? activeOrRecentPlayingTextFor(SpeechConversation owner) {
+  String? activeOrRecentPlayingTextFor(
+    SpeechConversation owner, {
+    required Duration retention,
+  }) {
     if (playingTextFor(owner) case final active?) return active;
     final endedAt = _lastPlaybackEndedAtByOwner[owner];
-    final window = WebRtcAec3Library.tryLoad() != null
-        ? const Duration(seconds: 2)
-        : const Duration(seconds: 12);
-    if (endedAt != null && DateTime.now().difference(endedAt) < window) {
+    if (endedAt != null && DateTime.now().difference(endedAt) < retention) {
       return _lastPlayedTextByOwner[owner];
     }
     return null;
@@ -525,6 +525,7 @@ class SpeechProvider extends ChangeNotifier {
     SpeechConversation owner, {
     required String? modelId,
     bool denoise = false,
+    bool echoCancellation = true,
     void Function(String)? onPartial,
   }) async {
     if (_disposed ||
@@ -564,6 +565,7 @@ class SpeechProvider extends ChangeNotifier {
         try {
           await _input.record(
             stop: task.stop.future,
+            echoCancellation: echoCancellation,
             captureDeviceId: owner.recognitionHardwareId,
             playbackDeviceId: owner.synthesisHardwareId,
             started: () {
@@ -668,6 +670,7 @@ class SpeechProvider extends ChangeNotifier {
     double silenceSeconds = defaultSpeechSendSilenceSeconds,
     double micGain = defaultSpeechMicGain,
     bool denoise = false,
+    bool echoCancellation = true,
     void Function(String)? onPartial,
     required void Function(String) onUtterance,
   }) async {
@@ -709,6 +712,7 @@ class SpeechProvider extends ChangeNotifier {
           await _input.record(
             stop: task.stop.future,
             continuous: true,
+            echoCancellation: echoCancellation,
             captureDeviceId: owner.recognitionHardwareId,
             playbackDeviceId: owner.synthesisHardwareId,
             started: () {

@@ -410,6 +410,7 @@ typedef SpeechBindings = ({
   String? recognitionHardwareId,
   String? synthesisHardwareId,
   bool recognitionDenoise,
+  bool recognitionEchoCancellation,
 });
 
 const SpeechBindings emptySpeechBindings = (
@@ -433,6 +434,7 @@ const SpeechBindings emptySpeechBindings = (
   recognitionHardwareId: null,
   synthesisHardwareId: null,
   recognitionDenoise: false,
+  recognitionEchoCancellation: true,
 );
 
 List<String> normalizeWakeWords(Iterable<String> words) {
@@ -548,6 +550,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withRecognition(String? id) => (
@@ -571,6 +574,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withEnabled(SpeechModelKind kind, bool enabled) => (
@@ -598,6 +602,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withAutoPlay(bool enabled) => (
@@ -621,6 +626,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withContinuousRecognition(bool enabled) => (
@@ -644,6 +650,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withVoiceInterrupt(bool enabled) => (
@@ -667,6 +674,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withWakeWords(Iterable<String> words) => (
@@ -690,6 +698,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withIdleTimeoutSeconds(int seconds) => (
@@ -713,6 +722,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withSendSilenceSeconds(double seconds) => (
@@ -736,6 +746,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withMinTriggerLength(int length) => (
@@ -759,6 +770,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withInterruptStopsGeneration(bool enabled) => (
@@ -782,6 +794,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withMicGain(double gain) => (
@@ -805,6 +818,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withSynthesisGain(double gain) => (
@@ -828,6 +842,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withSynthesisSpeed(double speed) => (
@@ -851,6 +866,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withFallbackReadBody(bool enabled) => (
@@ -874,6 +890,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withIncludeWakeWordInCommand(bool enabled) => (
@@ -897,6 +914,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   String? hardwareIdFor(SpeechModelKind kind) => switch (kind) {
@@ -931,6 +949,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: id,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withSynthesisHardwareId(String? id) => (
@@ -954,6 +973,7 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: id,
     recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: recognitionEchoCancellation,
   );
 
   SpeechBindings withRecognitionDenoise(bool enabled) => (
@@ -977,6 +997,31 @@ extension SpeechBindingSelection on SpeechBindings {
     recognitionHardwareId: recognitionHardwareId,
     synthesisHardwareId: synthesisHardwareId,
     recognitionDenoise: enabled,
+    recognitionEchoCancellation: recognitionEchoCancellation,
+  );
+
+  SpeechBindings withRecognitionEchoCancellation(bool enabled) => (
+    voice: voice,
+    recognitionId: recognitionId,
+    synthesisPaused: synthesisPaused,
+    recognitionPaused: recognitionPaused,
+    autoPlay: autoPlay,
+    continuousRecognition: continuousRecognition,
+    voiceInterrupt: voiceInterrupt,
+    wakeWords: wakeWords,
+    idleTimeoutSeconds: idleTimeoutSeconds,
+    sendSilenceSeconds: sendSilenceSeconds,
+    minTriggerLength: minTriggerLength,
+    interruptStopsGeneration: interruptStopsGeneration,
+    micGain: micGain,
+    synthesisGain: synthesisGain,
+    synthesisSpeed: synthesisSpeed,
+    fallbackReadBody: fallbackReadBody,
+    includeWakeWordInCommand: includeWakeWordInCommand,
+    recognitionHardwareId: recognitionHardwareId,
+    synthesisHardwareId: synthesisHardwareId,
+    recognitionDenoise: recognitionDenoise,
+    recognitionEchoCancellation: enabled,
   );
 
   /// 切换某个类型（识别/合成）的模型时，将该类型下的参数恢复为默认状态。
@@ -1006,6 +1051,7 @@ extension SpeechBindingSelection on SpeechBindings {
       recognitionHardwareId: recognitionHardwareId,
       synthesisHardwareId: modelId == null ? null : hardwareId,
       recognitionDenoise: recognitionDenoise,
+      recognitionEchoCancellation: recognitionEchoCancellation,
     ),
     .recognition => (
       voice: voice,
@@ -1028,6 +1074,7 @@ extension SpeechBindingSelection on SpeechBindings {
       recognitionHardwareId: modelId == null ? null : hardwareId,
       synthesisHardwareId: synthesisHardwareId,
       recognitionDenoise: emptySpeechBindings.recognitionDenoise,
+      recognitionEchoCancellation: emptySpeechBindings.recognitionEchoCancellation,
     ),
   };
 }

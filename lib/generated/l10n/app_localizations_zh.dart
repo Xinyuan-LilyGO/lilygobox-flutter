@@ -2118,6 +2118,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiPermissionFullFilesWarningTitle => '要允许访问所有文件吗？';
 
   @override
+  String get aiPermissionAllowAllWarningTitle => '要允许全部权限吗？';
+
+  @override
+  String get aiPermissionAllowAllWarningDescription =>
+      '开启后，AI 无需逐次询问即可运行非高危命令、访问本地文件和联网。这可能导致敏感信息泄露或本机文件被修改。高危操作仍将被直接拒绝。';
+
+  @override
   String get aiPermissionFullFilesWarningDescription =>
       '开启后，可在系统权限范围内读取、创建、修改或删除任意本地文件，不再受授权文件夹限制。\n\n这可能导致重要文件丢失或敏感信息泄露。';
 
@@ -2183,6 +2190,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiPermissionFullFiles => '允许访问所有文件';
 
   @override
+  String get aiPermissionAllowAll => '允许全部权限';
+
+  @override
+  String get aiPermissionAllowAllHelp => '自动允许 AI 执行除高危操作外的所有操作；高危操作仍将被直接拒绝。';
+
+  @override
   String get aiPermissionFullFilesHelp => '允许访问本地文件，无需逐文件夹授权，仍受系统权限限制。';
 
   @override
@@ -2231,13 +2244,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiCommandRiskOpaqueScript => '包含脚本或动态表达式，无法完整预判其行为。';
 
   @override
+  String get aiCommandRiskWindowsLaunch => '此命令通过 Windows 应用或系统处理程序打开网址。';
+
+  @override
+  String get aiCommandRiskProtectedMetadata => '此命令涉及受保护的应用或仓库元数据。';
+
+  @override
   String get aiCommandRulePrompt => '命令规则要求此次调用先获得批准。';
 
   @override
   String get aiCommandMatchedRules => '匹配规则';
 
   @override
-  String get aiCommandPolicyForbidden => '命令被禁止规则拦截，未执行。';
+  String get aiCommandPolicyForbidden => '命令被执行策略拦截。';
 
   @override
   String get aiCommandPolicyAutomaticDiskWrite => '命令涉及磁盘或分区操作，自动审批模式下不会执行。';
@@ -4114,6 +4133,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speechEnableRecognition => '启用语音识别';
+
+  @override
+  String get speechEnableEchoCancellation => '回声消除 (AEC)';
 
   @override
   String get speechEnableDenoise => '语音降噪 (GTCRN)';

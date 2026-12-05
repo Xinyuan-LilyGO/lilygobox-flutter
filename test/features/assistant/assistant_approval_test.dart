@@ -12,12 +12,19 @@ import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/data/assistant_tools.dart';
 import 'package:lilygobox/features/assistant/data/command_policy_store.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
+import 'package:lilygobox/features/assistant/data/webpage_reader.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/domain/permissions.dart';
 import 'package:lilygobox/features/assistant/domain/process_timeline.dart';
 import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 
 import 'assistant_test_scope.dart';
+
+class _FixtureWebpageReader extends WebpageReader {
+  @override
+  Future<String> read(Object? value, {Future<void>? abort}) async =>
+      'Web fixture for $value';
+}
 
 void main() {
   late AssistantTestScope scope;
@@ -63,6 +70,7 @@ void main() {
       shell: shell,
       splitView: split,
       tools: AssistantTools(
+        webpageReader: _FixtureWebpageReader(),
         commandPolicy: AiCommandPolicyStore(
           file: File('${root.path}/command-rules.json'),
         ),
@@ -143,6 +151,14 @@ void main() {
   });
   AiMessage pending() => scope.provider.pendingApproval!;
 
+  void allowAllPermissions() => scope.provider.setPermissions(
+    AiPermissions(
+      mode: AiApprovalMode.custom,
+      allowAllPermissions: true,
+      network: false,
+    ),
+  );
+
   void useAutomaticApproval() => scope.provider.setPermissions(
     AiPermissions(mode: AiApprovalMode.automatic),
   );
@@ -167,6 +183,107 @@ void main() {
         .where((entry) => entry.event.operationId != null)
         .single;
   }
+
+  test('the master switch runs normal commands without approval', () async {
+    allowAllPermissions();
+    toolName = 'run_command';
+    arguments = {
+      'executable': Platform.isWindows ? 'cmd.exe' : '/bin/sh',
+      'arguments': [Platform.isWindows ? '/c' : '-c', 'echo master-permission'],
+      'working_directory': root.path,
+      'reason': 'Print a fixture',
+      'yield_ms': 5000,
+    };
+    await scope.provider
+        .sendMessage('Print a fixture')
+        .timeout(const Duration(seconds: 8));
+    expect(awaiting.isCompleted, isFalse);
+    expect(requests, hasLength(2));
+    expect(toolFailure()['ok'], isTrue);
+    expect(toolResult(), contains('master-permission'));
+  });
+
+  test(
+    'the master switch writes files without approval and resets on clear',
+    () async {
+      allowAllPermissions();
+      await scope.provider
+          .sendMessage('Write the fixture')
+          .timeout(const Duration(seconds: 5));
+      expect(awaiting.isCompleted, isFalse);
+      expect(
+        await File(arguments['path'] as String).readAsString(),
+        'approved',
+      );
+      scope.provider.clearConversation();
+      expect(scope.provider.permissions.allowAllPermissions, isFalse);
+      expect(scope.provider.permissions.isDefault, isTrue);
+    },
+  );
+
+  test('the master switch executes the web tool without approval', () async {
+    allowAllPermissions();
+    toolName = 'read_webpage';
+    arguments = {'url': 'https://example.test/'};
+    await scope.provider
+        .sendMessage('Read the fixture')
+        .timeout(const Duration(seconds: 5));
+    expect(awaiting.isCompleted, isFalse);
+    expect(requests, hasLength(2));
+    expect(toolResult(), 'Web fixture for https://example.test/');
+  });
+
+  test(
+    'the master switch rejects high-risk commands before approval or execution',
+    () async {
+      allowAllPermissions();
+      final file = await File('${root.path}/keep.txt').writeAsString('keep');
+      toolName = 'run_command';
+      arguments = {
+        'executable': Platform.isWindows ? 'cmd.exe' : 'rm',
+        'arguments': Platform.isWindows
+            ? ['/c', 'del /f "${file.path}"']
+            : ['-f', file.path],
+        'working_directory': root.path,
+        'reason': 'Check the command gate',
+      };
+      await scope.provider
+          .sendMessage('Check the gate')
+          .timeout(const Duration(seconds: 5));
+      expect(awaiting.isCompleted, isFalse);
+      expect(requests, hasLength(2));
+      expect(toolFailure()['error_code'], 'command_forbidden');
+      expect(toolFailure()['risks'], contains('forceDelete'));
+      expect(await file.readAsString(), 'keep');
+    },
+  );
+
+  test('the master switch reads files outside folder grants', () async {
+    allowAllPermissions();
+    final file = await File('${root.path}/read.txt').writeAsString(
+      'read fixture',
+    );
+    toolName = 'read_file';
+    arguments = {'path': file.path};
+    await scope.provider
+        .sendMessage('Read the fixture')
+        .timeout(const Duration(seconds: 5));
+    expect(awaiting.isCompleted, isFalse);
+    expect(toolResult(), 'read fixture');
+  });
+
+  test('protected file writes fail with the master switch enabled', () async {
+    allowAllPermissions();
+    final metadata = await Directory('${root.path}/.git').create();
+    final file = File('${metadata.path}/config');
+    arguments['path'] = file.path;
+    await scope.provider
+        .sendMessage('Check the protected path')
+        .timeout(const Duration(seconds: 5));
+    expect(awaiting.isCompleted, isFalse);
+    expect(recordedOperation().event.action?.succeeded, isFalse);
+    expect(await file.exists(), isFalse);
+  });
 
   Future<String> prepareRead() async {
     final file = await File('${root.path}/a.txt').writeAsString('fixture text');

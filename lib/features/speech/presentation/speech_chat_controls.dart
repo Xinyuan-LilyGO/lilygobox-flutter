@@ -593,6 +593,35 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
               children: [
                 Expanded(
                   child: Text(
+                    l10n.speechEnableEchoCancellation,
+                    style: AppDialogStyle.fieldTitleStyle(_theme),
+                  ),
+                ),
+                CompactSettingSwitch(
+                  controlKey: const ValueKey(
+                    'speech-chat-toggle-echo-cancellation',
+                  ),
+                  theme: _theme,
+                  surface: PopupMenuSurface.backgroundColorFor(_theme),
+                  value: widget.bindings.recognitionEchoCancellation,
+                  onChanged: !widget.speech.busy
+                      ? (enabled) => widget.onChanged(
+                          widget.bindings.withRecognitionEchoCancellation(
+                            enabled,
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        if (model.available && model.kind == .recognition)
+          MergeSemantics(
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
                     l10n.speechEnableDenoise,
                     style: AppDialogStyle.fieldTitleStyle(_theme),
                   ),

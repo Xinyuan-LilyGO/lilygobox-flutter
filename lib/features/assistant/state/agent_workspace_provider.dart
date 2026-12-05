@@ -3280,7 +3280,17 @@ class AiWorkspaceProvider extends ChangeNotifier {
                   : {'agent_id': s.id, 'status': 'closed'},
           ],
         };
+      case 'set_voice_listening_mode':
+        final mode = args['mode'];
+        if (mode != 'standby' && mode != 'paused') {
+          throw ArgumentError.value(mode, 'mode', 'Expected standby or paused');
+        }
+        final assistant = source?.assistant ?? main;
+        final paused = mode == 'paused' || assistant.speechWakeWords.isEmpty;
+        assistant.setSpeechContinuousState(paused: paused, wakeActive: false);
+        return {'mode': paused ? 'paused' : 'standby'};
       case 'get_device_state' ||
+          'open_device_page' ||
           'set_device_screen' ||
           'set_device_audio' ||
           'set_device_haptic' ||
@@ -3360,7 +3370,7 @@ const _batchAgentIds = {
   'maxItems': 100,
 };
 
-final _allTools = [..._tools, ..._deviceControlTools];
+final _allTools = [..._tools, _voiceListeningTool, ..._deviceControlTools];
 
 final _tools = [
   _tool(

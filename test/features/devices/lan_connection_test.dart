@@ -555,6 +555,88 @@ void main() {
   };
 
   test(
+    'page navigation uses device.control and waits for the matching ack',
+    () async {
+      final requests = <Map<String, dynamic>>[];
+      final polls = <Object?>[];
+      late WebSocket peer;
+      serve((socket, message) {
+        if (message['type'] == 'hello') {
+          socket.add(jsonEncode({...response('ready'), 'state': controlState()}));
+        } else if (message['type'] == 'ping') {
+          socket.add(jsonEncode(response('pong')));
+        } else if (message['type'] == 'device.control') {
+          peer = socket;
+          requests.add(message);
+        } else if (message['type'] == 'control.poll') {
+          polls.add(message['requestId']);
+        }
+      });
+      expect(await connection.connect(device), isTrue);
+      const field = DeviceControlField.openPage;
+      expect(await connection.saveControl(field, 'unknown'), isFalse);
+      final pending = connection.saveControl(field, 'cit');
+      await waitFor(() => requests.isNotEmpty);
+      expect(requests.single, {
+        'v': 1,
+        'type': 'device.control',
+        'requestId': isA<int>(),
+        'field': 'openPage',
+        'value': 'cit',
+      });
+      expect(
+        connection.controlStateFor(deviceId)!.values,
+        isNot(contains(field)),
+      );
+
+      final requestId = requests.single['requestId'] as int;
+      void ack(int id, bool ok, {bool queued = false}) => peer.add(
+        jsonEncode({
+          ...response('device.control.ack'),
+          'requestId': id,
+          'ok': ok,
+          if (queued) 'queued': true,
+        }),
+      );
+
+      ack(requestId - 1, false);
+      ack(requestId, true, queued: true);
+      await waitFor(() => polls.isNotEmpty);
+      expect(polls, [requestId]);
+      peer.add(
+        jsonEncode({...response('control.queued'), 'requestId': requestId}),
+      );
+      await waitFor(() => polls.length == 2);
+      expect(polls, [requestId, requestId]);
+      peer.add(
+        jsonEncode({
+          ...response('control.result'),
+          'requestId': requestId,
+          'ok': true,
+          'error': '',
+          'state': controlState(),
+        }),
+      );
+      expect(await pending, isTrue);
+      expect(
+        connection.controlStateFor(deviceId)!.values,
+        isNot(contains(field)),
+      );
+
+      final rejected = connection.saveControl(field, 'music');
+      await waitFor(() => requests.length == 2);
+      ack(requests.last['requestId'] as int, false);
+      expect(await rejected, isFalse);
+      expect(connection.connected, isTrue);
+
+      final interrupted = connection.saveControl(field, 'music');
+      await waitFor(() => requests.length == 3);
+      connection.disconnect();
+      expect(await interrupted, isFalse);
+    },
+  );
+
+  test(
     'name save updates confirmed identity and preserves it on failure',
     () async {
       String name = 'Original';

@@ -7,11 +7,24 @@ import 'dart:convert';
 /// 与设备端锁屏设置共用的秒数选项，0 表示永不自动锁屏。
 const deviceLockTimeoutOptions = [15, 30, 60, 120, 300, 600, 0];
 
+const allowedDeviceOpenPages = {
+  'home',
+  'cit',
+  'radio',
+  'music',
+  'files',
+  'compass',
+  'agent',
+  'camera',
+  'settings',
+};
+
 enum DeviceControlField {
   screenEnabled('screenEnabled', 'screen'),
   brightness('brightness', 'screen'),
   rotation('rotation', 'screen'),
   lockTimeoutSeconds('lockTimeoutSeconds', 'screen'),
+  openPage('openPage', 'screen'),
   soundEnabled('soundEnabled', 'audio'),
   volume('volume', 'audio'),
   hapticEnabled('hapticEnabled', 'haptic'),
@@ -28,6 +41,7 @@ enum DeviceControlField {
     rotation => value is int && const [0, 90, 180, 270].contains(value),
     lockTimeoutSeconds =>
       value is int && deviceLockTimeoutOptions.contains(value),
+    openPage => value is String && allowedDeviceOpenPages.contains(value),
     brightness => value is int && value >= 10 && value <= 100,
     volume || hapticStrength => value is int && value >= 0 && value <= 100,
     batteryCapacityMah => value is int && value >= 1 && value <= 65535,
@@ -107,6 +121,7 @@ class DeviceControlState {
     };
     final values = <DeviceControlField, Object>{};
     for (final field in DeviceControlField.values) {
+      if (field == DeviceControlField.openPage) continue;
       // 旧固件没有新增设置字段，保留其他控制并禁用未支持的设置。
       if ((field == DeviceControlField.lockTimeoutSeconds ||
               field == DeviceControlField.batteryCapacityMah ||
@@ -157,7 +172,7 @@ class DeviceControlState {
   bool supports(DeviceControlField field) =>
       ready &&
       capabilities.contains(field.capability) &&
-      values.containsKey(field);
+      (field == DeviceControlField.openPage || values.containsKey(field));
   int number(DeviceControlField field) => values[field]! as int;
   bool enabled(DeviceControlField field) => values[field]! as bool;
 
@@ -166,7 +181,12 @@ class DeviceControlState {
       DeviceControlState._(
         ready,
         capabilities,
-        Map.unmodifiable({...values, ...targets}),
+        Map.unmodifiable({
+          ...values,
+          for (final target in targets.entries)
+            if (target.key != DeviceControlField.openPage)
+              target.key: target.value,
+        }),
         battery,
         batteryCapacityMinimumMah,
         batteryCapacityMaximumMah,

@@ -25,7 +25,7 @@ import '../../../../core/widgets/popup_menu_transition.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../devices/state/lan_connection.dart';
 import '../../../speech/data/lan_device_audio_bridge.dart';
-import '../../../speech/data/speech_aec3.dart';
+import '../../../speech/data/speech_echo_policy.dart';
 import '../../../speech/domain/speech_model.dart';
 import '../../../speech/domain/speech_reply_text.dart';
 import '../../../speech/presentation/speech_labels.dart';
@@ -115,7 +115,15 @@ class _AssistantPageState extends State<AssistantPage> {
   double? _continuousSilenceSeconds;
   double? _continuousMicGain;
   bool? _continuousDenoise;
+  bool? _continuousEchoCancellation;
   final _messageViews = <String, (AiMessage, AppTheme, Widget)>{};
+
+  SpeechEchoPolicy _echoPolicy({required bool echoCancellation}) =>
+      SpeechEchoPolicy.forDevices(
+        captureDeviceId: _speechConversation.recognitionHardwareId,
+        playbackDeviceId: _speechConversation.synthesisHardwareId,
+        echoCancellation: echoCancellation,
+      );
 
   Widget _messageView(AiMessage message, AppTheme theme) {
     final cached = _messageViews[message.id];
@@ -260,10 +268,12 @@ class _AssistantPageState extends State<AssistantPage> {
       if (focus) _inputFocus.requestFocus();
     }
 
+    final assistant = context.read<AiAssistantProvider>();
     final (:text, :error) = await speech.startRecording(
       _speechConversation,
       modelId: modelId,
-      denoise: context.read<AiAssistantProvider>().speechRecognitionDenoise,
+      denoise: assistant.speechRecognitionDenoise,
+      echoCancellation: assistant.speechRecognitionEchoCancellation,
       onPartial: updateInput,
     );
     if (!mounted ||
@@ -356,9 +366,11 @@ class _AssistantPageState extends State<AssistantPage> {
     final silenceSeconds = assistant.speechSendSilenceSeconds;
     final micGain = assistant.speechMicGain;
     final denoise = assistant.speechRecognitionDenoise;
+    final echoCancellation = assistant.speechRecognitionEchoCancellation;
     _continuousSilenceSeconds = silenceSeconds;
     _continuousMicGain = micGain;
     _continuousDenoise = denoise;
+    _continuousEchoCancellation = echoCancellation;
     final error = await () async {
       try {
         activeStart = true;
@@ -369,9 +381,11 @@ class _AssistantPageState extends State<AssistantPage> {
           silenceSeconds: silenceSeconds,
           micGain: micGain,
           denoise: denoise,
+          echoCancellation: echoCancellation,
           onPartial: (partial) {
             if (!mounted) return;
             final current = context.read<AiAssistantProvider>();
+            if (current.speechContinuousPaused) return;
             final wakeWords = current.speechWakeWords;
             final playingText = speech.playingTextFor(_speechConversation);
             if (playingText != null || current.busy) {
@@ -439,8 +453,12 @@ class _AssistantPageState extends State<AssistantPage> {
             if (wakeWords.isNotEmpty && !current.speechWakeActive) {
               return;
             }
-            if (speech.activeOrRecentPlayingTextFor(_speechConversation)
-          case final recent?
+            final echoPolicy = _echoPolicy(echoCancellation: echoCancellation);
+            if (speech.activeOrRecentPlayingTextFor(
+                  _speechConversation,
+                  retention: echoPolicy.recentTextWindow,
+                )
+                case final recent?
                 when isLikelyPlaybackEcho(
                   partial,
                   recent,
@@ -459,16 +477,18 @@ class _AssistantPageState extends State<AssistantPage> {
           onUtterance: (utterance) {
             if (!mounted) return;
             final current = context.read<AiAssistantProvider>();
+            if (current.speechContinuousPaused) return;
             final wakeWords = current.speechWakeWords;
+            final echoPolicy = _echoPolicy(echoCancellation: echoCancellation);
             final echoSource = speech.activeOrRecentPlayingTextFor(
               _speechConversation,
+              retention: echoPolicy.recentTextWindow,
             );
             final wasBargeIn = _bargedInDuringPlayback;
             _bargedInDuringPlayback = false;
             if (echoSource != null && !wasBargeIn) {
               final stillPlaying =
                   speech.playingTextFor(_speechConversation) != null;
-              final hasAec3 = WebRtcAec3Library.tryLoad() != null;
               if (wakeWords.isNotEmpty && !current.speechWakeActive) {
                 final match = matchSpeechWakeWord(utterance, wakeWords);
                 if (!match.matched ||
@@ -513,7 +533,7 @@ class _AssistantPageState extends State<AssistantPage> {
                   isLikelyPlaybackEcho(
                     utterance,
                     echoSource,
-                    rejectShort: stillPlaying && !hasAec3,
+                    rejectShort: stillPlaying && !echoPolicy.hasLocalAec3,
                   )) {
                 _input.clear();
                 return;
@@ -976,9 +996,9 @@ class _AssistantPageState extends State<AssistantPage> {
           !assistant.speechContinuousPaused) {
         _inPlaybackCooldown = true;
         _playbackCooldownTimer?.cancel();
-        final cooldown = WebRtcAec3Library.tryLoad() != null
-            ? const Duration(milliseconds: 200)
-            : const Duration(milliseconds: 1500);
+        final cooldown = _echoPolicy(
+          echoCancellation: assistant.speechRecognitionEchoCancellation,
+        ).playbackCooldown;
         _playbackCooldownTimer = Timer(cooldown, () {
           if (!mounted) return;
           setState(() => _inPlaybackCooldown = false);
@@ -1020,7 +1040,9 @@ class _AssistantPageState extends State<AssistantPage> {
         if (isContinuous &&
             (_continuousSilenceSeconds != assistant.speechSendSilenceSeconds ||
                 _continuousMicGain != assistant.speechMicGain ||
-                _continuousDenoise != assistant.speechRecognitionDenoise)) {
+                _continuousDenoise != assistant.speechRecognitionDenoise ||
+                _continuousEchoCancellation !=
+                    assistant.speechRecognitionEchoCancellation)) {
           scheduleMicrotask(
             () => speech.stopConversation(
               _speechConversation,
@@ -1054,6 +1076,12 @@ class _AssistantPageState extends State<AssistantPage> {
       }
     } else {
       _wakeIdleTimer?.cancel();
+      if (assistant.speechContinuousPaused && isContinuous) {
+        scheduleMicrotask(
+          () =>
+              speech?.stopConversation(_speechConversation, kind: .recognition),
+        );
+      }
     }
     final voiceButton =
         speech == null || !canKeepRecording || (!hasModel && phase == null)
