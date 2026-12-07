@@ -137,7 +137,10 @@ class DiscoveryController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> connect(DiscoveredDevice device) async {
+  Future<void> connect(
+    DiscoveredDevice device, {
+    Future<bool> Function()? connectProvisioned,
+  }) async {
     if (_disposed ||
         phase == DiscoveryPhase.connecting ||
         phase == DiscoveryPhase.connected) {
@@ -147,7 +150,8 @@ class DiscoveryController extends ChangeNotifier {
     final retryingSelected =
         phase == DiscoveryPhase.connectionFailed &&
         selectedDevice?.id == device.id;
-    if (!retryingSelected &&
+    if (connectProvisioned == null &&
+        !retryingSelected &&
         (!_devices.containsKey(device.id) ||
             includeDevice?.call(device) == false)) {
       return;
@@ -167,16 +171,14 @@ class DiscoveryController extends ChangeNotifier {
     });
     try {
       unawaited(
-        service
-            .connect(device)
-            .then(
-              (connected) {
-                if (!result.isCompleted) result.complete(connected);
-              },
-              onError: (Object error, StackTrace stack) {
-                if (!result.isCompleted) result.completeError(error, stack);
-              },
-            ),
+        (connectProvisioned?.call() ?? service.connect(device)).then(
+          (connected) {
+            if (!result.isCompleted) result.complete(connected);
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!result.isCompleted) result.completeError(error, stack);
+          },
+        ),
       );
       final connected = await result.future;
       if (!_isCurrent(generation)) return;

@@ -84,6 +84,14 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled && _overlayEntry != null) {
+      _removeDropdown(animated: false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (widget.triggerBuilder case final builder?) {
       return builder(
@@ -140,6 +148,7 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
     final overlayState = Overlay.of(context);
     final overlay = overlayState.context.findRenderObject();
     if (trigger is! RenderBox || overlay is! RenderBox) return;
+    Tooltip.dismissAllToolTips();
     _expanded = true;
     _isRemoving = false;
     _overlayEntry = OverlayEntry(

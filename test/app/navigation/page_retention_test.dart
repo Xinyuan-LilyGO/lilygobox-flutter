@@ -69,7 +69,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final navigation = AppNavigationProvider()..setPage(AppPage.addDevice);
     final theme = ThemeProvider();
-    final shell = AppShellProvider();
+    final shell = AppShellProvider()..openDeviceManagement();
     final devices = DeviceManagerProvider();
     final split = SplitViewProvider();
     final language = LanguageProvider();

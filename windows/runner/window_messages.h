@@ -18,6 +18,7 @@ enum : UINT {
   kBeginReaderMode,
   kPrepareMenuMessage,
   kShowAfterFirstFrame,
+  kBleDispatch,
 };
 }  // namespace messages
 }  // namespace lilygobox

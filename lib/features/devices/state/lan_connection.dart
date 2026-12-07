@@ -57,6 +57,11 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   bool _manualDisconnect = false;
   String? _sessionToken;
   bool _serverVerified = false;
+  bool _pinRequired = false;
+  bool _invalidPin = false;
+  bool get pinRequired =>
+      phase == LanConnectionPhase.awaitingApproval && _pinRequired;
+  bool get invalidPin => pinRequired && _invalidPin;
   final Map<String, DeviceControlState> _deviceStates = {};
   final Map<DeviceControlField, Object> _controlTargets = {};
   MapEntry<DeviceControlField, Object>? _inFlightControl;
@@ -716,6 +721,8 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   }
 
   void _close() {
+    _pinRequired = false;
+    _invalidPin = false;
     agentChatSupported = false;
     _chatHeader = null;
     _chatEntries = const [];
@@ -789,9 +796,29 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   @override
   Future<bool> connect(DiscoveredDevice target) => _connect(target);
 
+  Future<bool> connectProvisioned(LanDevice target, String pairingToken) =>
+      _connect(target, pairingToken: pairingToken);
+
+  Future<({String? id, String name})> appIdentity() async {
+    final id = await clientIdProvider?.call();
+    if (id != null && !RegExp(r'^[0-9a-f]{64}$').hasMatch(id)) {
+      throw const FormatException('Invalid application identity');
+    }
+    final hostname = Platform.localHostname
+        .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
+        .trim();
+    return (
+      id: id,
+      name: hostname.isEmpty
+          ? 'LilygoBox app'
+          : hostname.substring(0, hostname.length.clamp(0, 48)),
+    );
+  }
+
   Future<bool> _connect(
     DiscoveredDevice target, {
     bool automatic = false,
+    String? pairingToken,
   }) async {
     if (_disposed ||
         target is! LanDevice ||
@@ -800,7 +827,9 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
       return false;
     }
     if (!automatic) _forgottenDevices.remove(target.id);
-    if (connected && device?.id == target.id) return true;
+    if (connected && device?.id == target.id && pairingToken == null) {
+      return true;
+    }
     _stopAutoScan();
     if (!automatic) _manualDisconnect = false;
     _close();
@@ -825,11 +854,19 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     _notify();
     _deadline = Timer(approvalTimeout, () => _fail(generation));
     try {
-      final clientId = await clientIdProvider?.call();
-      if (clientId != null && !RegExp(r'^[0-9a-f]{64}$').hasMatch(clientId)) {
-        throw const FormatException('Invalid application identity');
-      }
+      final identity = await appIdentity();
       if (_disposed || generation != _generation) return false;
+      if (pairingToken != null) {
+        if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(pairingToken)) {
+          throw const FormatException('Invalid BLE pairing credential');
+        }
+        await _pairingOperation(
+          target.id,
+          () async => pairingStore?.write(target.id, pairingToken),
+        );
+        if (_disposed || generation != _generation) return false;
+        _tokens[target.id] = pairingToken;
+      }
       final token =
           _tokens[target.id] ??
           await _pairingOperation(
@@ -902,27 +939,31 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
                   'WebSocket closed: ${socket.closeCode} ${socket.closeReason ?? ''}',
             ),
           );
-      final hostname = Platform.localHostname
-          .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
-          .trim();
       _send({
         'type': 'hello',
         'firmwareTaskVersion': 1,
         'pairingVersion': 2,
-        'clientId': ?clientId,
+        'clientId': ?identity.id,
         'deviceId': target.protocolId,
         'automatic': automatic,
         if (token != null) 'resume': true,
         if (token != null)
           'pairingId': sha256.convert(utf8.encode(token)).toString(),
-        'clientName': hostname.isEmpty
-            ? 'LilygoBox app'
-            : hostname.substring(0, hostname.length.clamp(0, 48)),
+        'clientName': identity.name,
       });
     } catch (error) {
       _fail(generation, reason: 'WebSocket connection failed: $error');
     }
     return result.future;
+  }
+
+  void submitPairingPin(String pin) {
+    if (_disposed || !pinRequired || !RegExp(r'^[0-9]{6}$').hasMatch(pin)) {
+      return;
+    }
+    _invalidPin = false;
+    _send({'type': 'pairPin', 'pin': pin});
+    _notify();
   }
 
   void _send(Map<String, Object> message) {
@@ -972,10 +1013,14 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
         throw const FormatException();
       }
       final type = data['type'];
+      final awaitingApproval =
+          type == 'waiting' ||
+          type == 'awaitingApproval' ||
+          type == 'awaiting_approval';
       if (_sessionToken != null &&
           !_peerTrusted &&
           !_serverVerified &&
-          (type == 'authorization_revoked' || type == 'waiting')) {
+          (type == 'authorization_revoked' || awaitingApproval)) {
         // 尚未建立设备信任时，不允许对端消息擦除现有授权。
         identityChanged = true;
         _manualDisconnect = true;
@@ -1174,7 +1219,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
         _tokens.remove(id);
         await _pairingOperation(id, () async => pairingStore?.delete(id));
         _fail(generation);
-      } else if (type == 'waiting' && busy) {
+      } else if (awaitingApproval && busy) {
         // 自动恢复不产生新的授权请求；设备清除授权后需用户重新添加。
         if (_sessionToken != null) {
           final id = device!.id;
@@ -1183,11 +1228,27 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
           _fail(generation);
           return;
         }
+        _pinRequired = switch (data['pinRequired']) {
+          final bool required => required,
+          _ => phase != LanConnectionPhase.awaitingApproval || _pinRequired,
+        };
+        if (!_pinRequired) {
+          _invalidPin = false;
+        } else if (data['error'] == 'invalid_pin' ||
+            data['error'] == 'invalidPin') {
+          _invalidPin = true;
+        }
         phase = LanConnectionPhase.awaitingApproval;
         _poll ??= Timer.periodic(
           const Duration(seconds: 1),
           (_) => _send({'type': 'poll'}),
         );
+        _notify();
+      } else if (pinRequired &&
+          (type == 'invalid_pin' ||
+              data['error'] == 'invalid_pin' ||
+              data['error'] == 'invalidPin')) {
+        _invalidPin = true;
         _notify();
       } else if ((type == 'ready' && (busy || connected)) ||
           (type == 'pong' && connected)) {

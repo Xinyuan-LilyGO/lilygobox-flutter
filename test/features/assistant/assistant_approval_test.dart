@@ -294,6 +294,42 @@ void main() {
     return path;
   }
 
+  for (final exemptTool in [
+    'set_theme',
+    'get_device_state',
+    'get_current_time',
+  ]) {
+    test('automatic approval skips $exemptTool', () async {
+      useAutomaticApproval();
+      toolName = exemptTool;
+      arguments = switch (exemptTool) {
+        'set_theme' => {'theme': 'dark'},
+        'get_device_state' => const {},
+        _ => const {},
+      };
+      if (exemptTool == 'get_device_state') {
+        scope.provider.workspaceToolDefinitions = [
+          {
+            'type': 'function',
+            'function': {'name': exemptTool},
+          },
+        ];
+        scope.provider.workspaceToolHandler = (_, _) async => {};
+      }
+
+      await scope.provider
+          .sendMessage('Run the $exemptTool tool')
+          .timeout(const Duration(seconds: 5));
+
+      expect(awaiting.isCompleted, isFalse);
+      expect(requests, hasLength(2));
+      expect(
+        requests.any((request) => request['model'] == 'review-model'),
+        isFalse,
+      );
+    });
+  }
+
   for (final decision in ['APPROVE', 'DENY']) {
     test('automatic approval applies an explicit $decision result', () async {
       final path = await prepareRead();
@@ -800,7 +836,7 @@ void main() {
   });
 
   test(
-    'automatic mode sends previously ungated settings tools for review',
+    'automatic mode exempts whitelisted settings tools even when reviewer would deny',
     () async {
       useAutomaticApproval();
       toolName = 'set_theme';
@@ -808,16 +844,10 @@ void main() {
       reviewReply = () async => 'DENY';
       await scope.provider.sendMessage('Light theme');
       expect(awaiting.isCompleted, isFalse);
-      expect(requests, hasLength(3));
-      expect(reviewEvidence(), {
-        'request': 'Light theme',
-        'operation': 'set_theme',
-        'arguments': arguments,
-      });
+      expect(requests, hasLength(2));
       expect(recordedOperation().events.map((event) => event.status), [
         AiResponseStatus.preparingTools,
-        AiResponseStatus.reviewingPermission,
-        AiResponseStatus.permissionReviewDenied,
+        AiResponseStatus.executingTools,
         null,
       ]);
     },

@@ -30,6 +30,98 @@ class AppLocalizationsEn extends AppLocalizations {
       'Authorize this app in your browser, then return here to finish signing in. Closing this dialog cancels this sign-in attempt.';
 
   @override
+  String get bleProvisioning => 'BLE setup';
+
+  @override
+  String get bleUnnamedDevice => 'LilygoBox';
+
+  @override
+  String bleSignal(int rssi) {
+    return '$rssi dBm';
+  }
+
+  @override
+  String get bleConnectionFailed =>
+      'Could not connect over Bluetooth. Move your device closer and try again.';
+
+  @override
+  String get bleWifiScanning => 'Searching for Wi-Fi networks on the device…';
+
+  @override
+  String get bleConfirmOnDevice => 'Confirm on the device';
+
+  @override
+  String get blePairingPinDescription =>
+      'Enter the 6-digit pairing code shown on your device. If the device is locked, unlock it to view the code.';
+
+  @override
+  String get blePairingPinHint => '6-digit pairing code';
+
+  @override
+  String get blePairingPinInvalid =>
+      'Incorrect pairing code. Please try again.';
+
+  @override
+  String get blePairingPinRequired => 'Enter the 6-digit pairing code.';
+
+  @override
+  String get blePairingConfirm => 'Verify & Continue';
+
+  @override
+  String get blePreviousStep => 'Back';
+
+  @override
+  String get bleProvisioningRejected =>
+      'Bluetooth setup was declined on the device. Try again or go back.';
+
+  @override
+  String get bleWifiSelect => 'Choose a Wi-Fi network.';
+
+  @override
+  String get bleWifiSsidHint => 'Wi-Fi name (type or select)';
+
+  @override
+  String get bleWifiSsidRequired => 'Enter or select a Wi-Fi name.';
+
+  @override
+  String get bleNoNetworks => 'No Wi-Fi networks found. Refresh to scan again.';
+
+  @override
+  String get bleWifiScanFailed =>
+      'The device could not finish scanning for Wi-Fi. Try again.';
+
+  @override
+  String get bleWifiSecured => 'Password required';
+
+  @override
+  String get bleWifiOpen => 'Open network';
+
+  @override
+  String get bleWifiPassword => 'Wi-Fi password';
+
+  @override
+  String get bleWifiPasswordHint => 'Wi-Fi password (leave blank if open)';
+
+  @override
+  String get bleWifiPasswordRequired => 'Enter the network password.';
+
+  @override
+  String get bleShowPassword => 'Show password';
+
+  @override
+  String get bleHidePassword => 'Hide password';
+
+  @override
+  String get bleWifiJoin => 'Connect';
+
+  @override
+  String get bleWifiConnecting => 'Waiting for the device to join Wi-Fi…';
+
+  @override
+  String get bleWifiFailed =>
+      'The device could not join Wi-Fi. Check the password or choose another network, then try again.';
+
+  @override
   String get theme => 'Theme';
 
   @override
@@ -4797,4 +4889,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentDeviceImagePlaceholder => '[Image]';
+
+  @override
+  String get bleWifiConnectedLanUnreachableTitle =>
+      'Wi-Fi connected, app not on this network';
+
+  @override
+  String get bleWifiConnectedLanUnreachableDescription =>
+      'Your device is connected to Wi-Fi, but it is not on the same local network as this computer. Connect both to the same Wi-Fi network and try again.';
 }

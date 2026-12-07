@@ -61,6 +61,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  ble_provisioning_ = std::make_unique<BleProvisioning>(
+      GetHandle(), flutter_controller_->engine()->messenger());
   reader_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "lilygobox/reader_mode",
       &flutter::StandardMethodCodec::GetInstance());
@@ -203,6 +205,7 @@ void FlutterWindow::CleanupAfterReader() {
   focus_channel_.reset();
   layout_channel_.reset();
   image_clipboard_channel_.reset();
+  ble_provisioning_.reset();
   flutter_controller_.reset();
   Win32Window::OnDestroy();
 }
@@ -211,6 +214,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == kBleDispatch) {
+    if (ble_provisioning_) ble_provisioning_->Dispatch();
+    return 0;
+  }
   if (message == kBeginReaderMode) {
     reader_mode_.Run(static_cast<int>(wparam));
     if (destroy_after_reader_) {

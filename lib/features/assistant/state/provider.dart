@@ -3748,13 +3748,21 @@ class AiAssistantProvider extends ChangeNotifier {
               (_approvalGeneration == approvalGeneration &&
                   delegation.isCurrent());
           if (automatic) {
-            await _requireAutomaticApproval(
-              call,
-              operationId: operationId,
-              prepared: prepared,
-              selection: reviewSelection,
-              authorizationIsCurrent: authorizationIsCurrent,
-            );
+            if (!_isApprovalExemptTool(
+              call.name,
+              settingsTool: settingsTool,
+              workspaceTool: workspaceTool,
+              memoryTool: memoryTool,
+              userInputTool: userInputTool,
+            )) {
+              await _requireAutomaticApproval(
+                call,
+                operationId: operationId,
+                prepared: prepared,
+                selection: reviewSelection,
+                authorizationIsCurrent: authorizationIsCurrent,
+              );
+            }
             _checkTurn();
           }
           if (historyTool) {
@@ -4591,6 +4599,19 @@ class _AssistantTextOutput {
       _drain = null;
     }
   }
+}
+
+bool _isApprovalExemptTool(
+  String name, {
+  required bool settingsTool,
+  required bool workspaceTool,
+  required bool memoryTool,
+  required bool userInputTool,
+}) {
+  if (settingsTool || workspaceTool || memoryTool || userInputTool) {
+    return true;
+  }
+  return name == 'get_current_time' || name == 'get_execution_environment';
 }
 
 final _settingTools = <Map<String, Object?>>[

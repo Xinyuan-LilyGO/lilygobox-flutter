@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "ble_provisioning.h"
 #include "win32_window.h"
 #include "reader_mode.h"
 #include "tray_icon.h"
@@ -34,6 +35,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<BleProvisioning> ble_provisioning_;
   std::unique_ptr<TrayIcon> tray_;
   ReaderMode reader_mode_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> reader_channel_;

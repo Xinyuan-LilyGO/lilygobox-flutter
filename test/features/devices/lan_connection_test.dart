@@ -1337,6 +1337,65 @@ void main() {
     expect(sockets, isEmpty);
   });
 
+  for (final explicitPinRequired in [false, true]) {
+    test(
+      'LAN pairing accepts a PIN retry (explicit requirement: $explicitPinRequired)',
+      () async {
+        connection.dispose();
+        final store = MemoryPairingStore();
+        connection = LanConnection(pairingStore: store);
+        final token = 'a' * 64;
+        final pins = <String>[];
+        serve((socket, message) {
+          switch (message['type']) {
+            case 'hello':
+              socket.add(
+                jsonEncode({
+                  ...response(
+                    explicitPinRequired ? 'awaitingApproval' : 'waiting',
+                  ),
+                  if (explicitPinRequired) 'pinRequired': true,
+                }),
+              );
+            case 'pairPin':
+              pins.add(message['pin'] as String);
+              if (pins.length == 1) {
+                socket.add(
+                  jsonEncode({
+                    ...response(
+                      explicitPinRequired ? 'invalid_pin' : 'waiting',
+                    ),
+                    'error': 'invalid_pin',
+                  }),
+                );
+              } else {
+                socket.add(
+                  jsonEncode({...response('ready'), 'pairingToken': token}),
+                );
+              }
+          }
+        });
+
+        final pending = connection.connect(device);
+        await waitFor(() => connection.pinRequired);
+        connection.submitPairingPin('12345');
+        connection.submitPairingPin('12345a');
+        connection.submitPairingPin('012345');
+        await waitFor(() => connection.invalidPin);
+        expect(pins, ['012345']);
+        expect(connection.phase, LanConnectionPhase.awaitingApproval);
+        expect(store.tokens, isEmpty);
+
+        connection.submitPairingPin('654321');
+        expect(connection.invalidPin, isFalse);
+        expect(await pending, isTrue);
+        expect(pins, ['012345', '654321']);
+        expect(connection.pinRequired, isFalse);
+        expect(store.tokens[deviceId], token);
+      },
+    );
+  }
+
   test(
     'wrong device identity is rejected rather than marked connected',
     () async {
@@ -1360,11 +1419,13 @@ void main() {
       await waitFor(
         () => connection.phase == LanConnectionPhase.awaitingApproval,
       );
+      expect(connection.pinRequired, isTrue);
       await connection.cancelConnection();
       sockets.single.add(jsonEncode(response('ready')));
       expect(await pending, isFalse);
       await Future<void>.delayed(const Duration(milliseconds: 40));
       expect(connection.phase, LanConnectionPhase.offline);
+      expect(connection.pinRequired, isFalse);
     },
   );
 
@@ -1444,6 +1505,26 @@ void main() {
         socket.add(jsonEncode(response('pong')));
       }
     }
+
+    test(
+      'BLE credential is saved before LAN hello and resumes approval',
+      () async {
+        expect(store.tokens, isEmpty);
+        final states = <LanConnectionPhase>[];
+        connection.addListener(() => states.add(connection.phase));
+        serve((socket, message) {
+          expect(message['type'], isNot('pairPin'));
+          if (message['type'] == 'hello') {
+            expect(store.tokens[deviceId], token);
+          }
+          authorize(socket, message);
+        });
+
+        expect(await connection.connectProvisioned(device, token), isTrue);
+        expect(states, isNot(contains(LanConnectionPhase.awaitingApproval)));
+        expect(store.fingerprints[deviceId], deviceFingerprint());
+      },
+    );
 
     test(
       'forgetting an online device clears trust and requires new approval',

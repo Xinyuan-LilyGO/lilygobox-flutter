@@ -100,11 +100,17 @@ class _MenuItemSurfaceState extends State<MenuItemSurface> {
       widget.surfaceColor ?? widget.backgroundColor ?? theme.primary,
     );
     final selectedBackground = widget.selectedColor ?? stateColors.selected;
+    final hoverBackground = widget.hoverColor ?? stateColors.hover;
+    final restBackground = widget.backgroundColor ?? theme.primary;
+    // 透明静止背景沿用悬停目标的 RGB、仅将 alpha 置零，避免透明黑插值闪暗。
+    final normalizedRest = restBackground.a == 0
+        ? hoverBackground.withValues(alpha: 0)
+        : restBackground;
     final backgroundColor = hovered
-        ? widget.hoverColor ?? stateColors.hover
+        ? hoverBackground
         : widget.isSelected
         ? selectedBackground
-        : widget.backgroundColor ?? theme.primary;
+        : normalizedRest;
     final foregroundColor = hovered
         ? widget.hoverForegroundColor ?? widget.foregroundColor
         : widget.foregroundColor;

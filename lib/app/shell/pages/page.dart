@@ -61,7 +61,7 @@ class _AppShellState extends State<AppShell> {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final theme = themeProvider.themeData;
     final deviceManager = Provider.of<DeviceManagerProvider>(context);
-    final addingDevice =
+    final hasAddDeviceSession =
         context.watch<AppNavigationProvider>().contentPage == AppPage.addDevice;
     final selectedIndex = context.select<AppShellProvider, int>(
       (provider) => provider.selectedIndex,
@@ -69,6 +69,7 @@ class _AppShellState extends State<AppShell> {
     final deviceManagementSelected = context.select<AppShellProvider, bool>(
       (provider) => provider.deviceManagementSelected,
     );
+    final addingDevice = hasAddDeviceSession && deviceManagementSelected;
 
     return ResizableSidebar(
       sidebar: RepaintBoundary(
@@ -111,7 +112,8 @@ class _AppShellState extends State<AppShell> {
                       selectedIndex ==
                           deviceManager.addedDevices.indexOf(name) + 1,
                 ),
-              if (addingDevice) AppPage.addDevice: const AddDevicePage(),
+              if (hasAddDeviceSession)
+                AppPage.addDevice: AddDevicePage(active: addingDevice),
             },
           ),
         ),
@@ -207,7 +209,6 @@ class _AppShellState extends State<AppShell> {
                 label: context.l10n.sidebarHome,
                 onPressed: () {
                   context.read<AppShellProvider>().openAssistant();
-                  context.read<AppNavigationProvider>().goHome();
                 },
                 isSelected: isOverview,
                 disableWhenSelected: true,
@@ -221,7 +222,6 @@ class _AppShellState extends State<AppShell> {
                 label: context.l10n.deviceManagement,
                 onPressed: () {
                   context.read<AppShellProvider>().openDeviceSection();
-                  context.read<AppNavigationProvider>().goHome();
                 },
                 isSelected: isDeviceManagement || isAddingDevice || !isOverview,
                 disableWhenSelected: true,

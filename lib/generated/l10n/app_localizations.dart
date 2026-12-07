@@ -126,6 +126,174 @@ abstract class AppLocalizations {
   /// **'Authorize this app in your browser, then return here to finish signing in. Closing this dialog cancels this sign-in attempt.'**
   String get githubSignInDialogDescription;
 
+  /// Subtitle for nearby Bluetooth devices in the Add Device discovery list.
+  ///
+  /// In en, this message translates to:
+  /// **'BLE setup'**
+  String get bleProvisioning;
+
+  /// No description provided for @bleUnnamedDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'LilygoBox'**
+  String get bleUnnamedDevice;
+
+  /// No description provided for @bleSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'{rssi} dBm'**
+  String bleSignal(int rssi);
+
+  /// No description provided for @bleConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect over Bluetooth. Move your device closer and try again.'**
+  String get bleConnectionFailed;
+
+  /// No description provided for @bleWifiScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching for Wi-Fi networks on the device…'**
+  String get bleWifiScanning;
+
+  /// Inline prompt while BLE Wi-Fi setup waits for approval on the device.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm on the device'**
+  String get bleConfirmOnDevice;
+
+  /// No description provided for @blePairingPinDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit pairing code shown on your device. If the device is locked, unlock it to view the code.'**
+  String get blePairingPinDescription;
+
+  /// No description provided for @blePairingPinHint.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit pairing code'**
+  String get blePairingPinHint;
+
+  /// No description provided for @blePairingPinInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect pairing code. Please try again.'**
+  String get blePairingPinInvalid;
+
+  /// No description provided for @blePairingPinRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit pairing code.'**
+  String get blePairingPinRequired;
+
+  /// No description provided for @blePairingConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify & Continue'**
+  String get blePairingConfirm;
+
+  /// Returns from the BLE pairing or Wi-Fi form to device discovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get blePreviousStep;
+
+  /// Shown when the user declines BLE Wi-Fi setup on the device.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth setup was declined on the device. Try again or go back.'**
+  String get bleProvisioningRejected;
+
+  /// No description provided for @bleWifiSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a Wi-Fi network.'**
+  String get bleWifiSelect;
+
+  /// No description provided for @bleWifiSsidHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi name (type or select)'**
+  String get bleWifiSsidHint;
+
+  /// No description provided for @bleWifiSsidRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter or select a Wi-Fi name.'**
+  String get bleWifiSsidRequired;
+
+  /// No description provided for @bleNoNetworks.
+  ///
+  /// In en, this message translates to:
+  /// **'No Wi-Fi networks found. Refresh to scan again.'**
+  String get bleNoNetworks;
+
+  /// No description provided for @bleWifiScanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The device could not finish scanning for Wi-Fi. Try again.'**
+  String get bleWifiScanFailed;
+
+  /// No description provided for @bleWifiSecured.
+  ///
+  /// In en, this message translates to:
+  /// **'Password required'**
+  String get bleWifiSecured;
+
+  /// No description provided for @bleWifiOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open network'**
+  String get bleWifiOpen;
+
+  /// No description provided for @bleWifiPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi password'**
+  String get bleWifiPassword;
+
+  /// No description provided for @bleWifiPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi password (leave blank if open)'**
+  String get bleWifiPasswordHint;
+
+  /// No description provided for @bleWifiPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the network password.'**
+  String get bleWifiPasswordRequired;
+
+  /// No description provided for @bleShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get bleShowPassword;
+
+  /// No description provided for @bleHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get bleHidePassword;
+
+  /// No description provided for @bleWifiJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get bleWifiJoin;
+
+  /// No description provided for @bleWifiConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the device to join Wi-Fi…'**
+  String get bleWifiConnecting;
+
+  /// No description provided for @bleWifiFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The device could not join Wi-Fi. Check the password or choose another network, then try again.'**
+  String get bleWifiFailed;
+
   /// No description provided for @theme.
   ///
   /// In en, this message translates to:
@@ -8265,6 +8433,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'[Image]'**
   String get agentDeviceImagePlaceholder;
+
+  /// No description provided for @bleWifiConnectedLanUnreachableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi connected, app not on this network'**
+  String get bleWifiConnectedLanUnreachableTitle;
+
+  /// No description provided for @bleWifiConnectedLanUnreachableDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your device is connected to Wi-Fi, but it is not on the same local network as this computer. Connect both to the same Wi-Fi network and try again.'**
+  String get bleWifiConnectedLanUnreachableDescription;
 }
 
 class _AppLocalizationsDelegate

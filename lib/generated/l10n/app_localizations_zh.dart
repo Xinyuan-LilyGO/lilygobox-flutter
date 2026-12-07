@@ -29,6 +29,92 @@ class AppLocalizationsZh extends AppLocalizations {
       '请在浏览器中完成授权，然后返回此处等待登录完成。关闭此提示框将取消本次登录。';
 
   @override
+  String get bleProvisioning => '蓝牙配网';
+
+  @override
+  String get bleUnnamedDevice => 'LilygoBox';
+
+  @override
+  String bleSignal(int rssi) {
+    return '$rssi dBm';
+  }
+
+  @override
+  String get bleConnectionFailed => '无法通过蓝牙连接。请将设备移近后重试。';
+
+  @override
+  String get bleWifiScanning => '设备正在搜索 Wi-Fi 网络…';
+
+  @override
+  String get bleConfirmOnDevice => '请在设备上确认蓝牙配网';
+
+  @override
+  String get blePairingPinDescription => '请输入设备屏幕上显示的 6 位配对码；若设备处于锁屏状态，请先解锁屏幕。';
+
+  @override
+  String get blePairingPinHint => '输入 6 位配对码';
+
+  @override
+  String get blePairingPinInvalid => '配对码不正确，请检查后重试。';
+
+  @override
+  String get blePairingPinRequired => '请输入 6 位配对码。';
+
+  @override
+  String get blePairingConfirm => '确认配对';
+
+  @override
+  String get blePreviousStep => '上一步';
+
+  @override
+  String get bleProvisioningRejected => '设备已拒绝蓝牙配网。请重试或返回。';
+
+  @override
+  String get bleWifiSelect => '请选择 Wi-Fi 网络。';
+
+  @override
+  String get bleWifiSsidHint => 'Wi-Fi 名称（可输入或下拉选择）';
+
+  @override
+  String get bleWifiSsidRequired => '请输入或选择 Wi-Fi 名称。';
+
+  @override
+  String get bleNoNetworks => '未找到 Wi-Fi 网络。请刷新以重新扫描。';
+
+  @override
+  String get bleWifiScanFailed => '设备未能完成 Wi-Fi 扫描，请重试。';
+
+  @override
+  String get bleWifiSecured => '需要密码';
+
+  @override
+  String get bleWifiOpen => '开放网络';
+
+  @override
+  String get bleWifiPassword => 'Wi-Fi 密码';
+
+  @override
+  String get bleWifiPasswordHint => 'Wi-Fi 密码（无密码请留空）';
+
+  @override
+  String get bleWifiPasswordRequired => '请输入网络密码。';
+
+  @override
+  String get bleShowPassword => '显示密码';
+
+  @override
+  String get bleHidePassword => '隐藏密码';
+
+  @override
+  String get bleWifiJoin => '连接';
+
+  @override
+  String get bleWifiConnecting => '正在等待设备加入 Wi-Fi…';
+
+  @override
+  String get bleWifiFailed => '设备无法加入 Wi-Fi。请检查密码或选择其他网络，然后重试。';
+
+  @override
   String get theme => '主题';
 
   @override
@@ -4445,4 +4531,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentDeviceImagePlaceholder => '[图片]';
+
+  @override
+  String get bleWifiConnectedLanUnreachableTitle => 'Wi-Fi 已连接，但不在同一局域网';
+
+  @override
+  String get bleWifiConnectedLanUnreachableDescription =>
+      '设备已成功连接 Wi-Fi，但当前与电脑不在同一局域网内，暂无法建立应用连接。请将电脑与设备连至同一 Wi-Fi 后重试。';
 }
