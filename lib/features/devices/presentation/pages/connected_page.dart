@@ -22,6 +22,7 @@ import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/lan_discovery.dart';
 import '../../domain/device_control.dart';
 import '../../state/lan_connection.dart';
+import '../../state/lan_connection_manager.dart';
 import '../../state/manager_provider.dart';
 import '../confirm_repair.dart';
 import '../widgets/battery_capacity_dialog.dart';
@@ -142,15 +143,25 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     widget.nestedView?.value = view != _DeviceDetailView.control;
   }
 
+  LanConnection? get _connection {
+    final manager = context.read<LanConnectionManager?>();
+    return manager == null
+        ? context.read<LanConnection?>()
+        : manager.connectionFor(widget.deviceId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>().themeData;
-    final session = context.watch<LanConnection>();
+    final manager = context.watch<LanConnectionManager?>();
+    final session = manager == null
+        ? context.watch<LanConnection?>()
+        : manager.connectionFor(widget.deviceId);
     final saved = context.watch<DeviceManagerProvider>().lanDevice(
       widget.deviceId,
     );
     final l10n = context.l10n;
-    final selected = session.device?.id == widget.deviceId;
+    final selected = session != null && session.device?.id == widget.deviceId;
     final online = selected && session.connected;
     final busy = selected && session.busy;
     final identityChanged = selected && session.identityChanged;
@@ -172,7 +183,6 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     final action = _connectionAction(
       theme: theme,
       l10n: l10n,
-      session: session,
       device: device,
       online: online,
       busy: busy,
@@ -275,9 +285,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     description: description,
     connecting: connecting,
     controlState: _controlState,
-    controlsReady: context.read<LanConnection>().controlsReadyFor(
-      widget.deviceId,
-    ),
+    controlsReady: _connection?.controlsReadyFor(widget.deviceId) == true,
     brightness:
         (_controlState?.number(DeviceControlField.brightness) ?? 90) / 100,
     volume: (_controlState?.number(DeviceControlField.volume) ?? 90) / 100,
@@ -302,6 +310,9 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     onVibration: (value) =>
         _setControl(DeviceControlField.hapticStrength, (value * 100).round()),
     onScreen: (value) => _setControl(DeviceControlField.screenEnabled, value),
+    onUnlockScreen: () => _setControl(DeviceControlField.screenUnlocked, true),
+    onScreenUnlocked: (value) =>
+        _setControl(DeviceControlField.screenUnlocked, value),
     onSound: (value) => _setControl(DeviceControlField.soundEnabled, value),
     onVibrationEnabled: (value) =>
         _setControl(DeviceControlField.hapticEnabled, value),
@@ -356,7 +367,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     AppLocalizations l10n,
     LanDevice? device,
     bool online,
-    LanConnection session,
+    LanConnection? session,
     VoidCallback onConnection,
   ) => LayoutBuilder(
     builder: (context, constraints) {
@@ -384,7 +395,9 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                     bold: true,
                   ),
                 ),
-                if (online && !session.firmwareRestartRequested) ...[
+                if (online &&
+                    session != null &&
+                    !session.firmwareRestartRequested) ...[
                   const SizedBox(width: 8),
                   Flexible(
                     child: Row(
@@ -534,20 +547,22 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
               ),
               (
                 l10n.otaMainVersion,
-                online && session.firmware.isNotEmpty
+                online && session != null && session.firmware.isNotEmpty
                     ? _versionForDisplay(session.firmware)
                     : '—',
               ),
               (
                 context.l10n.otaWirelessVersion,
-                online && session.wirelessFirmware.isNotEmpty
+                online && session != null && session.wirelessFirmware.isNotEmpty
                     ? _versionForDisplay(session.wirelessFirmware)
                     : '—',
               ),
               (l10n.lanMacAddress, device?.macAddress ?? '—'),
               (
                 l10n.lanUptime,
-                online ? _formatUptime(session.uptimeMs, l10n) : '—',
+                online && session != null
+                    ? _formatUptime(session.uptimeMs, l10n)
+                    : '—',
               ),
             ])
               DecoratedBox(
@@ -567,7 +582,8 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                     onEdit:
                         item.$1 == l10n.deviceNameLabel &&
                             online &&
-                            session.controlsReadyFor(widget.deviceId) &&
+                            session?.controlsReadyFor(widget.deviceId) ==
+                                true &&
                             (_controlState?.supports(
                                   DeviceControlField.deviceName,
                                 ) ??
@@ -753,12 +769,13 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
   }
 
   DeviceControlState? get _controlState =>
-      context.read<LanConnection>().controlStateFor(widget.deviceId);
+      _connection?.controlStateFor(widget.deviceId);
 
   /// 旋转会关闭硬件上的当前页面；确认前不发送控制命令或改变选中角度。
   Future<void> _confirmRotation(int angle) async {
-    final connection = context.read<LanConnection>();
+    final connection = _connection;
     if (_rotationConfirmationOpen ||
+        connection == null ||
         !connection.connected ||
         connection.device?.id != widget.deviceId ||
         _controlState?.number(DeviceControlField.rotation) == angle) {
@@ -781,7 +798,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
           connection.device?.id != widget.deviceId) {
         return;
       }
-      _setControl(DeviceControlField.rotation, angle);
+      connection.setControl(DeviceControlField.rotation, angle);
     } finally {
       _rotationConfirmationOpen = false;
     }
@@ -791,15 +808,24 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     AppTheme theme, {
     required bool checkForUpdate,
   }) async {
-    final connection = context.read<LanConnection>();
-    if (!connection.connected || _firmwareDialogOpen) return;
+    final connection = _connection;
+    final deviceId = widget.deviceId;
+    if (connection == null ||
+        !connection.connected ||
+        connection.device?.id != deviceId ||
+        _firmwareDialogOpen) {
+      return;
+    }
+    final manager = context.read<LanConnectionManager?>();
     setState(() => _firmwareDialogOpen = true);
     try {
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
         builder: (_) => FirmwareUpdateFlowDialog(
-          connection: connection,
+          connection: manager == null ? connection : null,
+          manager: manager,
+          deviceId: deviceId,
           theme: theme,
           checkForUpdate: checkForUpdate,
         ),
@@ -810,8 +836,8 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
   }
 
   void _setControl(DeviceControlField field, Object value) {
-    final connection = context.read<LanConnection>();
-    if (connection.device?.id == widget.deviceId) {
+    final connection = _connection;
+    if (connection != null && connection.device?.id == widget.deviceId) {
       connection.setControl(field, value);
     }
   }
@@ -832,7 +858,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                 if (_controlState?.battery?.charging == true) ...[
                   Icon(
                     Symbols.bolt,
-                    fill: 0,
+                    fill: 1,
                     size: 22,
                     color: theme.textColorPrimary,
                   ),
@@ -1010,9 +1036,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
               editable: true,
               onTap:
                   online &&
-                      context.read<LanConnection>().controlsReadyFor(
-                        widget.deviceId,
-                      ) &&
+                      _connection?.controlsReadyFor(widget.deviceId) == true &&
                       (_controlState?.supports(
                             DeviceControlField.batteryCapacityMah,
                           ) ??
@@ -1049,8 +1073,10 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       : context.l10n.deviceBatteryDuration(minutes ~/ 60, minutes % 60);
 
   Future<void> _editDeviceName(AppTheme theme) async {
-    final connection = context.read<LanConnection>();
-    if (!connection.controlsReadyFor(widget.deviceId) ||
+    final connection = _connection;
+    final deviceId = widget.deviceId;
+    if (connection == null ||
+        !connection.controlsReadyFor(deviceId) ||
         !(_controlState?.supports(DeviceControlField.deviceName) ?? false)) {
       return;
     }
@@ -1059,9 +1085,9 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       barrierDismissible: true,
       builder: (_) => DeviceNameDialog(
         theme: theme,
-        name: connection.device?.name ?? widget.deviceId,
+        name: connection.device?.name ?? deviceId,
         errorCode: () => connection.lastControlError,
-        onSave: (value) => connection.device?.id == widget.deviceId
+        onSave: (value) => connection.controlsReadyFor(deviceId)
             ? connection.saveControl(DeviceControlField.deviceName, value)
             : Future.value(false),
       ),
@@ -1069,12 +1095,15 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
   }
 
   Future<void> _editBatteryCapacity(AppTheme theme) async {
+    final connection = _connection;
+    final deviceId = widget.deviceId;
     final state = _controlState;
-    if (state == null ||
+    if (connection == null ||
+        !connection.controlsReadyFor(deviceId) ||
+        state == null ||
         !state.supports(DeviceControlField.batteryCapacityMah)) {
       return;
     }
-    final connection = context.read<LanConnection>();
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -1083,7 +1112,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
         capacity: state.number(DeviceControlField.batteryCapacityMah),
         minimum: state.batteryCapacityMinimumMah,
         maximum: state.batteryCapacityMaximumMah,
-        onSave: (value) => connection.device?.id == widget.deviceId
+        onSave: (value) => connection.controlsReadyFor(deviceId)
             ? connection.saveControl(
                 DeviceControlField.batteryCapacityMah,
                 value,
@@ -1643,7 +1672,6 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
   Widget _connectionAction({
     required AppTheme theme,
     required AppLocalizations l10n,
-    required LanConnection session,
     required LanDevice? device,
     required bool online,
     required bool busy,
@@ -1659,22 +1687,41 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
         : identityChanged
         ? l10n.lanRepair
         : l10n.retryConnection,
-    onPressed: online
-        ? () => _confirmDisconnect(session)
-        : busy
-        ? session.disconnect
-        : device == null || session.busy || session.connected
+    onPressed: !online && !busy && device == null
         ? null
         : () async {
-            if (identityChanged &&
-                !await confirmDeviceRepair(context, session, widget.deviceId)) {
+            final id = widget.deviceId;
+            final manager = context.read<LanConnectionManager?>();
+            manager?.setActiveDevice(id);
+            final session = manager?.ensureConnectionFor(id) ?? _connection;
+            if (session == null) return;
+            if (online) {
+              await _confirmDisconnect(session, id);
               return;
             }
-            if (mounted) unawaited(session.connect(device));
+            if (busy) {
+              if (session.device?.id == id && session.busy) {
+                session.disconnect();
+              }
+              return;
+            }
+            if (identityChanged &&
+                !await confirmDeviceRepair(context, session, id)) {
+              return;
+            }
+            if (mounted &&
+                device != null &&
+                !session.busy &&
+                !session.connected) {
+              await session.connect(device);
+            }
           },
   );
 
-  Future<void> _confirmDisconnect(LanConnection session) async {
+  Future<void> _confirmDisconnect(
+    LanConnection session,
+    String deviceId,
+  ) async {
     final confirmed = await showAppConfirmation(
       context: context,
       theme: context.read<ThemeProvider>().themeData,
@@ -1685,7 +1732,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     );
     if (!confirmed ||
         !mounted ||
-        session.device?.id != widget.deviceId ||
+        session.device?.id != deviceId ||
         !session.connected) {
       return;
     }

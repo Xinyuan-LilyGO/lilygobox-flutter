@@ -72,6 +72,30 @@ void main() {
     );
   });
 
+  test('screenUnlocked is supported only when firmware reports a boolean', () {
+    const field = DeviceControlField.screenUnlocked;
+    expect(field.wireName, 'screenUnlocked');
+    expect(field.capability, 'screen');
+    for (final unlocked in [true, false]) {
+      final state = DeviceControlState.parse({
+        ...snapshot(),
+        'screenUnlocked': unlocked,
+      });
+      expect(state.supports(field), isTrue);
+      expect(state.enabled(field), unlocked);
+      expect(field.accepts(unlocked), isTrue);
+    }
+    expect(field.accepts('false'), isFalse);
+    for (final state in [
+      DeviceControlState.parse(snapshot()),
+      DeviceControlState.parse({...snapshot(), 'screenUnlocked': 'false'}),
+    ]) {
+      expect(state.values, isNot(contains(field)));
+      expect(state.supports(field), isFalse);
+      expect(state.supports(DeviceControlField.brightness), isTrue);
+    }
+  });
+
   test('device names validate UTF-8 byte limits and legacy support', () {
     expect(isValidDeviceName('设备' * 10), isTrue);
     expect(isValidDeviceName('设备' * 11), isFalse);
@@ -270,7 +294,10 @@ void main() {
     'malformed values fail parsing and unavailable battery is not invented',
     () {
       for (final field in DeviceControlField.values) {
-        if (field == DeviceControlField.openPage) continue;
+        if (field == DeviceControlField.openPage ||
+            field == DeviceControlField.screenUnlocked) {
+          continue;
+        }
         expect(
           () => DeviceControlState.parse({
             ...snapshot(),

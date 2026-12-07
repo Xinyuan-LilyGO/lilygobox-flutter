@@ -22,7 +22,7 @@ import '../features/assistant/data/settings_tool_handler.dart';
 import '../features/assistant/state/agent_workspace_provider.dart';
 import '../features/assistant/state/provider.dart';
 import '../features/devices/data/pairing_store.dart';
-import '../features/devices/state/lan_connection.dart';
+import '../features/devices/state/lan_connection_manager.dart';
 import '../features/devices/state/manager_provider.dart';
 import '../features/speech/data/lan_device_audio_bridge.dart';
 import '../features/speech/data/speech_audio_output.dart';
@@ -167,25 +167,25 @@ class _AppProvidersState extends State<AppProviders>
           create: (context) {
             final devices = context.read<DeviceManagerProvider>();
             final pairingStore = SecureDevicePairingStore();
-            final connection = LanConnection(
+            final manager = LanConnectionManager(
               pairingStore: pairingStore,
               clientIdProvider: pairingStore.getClientId,
             );
-            LanDeviceAudioBridge.instance.attach(connection, devices);
-            _workspaces?.attachDeviceConnection(connection, devices);
+            LanDeviceAudioBridge.instance.attachManager(manager, devices);
+            _workspaces?.attachDeviceManager(manager, devices);
             unawaited(
-              connection.restorePairings(
+              manager.restorePairings(
                 devices.addedDevices.map(devices.lanDevice).whereType(),
               ),
             );
-            return connection;
+            return manager;
           },
           lazy: false,
         ),
         Provider(
           lazy: false,
           create: (context) => DeviceConnectionCoordinator(
-            connection: context.read<LanConnection>(),
+            manager: context.read<LanConnectionManager>(),
             devices: context.read<DeviceManagerProvider>(),
             navigation: context.read<AppNavigationProvider>(),
           ),

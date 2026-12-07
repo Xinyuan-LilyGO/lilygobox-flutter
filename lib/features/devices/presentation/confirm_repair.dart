@@ -9,12 +9,16 @@ import '../../../core/theme/provider.dart';
 import '../../../core/widgets/app_notice.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../state/lan_connection.dart';
+import '../state/lan_connection_manager.dart';
 
 Future<bool> confirmDeviceRepair(
   BuildContext context,
   LanConnection session,
   String deviceId,
 ) async {
+  final manager = context.read<LanConnectionManager?>();
+  final target = manager == null ? session : manager.connectionFor(deviceId);
+  if (target == null) return false;
   final l10n = context.l10n;
   final confirmed = await showAppConfirmation(
     context: context,
@@ -26,7 +30,8 @@ Future<bool> confirmDeviceRepair(
     confirmLabel: l10n.lanRepair,
   );
   if (!confirmed || !context.mounted) return false;
-  final cleared = await session.resetDeviceTrust(deviceId);
+  manager?.setActiveDevice(deviceId);
+  final cleared = await target.resetDeviceTrust(deviceId);
   if (!cleared && context.mounted) {
     showAppNotice(ScaffoldMessenger.of(context), l10n.deviceConnectionFailed);
   }

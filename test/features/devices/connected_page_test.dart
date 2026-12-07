@@ -472,6 +472,92 @@ void main() {
     },
   );
 
+  testWidgets('screen display unlocks only when firmware reports a lock', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    DeviceControlState screenState({bool? unlocked}) =>
+        DeviceControlState.parse({
+          'ready': true,
+          'capabilities': {'screen': true, 'audio': false, 'haptic': false},
+          'screenEnabled': false,
+          if (unlocked != null) 'screenUnlocked': unlocked,
+          'brightness': 75,
+          'rotation': 0,
+          'soundEnabled': true,
+          'volume': 65,
+          'hapticEnabled': false,
+          'hapticStrength': 60,
+          'battery': {'available': false},
+        });
+
+    session.snapshot = screenState();
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final unlock = find.byTooltip('Unlock screen');
+    final lock = find.byTooltip('Lock screen');
+    final locked = find.text('Screen locked');
+    expect(unlock, findsNothing);
+    expect(lock, findsNothing);
+    expect(locked, findsNothing);
+
+    session.snapshot = screenState(unlocked: false);
+    session.publish(LanConnectionPhase.connected);
+    await tester.pumpAndSettle();
+    expect(find.text('Screen is off'), findsOneWidget);
+    expect(locked, findsNothing);
+    expect(unlock, findsOneWidget);
+    await tester.ensureVisible(unlock);
+    await tester.tap(unlock);
+    expect(session.controls, [(DeviceControlField.screenUnlocked, true)]);
+
+    session.controls.clear();
+    session.snapshot = DeviceControlState.parse({
+      'ready': true,
+      'capabilities': {'screen': true, 'audio': false, 'haptic': false},
+      'screenEnabled': true,
+      'screenUnlocked': false,
+      'brightness': 75,
+      'rotation': 0,
+      'soundEnabled': true,
+      'volume': 65,
+      'hapticEnabled': false,
+      'hapticStrength': 60,
+      'battery': {'available': false},
+    });
+    session.publish(LanConnectionPhase.connected);
+    await tester.pumpAndSettle();
+    expect(locked, findsOneWidget);
+
+    session.snapshot = DeviceControlState.parse({
+      'ready': true,
+      'capabilities': {'screen': true, 'audio': false, 'haptic': false},
+      'screenEnabled': true,
+      'screenUnlocked': true,
+      'brightness': 75,
+      'rotation': 0,
+      'soundEnabled': true,
+      'volume': 65,
+      'hapticEnabled': false,
+      'hapticStrength': 60,
+      'battery': {'available': false},
+    });
+    session.publish(LanConnectionPhase.connected);
+    await tester.pumpAndSettle();
+    expect(lock, findsOneWidget);
+    await tester.ensureVisible(lock);
+    await tester.tap(lock);
+    expect(session.controls, [(DeviceControlField.screenUnlocked, false)]);
+
+    session.snapshot = screenState(unlocked: true);
+    session.publish(LanConnectionPhase.connected);
+    await tester.pumpAndSettle();
+    expect(unlock, findsNothing);
+    expect(locked, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'rotation requires confirmation and ignores a disconnected session',
     (tester) async {

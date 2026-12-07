@@ -48,6 +48,8 @@ class DeviceDashboard extends StatelessWidget {
     this.controlsReady = false,
     this.lockTimeoutSeconds = 300,
     this.onLockTimeout,
+    this.onUnlockScreen,
+    this.onScreenUnlocked,
   });
 
   final AppTheme theme;
@@ -70,6 +72,8 @@ class DeviceDashboard extends StatelessWidget {
   final ValueChanged<double> onVolume;
   final ValueChanged<double> onVibration;
   final ValueChanged<bool> onScreen;
+  final VoidCallback? onUnlockScreen;
+  final ValueChanged<bool>? onScreenUnlocked;
   final ValueChanged<bool> onSound;
   final ValueChanged<bool> onVibrationEnabled;
   final ValueChanged<int> onRotation;
@@ -401,7 +405,7 @@ class DeviceDashboard extends StatelessWidget {
                   if (controlState?.battery?.charging == true) ...[
                     Icon(
                       Symbols.bolt,
-                      fill: 0,
+                      fill: 1,
                       size: 22,
                       color: colors.foreground,
                     ),
@@ -625,6 +629,8 @@ class DeviceDashboard extends StatelessWidget {
                   ? DeviceControlField.hapticEnabled
                   : icon == Symbols.volume_up || icon == Symbols.volume_off
                   ? DeviceControlField.soundEnabled
+                  : icon == Symbols.lock || icon == Symbols.lock_open
+                  ? DeviceControlField.screenUnlocked
                   : DeviceControlField.screenEnabled,
             )
             ? onTap
@@ -645,6 +651,15 @@ class DeviceDashboard extends StatelessWidget {
     enabled: _supports(DeviceControlField.brightness),
     child: Builder(
       builder: (context) {
+        final unlockedValue =
+            controlState?.values[DeviceControlField.screenUnlocked];
+        final screenLockKnown = unlockedValue is bool;
+        final screenLocked = unlockedValue == false;
+        final subtitle = !screenOn
+            ? context.l10n.deviceDashboardScreenOff
+            : screenLocked
+            ? context.l10n.deviceScreenLocked
+            : context.l10n.deviceDashboardScreenOn;
         final heading = Row(
           children: [
             _toggleIcon(
@@ -657,6 +672,23 @@ class DeviceDashboard extends StatelessWidget {
                   : context.l10n.deviceScreenTurnOn,
               () => onScreen(!screenOn),
             ),
+            if (screenLockKnown) ...[
+              const SizedBox(width: 8),
+              _toggleIcon(
+                screenLocked ? Symbols.lock : Symbols.lock_open,
+                !screenLocked,
+                screenLocked
+                    ? context.l10n.deviceScreenUnlock
+                    : context.l10n.deviceScreenLock,
+                () {
+                  if (onScreenUnlocked case final toggle?) {
+                    toggle(screenLocked);
+                  } else if (screenLocked) {
+                    onUnlockScreen?.call();
+                  }
+                },
+              ),
+            ],
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -664,13 +696,7 @@ class DeviceDashboard extends StatelessWidget {
                 children: [
                   _text(context.l10n.deviceScreenDisplay, size: 15, bold: true),
                   const SizedBox(height: 4),
-                  _text(
-                    screenOn
-                        ? context.l10n.deviceDashboardScreenOn
-                        : context.l10n.deviceDashboardScreenOff,
-                    size: 11,
-                    muted: true,
-                  ),
+                  _text(subtitle, size: 11, muted: true),
                 ],
               ),
             ),

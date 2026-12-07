@@ -9666,6 +9666,14 @@ void main() {
       );
       await tester.enterText(input('topology-context-budget'), '32000');
       await tester.enterText(input('topology-context-percent'), '70');
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TaskTopologyPage)),
+      );
+      expect(find.text(l10n.aiWorkspaceTaskPrompt), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('topology-create-confirm')));
+      await tick(tester);
+      expect(find.text(l10n.aiTopologyTaskContentRequired), findsOneWidget);
+      expect(workspaces.sessions, hasLength(1));
       await tester.enterText(
         find.byKey(const ValueKey('topology-task-input')),
         'Context child task',
@@ -9685,7 +9693,42 @@ void main() {
     },
   );
 
-  testWidgets('creation accepts an empty name but requires task content', (
+  testWidgets(
+    'root creation opens an empty conversation without a roleplay card',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1180, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(app());
+      await tick(tester);
+      await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
+      await tick(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TaskTopologyPage)),
+      );
+      expect(find.text(l10n.aiRoleplayOptionalTask), findsOneWidget);
+      expect(find.text(l10n.aiRoleplayOptionalTaskHelp), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('topology-create-confirm')));
+      for (
+        var attempt = 0;
+        attempt < 10 && workspaces.sessions.isEmpty;
+        attempt++
+      ) {
+        await tick(tester);
+      }
+      await tick(tester);
+      final root = workspaces.sessions.single;
+      expect(root.title, isNotEmpty);
+      expect(root.task, isEmpty);
+      expect(root.assistant.roleplayBinding, isNull);
+      expect(root.assistant.messages, isEmpty);
+      expect(root.busy, isFalse);
+      expect(find.byKey(const ValueKey('ai-message-input')), findsOneWidget);
+      expect(find.text(l10n.aiTopologyTaskContentRequired), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('creation accepts an empty name with task content', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1180, 850));
@@ -9698,10 +9741,6 @@ void main() {
       tester.element(find.byType(TaskTopologyPage)),
     );
     expect(find.text(l10n.aiTopologyNameOptional), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('topology-create-confirm')));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.aiTopologyTaskContentRequired), findsOneWidget);
-    expect(workspaces.sessions, isEmpty);
     await tester.enterText(
       find.byKey(const ValueKey('topology-task-input')),
       'Inspect this project',

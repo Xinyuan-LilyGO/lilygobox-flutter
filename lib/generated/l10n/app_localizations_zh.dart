@@ -1358,6 +1358,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deviceScreenTurnOn => '开启屏幕';
 
   @override
+  String get deviceScreenUnlock => '解锁屏幕';
+
+  @override
+  String get deviceScreenLock => '锁定屏幕';
+
+  @override
+  String get deviceScreenLocked => '屏幕已锁定';
+
+  @override
   String get deviceDashboardScreenOn => '屏幕已开启';
 
   @override

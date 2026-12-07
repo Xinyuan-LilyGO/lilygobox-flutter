@@ -627,10 +627,38 @@ void main() {
       await waitFor(() => requests.length == 2);
       ack(requests.last['requestId'] as int, false);
       expect(await rejected, isFalse);
+      expect(connection.lastControlError, 'page_rejected');
       expect(connection.connected, isTrue);
 
+      for (final responseType in ['device.control.ack', 'control.result']) {
+        for (final error in [
+          'screen_locked',
+          'unsupported_page',
+          'already_open',
+        ]) {
+          final previousRequests = requests.length;
+          final failed = connection.saveControl(field, 'music');
+          expect(connection.lastControlError, isNull);
+          await waitFor(() => requests.length > previousRequests);
+          peer.add(
+            jsonEncode({
+              ...response(responseType),
+              'requestId': requests.last['requestId'],
+              'ok': false,
+              'error': error,
+              'state': controlState(),
+            }),
+          );
+          expect(await failed, isFalse);
+          expect(connection.lastControlError, error);
+        }
+      }
+      expect(await connection.saveControl(field, 'unknown'), isFalse);
+      expect(connection.lastControlError, isNull);
+
+      final previousRequests = requests.length;
       final interrupted = connection.saveControl(field, 'music');
-      await waitFor(() => requests.length == 3);
+      await waitFor(() => requests.length > previousRequests);
       connection.disconnect();
       expect(await interrupted, isFalse);
     },

@@ -2628,6 +2628,24 @@ abstract class AppLocalizations {
   /// **'Turn screen on'**
   String get deviceScreenTurnOn;
 
+  /// Button that remotely unlocks the connected device screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock screen'**
+  String get deviceScreenUnlock;
+
+  /// Button that remotely locks the connected device screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen'**
+  String get deviceScreenLock;
+
+  /// Status shown when the connected device reports a locked screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen locked'**
+  String get deviceScreenLocked;
+
   /// No description provided for @deviceDashboardScreenOn.
   ///
   /// In en, this message translates to:

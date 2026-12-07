@@ -72,9 +72,13 @@ class FirmwareUpdateController extends ChangeNotifier {
   bool integrityFailed = false;
   bool retryAllowed = true;
   bool get hasCache => mainCached || wirelessCached;
+  bool get _sameDevice => connection.device?.id == _deviceId;
+
   bool get deviceCacheAvailable {
     final release = _release;
     return release != null &&
+        _sameDevice &&
+        connection.connected &&
         connection.firmwareTaskSupported &&
         !connection.firmwareTaskActive &&
         (!mainUpdateRequired ||
@@ -130,7 +134,8 @@ class FirmwareUpdateController extends ChangeNotifier {
   }
 
   bool get cancelOnDismiss => !observer;
-  bool get canControl => !observer || connection.canControlFirmwareTask;
+  bool get canControl =>
+      _sameDevice && (!observer || connection.canControlFirmwareTask);
   String get _cacheScope {
     final device = connection.device;
     final hardware = connection.firmwareHardware;
@@ -289,6 +294,10 @@ class FirmwareUpdateController extends ChangeNotifier {
     final release = _release;
     final files = _files;
     if (terminal || _disposed || files == null || release == null) return;
+    if (!_sameDevice || !connection.connected) {
+      _fail((l10n) => l10n.otaDisconnected);
+      return;
+    }
     step = FirmwareUpdateStep.transferring;
     message = (l10n) => l10n.otaWaitingTransfer;
     progress = null;
@@ -325,7 +334,11 @@ class FirmwareUpdateController extends ChangeNotifier {
   }
 
   Future<void> install() async {
-    if (step != FirmwareUpdateStep.prepared || !canControl) return;
+    if (step != FirmwareUpdateStep.prepared ||
+        !canControl ||
+        !connection.connected) {
+      return;
+    }
     step = FirmwareUpdateStep.installing;
     message = (l10n) => l10n.otaRequestInstall;
     progress = null;
@@ -343,12 +356,12 @@ class FirmwareUpdateController extends ChangeNotifier {
     progress = null;
     _timeout?.cancel();
     _publish();
-    connection.disconnectForRestart();
+    if (_sameDevice && connection.connected) connection.disconnectForRestart();
   }
 
   void _connectionChanged() {
     if (_disposed || terminal) return;
-    if (connection.device?.id != _deviceId && connection.connected) {
+    if (!_sameDevice && connection.connected) {
       _fail((l10n) => l10n.otaDeviceChanged);
       return;
     }
@@ -518,6 +531,7 @@ class FirmwareUpdateController extends ChangeNotifier {
     if (_disposed || terminal) return;
     final notifyDevice =
         !observer &&
+        _sameDevice &&
         _transferAccepted &&
         connection.firmwareUpdateStage != 'failed' &&
         (_taskId == null || _taskId == connection.firmwareTaskId) &&

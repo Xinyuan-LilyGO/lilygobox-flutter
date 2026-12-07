@@ -9,17 +9,22 @@ import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/firmware_update_service.dart';
 import '../../state/firmware_update_controller.dart';
 import '../../state/lan_connection.dart';
+import '../../state/lan_connection_manager.dart';
 
 /// 在同一个提示框中完成手动检测、更新说明和后续更新流程。
 class FirmwareUpdateFlowDialog extends StatefulWidget {
   const FirmwareUpdateFlowDialog({
     super.key,
-    required this.connection,
+    this.connection,
+    this.manager,
+    this.deviceId,
     required this.theme,
     required this.checkForUpdate,
   });
 
-  final LanConnection connection;
+  final LanConnection? connection;
+  final LanConnectionManager? manager;
+  final String? deviceId;
   final AppTheme theme;
   final bool checkForUpdate;
 
@@ -30,25 +35,43 @@ class FirmwareUpdateFlowDialog extends StatefulWidget {
 
 class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
   FirmwareUpdateController? _controller;
-  late final String? _deviceId = widget.connection.device?.id;
+  late final LanConnection? _connection;
+  late final String? _deviceId;
   bool _checking = true;
   bool _waitingForBackgroundCheck = false;
   FirmwareUpdateMessage? _error;
   Timer? _timeout;
 
-  bool get _sameDevice =>
-      widget.connection.connected && widget.connection.device?.id == _deviceId;
+  bool _sameDevice(LanConnection connection) =>
+      connection.connected && connection.device?.id == _deviceId;
+
+  bool get _canRetry {
+    final connection = _connection;
+    return connection != null && _sameDevice(connection);
+  }
 
   @override
   void initState() {
     super.initState();
-    widget.connection.addListener(_connectionChanged);
-    if (widget.connection.firmwareTaskActive) {
-      _controller = FirmwareUpdateController.observe(widget.connection);
+    final manager = widget.manager;
+    final deviceId = widget.deviceId;
+    final connection = _connection = manager == null
+        ? widget.connection
+        : deviceId == null
+        ? manager.activeConnection
+        : manager.connectionFor(deviceId);
+    _deviceId = deviceId ?? connection?.device?.id;
+    if (connection == null || !_sameDevice(connection)) {
       _checking = false;
-    } else if (!widget.checkForUpdate &&
-        widget.connection.firmwareRelease != null) {
-      _setRelease(widget.connection.firmwareRelease!);
+      _error = (l10n) => l10n.otaCheckDisconnected;
+      return;
+    }
+    connection.addListener(_connectionChanged);
+    if (connection.firmwareTaskActive) {
+      _controller = FirmwareUpdateController.observe(connection);
+      _checking = false;
+    } else if (!widget.checkForUpdate && connection.firmwareRelease != null) {
+      _setRelease(connection, connection.firmwareRelease!);
       _checking = false;
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -58,7 +81,8 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
   }
 
   Future<void> _check() async {
-    if (!_sameDevice) {
+    final connection = _connection;
+    if (connection == null || !_sameDevice(connection)) {
       _finishCheck(error: (l10n) => l10n.otaCheckDisconnected);
       return;
     }
@@ -71,10 +95,10 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
       _finishCheck(error: (l10n) => l10n.otaCheckTimeout);
     });
     // 自动检测尚未结束时复用其结果，避免重复请求清单。
-    _waitingForBackgroundCheck = widget.connection.firmwareUpdateChecking;
+    _waitingForBackgroundCheck = connection.firmwareUpdateChecking;
     if (_waitingForBackgroundCheck) return;
     try {
-      final release = await widget.connection.checkFirmwareUpdate();
+      final release = await connection.checkFirmwareUpdate();
       if (mounted && _checking) _finishCheck(release: release);
     } catch (error) {
       if (mounted && _checking) {
@@ -85,33 +109,38 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
 
   void _connectionChanged() {
     if (_controller != null || !_checking) return;
-    if (_sameDevice && widget.connection.firmwareTaskActive) {
+    final connection = _connection;
+    if (connection == null || !_sameDevice(connection)) {
+      _finishCheck(error: (l10n) => l10n.otaCheckDisconnected);
+    } else if (connection.firmwareTaskActive) {
       _timeout?.cancel();
       setState(() {
         _checking = false;
-        _controller = FirmwareUpdateController.observe(widget.connection);
+        _controller = FirmwareUpdateController.observe(connection);
       });
-    } else if (!_sameDevice) {
-      _finishCheck(error: (l10n) => l10n.otaCheckDisconnected);
     } else if (_waitingForBackgroundCheck &&
-        !widget.connection.firmwareUpdateChecking) {
-      _finishCheck(release: widget.connection.firmwareRelease);
+        !connection.firmwareUpdateChecking) {
+      _finishCheck(release: connection.firmwareRelease);
     }
   }
 
   void _finishCheck({FirmwareRelease? release, FirmwareUpdateMessage? error}) {
     _timeout?.cancel();
     _waitingForBackgroundCheck = false;
+    final connection = _connection;
+    final checkError = connection?.firmwareUpdateError;
     setState(() {
       _checking = false;
       _error =
           error ??
-          (!_sameDevice
+          (connection == null || !_sameDevice(connection)
               ? (l10n) => l10n.otaCheckDisconnected
-              : widget.connection.firmwareUpdateError != null
-              ? _checkErrorText(widget.connection.firmwareUpdateError!)
+              : checkError != null
+              ? _checkErrorText(checkError)
               : null);
-      if (_error == null && release != null) _setRelease(release);
+      if (_error == null && connection != null && release != null) {
+        _setRelease(connection, release);
+      }
     });
   }
 
@@ -132,13 +161,17 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
     return (l10n) => l10n.otaCheckError(text);
   }
 
-  void _setRelease(FirmwareRelease release) {
-    _controller = FirmwareUpdateController(widget.connection, release);
+  void _setRelease(LanConnection connection, FirmwareRelease release) {
+    _controller = FirmwareUpdateController(connection, release);
     unawaited(_controller!.prepareCache());
   }
 
-  String _description(FirmwareRelease release, AppLocalizations l10n) {
-    final connection = widget.connection;
+  String _description(
+    FirmwareUpdateController controller,
+    AppLocalizations l10n,
+  ) {
+    final connection = controller.connection;
+    final release = controller.release;
     String version(String value) => value.isEmpty
         ? l10n.otaUnknown
         : value.replaceFirst(RegExp(r'^[vV]'), '');
@@ -153,7 +186,7 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
   @override
   void dispose() {
     _timeout?.cancel();
-    widget.connection.removeListener(_connectionChanged);
+    _connection?.removeListener(_connectionChanged);
     _controller?.dispose();
     super.dispose();
   }
@@ -166,19 +199,17 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
         theme: widget.theme,
         description: controller.observer
             ? ''
-            : _description(controller.release, context.l10n),
+            : _description(controller, context.l10n),
         onRetry: controller.observer
             ? null
             : () {
-                if (!_sameDevice || widget.connection.firmwareTaskActive) {
+                final connection = controller.connection;
+                if (!_sameDevice(connection) || connection.firmwareTaskActive) {
                   return;
                 }
                 final release = controller.release;
                 controller.dispose();
-                final next = FirmwareUpdateController(
-                  widget.connection,
-                  release,
-                );
+                final next = FirmwareUpdateController(connection, release);
                 setState(() => _controller = next);
                 unawaited(_retryUpdate(next));
               },
@@ -222,7 +253,7 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
           _checking ? context.l10n.otaCancel : context.l10n.otaClose,
           () => Navigator.of(context).pop(),
         ),
-        if (_error != null && _sameDevice)
+        if (_error != null && _canRetry)
           _checkButton(
             context.l10n.otaRetry,
             () => unawaited(_check()),
@@ -251,7 +282,7 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
     await controller.prepareCache();
     if (!mounted ||
         !identical(_controller, controller) ||
-        !_sameDevice ||
+        !_sameDevice(controller.connection) ||
         controller.terminal) {
       return;
     }

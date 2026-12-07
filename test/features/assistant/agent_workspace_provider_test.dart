@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,8 @@ import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart
 import 'package:lilygobox/features/devices/data/lan_discovery.dart';
 import 'package:lilygobox/features/devices/domain/device_control.dart';
 import 'package:lilygobox/features/devices/state/lan_connection.dart';
+import 'package:lilygobox/features/devices/state/lan_connection_manager.dart';
+import 'package:lilygobox/features/devices/state/manager_provider.dart';
 import 'package:lilygobox/features/speech/domain/speech_model.dart';
 
 import 'assistant_test_scope.dart';
@@ -38,6 +41,78 @@ class _PageNavigationConnection extends LanConnection {
     return acceptsCommand;
   }
 }
+
+class _AssistantDeviceConnection extends _PageNavigationConnection {
+  final chat =
+      StreamController<({String scope, List<String> entries})>.broadcast();
+  int snapshots = 0;
+  DeviceControlState? controlState;
+
+  @override
+  DeviceControlState? controlStateFor(String id) =>
+      device?.id == id ? controlState : null;
+
+  void setOnline(bool online) {
+    phase = online ? LanConnectionPhase.connected : LanConnectionPhase.offline;
+    notifyListeners();
+  }
+
+  @override
+  void setControl(DeviceControlField field, Object value) {
+    commands.add((field, value));
+  }
+
+  @override
+  Future<({Uint8List bytes, int width, int height})?>
+  captureCameraSnapshot() async {
+    snapshots++;
+    return (bytes: Uint8List.fromList([1]), width: 10, height: 20);
+  }
+
+  @override
+  void publishAgentChat({
+    required String scope,
+    required String title,
+    required bool canSend,
+    required Iterable<DeviceChatEntry> newestFirst,
+  }) {
+    chat.add((
+      scope: scope,
+      entries: newestFirst.map((entry) => entry.text).toList(),
+    ));
+  }
+
+  @override
+  void dispose() {
+    unawaited(chat.close());
+    super.dispose();
+  }
+}
+
+const _deskDevice = LanDevice(
+  id: '000000123456',
+  name: 'Desk device',
+  address: '192.0.2.1',
+  port: 18464,
+  model: 'T-Display-P4',
+);
+
+const _shelfDevice = LanDevice(
+  id: '000000654321',
+  name: 'Shelf device',
+  address: '192.0.2.2',
+  port: 18464,
+  model: 'T-Display-P4',
+);
+
+_AssistantDeviceConnection _connectAssistantDevice(
+  LanConnectionManager manager,
+  LanDevice device, {
+  bool chatSupported = true,
+}) => (manager.ensureConnectionFor(device.id) as _AssistantDeviceConnection)
+  ..device = device
+  ..agentChatSupported = chatSupported
+  ..setOnline(true);
 
 class _WorkflowSaveFailureStorage extends AgentStorage {
   _WorkflowSaveFailureStorage() : super(path: ':memory:');
@@ -426,10 +501,8 @@ void main() {
     final parameters = definition['parameters'] as Map;
     expect(parameters['required'], ['page']);
     expect(parameters['properties'], {
-      'page': {
-        'type': 'string',
-        'enum': allowedDeviceOpenPages.toList(),
-      },
+      'deviceId': containsPair('type', 'string'),
+      'page': {'type': 'string', 'enum': allowedDeviceOpenPages.toList()},
     });
 
     final invoke = scope.provider.workspaceToolHandler!;
@@ -437,13 +510,7 @@ void main() {
 
     final connection = _PageNavigationConnection()
       ..phase = LanConnectionPhase.connected
-      ..device = const LanDevice(
-        id: '000000123456',
-        name: 'Desk device',
-        address: '192.0.2.1',
-        port: 18464,
-        model: 'T-Display-P4',
-      );
+      ..device = _deskDevice;
     addTearDown(connection.dispose);
     workspaces.attachDeviceConnection(connection);
 
@@ -468,6 +535,382 @@ void main() {
       'error': isNotEmpty,
     });
     expect(connection.commands.last, (DeviceControlField.openPage, 'home'));
+  });
+
+  for (final failure in {
+    'screen_locked': 'The device screen is currently locked or asleep; unlock it before opening a page.',
+    'unsupported_page':
+        'This device model does not support opening the requested page.',
+    'page_rejected': 'The connected device could not open the requested page. (page_rejected)',
+  }.entries) {
+    test('open_device_page explains ${failure.key}', () async {
+      final connection = _PageNavigationConnection()
+        ..phase = LanConnectionPhase.connected
+        ..device = _deskDevice
+        ..acceptsCommand = false
+        ..lastControlError = failure.key;
+      addTearDown(connection.dispose);
+      workspaces.attachDeviceConnection(connection);
+
+      expect(
+        await scope.provider.workspaceToolHandler!('open_device_page', {
+          'page': 'home',
+        }),
+        {'ok': false, 'error': failure.value},
+      );
+    });
+  }
+
+  test('open_device_page treats already_open as success', () async {
+    final connection = _PageNavigationConnection()
+      ..phase = LanConnectionPhase.connected
+      ..device = _deskDevice
+      ..acceptsCommand = false
+      ..lastControlError = 'already_open';
+    addTearDown(connection.dispose);
+    workspaces.attachDeviceConnection(connection);
+
+    expect(
+      await scope.provider.workspaceToolHandler!('open_device_page', {
+        'page': 'home',
+      }),
+      {
+        'ok': true,
+        'deviceId': _deskDevice.id,
+        'deviceName': _deskDevice.name,
+        'page': 'home',
+        'alreadyOnPage': true,
+      },
+    );
+  });
+
+  test('device screen tools report and set the screen lock state', () async {
+    const toolName = 'set_device_screen';
+    final definition = scope.provider.workspaceToolDefinitions
+        .map((spec) => spec['function'] as Map)
+        .singleWhere((function) => function['name'] == toolName);
+    final parameters = definition['parameters'] as Map;
+    expect(
+      parameters['properties'],
+      containsPair('unlocked', {'type': 'boolean'}),
+    );
+    expect(parameters['required'], isNot(contains('unlocked')));
+
+    final snapshot = {
+      'ready': true,
+      'capabilities': {'screen': true, 'audio': false, 'haptic': false},
+      'screenEnabled': true,
+      'brightness': 75,
+      'rotation': 0,
+      'soundEnabled': true,
+      'volume': 65,
+      'hapticEnabled': false,
+      'hapticStrength': 60,
+      'battery': {'available': false},
+    };
+    final connection = _AssistantDeviceConnection()
+      ..phase = LanConnectionPhase.connected
+      ..device = _deskDevice
+      ..controlState = DeviceControlState.parse(snapshot);
+    addTearDown(connection.dispose);
+    workspaces.attachDeviceConnection(connection);
+    final invoke = scope.provider.workspaceToolHandler!;
+    Future<Object?> controls() async {
+      final result = await invoke('get_device_state', {});
+      return (result['connectedDevice'] as Map)['controls'];
+    }
+
+    expect(await controls(), containsPair('screenUnlocked', null));
+    connection.controlState = DeviceControlState.parse({
+      ...snapshot,
+      'screenUnlocked': false,
+    });
+    expect(await controls(), containsPair('screenUnlocked', false));
+
+    for (final unlocked in [true, false]) {
+      expect(await invoke(toolName, {'unlocked': unlocked}), {
+        'ok': true,
+        'deviceId': _deskDevice.id,
+        'deviceName': _deskDevice.name,
+        'updated': {'screenUnlocked': unlocked},
+      });
+    }
+    expect(connection.commands, [
+      (DeviceControlField.screenUnlocked, true),
+      (DeviceControlField.screenUnlocked, false),
+    ]);
+  });
+
+  test('get_device_state reports caller audio bindings independently of the target', () async {
+    final manager = LanConnectionManager(
+      connectionFactory: _AssistantDeviceConnection.new,
+    );
+    addTearDown(manager.dispose);
+    _connectAssistantDevice(manager, _deskDevice);
+    final shelf = _connectAssistantDevice(manager, _shelfDevice);
+    workspaces.attachDeviceManager(manager);
+    final agent = await workspaces.createPrimary(
+      title: 'Audio agent',
+      task: '',
+      speechBindings: emptySpeechBindings
+          .withRecognitionHardwareId('lan-device:${_deskDevice.id}')
+          .withSynthesisHardwareId('lan-device:${_shelfDevice.id}'),
+    );
+    final invoke = agent.assistant.workspaceToolHandler!;
+    final bindings = {
+      'microphone': {
+        'hardwareId': 'lan-device:${_deskDevice.id}',
+        'deviceId': _deskDevice.id,
+        'deviceName': _deskDevice.name,
+        'connected': true,
+      },
+      'speaker': {
+        'hardwareId': 'lan-device:${_shelfDevice.id}',
+        'deviceId': _shelfDevice.id,
+        'deviceName': _shelfDevice.name,
+        'connected': true,
+      },
+    };
+    expect(
+      (await invoke('get_device_state', {}))['agentAudioBindings'],
+      bindings,
+    );
+    expect(
+      (await invoke('get_device_state', {
+        'deviceId': _deskDevice.id,
+      }))['agentAudioBindings'],
+      bindings,
+    );
+    expect(
+      (await workspaces.executeTool(
+        'get_device_state',
+        {},
+      ))['agentAudioBindings'],
+      {'microphone': null, 'speaker': null},
+    );
+    shelf.setOnline(false);
+    expect((await invoke('get_device_state', {}))['agentAudioBindings'], {
+      ...bindings,
+      'speaker': {...bindings['speaker']!, 'connected': false},
+    });
+    agent.assistant.setSpeechBindings(
+      emptySpeechBindings
+          .withRecognitionHardwareId('local-microphone')
+          .withSynthesisHardwareId('local-speaker'),
+    );
+    expect((await invoke('get_device_state', {}))['agentAudioBindings'], {
+      'microphone': {'hardwareId': 'local-microphone', 'kind': 'local'},
+      'speaker': {'hardwareId': 'local-speaker', 'kind': 'local'},
+    });
+  });
+
+  test('device tools resolve explicit, agent-bound, active, and first online targets', () async {
+    final manager = LanConnectionManager(
+      connectionFactory: _AssistantDeviceConnection.new,
+    );
+    addTearDown(manager.dispose);
+    final devices = DeviceManagerProvider()
+      ..addLanDevice(_deskDevice)
+      ..addLanDevice(_shelfDevice);
+    addTearDown(devices.dispose);
+    final desk = _connectAssistantDevice(manager, _deskDevice);
+    final shelf = _connectAssistantDevice(manager, _shelfDevice);
+    manager.setActiveDevice(_deskDevice.id);
+    workspaces.attachDeviceManager(manager, devices);
+    final agent = await workspaces.create(
+      title: 'Shelf agent',
+      task: 'Handle shelf hardware',
+      startImmediately: false,
+      speechBindings: emptySpeechBindings.withSynthesisHardwareId(
+        'lan-device:${_shelfDevice.id}',
+      ),
+    );
+    final invoke = agent.assistant.workspaceToolHandler!;
+    final status = await invoke('get_device_state', {});
+    expect(status['connected'], isTrue);
+    expect(
+      status['connectedDevice'],
+      containsPair('deviceId', _shelfDevice.id),
+    );
+    expect(status['connectedDevices'], [
+      containsPair('deviceId', _deskDevice.id),
+      containsPair('deviceId', _shelfDevice.id),
+    ]);
+    expect(status['pairedDevices'], [
+      containsPair('connected', true),
+      containsPair('connected', true),
+    ]);
+    expect(
+      (await invoke('get_device_state', {
+        'deviceId': _deskDevice.id,
+      }))['connectedDevice'],
+      containsPair('deviceId', _deskDevice.id),
+    );
+
+    await invoke('set_device_audio', {'volume': 50});
+    expect(shelf.commands, [(DeviceControlField.volume, 50)]);
+    expect(desk.commands, isEmpty);
+    expect(
+      await invoke('capture_device_camera', {'deviceId': _deskDevice.id}),
+      containsPair('deviceId', _deskDevice.id),
+    );
+    expect(desk.snapshots, 1);
+    expect(shelf.snapshots, 0);
+    await invoke('set_device_screen', {
+      'deviceId': _deskDevice.id,
+      'brightness': 60,
+    });
+    await invoke('set_device_haptic', {
+      'deviceId': _shelfDevice.id,
+      'hapticEnabled': false,
+    });
+    expect(desk.commands.last, (DeviceControlField.brightness, 60));
+    expect(shelf.commands.last, (DeviceControlField.hapticEnabled, false));
+    await invoke('capture_device_camera', {});
+    expect(shelf.snapshots, 1);
+    expect(
+      await workspaces.executeTool('open_device_page', {'page': 'home'}),
+      containsPair('deviceId', _deskDevice.id),
+    );
+
+    desk.setOnline(false);
+    expect(
+      await invoke('set_device_audio', {
+        'deviceId': _deskDevice.id,
+        'volume': 10,
+      }),
+      containsPair('ok', false),
+    );
+    expect(shelf.commands, [
+      (DeviceControlField.volume, 50),
+      (DeviceControlField.hapticEnabled, false),
+    ]);
+    expect(
+      await invoke('capture_device_camera', {'deviceId': 'unknown'}),
+      containsPair('ok', false),
+    );
+    expect(shelf.snapshots, 1);
+    expect(
+      await workspaces.executeTool('open_device_page', {'page': 'home'}),
+      containsPair('deviceId', _shelfDevice.id),
+    );
+    final updatedStatus = await invoke('get_device_state', {});
+    expect(updatedStatus['connectedDevices'], [
+      containsPair('deviceId', _shelfDevice.id),
+    ]);
+    expect(updatedStatus['pairedDevices'], [
+      containsPair('connected', false),
+      containsPair('connected', true),
+    ]);
+    shelf.setOnline(false);
+    expect(await invoke('get_device_state', {}), {
+      'ok': true,
+      'connected': false,
+      'connectedDevice': null,
+      'connectedDevices': isEmpty,
+      'pairedDevices': everyElement(containsPair('connected', false)),
+      'agentAudioBindings': {
+        'microphone': null,
+        'speaker': {
+          'hardwareId': 'lan-device:${_shelfDevice.id}',
+          'deviceId': _shelfDevice.id,
+          'deviceName': _shelfDevice.name,
+          'connected': false,
+        },
+      },
+    });
+  });
+
+  test(
+    'manager routes chat both ways for devices connected after attachment',
+    () async {
+      final manager = LanConnectionManager(
+        connectionFactory: _AssistantDeviceConnection.new,
+      );
+      addTearDown(manager.dispose);
+      workspaces.attachDeviceManager(manager);
+      final desk = _connectAssistantDevice(manager, _deskDevice);
+      final shelf = _connectAssistantDevice(manager, _shelfDevice);
+      manager.setActiveDevice(_deskDevice.id);
+      workspaces.attachDeviceConnection(desk);
+
+      final agents = <AiAgentWorkspace>[];
+      for (final device in [_deskDevice, _shelfDevice]) {
+        agents.add(
+          await workspaces.create(
+            title: device.name,
+            task: 'Handle this device',
+            startImmediately: false,
+            speechBindings: emptySpeechBindings.withRecognitionHardwareId(
+              'lan-device:${device.id}',
+            ),
+          ),
+        );
+      }
+      final [deskAgent, shelfAgent] = agents;
+      expect(
+        shelf.onAgentChatText!(_shelfDevice.id, deskAgent.id, 'wrong scope'),
+        isFalse,
+      );
+
+      Future<void> exchange(
+        _AssistantDeviceConnection connection,
+        AiAgentWorkspace agent,
+        String text,
+      ) async {
+        final published = connection.chat.stream.firstWhere(
+          (snapshot) => snapshot.entries.contains(text),
+        );
+        expect(
+          connection.onAgentChatText!(connection.device!.id, agent.id, text),
+          isTrue,
+        );
+        expect(
+          (await published.timeout(const Duration(seconds: 3))).scope,
+          agent.id,
+        );
+      }
+
+      await Future.wait([
+        exchange(desk, deskAgent, 'from desk'),
+        exchange(shelf, shelfAgent, 'from shelf'),
+      ]);
+      expect(
+        deskAgent.assistant.messages
+            .where((message) => message.role == 'user')
+            .map((message) => message.content),
+        ['from desk'],
+      );
+      expect(
+        shelfAgent.assistant.messages
+            .where((message) => message.role == 'user')
+            .map((message) => message.content),
+        ['from shelf'],
+      );
+    },
+  );
+
+  test('manager replacement and workspace disposal detach chat callbacks', () async {
+    final manager = LanConnectionManager(
+      connectionFactory: _AssistantDeviceConnection.new,
+    );
+    final replacement = LanConnectionManager(
+      connectionFactory: _AssistantDeviceConnection.new,
+    );
+    addTearDown(manager.dispose);
+    addTearDown(replacement.dispose);
+    final desk = _connectAssistantDevice(manager, _deskDevice);
+    final shelf = _connectAssistantDevice(replacement, _shelfDevice);
+    workspaces.attachDeviceConnection(desk);
+    expect(desk.onAgentChatText, isNotNull);
+    workspaces.attachDeviceManager(manager);
+    workspaces.attachDeviceManager(replacement);
+    expect(desk.onAgentChatText, isNull);
+    expect(shelf.onAgentChatText, isNotNull);
+    workspaces.dispose();
+    workspaces = AiWorkspaceProvider(scope.provider);
+    expect(shelf.onAgentChatText, isNull);
+    await workspaces.initialized;
   });
 
   test('AEC defaults on for new and legacy snapshots and persists when off', () {
@@ -1722,6 +2165,46 @@ void main() {
   });
 
   group('Automatic task names', () {
+    for (final title in ['', 'Named agent']) {
+      test(
+        'creates an idle root with no task or roleplay and title "$title"',
+        () async {
+          final agent = await workspaces.createPrimary(
+            title: title,
+            task: '  \n ',
+          );
+          expect(workspaces.find(agent.id), same(agent));
+          expect(agent.kind, AiWorkspaceKind.primary);
+          expect(agent.parentId, isNull);
+          expect(agent.title, title.isEmpty ? isNotEmpty : title);
+          expect(agent.task, isEmpty);
+          expect(agent.assistant.roleplayBinding, isNull);
+          expect(agent.assistant.messages, isEmpty);
+          expect(agent.busy, isFalse);
+          expect(requests, isEmpty);
+          await expectLater(
+            workspaces.create(title: 'Child', task: '', parentId: agent.id),
+            throwsFormatException,
+          );
+          await expectLater(
+            workspaces.create(title: 'Child', task: '', parentId: 'main'),
+            throwsFormatException,
+          );
+          await workspaces.flush();
+          final restored = AiWorkspaceProvider(scope.provider);
+          try {
+            await restored.initialized;
+            final saved = restored.find(agent.id)!;
+            expect(saved.title, agent.title);
+            expect(saved.task, isEmpty);
+            expect(saved.assistant.messages, isEmpty);
+          } finally {
+            restored.dispose();
+          }
+        },
+      );
+    }
+
     test('creates and executes immediately while naming is pending', () async {
       namingGate = Completer<void>();
       final task = await workspaces

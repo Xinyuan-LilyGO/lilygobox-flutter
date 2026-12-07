@@ -89,6 +89,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
 
   /// 等待设备确认保存结果；断线或失败时返回 false，不把目标值当成成功值。
   Future<bool> saveControl(DeviceControlField field, Object value) {
+    lastControlError = null;
     final id = device?.id;
     final state = id == null ? null : _deviceStates[id];
     if (id == null ||

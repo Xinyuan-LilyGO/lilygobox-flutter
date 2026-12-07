@@ -11,8 +11,10 @@ import 'package:flutter/foundation.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../devices/domain/device_control.dart';
 import '../../devices/state/lan_connection.dart';
+import '../../devices/state/lan_connection_manager.dart';
 import '../../devices/state/manager_provider.dart';
-import '../../speech/data/lan_device_audio_bridge.dart' show lanDeviceAudioId;
+import '../../speech/data/lan_device_audio_bridge.dart'
+    show lanDeviceAudioId, parseLanDeviceAudioId;
 import '../../speech/domain/speech_model.dart';
 import '../../speech/domain/speech_reply_text.dart';
 import '../data/chat_completion_client.dart' show AiRequestException;
@@ -117,6 +119,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
   }
   static const canvasStyleStorageKey = 'ai.agentCanvasStyle.v1';
   LanConnection? _deviceConnection;
+  LanConnectionManager? _deviceConnectionManager;
+  final Set<LanConnection> _deviceChatConnections = {};
+  late final _onDeviceChatText = _receiveDeviceChat;
   DeviceManagerProvider? _deviceManager;
   Timer? _deviceChatTimer;
   final ValueNotifier<List<AiAgentTransfer>> _transfers = ValueNotifier(
@@ -572,6 +577,14 @@ class AiWorkspaceProvider extends ChangeNotifier {
             .where((style) => style.name == saved)
             .firstOrNull ??
         AiTaskCanvasStyle.dots;
+  }
+
+  AppLocalizations get _workspaceLocalizations {
+    final language = main.workspacePreferences.stringValue('language', 'auto');
+    final code = language == 'auto'
+        ? PlatformDispatcher.instance.locale.languageCode
+        : language;
+    return lookupAppLocalizations(Locale(code == 'zh' ? 'zh' : 'en'));
   }
 
   void setCanvasStyle(AiTaskCanvasStyle style) {
@@ -2108,12 +2121,13 @@ class AiWorkspaceProvider extends ChangeNotifier {
       throw StateError('Model-created agents must inherit parent permissions');
     }
     final initialTask = task.trim();
-    if ((initialTask.isEmpty && roleplay == null) ||
-        title.length > 200 ||
-        task.length > 100000) {
+    if (parentId != null && initialTask.isEmpty && roleplay == null) {
       throw const FormatException(
         'Agent content is required; title is optional',
       );
+    }
+    if (title.length > 200 || task.length > 100000) {
+      throw const FormatException('Agent title or content exceeds its length limit');
     }
     if (roleplayOpening != null &&
         (roleplayOpening < 0 ||
@@ -2166,11 +2180,14 @@ class AiWorkspaceProvider extends ChangeNotifier {
       }
     }
     final requestedTitle = title.trim();
-    final fallback = (initialTask.isEmpty ? roleplay!.card.name : initialTask)
-        .replaceAll(RegExp(r'\s+'), ' ');
+    final fallback =
+        (initialTask.isEmpty ? roleplay?.card.name ?? '' : initialTask)
+            .replaceAll(RegExp(r'\s+'), ' ');
     final resolvedTitle = requestedTitle.isNotEmpty
         ? requestedTitle
-        : String.fromCharCodes(fallback.runes.take(32));
+        : fallback.isNotEmpty
+        ? String.fromCharCodes(fallback.runes.take(32))
+        : _workspaceLocalizations.aiTopologyPrimary;
     if (_disposed ||
         (parent != null && (find(parent.id) != parent || parent.closed))) {
       worker.dispose();

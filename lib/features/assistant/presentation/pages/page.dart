@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -24,6 +25,8 @@ import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_transition.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../devices/state/lan_connection.dart';
+import '../../../devices/state/lan_connection_manager.dart';
+import '../../../devices/state/manager_provider.dart';
 import '../../../speech/data/lan_device_audio_bridge.dart';
 import '../../../speech/data/speech_echo_policy.dart';
 import '../../../speech/domain/speech_model.dart';
@@ -95,8 +98,7 @@ class _AssistantPageState extends State<AssistantPage> {
   int _scrollToEndVersion = 0;
   List<AiImageAttachment> _attachments = const [];
   String? _lastAutoReadMessageId;
-  StreamSubscription<String>? _lanVoiceActionSub;
-  LanConnection? _lanConnection;
+  final Map<LanConnection, StreamSubscription<String>> _lanVoiceActionSubs = {};
   VoidCallback? _onLanVoiceToggle;
   VoidCallback? _onLanVoiceStop;
   String? _lastPushedLanVoiceState;
@@ -232,7 +234,9 @@ class _AssistantPageState extends State<AssistantPage> {
 
   @override
   void dispose() {
-    _lanVoiceActionSub?.cancel();
+    for (final subscription in _lanVoiceActionSubs.values) {
+      subscription.cancel();
+    }
     _playbackCooldownTimer?.cancel();
     _wakeIdleTimer?.cancel();
     final speech = _speech;
@@ -1096,7 +1100,16 @@ class _AssistantPageState extends State<AssistantPage> {
             theme,
           );
     final workspaces = context.read<AiWorkspaceProvider?>();
-    final lanConn = context.watch<LanConnection?>();
+    final lanManager = context.watch<LanConnectionManager?>();
+    final legacyConnection = lanManager == null
+        ? context.watch<LanConnection?>()
+        : null;
+    if (lanManager != null) {
+      workspaces?.attachDeviceManager(
+        lanManager,
+        context.read<DeviceManagerProvider?>(),
+      );
+    }
     final agentId =
         workspaces?.sessions
             .where((s) => identical(s.assistant, assistant))
@@ -1106,26 +1119,39 @@ class _AssistantPageState extends State<AssistantPage> {
     final recLanId = parseLanDeviceAudioId(
       assistant.speechRecognitionHardwareId,
     );
-    final synLanId = parseLanDeviceAudioId(
-      assistant.speechSynthesisHardwareId,
+    final synLanId = parseLanDeviceAudioId(assistant.speechSynthesisHardwareId);
+    final boundConnections = {
+      for (final connection
+          in lanManager?.connectedConnections ??
+              [
+                if (legacyConnection != null && legacyConnection.connected)
+                  legacyConnection,
+              ])
+        if (connection.device?.id case final id?)
+          if (id == recLanId || id == synLanId) connection,
+    };
+    final isBoundToConnectedLan = boundConnections.isNotEmpty;
+    final bindingsChanged = !setEquals(
+      _lanVoiceActionSubs.keys.toSet(),
+      boundConnections,
     );
-    final connectedLanId = lanConn != null && lanConn.connected
-        ? lanConn.device?.id
-        : null;
-    final isBoundToConnectedLan =
-        connectedLanId != null &&
-        (recLanId == connectedLanId || synLanId == connectedLanId);
-    if (!identical(_lanConnection, lanConn)) {
-      _lanVoiceActionSub?.cancel();
-      _lanConnection = lanConn;
-      _lanVoiceActionSub = lanConn?.voiceActions.listen((action) {
-        if (!mounted) return;
-        if (action == 'toggle') {
-          _onLanVoiceToggle?.call();
-        } else if (action == 'stop') {
-          _onLanVoiceStop?.call();
-        }
-      });
+    for (final connection in _lanVoiceActionSubs.keys.toList()) {
+      if (!boundConnections.contains(connection)) {
+        _lanVoiceActionSubs.remove(connection)?.cancel();
+      }
+    }
+    for (final connection in boundConnections) {
+      _lanVoiceActionSubs.putIfAbsent(
+        connection,
+        () => connection.voiceActions.listen((action) {
+          if (!mounted) return;
+          if (action == 'toggle') {
+            _onLanVoiceToggle?.call();
+          } else if (action == 'stop') {
+            _onLanVoiceStop?.call();
+          }
+        }),
+      );
     }
     if (isBoundToConnectedLan && speech != null && canKeepRecording) {
       _onLanVoiceToggle = () => _handleLanVoiceToggle(
@@ -1135,12 +1161,8 @@ class _AssistantPageState extends State<AssistantPage> {
         hasPlayback,
         isContinuous,
       );
-      _onLanVoiceStop = () => _handleLanVoiceStop(
-        speech,
-        assistant,
-        phase,
-        hasPlayback,
-      );
+      _onLanVoiceStop = () =>
+          _handleLanVoiceStop(speech, assistant, phase, hasPlayback);
     } else {
       _onLanVoiceToggle = null;
       _onLanVoiceStop = null;
@@ -1148,8 +1170,7 @@ class _AssistantPageState extends State<AssistantPage> {
 
     final hasWakeWords = assistant.speechWakeWords.isNotEmpty;
     final standby = hasWakeWords && !assistant.speechWakeActive;
-    final paused =
-        assistant.speechContinuousPaused || _continuousErrorBlocked;
+    final paused = assistant.speechContinuousPaused || _continuousErrorBlocked;
     if (isBoundToConnectedLan) {
       final latest = messages.lastOrNull;
       final companionSubtitle = latest?.role == 'assistant'
@@ -1166,16 +1187,25 @@ class _AssistantPageState extends State<AssistantPage> {
                 ? 'standby'
                 : 'listening')
           : (phase == .recording ? 'listening' : 'muted');
-      final micMode = switch ((voiceButton != null, assistant.speechContinuousRecognition)) {
+      final micMode = switch ((
+        voiceButton != null,
+        assistant.speechContinuousRecognition,
+      )) {
         (false, _) => 'disabled',
-        (true, true) => paused ? 'idle' : standby ? 'standby' : 'listening',
+        (true, true) =>
+          paused
+              ? 'idle'
+              : standby
+              ? 'standby'
+              : 'listening',
         (true, false) => switch (isContinuous ? null : phase) {
           .recording => 'recording',
           .starting || .transcribing => 'working',
           null => canRecord ? 'idle' : 'disabled',
         },
       };
-      if (wireState != _lastPushedLanVoiceState ||
+      if (bindingsChanged ||
+          wireState != _lastPushedLanVoiceState ||
           micMode != _lastPushedLanMicMode ||
           companionSubtitle != _lastPushedLanSubtitle) {
         _lastPushedLanVoiceState = wireState;
@@ -1184,12 +1214,15 @@ class _AssistantPageState extends State<AssistantPage> {
         final agentTitle = workspaces?.find(agentId)?.title ?? 'AI';
         scheduleMicrotask(() {
           if (!mounted) return;
-          lanConn?.sendVoiceState(
-            state: wireState,
-            micMode: micMode,
-            agentName: agentTitle,
-            subtitle: companionSubtitle,
-          );
+          for (final connection in boundConnections) {
+            if (!_lanVoiceActionSubs.containsKey(connection)) continue;
+            connection.sendVoiceState(
+              state: wireState,
+              micMode: micMode,
+              agentName: agentTitle,
+              subtitle: companionSubtitle,
+            );
+          }
         });
       }
     } else {

@@ -18,6 +18,7 @@ import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
+import '../../../../core/widgets/scroll_edge_fade.dart';
 import '../../../../core/widgets/settings/select.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../data/ble_provisioning_service.dart';
@@ -27,6 +28,7 @@ import '../../domain/discovery_service.dart';
 import '../../state/ble_provisioning_controller.dart';
 import '../../state/discovery_controller.dart';
 import '../../state/lan_connection.dart';
+import '../../state/lan_connection_manager.dart';
 import '../../state/manager_provider.dart';
 import '../confirm_repair.dart';
 import '../widgets/device_connection_help.dart';
@@ -51,6 +53,7 @@ class AddDevicePage extends StatefulWidget {
 class _AddDevicePageState extends State<AddDevicePage> {
   late final DiscoveryController _discovery;
   late final DeviceDiscoveryService _service;
+  late final LanConnectionManager? _connections;
   late final DeviceManagerProvider? _deviceManager;
   BleProvisioningController? _ble;
   final _pageFocus = FocusNode();
@@ -64,17 +67,30 @@ class _AddDevicePageState extends State<AddDevicePage> {
   String? _lastConnectedDeviceId;
   String? _provisionedLanDeviceId;
 
+  LanConnection? get _lanSession => _connections == null
+      ? (_service is LanConnection ? _service : null)
+      : _connections.connectionFor(_discovery.selectedDevice?.id);
+
   @override
   void initState() {
     super.initState();
-    _service =
-        widget.discoveryService ??
-        context.read<LanConnection?>() ??
-        const UnavailableDeviceDiscoveryService();
+    _connections = context.read<LanConnectionManager?>();
+    final scanner = _connections == null
+        ? context.read<LanConnection?>()
+        : _connections.connectionFor('__default__');
+    _service = _connections == null
+        ? widget.discoveryService ??
+              scanner ??
+              const UnavailableDeviceDiscoveryService()
+        : _ManagedDeviceDiscovery(
+            _connections,
+            widget.discoveryService ?? scanner,
+          );
     _deviceManager = context.read<DeviceManagerProvider?>();
     _discovery = _createDiscovery();
     _discovery.addListener(_connectionChanged);
     _deviceManager?.addListener(_discovery.refreshDevices);
+    _connections?.addListener(_sessionChanged);
     if (_service is LanConnection) {
       // 已连接时仍允许进入添加页查找其他设备，不能被旧会话的心跳抢走页面。
       _lastConnectedDeviceId = _service.connected ? _service.device?.id : null;
@@ -87,10 +103,12 @@ class _AddDevicePageState extends State<AddDevicePage> {
             ? WindowsBleProvisioningService.instance
             : null);
     if (bleService != null) {
-      final session = _service is LanConnection ? _service : null;
+      final source = widget.discoveryService ?? scanner;
       _ble = BleProvisioningController(
         service: bleService,
-        appIdentity: session?.appIdentity,
+        appIdentity: source is LanConnection
+            ? source.appIdentity
+            : scanner?.appIdentity,
       )..addListener(_provisioningChanged);
     }
     // 本轮添加结果独立于实时在线状态，页面重建时也恢复已完成的设备资料。
@@ -109,6 +127,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
   void dispose() {
     _discovery.removeListener(_connectionChanged);
     _deviceManager?.removeListener(_discovery.refreshDevices);
+    _connections?.removeListener(_sessionChanged);
     if (_service is LanConnection) {
       _service.removeListener(_sessionChanged);
     }
@@ -158,7 +177,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
 
   Future<void> _provisioningChanged() async {
     final ble = _ble!;
-    final session = _service is LanConnection ? _service : null;
+    final session = _lanSession;
     if (!ble.awaitingApproval && session?.pinRequired != true) {
       _clearPairingPin();
     }
@@ -176,9 +195,15 @@ class _AddDevicePageState extends State<AddDevicePage> {
       _pageFocus.requestFocus();
       await _discovery.connect(
         device,
-        connectProvisioned: () => session != null && pairingToken != null
-            ? session.connectProvisioned(device, pairingToken)
-            : _service.connect(device),
+        connectProvisioned: () => switch (_service) {
+          final _ManagedDeviceDiscovery service => service.connectWithToken(
+            device,
+            pairingToken,
+          ),
+          final LanConnection service when pairingToken != null =>
+            service.connectProvisioned(device, pairingToken),
+          _ => _service.connect(device),
+        },
       );
     }
   }
@@ -188,17 +213,18 @@ class _AddDevicePageState extends State<AddDevicePage> {
     // 使用持久化设备 ID 排除已添加项，离线或名称/IP 变化不影响判断。
     includeDevice: (device) =>
         !(_deviceManager?.addedDevices.contains(device.id) ?? false),
-    connectionTimeout: _service is LanConnection
+    connectionTimeout: _connections != null || _service is LanConnection
         ? const Duration(seconds: 65)
         : const Duration(seconds: 20),
   );
 
   void _sessionChanged() {
     // 完成页记录添加结果，后续离线由主页和设备页面展示。
-    final session = _service as LanConnection;
-    if (!session.pinRequired && _ble?.awaitingApproval != true) {
+    final session = _lanSession;
+    if (session?.pinRequired != true && _ble?.awaitingApproval != true) {
       _clearPairingPin();
     }
+    if (_connections != null || session == null) return;
     if (_discovery.phase == DiscoveryPhase.connected) return;
     final connectedDevice = session.connected ? session.device : null;
     final previousId = _lastConnectedDeviceId;
@@ -298,85 +324,93 @@ class _AddDevicePageState extends State<AddDevicePage> {
                         ),
                       ),
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, body) {
-                            return SingleChildScrollView(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: body.maxHeight,
-                                ),
-                                child: Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    inset,
-                                    24,
-                                    inset,
-                                    // 补偿顶部标题高度，使主体相对整个内容页居中。
-                                    24 + constraints.maxHeight - body.maxHeight,
+                        child: ScrollEdgeFade(
+                          backgroundColor: theme.secondary,
+                          topFadeHeight: 16,
+                          child: LayoutBuilder(
+                            builder: (context, body) {
+                              return SingleChildScrollView(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: body.maxHeight,
                                   ),
-                                  child: Center(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 400,
-                                      ),
-                                      child: ListenableBuilder(
-                                        listenable: Listenable.merge([
-                                          _discovery,
-                                          _ble,
-                                          if (_service is LanConnection)
-                                            _service,
-                                        ]),
-                                        builder: (context, child) {
-                                          final ble = _ble;
-                                          final device = ble?.selected;
-                                          return AnimatedSwitcher(
-                                            duration:
-                                                MediaQuery.disableAnimationsOf(
-                                                  context,
-                                                )
-                                                ? Duration.zero
-                                                : InteractionDecoration
-                                                      .animationDuration,
-                                            switchInCurve: InteractionDecoration
-                                                .animationCurve,
-                                            switchOutCurve:
-                                                InteractionDecoration
-                                                    .animationCurve,
-                                            layoutBuilder:
-                                                (current, previous) => Stack(
-                                                  alignment: Alignment.center,
-                                                  children: [
-                                                    for (final child
-                                                        in previous)
-                                                      IgnorePointer(
-                                                        child: ExcludeFocus(
-                                                          child:
-                                                              ExcludeSemantics(
-                                                                child: child,
-                                                              ),
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      inset,
+                                      24,
+                                      inset,
+                                      // 补偿顶部标题高度，使主体相对整个内容页居中。
+                                      24 +
+                                          constraints.maxHeight -
+                                          body.maxHeight,
+                                    ),
+                                    child: Center(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 400,
+                                        ),
+                                        child: ListenableBuilder(
+                                          listenable: Listenable.merge([
+                                            _discovery,
+                                            _ble,
+                                            _connections,
+                                            if (_service is LanConnection)
+                                              _service,
+                                          ]),
+                                          builder: (context, child) {
+                                            final ble = _ble;
+                                            final device = ble?.selected;
+                                            return AnimatedSwitcher(
+                                              duration:
+                                                  MediaQuery.disableAnimationsOf(
+                                                    context,
+                                                  )
+                                                  ? Duration.zero
+                                                  : InteractionDecoration
+                                                        .animationDuration,
+                                              switchInCurve:
+                                                  InteractionDecoration
+                                                      .animationCurve,
+                                              switchOutCurve:
+                                                  InteractionDecoration
+                                                      .animationCurve,
+                                              layoutBuilder:
+                                                  (current, previous) => Stack(
+                                                    alignment: Alignment.center,
+                                                    children: [
+                                                      for (final child
+                                                          in previous)
+                                                        IgnorePointer(
+                                                          child: ExcludeFocus(
+                                                            child:
+                                                                ExcludeSemantics(
+                                                                  child: child,
+                                                                ),
+                                                          ),
                                                         ),
+                                                      ?current,
+                                                    ],
+                                                  ),
+                                              child: KeyedSubtree(
+                                                key: ValueKey(device?.address),
+                                                child: device == null
+                                                    ? _buildContent(theme)
+                                                    : _buildWifiContentLogin(
+                                                        theme,
+                                                        ble!,
+                                                        device,
                                                       ),
-                                                    ?current,
-                                                  ],
-                                                ),
-                                            child: KeyedSubtree(
-                                              key: ValueKey(device?.address),
-                                              child: device == null
-                                                  ? _buildContent(theme)
-                                                  : _buildWifiContentLogin(
-                                                      theme,
-                                                      ble!,
-                                                      device,
-                                                    ),
-                                            ),
-                                          );
-                                        },
+                                              ),
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ],
@@ -405,7 +439,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
         (_discovery.isSearching ||
             _ble?.phase == BleProvisioningPhase.discovering);
     final selected = _discovery.selectedDevice;
-    final session = _service is LanConnection ? _service : null;
+    final session = _lanSession;
     final identityChanged =
         session?.device?.id == selected?.id && session?.identityChanged == true;
     final provisionedOverBle =
@@ -948,12 +982,12 @@ class _AddDevicePageState extends State<AddDevicePage> {
         ],
         if (!submitting)
           _formActions(
-          theme,
-          cancelLabel,
-          onCancel,
-          l10n.blePairingConfirm,
-          submitPin,
-        ),
+            theme,
+            cancelLabel,
+            onCancel,
+            l10n.blePairingConfirm,
+            submitPin,
+          ),
       ],
     );
   }
@@ -1022,7 +1056,10 @@ class _AddDevicePageState extends State<AddDevicePage> {
     padding: const EdgeInsets.only(top: 6, left: 12),
     child: Semantics(
       liveRegion: true,
-      child: Text(text, style: TextStyle(fontSize: 13, color: theme.materialColors.error)),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 13, color: theme.materialColors.error),
+      ),
     ),
   );
 
@@ -1212,4 +1249,47 @@ class _AddDevicePageState extends State<AddDevicePage> {
     fontSize: 14,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   );
+}
+
+class _ManagedDeviceDiscovery implements DeviceDiscoveryService {
+  _ManagedDeviceDiscovery(this.manager, this.source);
+
+  final LanConnectionManager manager;
+  final DeviceDiscoveryService? source;
+  LanConnection? _pendingConnection;
+
+  @override
+  Stream<DiscoveredDevice> discover() =>
+      source?.discover() ?? const LanDiscovery().discover();
+
+  @override
+  Future<bool> connect(DiscoveredDevice device) async {
+    if (device is LanDevice) return connectWithToken(device, null);
+    return await source?.connect(device) ?? false;
+  }
+
+  Future<bool> connectWithToken(LanDevice device, String? pairingToken) async {
+    final connection = manager.ensureConnectionFor(device.id);
+    manager.setActiveDevice(device.id);
+    if (connection.connected) return true;
+    _pendingConnection = connection;
+    try {
+      return await (pairingToken == null
+          ? connection.connect(device)
+          : connection.connectProvisioned(device, pairingToken));
+    } finally {
+      if (identical(_pendingConnection, connection)) _pendingConnection = null;
+    }
+  }
+
+  @override
+  Future<void> cancelConnection() async {
+    final connection = _pendingConnection;
+    if (connection != null) {
+      _pendingConnection = null;
+      await connection.cancelConnection();
+    } else if (source is! LanConnection) {
+      await source?.cancelConnection();
+    }
+  }
 }

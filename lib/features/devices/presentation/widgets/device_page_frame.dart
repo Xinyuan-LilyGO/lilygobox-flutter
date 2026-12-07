@@ -11,6 +11,7 @@ import '../../../../app/navigation/provider.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/scroll_edge_fade.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import 'device_connection_help.dart';
 
@@ -113,7 +114,13 @@ class DevicePageFrame extends StatelessWidget {
                   ],
                 ),
               ),
-              Expanded(child: child),
+              Expanded(
+                child: ScrollEdgeFade(
+                  backgroundColor: theme.secondary,
+                  topFadeHeight: 16,
+                  child: child,
+                ),
+              ),
             ],
           ),
         ),

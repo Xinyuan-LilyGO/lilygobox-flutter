@@ -21,6 +21,7 @@ const allowedDeviceOpenPages = {
 
 enum DeviceControlField {
   screenEnabled('screenEnabled', 'screen'),
+  screenUnlocked('screenUnlocked', 'screen'),
   brightness('brightness', 'screen'),
   rotation('rotation', 'screen'),
   lockTimeoutSeconds('lockTimeoutSeconds', 'screen'),
@@ -37,7 +38,10 @@ enum DeviceControlField {
   final String capability;
 
   bool accepts(Object value) => switch (this) {
-    screenEnabled || soundEnabled || hapticEnabled => value is bool,
+    screenEnabled ||
+    screenUnlocked ||
+    soundEnabled ||
+    hapticEnabled => value is bool,
     rotation => value is int && const [0, 90, 180, 270].contains(value),
     lockTimeoutSeconds =>
       value is int && deviceLockTimeoutOptions.contains(value),
@@ -130,6 +134,9 @@ class DeviceControlState {
         continue;
       }
       final value = data[field.wireName];
+      if (field == DeviceControlField.screenUnlocked && value is! bool) {
+        continue;
+      }
       if (value == null || !field.accepts(value)) {
         throw FormatException('Invalid ${field.wireName}');
       }

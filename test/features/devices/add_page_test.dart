@@ -28,6 +28,7 @@ import 'package:lilygobox/features/devices/domain/discovery_service.dart';
 import 'package:lilygobox/features/devices/presentation/pages/add_page.dart';
 import 'package:lilygobox/features/devices/presentation/widgets/home_device_card.dart';
 import 'package:lilygobox/features/devices/state/lan_connection.dart';
+import 'package:lilygobox/features/devices/state/lan_connection_manager.dart';
 import 'package:lilygobox/features/devices/state/manager_provider.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -508,7 +509,10 @@ void main() {
     addTearDown(ble.close);
     navigation.setPage(AppPage.addDevice);
     await tester.pumpWidget(
-      app(locale: 'en', page: AddDevicePage(bleService: ble)),
+      app(
+        locale: 'en',
+        page: AddDevicePage(bleService: ble),
+      ),
     );
     await tester.pump();
     ble.emit(bleDevice);
@@ -554,7 +558,10 @@ void main() {
       addTearDown(ble.close);
       navigation.setPage(AppPage.addDevice);
       await tester.pumpWidget(
-        app(locale: 'en', page: AddDevicePage(bleService: ble)),
+        app(
+          locale: 'en',
+          page: AddDevicePage(bleService: ble),
+        ),
       );
       await tester.pump();
       ble.emit(bleDevice);
@@ -1056,7 +1063,7 @@ void main() {
   });
 
   testWidgets(
-    'an existing connection does not interrupt adding another device',
+    'adding another device keeps the existing connection and both cards online',
     (tester) async {
       const target = LanDevice(
         id: '001122334455',
@@ -1065,29 +1072,69 @@ void main() {
         port: 18464,
         model: 'T-Display-P4',
       );
-      final session = _Session();
-      addTearDown(session.dispose);
-      session.publish(target, LanConnectionPhase.connected);
+      const second = LanDevice(
+        id: 'aabbccddeeff',
+        name: 'Second P4',
+        address: '192.168.1.9',
+        port: 18464,
+        model: 'T-Display-P4',
+      );
+      final existing = _Session();
+      final incoming = _Session();
+      final sessions = [existing, incoming].iterator;
+      final manager = LanConnectionManager(
+        connectionFactory: () {
+          expect(sessions.moveNext(), isTrue);
+          return sessions.current;
+        },
+      );
+      addTearDown(manager.dispose);
+      manager.ensureConnectionFor(target.id);
+      manager.setActiveDevice(target.id);
+      existing.publish(target, LanConnectionPhase.connected);
       devices.addLanDevice(target);
       final coordinator = DeviceConnectionCoordinator(
-        connection: session,
+        manager: manager,
         devices: devices,
         navigation: navigation,
       );
       addTearDown(coordinator.dispose);
       navigation.setPage(AppPage.addDevice);
+      final scan = TestDiscoveryService();
       await tester.pumpWidget(
-        app(page: AddDevicePage(discoveryService: session)),
+        ChangeNotifierProvider.value(
+          value: manager,
+          child: app(page: AddDevicePage(discoveryService: scan)),
+        ),
       );
       await tester.pump();
-      await session.discoveryService.scans.single.close();
+      scan.scans.single.add(second);
+      await scan.scans.single.close();
       await tester.pumpAndSettle();
-      // 心跳也会触发会话通知，不能因此把旧设备当作本轮连接成功。
-      session.publish(target, LanConnectionPhase.connected);
+      existing.publish(target, LanConnectionPhase.connected);
       await tester.pumpAndSettle();
       expect(find.text('连接完成'), findsNothing);
-      expect(find.text('暂未发现设备'), findsOneWidget);
-      expect(navigation.currentPage, AppPage.addDevice);
+
+      await tester.tap(find.text(second.name));
+      await tester.pump();
+      expect(manager.activeDeviceId, second.id);
+      expect(existing.connected, isTrue);
+      incoming.discoveryService.connections.single.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('连接完成'), findsOneWidget);
+      expect(manager.connectedConnections, [existing, incoming]);
+
+      await tester.tap(find.text('返回主页'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(value: manager, child: app()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('在线'), findsNWidgets(2));
+      await tester.tap(find.byKey(ValueKey('home-device-${target.id}')));
+      await tester.pumpAndSettle();
+      expect(manager.activeDeviceId, target.id);
+      expect(manager.connectedConnections, [existing, incoming]);
       await tester.pumpWidget(const SizedBox());
     },
   );

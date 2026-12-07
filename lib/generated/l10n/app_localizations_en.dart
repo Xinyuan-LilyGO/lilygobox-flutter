@@ -1445,6 +1445,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deviceScreenTurnOn => 'Turn screen on';
 
   @override
+  String get deviceScreenUnlock => 'Unlock screen';
+
+  @override
+  String get deviceScreenLock => 'Lock screen';
+
+  @override
+  String get deviceScreenLocked => 'Screen locked';
+
+  @override
   String get deviceDashboardScreenOn => 'Screen is on';
 
   @override

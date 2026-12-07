@@ -608,6 +608,18 @@
   "deviceUnmute": "Unmute",
   "deviceScreenTurnOff": "Turn screen off",
   "deviceScreenTurnOn": "Turn screen on",
+  "deviceScreenUnlock": "Unlock screen",
+  "@deviceScreenUnlock": {
+    "description": "Button that remotely unlocks the connected device screen."
+  },
+  "deviceScreenLock": "Lock screen",
+  "@deviceScreenLock": {
+    "description": "Button that remotely locks the connected device screen."
+  },
+  "deviceScreenLocked": "Screen locked",
+  "@deviceScreenLocked": {
+    "description": "Status shown when the connected device reports a locked screen."
+  },
   "deviceDashboardScreenOn": "Screen is on",
   "deviceDashboardScreenOff": "Screen is off",
   "deviceDashboardRotation": "Screen rotation",

@@ -20,6 +20,7 @@ import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/search_clear_button.dart';
 import '../../../features/devices/presentation/widgets/home_device_card.dart';
 import '../../../features/devices/state/lan_connection.dart';
+import '../../../features/devices/state/lan_connection_manager.dart';
 import '../../../features/devices/state/manager_provider.dart';
 import '../../navigation/provider.dart';
 import '../state/provider.dart';
@@ -50,6 +51,7 @@ class _HomePageContentState extends State<HomePageContent> {
       id,
     );
     if (index < 0) return;
+    context.read<LanConnectionManager?>()?.setActiveDevice(id);
     context.read<AppShellProvider>().updateSelectedIndex(index + 1);
     context.read<AppNavigationProvider>().goHome();
   }
@@ -57,7 +59,8 @@ class _HomePageContentState extends State<HomePageContent> {
   Future<void> _deleteDevice(String id) async {
     if (!_deletingDevices.add(id)) return;
     final manager = context.read<DeviceManagerProvider>();
-    final session = context.read<LanConnection?>();
+    final connections = context.read<LanConnectionManager?>();
+    final legacy = connections == null ? context.read<LanConnection?>() : null;
     final shell = context.read<AppShellProvider>();
     final l10n = context.l10n;
     setState(() {});
@@ -78,8 +81,16 @@ class _HomePageContentState extends State<HomePageContent> {
       // 取消或关闭弹窗时不触碰连接和凭据；页面退出后也不继续删除。
       if (!confirmed || !mounted || !manager.addedDevices.contains(id)) return;
       attempted = true;
+      connections?.setActiveDevice(id);
       final saved = manager.lanDevice(id);
-      final cleared = saved == null || await session?.forgetDevice(id) == true;
+      if (saved != null && connections != null) {
+        await connections.forgetDevice(id);
+      }
+      final cleared =
+          saved == null ||
+          (connections != null
+              ? connections.connectionFor(id) == null
+              : await legacy?.forgetDevice(id) == true);
       if (cleared) {
         // 按设备标识保留其他页面的选择，避免删除前面的卡片后索引指向错设备。
         final selectedIndex = shell.selectedIndex;
@@ -120,11 +131,10 @@ class _HomePageContentState extends State<HomePageContent> {
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>().themeData;
     final devices = context.watch<DeviceManagerProvider>();
-    final session = context.watch<LanConnection?>();
+    final manager = context.watch<LanConnectionManager?>();
+    final legacy = manager == null ? context.watch<LanConnection?>() : null;
     final hasDevices = devices.addedDevices.isNotEmpty;
     final l10n = context.l10n;
-    bool isConnected(String id) =>
-        session?.device?.id == id && session?.connected == true;
     final query = _search.text.trim().toLowerCase();
     final visible = devices.addedDevices.where((id) {
       final matches =
@@ -369,8 +379,13 @@ class _HomePageContentState extends State<HomePageContent> {
                                   spacing: 16,
                                   runSpacing: 16,
                                   children: [
-                                    for (final id in visible)
-                                      SizedBox(
+                                    ...visible.map((id) {
+                                      final session = manager == null
+                                          ? (legacy?.device?.id == id
+                                                ? legacy
+                                                : null)
+                                          : manager.connectionFor(id);
+                                      return SizedBox(
                                         key: ValueKey(
                                           'home-device-container-$id',
                                         ),
@@ -384,7 +399,7 @@ class _HomePageContentState extends State<HomePageContent> {
                                                   .lanDevice(id)
                                                   ?.modelLabel ??
                                               id,
-                                          connected: isConnected(id),
+                                          connected: session?.connected == true,
                                           macAddress: devices
                                               .lanDevice(id)
                                               ?.macAddress,
@@ -396,9 +411,7 @@ class _HomePageContentState extends State<HomePageContent> {
                                           battery: session
                                               ?.controlStateFor(id)
                                               ?.battery,
-                                          connecting:
-                                              session?.device?.id == id &&
-                                              session?.busy == true,
+                                          connecting: session?.busy == true,
                                           onPressed: () => _openDevice(id),
                                           onDelete:
                                               _deletingDevices.contains(id)
@@ -407,7 +420,8 @@ class _HomePageContentState extends State<HomePageContent> {
                                                   _deleteDevice(id),
                                                 ),
                                         ),
-                                      ),
+                                      );
+                                    }),
                                   ],
                                 );
                               },

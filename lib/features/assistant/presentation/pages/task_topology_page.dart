@@ -5448,6 +5448,9 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
   int? _roleplayOpening;
   SpeechBindings _speechBindings = emptySpeechBindings;
   late final AiAssistantProvider _draft;
+
+  bool get _requiresTask => widget.parent != null && _roleplay == null;
+
   @override
   void initState() {
     super.initState();
@@ -5487,7 +5490,8 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
       _invalidPercent = percent == null || percent < 1 || percent > 100;
     });
     if (_invalidBudget || _invalidPercent) return;
-    if (_task.text.trim().isEmpty && _roleplay == null) {
+    final task = _task.text.trim();
+    if (_requiresTask && task.isEmpty) {
       setState(() => _missing = true);
       return;
     }
@@ -5503,7 +5507,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
       final session = widget.parent == null
           ? await widget.workspaces.createPrimary(
               title: _title.text.trim(),
-              task: _task.text.trim(),
+              task: task,
               serviceId: choice?[0],
               model: choice?[1],
               permissions: _draft.permissions,
@@ -5520,7 +5524,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
             )
           : await widget.workspaces.create(
               title: _title.text.trim(),
-              task: _task.text.trim(),
+              task: task,
               serviceId: choice?[0],
               model: choice?[1],
               permissions: _draft.permissions,
@@ -6020,14 +6024,14 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                 ],
                 const SizedBox(height: 16),
                 Text(
-                  _roleplay == null
+                  _requiresTask
                       ? l10n.aiWorkspaceTaskPrompt
                       : l10n.aiRoleplayOptionalTask,
                   style: AppDialogStyle.fieldTitleStyle(theme),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _roleplay == null
+                  _requiresTask
                       ? l10n.aiTopologyTaskHelp
                       : l10n.aiRoleplayOptionalTaskHelp,
                   style: AppDialogStyle.descriptionStyle(theme),

@@ -12,6 +12,7 @@ import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../state/lan_connection.dart';
+import '../../state/lan_connection_manager.dart';
 import '../../state/manager_provider.dart';
 import '../confirm_repair.dart';
 
@@ -22,9 +23,12 @@ RightClickMenuItem deviceConnectionMenuItem(
   VoidCallback closeMenu, {
   bool showDivider = false,
 }) {
-  final session = context.watch<LanConnection>();
+  final connections = context.watch<LanConnectionManager?>();
+  final session = connections == null
+      ? context.watch<LanConnection?>()
+      : connections.connectionFor(id);
   final device = context.watch<DeviceManagerProvider>().lanDevice(id);
-  final selected = session.device?.id == id;
+  final selected = session != null && session.device?.id == id;
   final online = selected && session.connected;
   final busy = selected && session.busy;
   final identityChanged = selected && session.identityChanged;
@@ -42,9 +46,12 @@ RightClickMenuItem deviceConnectionMenuItem(
     isEnabled:
         online ||
         busy ||
-        (device != null && !session.busy && !session.connected),
+        (device != null && session?.busy != true && session?.connected != true),
     onTap: () async {
       closeMenu();
+      connections?.setActiveDevice(id);
+      final target = connections?.ensureConnectionFor(id) ?? session;
+      if (target == null) return;
       if (online) {
         final confirmed = await showAppConfirmation(
           context: context,
@@ -56,20 +63,20 @@ RightClickMenuItem deviceConnectionMenuItem(
         );
         if (confirmed &&
             context.mounted &&
-            session.device?.id == id &&
-            session.connected) {
-          session.disconnect();
+            target.device?.id == id &&
+            target.connected) {
+          target.disconnect();
         }
       } else if (busy) {
-        session.disconnect();
+        target.disconnect();
       } else if (device != null) {
         if (selected &&
-            session.identityChanged &&
-            !await confirmDeviceRepair(context, session, id)) {
+            target.identityChanged &&
+            !await confirmDeviceRepair(context, target, id)) {
           return;
         }
-        if (context.mounted && !session.busy && !session.connected) {
-          await session.connect(device);
+        if (context.mounted && !target.busy && !target.connected) {
+          await target.connect(device);
         }
       }
     },
@@ -79,7 +86,8 @@ RightClickMenuItem deviceConnectionMenuItem(
 /// 删除前确认，先清除本机凭证，再删除配置并返回主页。
 Future<void> deleteDeviceFromDetail(BuildContext context, String id) async {
   final manager = context.read<DeviceManagerProvider>();
-  final session = context.read<LanConnection>();
+  final connections = context.read<LanConnectionManager?>();
+  final session = connections == null ? context.read<LanConnection?>() : null;
   final shell = context.read<AppShellProvider>();
   final messenger = ScaffoldMessenger.of(context);
   final l10n = context.l10n;
@@ -97,7 +105,17 @@ Future<void> deleteDeviceFromDetail(BuildContext context, String id) async {
   }
   var deleted = false;
   try {
-    if (manager.lanDevice(id) == null || await session.forgetDevice(id)) {
+    connections?.setActiveDevice(id);
+    final saved = manager.lanDevice(id);
+    if (saved != null && connections != null) {
+      await connections.forgetDevice(id);
+    }
+    final cleared =
+        saved == null ||
+        (connections != null
+            ? connections.connectionFor(id) == null
+            : await session?.forgetDevice(id) == true);
+    if (cleared) {
       deleted = await manager.removeDeviceAndSave(id);
       if (deleted) shell.updateSelectedIndex(0);
     }
