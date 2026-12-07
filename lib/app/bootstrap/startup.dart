@@ -10,6 +10,7 @@ import '../../core/storage/preferences.dart';
 import '../../core/theme/material_palette.dart';
 import '../../core/theme/provider.dart';
 import '../../core/window/desktop_window.dart';
+import '../../features/speech/data/speech_aec3.dart';
 import '../lilygobox_app.dart';
 import '../providers.dart';
 import '../widgets/window_frame.dart';
@@ -102,6 +103,7 @@ class _AppStartupState extends State<AppStartup>
         _minimumDisplayElapsed = true;
         _tryFade();
       });
+      unawaited(WebRtcAec3Library.prewarm());
       if (_preferences == null) _initialize();
     });
   }

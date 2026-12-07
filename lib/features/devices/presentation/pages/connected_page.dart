@@ -374,8 +374,9 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
+                Flexible(
                   child: _detailText(
                     l10n.homeDeviceCardLabel,
                     theme,
@@ -383,7 +384,8 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                     bold: true,
                   ),
                 ),
-                if (online && !session.firmwareRestartRequested)
+                if (online && !session.firmwareRestartRequested) ...[
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -468,6 +470,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                       ],
                     ),
                   ),
+                ],
               ],
             ),
             // 中央区域预留设备图片；未提供图片时使用统一的灰色占位图标。

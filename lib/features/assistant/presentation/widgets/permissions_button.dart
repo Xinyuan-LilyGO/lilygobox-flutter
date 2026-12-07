@@ -795,7 +795,6 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                         theme: theme,
                                         assistant: widget.assistant,
                                         auxiliarySelection: approvalModel,
-                                        wrapLabel: true,
                                         fieldSurfaceColor:
                                             theme.popupSurfaceColor,
                                         onAuxiliarySelected: widget

@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../domain/speech_model.dart';
@@ -231,6 +232,36 @@ class WebRtcAec3Library {
 
   static WebRtcAec3Library? _cached;
   static bool _attempted = false;
+  static bool _prewarmed = false;
+
+  /// 在首帧渲染后的后台 isolate 中静默预热本机语音库与音频设备枚举，避免首次点击麦克风阻塞 UI。
+  static Future<void> prewarm() async {
+    if (!Platform.isWindows ||
+        _prewarmed ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    _prewarmed = true;
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    try {
+      await Isolate.run(() => _prewarmInBackground(exeDir));
+    } catch (_) {}
+  }
+
+  static void _prewarmInBackground(String exeDir) {
+    final aec3 = tryLoad();
+    if (aec3 != null) {
+      listAudioDevices(isCapture: true);
+    }
+    for (final name in const ['onnxruntime.dll', 'sherpa-onnx-c-api.dll']) {
+      final dll = '$exeDir${Platform.pathSeparator}$name';
+      if (File(dll).existsSync()) {
+        try {
+          DynamicLibrary.open(dll);
+        } catch (_) {}
+      }
+    }
+  }
 
   static WebRtcAec3Library? tryLoad({String? explicitPath}) {
     if (explicitPath != null) {

@@ -64,7 +64,8 @@ class ChatComposer extends StatelessWidget {
     this.onManageMemory,
     this.voiceButton,
     this.voiceRecording = false,
-    this.readClipboardImage = ImageClipboard.readPng,
+    this.readClipboardImage,
+    this.readClipboardImages = ImageClipboard.readPngs,
   });
 
   final TextEditingController input;
@@ -80,7 +81,9 @@ class ChatComposer extends StatelessWidget {
   final VoidCallback? onManageMemory;
   final Widget? voiceButton;
   final bool voiceRecording;
-  final Future<Uint8List?> Function() readClipboardImage;
+  final Future<Uint8List?> Function()? readClipboardImage;
+  final Future<List<({String name, Uint8List bytes, String mimeType})>> Function()
+  readClipboardImages;
 
   Future<void> _pickImages(BuildContext context) async {
     final files = await openFiles(
@@ -114,9 +117,16 @@ class ChatComposer extends StatelessWidget {
   }
 
   Future<void> _pasteImage(BuildContext context) async {
-    Uint8List? bytes;
+    var images = <({String name, Uint8List bytes, String mimeType})>[];
     try {
-      bytes = await readClipboardImage();
+      if (readClipboardImage case final singleReader?) {
+        final single = await singleReader();
+        if (single != null) {
+          images = [(name: 'clipboard.png', bytes: single, mimeType: 'image/png')];
+        }
+      } else {
+        images = await readClipboardImages();
+      }
     } catch (error, stack) {
       developer.log(
         'Image clipboard read failed',
@@ -132,14 +142,15 @@ class ChatComposer extends StatelessWidget {
       }
     }
     if (!context.mounted) return;
-    if (bytes != null) {
+    if (images.isNotEmpty) {
       onAttachmentsChanged([
         ...attachments,
-        AiImageAttachment(
-          name: 'clipboard.png',
-          bytes: bytes,
-          mimeType: 'image/png',
-        ),
+        for (final image in images)
+          AiImageAttachment(
+            name: image.name,
+            bytes: image.bytes,
+            mimeType: image.mimeType,
+          ),
       ]);
       return;
     }
@@ -396,16 +407,10 @@ class ChatComposer extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DecoratedBox(
-          key: const ValueKey('ai-composer-context-layer'),
-          decoration: BoxDecoration(
-            color: Color.alphaBlend(
-              theme.primary.withValues(alpha: .42),
-              theme.secondary,
-            ),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: PopupMenuSurface.shadowsFor(theme),
-          ),
+        _ComposerDropTarget(
+          theme: theme,
+          onDropImages: (dropped) =>
+              onAttachmentsChanged([...attachments, ...dropped]),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             child: Column(
@@ -503,9 +508,9 @@ class ChatComposer extends StatelessWidget {
                                       primary: false,
                                       child: TextField(
                                         key: const ValueKey('ai-message-input'),
-                                        contextMenuBuilder: (context, editable) =>
+                                        contextMenuBuilder: (menuContext, editable) =>
                                             AppTextSelectionMenu.buildWithPaste(
-                                              context,
+                                              menuContext,
                                               editable,
                                               () => unawaited(
                                                 _pasteImage(context),
@@ -1970,4 +1975,107 @@ class _AttachmentThumbnailState extends State<_AttachmentThumbnail> {
       ),
     ),
   );
+}
+
+class _ComposerDropTarget extends StatefulWidget {
+  const _ComposerDropTarget({
+    required this.theme,
+    required this.onDropImages,
+    required this.child,
+  });
+
+  final AppTheme theme;
+  final ValueChanged<List<AiImageAttachment>> onDropImages;
+  final Widget child;
+
+  @override
+  State<_ComposerDropTarget> createState() => _ComposerDropTargetState();
+}
+
+class _ComposerDropTargetState extends State<_ComposerDropTarget> {
+  StreamSubscription<List<String>>? _dropSubscription;
+  StreamSubscription<({bool active, double x, double y})>? _hoverSubscription;
+  bool _draggingOver = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dropSubscription = ImageClipboard.droppedFilesStream.listen(_handleDrop);
+    _hoverSubscription = ImageClipboard.dragHoverStream.listen(_handleHover);
+  }
+
+  @override
+  void dispose() {
+    _dropSubscription?.cancel();
+    _hoverSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _handleHover(({bool active, double x, double y}) event) {
+    if (!mounted) return;
+    var inside = false;
+    if (event.active) {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final logical = Offset(event.x / dpr, event.y / dpr);
+        final bounds = box.localToGlobal(Offset.zero) & box.size;
+        inside = bounds.contains(logical);
+      }
+    }
+    if (inside != _draggingOver) {
+      setState(() => _draggingOver = inside);
+    }
+  }
+
+  Future<void> _handleDrop(List<String> paths) async {
+    final wasOver = _draggingOver;
+    if (_draggingOver) setState(() => _draggingOver = false);
+    if (!mounted || !wasOver || paths.isEmpty) return;
+    try {
+      final images = await ImageClipboard.readImagesFromFilePaths(paths);
+      if (!mounted || images.isEmpty) return;
+      widget.onDropImages([
+        for (final image in images)
+          AiImageAttachment(
+            name: image.name,
+            bytes: image.bytes,
+            mimeType: image.mimeType,
+          ),
+      ]);
+    } catch (error, stack) {
+      developer.log(
+        'Image drop failed',
+        name: 'ImageClipboard',
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) {
+        showAppNotice(
+          ScaffoldMessenger.of(context),
+          context.l10n.aiPasteImageFailed,
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    return DecoratedBox(
+      key: const ValueKey('ai-composer-context-layer'),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          theme.primary.withValues(alpha: .42),
+          theme.secondary,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: _draggingOver
+            ? Border.all(color: theme.basePrimary)
+            : null,
+        boxShadow: PopupMenuSurface.shadowsFor(theme),
+      ),
+      child: widget.child,
+    );
+  }
 }

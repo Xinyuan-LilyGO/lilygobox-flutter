@@ -1,7 +1,11 @@
 #include "flutter_window.h"
 
 #include <dwmapi.h>
+#include <ole2.h>
 #include <optional>
+#include <shellapi.h>
+#include <atomic>
+#include <functional>
 #include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -22,6 +26,122 @@ bool IsSystemSnapped(HWND window) {
       GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged"));
   return is_arranged != nullptr && is_arranged(window) != FALSE;
 }
+
+class FileDropTarget final : public IDropTarget {
+ public:
+  using HoverCallback = std::function<void(bool, double, double)>;
+  using DropCallback = std::function<void(flutter::EncodableList)>;
+
+  FileDropTarget(HWND target_hwnd, HoverCallback on_hover, DropCallback on_drop)
+      : target_hwnd_(target_hwnd),
+        on_hover_(std::move(on_hover)),
+        on_drop_(std::move(on_drop)) {}
+
+  ULONG STDMETHODCALLTYPE AddRef() override { return ++ref_count_; }
+
+  ULONG STDMETHODCALLTYPE Release() override {
+    const ULONG next = --ref_count_;
+    if (next == 0) delete this;
+    return next;
+  }
+
+  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+    if (object == nullptr) return E_POINTER;
+    if (riid == IID_IUnknown || riid == IID_IDropTarget) {
+      *object = static_cast<IDropTarget*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *object = nullptr;
+    return E_NOINTERFACE;
+  }
+
+  HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD, POINTL pt,
+                                      DWORD* effect) override {
+    FORMATETC fmt{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    has_files_ = data != nullptr && data->QueryGetData(&fmt) == S_OK;
+    if (effect != nullptr) {
+      *effect = has_files_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+    }
+    if (has_files_) NotifyHover(true, pt);
+    return S_OK;
+  }
+
+  HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL pt, DWORD* effect) override {
+    if (effect != nullptr) {
+      *effect = has_files_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+    }
+    if (has_files_) NotifyHover(true, pt);
+    return S_OK;
+  }
+
+  HRESULT STDMETHODCALLTYPE DragLeave() override {
+    has_files_ = false;
+    if (on_hover_) on_hover_(false, 0.0, 0.0);
+    return S_OK;
+  }
+
+  HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD, POINTL,
+                                 DWORD* effect) override {
+    const bool accepted = has_files_ && data != nullptr;
+    has_files_ = false;
+    flutter::EncodableList paths;
+    if (accepted) {
+      FORMATETC fmt{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+      STGMEDIUM medium{};
+      if (SUCCEEDED(data->GetData(&fmt, &medium))) {
+        const auto drop = static_cast<HDROP>(GlobalLock(medium.hGlobal));
+        if (drop != nullptr) {
+          const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+          paths.reserve(count);
+          for (UINT i = 0; i < count; ++i) {
+            const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+            if (length == 0) continue;
+            std::wstring wide(length + 1, L'\0');
+            const UINT copied = DragQueryFileW(drop, i, wide.data(), length + 1);
+            if (copied == 0) continue;
+            wide.resize(copied);
+            const int utf8_len = WideCharToMultiByte(
+                CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                nullptr, 0, nullptr, nullptr);
+            if (utf8_len <= 0) continue;
+            std::string utf8(utf8_len, '\0');
+            WideCharToMultiByte(
+                CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                utf8.data(), utf8_len, nullptr, nullptr);
+            paths.emplace_back(utf8);
+          }
+          GlobalUnlock(medium.hGlobal);
+        }
+        ReleaseStgMedium(&medium);
+      }
+    }
+    if (effect != nullptr) {
+      *effect = paths.empty() ? DROPEFFECT_NONE : DROPEFFECT_COPY;
+    }
+    if (!paths.empty() && on_drop_) {
+      on_drop_(std::move(paths));
+    } else if (on_hover_) {
+      on_hover_(false, 0.0, 0.0);
+    }
+    return S_OK;
+  }
+
+ private:
+  void NotifyHover(bool active, POINTL pt) const {
+    if (!on_hover_ || !IsWindow(target_hwnd_)) return;
+    POINT client{pt.x, pt.y};
+    ScreenToClient(target_hwnd_, &client);
+    on_hover_(active, static_cast<double>(client.x),
+              static_cast<double>(client.y));
+  }
+
+  HWND target_hwnd_ = nullptr;
+  HoverCallback on_hover_;
+  DropCallback on_drop_;
+  std::atomic<ULONG> ref_count_{1};
+  bool has_files_ = false;
+};
 
 }  // namespace
 
@@ -180,6 +300,32 @@ bool FlutterWindow::OnCreate() {
 
   SetPropW(GetHandle(), lilygobox::kWindowMarker,
            reinterpret_cast<HANDLE>(1));
+  if (flutter_controller_ && flutter_controller_->view()) {
+    const HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+    OleInitialize(nullptr);
+    auto* target = new FileDropTarget(
+        view_hwnd,
+        [this](bool active, double x, double y) {
+          if (!image_clipboard_channel_) return;
+          image_clipboard_channel_->InvokeMethod(
+              "dragHover",
+              std::make_unique<flutter::EncodableValue>(flutter::EncodableList{
+                  flutter::EncodableValue(active),
+                  flutter::EncodableValue(x),
+                  flutter::EncodableValue(y),
+              }));
+        },
+        [this](flutter::EncodableList paths) {
+          if (!image_clipboard_channel_) return;
+          image_clipboard_channel_->InvokeMethod(
+              "filesDropped",
+              std::make_unique<flutter::EncodableValue>(std::move(paths)));
+        });
+    if (SUCCEEDED(RegisterDragDrop(view_hwnd, target))) {
+      drop_target_hwnd_ = view_hwnd;
+    }
+    target->Release();
+  }
 
   return true;
 }
@@ -200,6 +346,10 @@ void FlutterWindow::CleanupAfterReader() {
   if (cleanup_done_) return;
   cleanup_done_ = true;
   reader_channel_.reset();
+  if (drop_target_hwnd_ != nullptr) {
+    RevokeDragDrop(drop_target_hwnd_);
+    drop_target_hwnd_ = nullptr;
+  }
   RemovePropW(GetHandle(), lilygobox::kWindowMarker);
   tray_.reset();
   focus_channel_.reset();

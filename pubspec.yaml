@@ -7,7 +7,6 @@ environment:
   sdk: ^3.14.0
   flutter: ">=3.50.0"
 
-# release 版本所需的包
 dependencies:
   flutter:
     sdk: flutter
@@ -40,7 +39,6 @@ dependencies:
   audioplayers: ^6.8.1
   material_ui: 1.11.0
 
-# debug 版本所需的包
 dev_dependencies:
   ffi: ^2.2.0
   integration_test:

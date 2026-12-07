@@ -35,6 +35,7 @@
 - 绑定识别模型后，聊天输入框出现麦克风图标。录音期间识别器在后台持续处理音频；点击停止后，最终转写才追加到当前草稿，并可编辑后手动发送。软件使用默认麦克风，最长一段 90 秒，离开会话会取消录音或仍在运行的识别。
 - 合成模型可用时，已结束的 AI 正文旁出现朗读按钮。点击播放，再点停止。播放使用 Windows 默认输出设备，不读取模型思考、工具过程、代码块或错误详情，也不会自动朗读。
 - 录音、转写和播放故障会提示，不会阻断普通文字输入和发送。录音和生成音频不写入文件，也不随聊天导出。
+- 启动画面展示这 1 秒期间，应用会在后台 `Isolate` 中异步静默预热 `lilygo_aec3.dll`、WASAPI 音频设备枚举以及打包的 `onnxruntime.dll` / `sherpa-onnx-c-api.dll`（[WebRtcAec3Library.prewarm](../lib/features/speech/data/speech_aec3.dart) · [AppStartup](../lib/app/bootstrap/startup.dart)），不阻塞启动渲染，同时减少新安装首次点击麦克风时的界面卡顿。
 
 ## 验证
 

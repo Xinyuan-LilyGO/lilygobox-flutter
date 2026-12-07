@@ -42,6 +42,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> layout_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> focus_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> image_clipboard_channel_;
+  HWND drop_target_hwnd_ = nullptr;
   bool destroying_ = false;
   bool cleanup_done_ = false;
   bool close_after_reader_ = false;
