@@ -59,9 +59,11 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   bool _serverVerified = false;
   bool _pinRequired = false;
   bool _invalidPin = false;
+  bool _submittingPin = false;
   bool get pinRequired =>
       phase == LanConnectionPhase.awaitingApproval && _pinRequired;
   bool get invalidPin => pinRequired && _invalidPin;
+  bool get submittingPin => pinRequired && _submittingPin;
   final Map<String, DeviceControlState> _deviceStates = {};
   final Map<DeviceControlField, Object> _controlTargets = {};
   MapEntry<DeviceControlField, Object>? _inFlightControl;
@@ -723,6 +725,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   void _close() {
     _pinRequired = false;
     _invalidPin = false;
+    _submittingPin = false;
     agentChatSupported = false;
     _chatHeader = null;
     _chatEntries = const [];
@@ -958,9 +961,13 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   }
 
   void submitPairingPin(String pin) {
-    if (_disposed || !pinRequired || !RegExp(r'^[0-9]{6}$').hasMatch(pin)) {
+    if (_disposed ||
+        !pinRequired ||
+        _submittingPin ||
+        !RegExp(r'^[0-9]{6}$').hasMatch(pin)) {
       return;
     }
+    _submittingPin = true;
     _invalidPin = false;
     _send({'type': 'pairPin', 'pin': pin});
     _notify();
@@ -1234,9 +1241,11 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
         };
         if (!_pinRequired) {
           _invalidPin = false;
+          _submittingPin = false;
         } else if (data['error'] == 'invalid_pin' ||
             data['error'] == 'invalidPin') {
           _invalidPin = true;
+          _submittingPin = false;
         }
         phase = LanConnectionPhase.awaitingApproval;
         _poll ??= Timer.periodic(
@@ -1249,6 +1258,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
               data['error'] == 'invalid_pin' ||
               data['error'] == 'invalidPin')) {
         _invalidPin = true;
+        _submittingPin = false;
         _notify();
       } else if ((type == 'ready' && (busy || connected)) ||
           (type == 'pong' && connected)) {

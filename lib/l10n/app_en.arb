@@ -18,6 +18,7 @@
   "blePairingPinInvalid": "Incorrect pairing code. Please try again.",
   "blePairingPinRequired": "Enter the 6-digit pairing code.",
   "blePairingConfirm": "Verify & Continue",
+  "blePairingVerifying": "Verifying pairing code...",
   "blePreviousStep": "Back",
   "@blePreviousStep": {"description": "Returns from the BLE pairing or Wi-Fi form to device discovery."},
   "@bleConfirmOnDevice": {"description": "Inline prompt while BLE Wi-Fi setup waits for approval on the device."},

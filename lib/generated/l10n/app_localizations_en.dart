@@ -68,6 +68,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blePairingConfirm => 'Verify & Continue';
 
   @override
+  String get blePairingVerifying => 'Verifying pairing code...';
+
+  @override
   String get blePreviousStep => 'Back';
 
   @override

@@ -551,6 +551,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
           _buildPairingPinForm(
             theme,
             invalidPin: pinSession.invalidPin,
+            submitting: pinSession.submittingPin,
             onSubmit: pinSession.submitPairingPin,
             cancelLabel: l10n.cancelConnection,
             onCancel: _search,
@@ -636,6 +637,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
           _buildPairingPinForm(
             theme,
             invalidPin: ble.invalidPin,
+            submitting: ble.submittingPin,
             onSubmit: (pin) => unawaited(ble.submitPairingPin(pin)),
             cancelLabel: l10n.blePreviousStep,
             onCancel: _goBack,
@@ -855,6 +857,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
   Widget _buildPairingPinForm(
     AppTheme theme, {
     required bool invalidPin,
+    required bool submitting,
     required ValueChanged<String> onSubmit,
     required String cancelLabel,
     required VoidCallback onCancel,
@@ -862,6 +865,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
     final l10n = context.l10n;
 
     void submitPin() {
+      if (submitting) return;
       if (_pairingPin.text.length != 6) {
         setState(() => _pairingPinRequired = true);
         return;
@@ -889,6 +893,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
           label: l10n.blePairingPinHint,
           child: TextField(
             controller: _pairingPin,
+            enabled: !submitting,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
             inputFormatters: [
@@ -936,7 +941,13 @@ class _AddDevicePageState extends State<AddDevicePage> {
         ),
         if (error != null) _validationText(theme, error),
         const SizedBox(height: 20),
-        _formActions(
+        if (submitting) ...[
+          _busyStatus(theme, l10n.blePairingVerifying),
+          const SizedBox(height: 16),
+          Center(child: _action(theme, cancelLabel, onCancel, primary: false)),
+        ],
+        if (!submitting)
+          _formActions(
           theme,
           cancelLabel,
           onCancel,

@@ -64,6 +64,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blePairingConfirm => '确认配对';
 
   @override
+  String get blePairingVerifying => '正在验证配对码...';
+
+  @override
   String get blePreviousStep => '上一步';
 
   @override

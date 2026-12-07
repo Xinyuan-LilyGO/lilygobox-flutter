@@ -55,11 +55,13 @@ class BleProvisioningController extends ChangeNotifier {
   BleProvisioningError? _error;
   bool _awaitingApproval = false;
   bool _invalidPin = false;
+  bool _submittingPin = false;
 
   BleProvisioningPhase get phase => _phase;
   BleProvisioningError? get error => _error;
   bool get awaitingApproval => _awaitingApproval;
   bool get invalidPin => _invalidPin;
+  bool get submittingPin => _submittingPin;
   BleDeviceAdvertisement? get selected => _selected;
   BleDeviceInfo? get info => _info;
   LanDevice? get lanDevice => _lanHandoff?.device;
@@ -81,6 +83,7 @@ class BleProvisioningController extends ChangeNotifier {
     _error = error;
     _awaitingApproval = false;
     _invalidPin = false;
+    _submittingPin = false;
     notifyListeners();
     return operation;
   }
@@ -211,22 +214,26 @@ class BleProvisioningController extends ChangeNotifier {
   void _resumeAfterApproval() {
     if (!_awaitingApproval) {
       _invalidPin = false;
+      _submittingPin = false;
       return;
     }
     _awaitingApproval = false;
     _invalidPin = false;
+    _submittingPin = false;
     _startWifiDeadline();
     notifyListeners();
   }
 
   Future<void> submitPairingPin(String pin) async {
-    if (_disposed || !_awaitingApproval) return;
+    if (_disposed || !_awaitingApproval || _submittingPin) return;
     final operation = _operation;
+    _submittingPin = true;
     _invalidPin = false;
     notifyListeners();
     try {
       await _service.submitPairingPin(pin.trim()).timeout(operationTimeout);
     } catch (_) {
+      _submittingPin = false;
       if (_current(operation)) _loseConnection();
     }
   }
@@ -326,6 +333,9 @@ class BleProvisioningController extends ChangeNotifier {
     }
     if (status.state == BleWifiState.awaitingApproval) {
       _invalidPin = status.error == 'invalid_pin';
+      if (_invalidPin) {
+        _submittingPin = false;
+      }
       _deadline?.cancel();
       _awaitingApproval = true;
       notifyListeners();

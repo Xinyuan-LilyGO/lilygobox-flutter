@@ -192,6 +192,12 @@ abstract class AppLocalizations {
   /// **'Verify & Continue'**
   String get blePairingConfirm;
 
+  /// No description provided for @blePairingVerifying.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying pairing code...'**
+  String get blePairingVerifying;
+
   /// Returns from the BLE pairing or Wi-Fi form to device discovery.
   ///
   /// In en, this message translates to:
