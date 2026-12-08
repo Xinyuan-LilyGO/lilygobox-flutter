@@ -11,7 +11,8 @@ class LanConnectionManager extends ChangeNotifier {
     DevicePairingStore? pairingStore,
     Future<String> Function()? clientIdProvider,
     LanConnection Function()? connectionFactory,
-  }) : _connectionFactory =
+  }) : _clientIdProvider = clientIdProvider,
+       _connectionFactory =
            connectionFactory ??
            (() => LanConnection(
              discovery: discovery,
@@ -19,6 +20,7 @@ class LanConnectionManager extends ChangeNotifier {
              clientIdProvider: clientIdProvider,
            ));
 
+  final Future<String> Function()? _clientIdProvider;
   final LanConnection Function() _connectionFactory;
   final Map<String, LanConnection> _connections = {};
   String? _activeDeviceId;
@@ -28,6 +30,9 @@ class LanConnectionManager extends ChangeNotifier {
   List<LanConnection> get connectedConnections => List.unmodifiable(
     _connections.values.where((connection) => connection.connected),
   );
+
+  Future<({String? id, String name})> appIdentity() =>
+      LanConnection.resolveAppIdentity(_clientIdProvider);
 
   LanConnection? connectionFor(String? deviceId) =>
       deviceId == null ? null : _connections[LanDevice.normalizeId(deviceId)];

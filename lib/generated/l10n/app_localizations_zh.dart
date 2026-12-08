@@ -4545,9 +4545,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentDeviceImagePlaceholder => '[图片]';
 
   @override
-  String get bleWifiConnectedLanUnreachableTitle => 'Wi-Fi 已连接，但不在同一局域网';
+  String get bleWifiConnectedLanUnreachableTitle => 'Wi-Fi 已连接，但暂时无法连接到设备';
 
   @override
   String get bleWifiConnectedLanUnreachableDescription =>
-      '设备已成功连接 Wi-Fi，但当前与电脑不在同一局域网内，暂无法建立应用连接。请将电脑与设备连至同一 Wi-Fi 后重试。';
+      '设备已成功连接 Wi-Fi，但当前无法建立应用连接。可能是 Wi-Fi 信号较弱、电脑与设备不在同一局域网，或路由器开启了设备隔离，请检查网络后重试。';
 }

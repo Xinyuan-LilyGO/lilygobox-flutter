@@ -66,6 +66,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
   bool _ssidRequired = false;
   String? _lastConnectedDeviceId;
   String? _provisionedLanDeviceId;
+  String? _provisionedPairingToken;
 
   LanConnection? get _lanSession => _connections == null
       ? (_service is LanConnection ? _service : null)
@@ -108,7 +109,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
         service: bleService,
         appIdentity: source is LanConnection
             ? source.appIdentity
-            : scanner?.appIdentity,
+            : _connections?.appIdentity ?? scanner?.appIdentity,
       )..addListener(_provisioningChanged);
     }
     // 本轮添加结果独立于实时在线状态，页面重建时也恢复已完成的设备资料。
@@ -152,6 +153,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
 
   void _search() {
     _provisionedLanDeviceId = null;
+    _provisionedPairingToken = null;
     _clearPairingPin();
     unawaited(_discovery.search());
     if (_ble case final ble?) unawaited(ble.discover());
@@ -191,22 +193,28 @@ class _AddDevicePageState extends State<AddDevicePage> {
       }
       final (:device, :pairingToken) = handoff;
       _provisionedLanDeviceId = device.id;
+      _provisionedPairingToken = pairingToken;
       _clearPassword();
       _pageFocus.requestFocus();
-      await _discovery.connect(
-        device,
-        connectProvisioned: () => switch (_service) {
-          final _ManagedDeviceDiscovery service => service.connectWithToken(
-            device,
-            pairingToken,
-          ),
-          final LanConnection service when pairingToken != null =>
-            service.connectProvisioned(device, pairingToken),
-          _ => _service.connect(device),
-        },
-      );
+      await _connectProvisionedDevice(device, pairingToken);
     }
   }
+
+  Future<void> _connectProvisionedDevice(
+    LanDevice device,
+    String? pairingToken,
+  ) => _discovery.connect(
+    device,
+    connectProvisioned: () => switch (_service) {
+      final _ManagedDeviceDiscovery service => service.connectWithToken(
+        device,
+        pairingToken,
+      ),
+      final LanConnection service when pairingToken != null =>
+        service.connectProvisioned(device, pairingToken),
+      _ => _service.connect(device),
+    },
+  );
 
   DiscoveryController _createDiscovery() => DiscoveryController(
     service: _service,
@@ -576,6 +584,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
               trailing: Symbols.chevron_right_rounded,
               onPressed: () {
                 _provisionedLanDeviceId = null;
+                _provisionedPairingToken = null;
                 unawaited(_ble!.connect(device));
               },
             ),
@@ -628,7 +637,17 @@ class _AddDevicePageState extends State<AddDevicePage> {
                       )) {
                     return;
                   }
-                  if (mounted) unawaited(_discovery.connect(selected!));
+                  if (!mounted) return;
+                  final target = selected!;
+                  final token = !identityChanged &&
+                          _provisionedLanDeviceId == target.id
+                      ? _provisionedPairingToken
+                      : null;
+                  if (target is LanDevice && token != null) {
+                    unawaited(_connectProvisionedDevice(target, token));
+                  } else {
+                    unawaited(_discovery.connect(target));
+                  }
                 },
               ),
             ],

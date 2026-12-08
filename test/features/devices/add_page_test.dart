@@ -1297,7 +1297,7 @@ void main() {
       await tester.pumpAndSettle();
       service.connections.single.complete(false);
       await tester.pumpAndSettle();
-      expect(find.text('Wi-Fi 已连接，但不在同一局域网'), findsOneWidget);
+      expect(find.text('Wi-Fi 已连接，但暂时无法连接到设备'), findsOneWidget);
       expectActionStyle(tester, '重新连接', primary: true);
       final home = expectActionStyle(tester, '返回主页', primary: false);
       expectActionStyle(tester, '排查连接问题', primary: false, transparent: true);

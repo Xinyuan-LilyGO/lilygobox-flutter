@@ -803,7 +803,12 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   Future<bool> connectProvisioned(LanDevice target, String pairingToken) =>
       _connect(target, pairingToken: pairingToken);
 
-  Future<({String? id, String name})> appIdentity() async {
+  Future<({String? id, String name})> appIdentity() =>
+      resolveAppIdentity(clientIdProvider);
+
+  static Future<({String? id, String name})> resolveAppIdentity(
+    Future<String> Function()? clientIdProvider,
+  ) async {
     final id = await clientIdProvider?.call();
     if (id != null && !RegExp(r'^[0-9a-f]{64}$').hasMatch(id)) {
       throw const FormatException('Invalid application identity');

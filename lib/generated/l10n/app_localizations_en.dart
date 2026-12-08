@@ -4904,9 +4904,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bleWifiConnectedLanUnreachableTitle =>
-      'Wi-Fi connected, app not on this network';
+      'Wi-Fi connected, unable to reach device';
 
   @override
   String get bleWifiConnectedLanUnreachableDescription =>
-      'Your device is connected to Wi-Fi, but it is not on the same local network as this computer. Connect both to the same Wi-Fi network and try again.';
+      'Your device is connected to Wi-Fi, but the app could not connect. This may be due to weak Wi-Fi signal, being on different local networks, or router client isolation. Check your network and try again.';
 }
