@@ -262,6 +262,39 @@ class SpeechProvider extends ChangeNotifier {
     return library;
   }, unexpectedError: .exportFailed);
 
+  Future<SpeechFailureReason?> reorderModels(int oldIndex, int newIndex) async {
+    if (_busy || _disposed) return null;
+    final current = _library;
+    final models = [...current.models];
+    if (oldIndex < 0 ||
+        oldIndex >= models.length ||
+        newIndex < 0 ||
+        newIndex >= models.length ||
+        oldIndex == newIndex) {
+      return null;
+    }
+    final moved = models.removeAt(oldIndex);
+    models.insert(newIndex, moved);
+    _library = SpeechLibrary(models: models);
+    _notify();
+    try {
+      await _store.reorderModels(current, oldIndex, newIndex);
+      return null;
+    } on SpeechFailure catch (error) {
+      if (!_disposed) {
+        _library = current;
+        _notify();
+      }
+      return error.reason;
+    } catch (_) {
+      if (!_disposed) {
+        _library = current;
+        _notify();
+      }
+      return .storage;
+    }
+  }
+
   Future<SpeechFailureReason?> deleteModels(Set<String> ids) =>
       _change(() async {
         for (final capture in _captures.values.toList()) {

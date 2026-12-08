@@ -2,7 +2,6 @@
  * @Description: 展示可排序的模型服务列表，并通过弹窗添加或编辑服务。
  */
 
-import 'package:flutter/rendering.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -202,24 +201,11 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
       enabled: !busy,
       onChanged: () => setState(() {}),
       onDelete: busy ? null : deleteSelected,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const pagePadding = SettingsContentLayout.pagePadding;
-          final sidePadding =
-              ((constraints.maxWidth - SettingsContentLayout.contentWidth) / 2)
-                  .clamp(pagePadding.left, double.infinity);
-          return CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: pagePadding.copyWith(
-                  left: sidePadding,
-                  right: sidePadding,
-                  bottom: 12,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+      child: SettingsReorderableScrollView(
+        listKey: const ValueKey('ai-service-list'),
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
                       SettingsContentHeader(
                         theme: theme,
                         title: l10n.aiServiceTitle,
@@ -312,52 +298,41 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
                           ),
                         ),
                       ],
-                    ],
-                  ),
+                    if (assistant.credentialLoaded &&
+                        assistant.services.isNotEmpty)
+                      const SizedBox(height: 12),
+                  ],
+                ),
+        itemCount: assistant.credentialLoaded
+            ? assistant.services.length
+            : 0,
+        onReorderStart: (index) {
+          final id = ids[index];
+          _selectionFocus.requestFocus();
+          if (!_selection.selected.contains(id)) {
+            setState(() => _selection.select(id, ids));
+          }
+        },
+        onReorderItem: (oldIndex, newIndex) =>
+            _reorder(assistant, oldIndex, newIndex),
+        itemBuilder: (context, index) {
+          final service = assistant.services[index];
+          return RepaintBoundary(
+            key: ValueKey(service.id),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: DesktopSelectableCard(
+                id: service.id,
+                theme: theme,
+                selectedOutsideRegion: true,
+                child: _serviceRow(
+                  assistant: assistant,
+                  service: service,
+                  index: index,
+                  busy: busy,
                 ),
               ),
-              if (assistant.credentialLoaded && assistant.services.isNotEmpty)
-                SliverPadding(
-                  padding: pagePadding.copyWith(
-                    left: sidePadding,
-                    right: sidePadding,
-                    top: 0,
-                  ),
-                  sliver: SliverReorderableList(
-                    key: const ValueKey('ai-service-list'),
-                    dragBoundaryProvider: _ServiceDragBoundary.new,
-                    autoScrollerVelocityScalar: 500,
-                    itemCount: assistant.services.length,
-                    onReorderStart: (index) {
-                      final id = ids[index];
-                      _selectionFocus.requestFocus();
-                      if (!_selection.selected.contains(id)) {
-                        setState(() => _selection.select(id, ids));
-                      }
-                    },
-                    onReorderItem: (oldIndex, newIndex) =>
-                        _reorder(assistant, oldIndex, newIndex),
-                    itemBuilder: (context, index) {
-                      final service = assistant.services[index];
-                      return Padding(
-                        key: ValueKey(service.id),
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: DesktopSelectableCard(
-                          id: service.id,
-                          theme: theme,
-                          selectedOutsideRegion: true,
-                          child: _serviceRow(
-                            assistant: assistant,
-                            service: service,
-                            index: index,
-                            busy: busy,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
+            ),
           );
         },
       ),
@@ -490,73 +465,6 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// 排序浮层限制在列表的可见区域；滚动时重新计算边界，避开上方标题和操作区。
-class _ServiceDragBoundary extends DragBoundaryDelegate<Rect> {
-  _ServiceDragBoundary(this.context);
-
-  final BuildContext context;
-
-  Rect? get _bounds {
-    final sliver = context.findRenderObject();
-    if (sliver is! RenderSliver || !sliver.attached) return null;
-    final viewport = RenderAbstractViewport.of(sliver);
-    final paintedBounds = MatrixUtils.transformRect(
-      sliver.getTransformTo(null),
-      sliver.paintBounds,
-    );
-    final geometry = sliver.geometry!;
-    final listBounds = Rect.fromLTRB(
-      paintedBounds.left,
-      paintedBounds.top - (sliver.constraints.scrollOffset > 0 ? 2 : 0),
-      paintedBounds.right,
-      paintedBounds.bottom +
-          (geometry.scrollExtent >
-                  sliver.constraints.scrollOffset + geometry.paintExtent
-              ? 2
-              : 0),
-    );
-    final viewportBounds = MatrixUtils.transformRect(
-      viewport.getTransformTo(null),
-      viewport.paintBounds,
-    );
-    // Flutter 自动滚动要求浮层越过视口至少 1px；保留 2px 边缘触发带，
-    // 同时仍受列表本身的边界约束，不会越过标题区或列表末尾。
-    return listBounds.intersect(
-      Rect.fromLTRB(
-        viewportBounds.left,
-        viewportBounds.top - 2,
-        viewportBounds.right,
-        viewportBounds.bottom + 2,
-      ),
-    );
-  }
-
-  @override
-  bool isWithinBoundary(Rect draggedObject) =>
-      nearestPositionWithinBoundary(draggedObject) == draggedObject;
-
-  @override
-  Rect nearestPositionWithinBoundary(Rect draggedObject) {
-    final bounds = _bounds;
-    if (bounds == null || bounds.isEmpty) return draggedObject;
-    // 极小窗口中可见区域可能比卡片小，固定起点，避免无效 clamp 范围。
-    final maxLeft = (bounds.right - draggedObject.width).clamp(
-      bounds.left,
-      double.infinity,
-    );
-    final maxTop = (bounds.bottom - draggedObject.height).clamp(
-      bounds.top,
-      double.infinity,
-    );
-    return Rect.fromLTWH(
-      draggedObject.left.clamp(bounds.left, maxLeft),
-      draggedObject.top.clamp(bounds.top, maxTop),
-      draggedObject.width,
-      draggedObject.height,
     );
   }
 }

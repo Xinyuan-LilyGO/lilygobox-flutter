@@ -119,11 +119,11 @@ Map<String, Object> _process(Object? request) {
     return switch ((operation, format, request)) {
       ('check', .bilingualZipformer || .streamingParaformer || .senseVoice, _) =>
         _checkRecognizer(directory, format),
-      ('check', .chineseVits || .kokoroMultiLanguage || .matchaZh, _) =>
+      ('check', .chineseVits || .supertonic || .pocketTts, _) =>
         _checkSynthesis(directory, format),
       (
         'synthesize',
-        .chineseVits || .kokoroMultiLanguage || .matchaZh,
+        .chineseVits || .supertonic || .pocketTts,
         {'text': final String text, 'voice': final int voice},
       ) =>
         {
@@ -159,7 +159,14 @@ ResolvedSpeechModel _resolveInDirectory(
   for (final entity in root.listSync(recursive: true, followLinks: false)) {
     if (entity is! File) continue;
     final relative = path.relative(entity.path, from: directory);
-    relativePaths.add(path.split(relative).join('/'));
+    final canonical = path.split(relative).join('/');
+    if (canonical.toLowerCase().endsWith('.onnx')) {
+      final length = entity.lengthSync();
+      if (length <= 512 && isGitLfsPointerBytes(entity.readAsBytesSync())) {
+        continue;
+      }
+    }
+    relativePaths.add(canonical);
   }
   final resolved = resolveSpeechModelFiles(format, relativePaths);
   if (resolved == null) throw const FormatException();
@@ -661,29 +668,34 @@ sherpa.OfflineTts _synthesizer(String directory, SpeechModelFormat format) {
             ? modelFile(resolved.lexicons.first)
             : '',
         tokens: modelFile(resolved.tokens),
-        dictDir: resolved.dictDir != null ? modelFile(resolved.dictDir!) : '',
-      ),
-      numThreads: threads,
-      debug: false,
-    ),
-    .kokoroMultiLanguage => sherpa.OfflineTtsModelConfig(
-      kokoro: sherpa.OfflineTtsKokoroModelConfig(
-        model: modelFile(resolved.model!),
-        voices: modelFile(resolved.voices!),
-        tokens: modelFile(resolved.tokens),
         dataDir: resolved.dataDir != null ? modelFile(resolved.dataDir!) : '',
-        lexicon: resolved.lexicons.map(modelFile).join(','),
+        dictDir: resolved.dictDir != null ? modelFile(resolved.dictDir!) : '',
       ),
       numThreads: threads,
       debug: false,
     ),
-    .matchaZh => sherpa.OfflineTtsModelConfig(
-      matcha: sherpa.OfflineTtsMatchaModelConfig(
-        acousticModel: modelFile(resolved.model!),
+    .supertonic => sherpa.OfflineTtsModelConfig(
+      supertonic: sherpa.OfflineTtsSupertonicModelConfig(
+        durationPredictor: modelFile(resolved.durationPredictor!),
+        textEncoder: modelFile(resolved.textEncoder!),
+        vectorEstimator: modelFile(resolved.vectorEstimator!),
         vocoder: modelFile(resolved.vocoder!),
-        lexicon: resolved.lexicons.map(modelFile).join(','),
-        tokens: modelFile(resolved.tokens),
-        dictDir: resolved.dictDir != null ? modelFile(resolved.dictDir!) : '',
+        ttsJson: modelFile(resolved.ttsJson!),
+        unicodeIndexer: modelFile(resolved.unicodeIndexer!),
+        voiceStyle: modelFile(resolved.voiceStyle!),
+      ),
+      numThreads: threads,
+      debug: false,
+    ),
+    .pocketTts => sherpa.OfflineTtsModelConfig(
+      pocket: sherpa.OfflineTtsPocketModelConfig(
+        lmFlow: modelFile(resolved.lmFlow!),
+        lmMain: modelFile(resolved.lmMain!),
+        encoder: modelFile(resolved.encoder!),
+        decoder: modelFile(resolved.decoder!),
+        textConditioner: modelFile(resolved.textConditioner!),
+        vocabJson: modelFile(resolved.vocabJson!),
+        tokenScoresJson: modelFile(resolved.tokenScoresJson!),
       ),
       numThreads: threads,
       debug: false,
@@ -699,15 +711,74 @@ sherpa.OfflineTts _synthesizer(String directory, SpeechModelFormat format) {
   );
 }
 
+List<File> _referenceWaves(String directory) {
+  final dir = Directory(path.join(directory, 'test_wavs'));
+  if (!dir.existsSync()) return const [];
+  final waves = dir
+      .listSync(followLinks: false)
+      .whereType<File>()
+      .where((f) => f.path.toLowerCase().endsWith('.wav'))
+      .toList()
+    ..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+  return waves;
+}
+
+sherpa.GeneratedAudio _generateSpeech(
+  sherpa.OfflineTts tts,
+  String directory,
+  SpeechModelFormat format, {
+  required String text,
+  required int voice,
+  double speed = defaultSpeechSynthesisSpeed,
+}) {
+  if (format == .pocketTts) {
+    final waves = _referenceWaves(directory);
+    if (waves.isNotEmpty) {
+      final wave = sherpa.readWave(waves[voice.clamp(0, waves.length - 1)].path);
+      return tts.generateWithConfig(
+        text: text,
+        config: sherpa.OfflineTtsGenerationConfig(
+          sid: 0,
+          speed: speed,
+          referenceAudio: wave.samples,
+          referenceSampleRate: wave.sampleRate,
+        ),
+      );
+    }
+  }
+  return tts.generate(text: text, sid: voice, speed: speed);
+}
+
+int _synthesisVoiceCount(
+  sherpa.OfflineTts tts,
+  String directory,
+  SpeechModelFormat format,
+) {
+  if (format == .pocketTts) {
+    final waves = _referenceWaves(directory);
+    if (waves.isNotEmpty) return waves.length;
+  }
+  return tts.numSpeakers > 0 ? tts.numSpeakers : 1;
+}
+
 Map<String, int> _checkSynthesis(String directory, SpeechModelFormat format) {
   final tts = _synthesizer(directory, format);
   try {
-    final text = format == .kokoroMultiLanguage ? 'Hello，世界。' : '你好。';
-    final preview = tts.generate(text: text, sid: 0);
+    final text = switch (format) {
+      .supertonic || .pocketTts => 'Hello.',
+      _ => '你好。',
+    };
+    final preview = _generateSpeech(
+      tts,
+      directory,
+      format,
+      text: text,
+      voice: 0,
+    );
     if (preview.samples.isEmpty || preview.sampleRate <= 0) {
       throw const FormatException();
     }
-    return {'voices': tts.numSpeakers};
+    return {'voices': _synthesisVoiceCount(tts, directory, format)};
   } finally {
     tts.free();
   }
@@ -724,12 +795,20 @@ Uint8List _synthesize(
   if (text.trim().isEmpty) throw const FormatException();
   final tts = _synthesizer(directory, format);
   try {
-    if (voice < 0 || voice >= tts.numSpeakers) throw const FormatException();
+    final maxVoices = _synthesisVoiceCount(tts, directory, format);
+    if (voice < 0 || voice >= maxVoices) throw const FormatException();
     final clampedSpeed = clampSpeechSynthesisSpeed(speed);
     final pcm = BytesBuilder(copy: false);
     var sampleRate = 0;
     for (final chunk in _utterances(text)) {
-      final audio = tts.generate(text: chunk, sid: voice, speed: clampedSpeed);
+      final audio = _generateSpeech(
+        tts,
+        directory,
+        format,
+        text: chunk,
+        voice: voice,
+        speed: clampedSpeed,
+      );
       if (audio.samples.isEmpty) continue;
       if (audio.sampleRate <= 0 ||
           (sampleRate != 0 && sampleRate != audio.sampleRate)) {
@@ -803,7 +882,8 @@ Future<void> _runSynthesisSession(StreamIterator<String> input) async {
             cachedDirectory = directory;
             cachedFormat = format;
           }
-          if (voice < 0 || voice >= cachedTts.numSpeakers) {
+          final maxVoices = _synthesisVoiceCount(cachedTts, directory, format);
+          if (voice < 0 || voice >= maxVoices) {
             throw const FormatException();
           }
           final gain = switch (message['gain']) {
@@ -816,9 +896,12 @@ Future<void> _runSynthesisSession(StreamIterator<String> input) async {
           };
           var emitted = false;
           for (final chunk in _utterances(text)) {
-            final audio = cachedTts.generate(
+            final audio = _generateSpeech(
+              cachedTts,
+              directory,
+              format,
               text: chunk,
-              sid: voice,
+              voice: voice,
               speed: speed,
             );
             if (audio.samples.isEmpty) continue;

@@ -2,12 +2,14 @@
  * @Description: 统一应用设置的紧凑内容布局、设置字段和局部深浅配色。
  */
 
+import 'package:flutter/gestures.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
+import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/dialog_style.dart';
 
 class SettingsColors {
@@ -220,15 +222,68 @@ class SettingsPanel extends StatelessWidget {
   );
 }
 
+class SettingsDragHandle extends StatelessWidget {
+  const SettingsDragHandle({
+    super.key,
+    required this.theme,
+    required this.index,
+    required this.total,
+    required this.enabled,
+    required this.label,
+    required this.onMove,
+  });
+
+  final AppTheme theme;
+  final int index;
+  final int total;
+  final bool enabled;
+  final String label;
+  final void Function(int oldIndex, int newIndex) onMove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: label,
+      enabled: enabled,
+      onIncrease: enabled && index < total - 1
+          ? () => onMove(index, index + 1)
+          : null,
+      onDecrease: enabled && index > 0 ? () => onMove(index, index - 1) : null,
+      child: AppTooltip(
+        message: label,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.grab : SystemMouseCursors.basic,
+          child: ReorderableDragStartListener(
+            index: index,
+            enabled: enabled,
+            child: Container(
+              color: Colors.transparent,
+              width: 28,
+              height: 28,
+              child: Icon(
+                Symbols.drag_indicator_rounded,
+                size: 20,
+                color: theme.iconColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SettingsLibraryCard extends StatelessWidget {
   const SettingsLibraryCard({
     super.key,
     required this.theme,
+    this.leading,
     required this.details,
     required this.actions,
   });
 
   final AppTheme theme;
+  final Widget? leading;
   final Widget details;
   final List<Widget> actions;
 
@@ -241,30 +296,148 @@ class SettingsLibraryCard extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: actions,
     );
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(620)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              details,
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: buttons,
+              ),
+            ],
+          );
+        }
+        return Row(
+          spacing: 12,
+          children: [
+            Expanded(child: details),
+            buttons,
+          ],
+        );
+      },
+    );
     return SettingsPanel(
       theme: theme,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: leading == null
+          ? body
+          : Row(
+              children: [
+                leading!,
+                const SizedBox(width: 8),
+                Expanded(child: body),
+              ],
+            ),
+    );
+  }
+}
+
+/// 统一设置页可拖拽排序列表：支持拖拽中鼠标滚轮滚动。
+class SettingsReorderableScrollView extends StatefulWidget {
+  const SettingsReorderableScrollView({
+    super.key,
+    this.listKey,
+    this.scrollCacheExtent,
+    required this.header,
+    required this.itemCount,
+    required this.itemBuilder,
+    required this.onReorderStart,
+    required this.onReorderItem,
+    this.onReorderEnd,
+  });
+
+  final Key? listKey;
+  final ScrollCacheExtent? scrollCacheExtent;
+  final Widget header;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final void Function(int index) onReorderStart;
+  final ReorderCallback onReorderItem;
+  final void Function(int index)? onReorderEnd;
+
+  @override
+  State<SettingsReorderableScrollView> createState() =>
+      _SettingsReorderableScrollViewState();
+}
+
+class _SettingsReorderableScrollViewState
+    extends State<SettingsReorderableScrollView> {
+  final ScrollController _scrollController = ScrollController();
+  bool _dragging = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (!_dragging ||
+        event is! PointerScrollEvent ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    final target = (position.pixels + event.scrollDelta.dy).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target != position.pixels) {
+      _scrollController.jumpTo(target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerSignal: _handlePointerSignal,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth <
-              MediaQuery.textScalerOf(context).scale(620)) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                details,
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: buttons,
+          const pagePadding = SettingsContentLayout.pagePadding;
+          final sidePadding =
+              ((constraints.maxWidth - SettingsContentLayout.contentWidth) / 2)
+                  .clamp(pagePadding.left, double.infinity);
+          final padding = pagePadding.copyWith(
+            left: sidePadding,
+            right: sidePadding,
+          );
+          final hasItems = widget.itemCount > 0;
+          return CustomScrollView(
+            controller: _scrollController,
+            scrollCacheExtent: widget.scrollCacheExtent,
+            slivers: [
+              SliverPadding(
+                padding: hasItems ? padding.copyWith(bottom: 0) : padding,
+                sliver: SliverToBoxAdapter(child: widget.header),
+              ),
+              if (hasItems)
+                SliverPadding(
+                  padding: padding.copyWith(top: 0),
+                  sliver: SliverReorderableList(
+                    key: widget.listKey,
+                    autoScrollerVelocityScalar: 500,
+                    itemCount: widget.itemCount,
+                    proxyDecorator: (child, index, animation) => IgnorePointer(
+                      child: Material(color: Colors.transparent, child: child),
+                    ),
+                    onReorderStart: (index) {
+                      _dragging = true;
+                      widget.onReorderStart(index);
+                    },
+                    onReorderEnd: (index) {
+                      _dragging = false;
+                      widget.onReorderEnd?.call(index);
+                    },
+                    onReorderItem: widget.onReorderItem,
+                    itemBuilder: widget.itemBuilder,
+                  ),
                 ),
-              ],
-            );
-          }
-          return Row(
-            spacing: 12,
-            children: [
-              Expanded(child: details),
-              buttons,
             ],
           );
         },

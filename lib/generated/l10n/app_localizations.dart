@@ -7588,23 +7588,11 @@ abstract class AppLocalizations {
   /// **'Chinese VITS (vits-zh-ll)'**
   String get speechSynthesisFormat;
 
-  /// Technical format label for the supported multilingual Kokoro model.
-  ///
-  /// In en, this message translates to:
-  /// **'Kokoro Multilingual v1.0 (Chinese and English)'**
-  String get speechKokoroFormat;
-
   /// Subtitle for a Chinese VITS model card showing its purpose, format and available voice count.
   ///
   /// In en, this message translates to:
   /// **'Speech synthesis · Chinese VITS · {count, plural, one{1 voice} other{{count} voices}}'**
   String speechChineseVitsCardSubtitle(int count);
-
-  /// Subtitle for a Kokoro model card showing its language support and voice count.
-  ///
-  /// In en, this message translates to:
-  /// **'Speech synthesis · Chinese–English Kokoro · {count, plural, one{1 voice} other{{count} voices}}'**
-  String speechKokoroCardSubtitle(int count);
 
   /// Subtitle for a bilingual Zipformer model showing its purpose and format.
   ///
@@ -7779,12 +7767,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'你好，这是一段离线语音合成试听。'**
   String get speechPreviewText;
-
-  /// Spoken Kokoro preview. Keep both English and Chinese in the sample to demonstrate mixed-language speech.
-  ///
-  /// In en, this message translates to:
-  /// **'Hello! 今天我们来试试 offline speech synthesis 的中英文混读。'**
-  String get speechKokoroPreviewText;
 
   /// No description provided for @speechStopPlayback.
   ///
@@ -8428,12 +8410,6 @@ abstract class AppLocalizations {
   /// **'Recognition · SenseVoice Offline'**
   String get speechSenseVoiceCardSubtitle;
 
-  /// No description provided for @speechMatchaCardSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Synthesis · Matcha ({voiceCount} voices)'**
-  String speechMatchaCardSubtitle(int voiceCount);
-
   /// No description provided for @speechStreamingParaformerFormat.
   ///
   /// In en, this message translates to:
@@ -8445,12 +8421,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'SenseVoice Multi-language ASR'**
   String get speechSenseVoiceFormat;
-
-  /// No description provided for @speechMatchaFormat.
-  ///
-  /// In en, this message translates to:
-  /// **'Matcha + Vocoder TTS'**
-  String get speechMatchaFormat;
 
   /// No description provided for @agentDeviceImagePlaceholder.
   ///
@@ -8469,6 +8439,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your device is connected to Wi-Fi, but the app could not connect. This may be due to weak Wi-Fi signal, being on different local networks, or router client isolation. Check your network and try again.'**
   String get bleWifiConnectedLanUnreachableDescription;
+
+  /// No description provided for @speechSupertonicCardSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthesis · Supertonic ({voiceCount} voices)'**
+  String speechSupertonicCardSubtitle(int voiceCount);
+
+  /// No description provided for @speechPocketTtsCardSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthesis · Pocket TTS ({voiceCount} voices)'**
+  String speechPocketTtsCardSubtitle(int voiceCount);
+
+  /// No description provided for @speechSupertonicFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Supertonic TTS'**
+  String get speechSupertonicFormat;
+
+  /// No description provided for @speechPocketTtsFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Pocket TTS'**
+  String get speechPocketTtsFormat;
+
+  /// No description provided for @speechEnglishPreviewText.
+  ///
+  /// In en, this message translates to:
+  /// **'Hello, welcome to offline speech synthesis.'**
+  String get speechEnglishPreviewText;
+
+  /// No description provided for @speechDragModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder voice models'**
+  String get speechDragModel;
+
+  /// No description provided for @aiDragRoleplayCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder character cards'**
+  String get aiDragRoleplayCard;
 }
 
 class _AppLocalizationsDelegate

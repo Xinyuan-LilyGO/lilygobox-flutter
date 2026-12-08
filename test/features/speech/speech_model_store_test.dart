@@ -319,22 +319,22 @@ void main() {
     },
   );
 
-  test('preserves and hashes the Kokoro phonemizer resources', () async {
-    const format = SpeechModelFormat.kokoroMultiLanguage;
-    const resource = 'espeak-ng-data/voices/!v/example';
+  test('preserves and hashes PocketTTS reference audio resources', () async {
+    const format = SpeechModelFormat.pocketTts;
+    const resource = 'test_wavs/bria.wav';
     final source = await speechArchiveFixture(
       workspace,
       'upstream',
       format,
-      modelFolder: 'kokoro-multi-lang-v1_0',
-      extra: {resource: 'voice configuration', 'README.md': 'documentation'},
+      modelFolder: 'sherpa-onnx-pocket-tts-2026-01-26',
+      extra: {resource: 'wave data', 'README.md': 'documentation'},
     );
     final original = await store.import(SpeechLibrary(), source, check: check);
     final model = original.models.single;
     expect(model.format, format);
-    expect(model.name, 'kokoro-multi-lang-v1_0');
+    expect(model.name, 'sherpa-onnx-pocket-tts-2026-01-26');
 
-    final destination = path.join(workspace.path, 'kokoro.tar.zst');
+    final destination = path.join(workspace.path, 'pocket.tar.zst');
     await store.export(original.models, destination);
     final receiver = SpeechModelStore(
       directory: Directory(path.join(workspace.path, 'receiver')),
@@ -347,23 +347,22 @@ void main() {
     expect(restored.models.single.id, model.id);
     final directory = await receiver.directoryFor(restored.models.single);
     final voice = File(path.joinAll([directory.path, ...resource.split('/')]));
-    expect(await voice.readAsString(), 'voice configuration');
+    expect(await voice.readAsString(), 'wave data');
     expect(
       await File(path.join(directory.path, 'README.md')).exists(),
       isFalse,
     );
 
-    await File(path.join(directory.path, 'espeak-ng-data', 'phondata'))
-        .delete();
+    await File(path.join(directory.path, 'vocab.json')).delete();
     expect((await receiver.read()).models.single.available, isFalse);
   });
 
-  test('rejects colliding paths in Kokoro phonemizer resources', () async {
+  test('rejects colliding paths in VITS dict resources', () async {
     final source = await speechArchiveFixture(
       workspace,
       'colliding',
-      .kokoroMultiLanguage,
-      extra: {'espeak-ng-data/Lang/other': 'another file'},
+      .chineseVits,
+      extra: {'dict/HMM_MODEL.utf8': 'another file'},
     );
     await expectLater(
       store.import(SpeechLibrary(), source, check: check),
@@ -394,4 +393,111 @@ void main() {
       expect(File(path.join(workspace.path, 'outside')).existsSync(), isFalse);
     },
   );
+
+  test(
+    'skips Git LFS pointer .onnx files and extracts real model.onnx',
+    () async {
+      final source = await speechArchiveFixture(
+        workspace,
+        'vits-melo',
+        .chineseVits,
+        modelFolder: 'vits-melo-tts-zh_en',
+        extra: {
+          'model.int8.onnx':
+              'version https://git-lfs.github.com/spec/v1\noid sha256:0000\nsize 1234\n',
+        },
+      );
+      final library = await store.import(SpeechLibrary(), source, check: check);
+      final model = library.models.single;
+      expect(model.format, SpeechModelFormat.chineseVits);
+      final directory = await store.directoryFor(model);
+      expect(
+        await File(path.join(directory.path, 'model.onnx')).exists(),
+        isTrue,
+      );
+      expect(
+        await File(path.join(directory.path, 'model.int8.onnx')).exists(),
+        isFalse,
+      );
+    },
+  );
+
+  test('detects and resolves Supertonic and PocketTTS formats', () {
+    final supertonicPaths = [
+      'duration_predictor.int8.onnx',
+      'text_encoder.int8.onnx',
+      'vector_estimator.int8.onnx',
+      'vocoder.int8.onnx',
+      'tts.json',
+      'unicode_indexer.bin',
+      'voice.bin',
+    ];
+    expect(
+      detectSpeechModelFormat(supertonicPaths),
+      SpeechModelFormat.supertonic,
+    );
+    expect(
+      resolveSpeechModelFiles(SpeechModelFormat.supertonic, supertonicPaths)
+          ?.voiceStyle,
+      'voice.bin',
+    );
+
+    final pocketPaths = [
+      'lm_flow.int8.onnx',
+      'lm_main.int8.onnx',
+      'encoder.onnx',
+      'decoder.int8.onnx',
+      'text_conditioner.onnx',
+      'vocab.json',
+      'token_scores.json',
+    ];
+    expect(detectSpeechModelFormat(pocketPaths), SpeechModelFormat.pocketTts);
+    expect(
+      resolveSpeechModelFiles(SpeechModelFormat.pocketTts, pocketPaths)
+          ?.vocabJson,
+      'vocab.json',
+    );
+  });
+
+  test('prunes deprecated model formats and directories on read', () async {
+    final source = await fixture('kept', .chineseVits);
+    final initial = await store.import(SpeechLibrary(), source, check: check);
+    final kept = initial.models.single;
+
+    final obsoleteId = '0123456789abcdef' * 4;
+    final obsoleteDir = Directory(path.join(modelRoot.path, obsoleteId));
+    await obsoleteDir.create(recursive: true);
+    await File(path.join(obsoleteDir.path, 'model.onnx')).writeAsString('old');
+
+    final indexFile = File(path.join(modelRoot.path, 'library.json'));
+    await indexFile.writeAsString(
+      '{"models":['
+      '{"id":"${kept.id}","format":"${kept.format.name}","name":"${kept.name}","voiceCount":${kept.voiceCount}},'
+      '{"id":"$obsoleteId","format":"kokoroMultiLanguage","name":"old-kokoro","voiceCount":5}'
+      ']}',
+    );
+
+    final loaded = await store.read();
+    expect(loaded.models.map((m) => m.id), [kept.id]);
+    expect(await obsoleteDir.exists(), isFalse);
+    expect(await indexFile.readAsString(), isNot(contains(obsoleteId)));
+  });
+
+  test('reorders models and persists the new order', () async {
+    final first = await store.import(
+      SpeechLibrary(),
+      await fixture('first', .chineseVits),
+      check: check,
+    );
+    final second = await store.import(
+      first,
+      await fixture('second', .bilingualZipformer),
+      check: check,
+    );
+    final ids = [for (final m in second.models) m.id];
+    final reordered = await store.reorderModels(second, 0, 1);
+    expect([for (final m in reordered.models) m.id], [ids[1], ids[0]]);
+    final reloaded = await store.read();
+    expect([for (final m in reloaded.models) m.id], [ids[1], ids[0]]);
+  });
 }

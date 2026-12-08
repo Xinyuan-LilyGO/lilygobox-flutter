@@ -253,9 +253,7 @@ class _SpeechModelDialogState extends State<SpeechModelDialog> {
                                   _report(
                                     speech.play(
                                       _previewOwner,
-                                      model.format == .kokoroMultiLanguage
-                                          ? l10n.speechKokoroPreviewText
-                                          : l10n.speechPreviewText,
+                                      speechPreviewTextFor(l10n, model.format),
                                       selection: (
                                         modelId: model.id,
                                         voice: _voice,

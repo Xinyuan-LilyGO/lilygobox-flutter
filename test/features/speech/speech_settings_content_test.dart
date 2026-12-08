@@ -307,15 +307,22 @@ void main() {
         expect(await speech.import(recognition), isNull);
       });
       final [model, recognition] = speech.library.models;
-      final card = find.byKey(ValueKey('speech-model-${model.id}'));
-      final details = find.byKey(ValueKey('speech-details-${model.id}'));
+      final card = find.byKey(
+        ValueKey('speech-model-${model.id}'),
+        skipOffstage: false,
+      );
+      final details = find.byKey(
+        ValueKey('speech-details-${model.id}'),
+        skipOffstage: false,
+      );
       final preview = find.byKey(ValueKey('speech-preview-${model.id}'));
       final name = find.descendant(
         of: card,
-        matching: find.text('Chinese voice model'),
+        matching: find.text('Chinese voice model', skipOffstage: false),
       );
       final recognitionCard = find.byKey(
         ValueKey('speech-model-${recognition.id}'),
+        skipOffstage: false,
       );
 
       for (final theme in themes.allThemes) {
@@ -341,11 +348,17 @@ void main() {
             tester.getTopLeft(recognitionCard).dy,
             greaterThan(tester.getBottomLeft(card).dy),
           );
-          expect(find.text('Chinese voice model'), findsOneWidget);
+          expect(
+            find.text('Chinese voice model', skipOffstage: false),
+            findsOneWidget,
+          );
           expect(
             find.descendant(
               of: card,
-              matching: find.text('Speech synthesis · Chinese VITS · 5 voices'),
+              matching: find.text(
+                'Speech synthesis · Chinese VITS · 5 voices',
+                skipOffstage: false,
+              ),
             ),
             findsOneWidget,
           );
@@ -354,17 +367,24 @@ void main() {
               of: recognitionCard,
               matching: find.text(
                 'Speech recognition · Chinese–English Zipformer',
+                skipOffstage: false,
               ),
             ),
             findsOneWidget,
           );
           expect(find.text('Default model'), findsNothing);
           expect(
-            find.descendant(of: card, matching: find.text('Bound to 0 agents')),
+            find.descendant(
+              of: card,
+              matching: find.text('Bound to 0 agents', skipOffstage: false),
+            ),
             findsOneWidget,
           );
           expect(
-            find.descendant(of: card, matching: find.byType(Text)),
+            find.descendant(
+              of: card,
+              matching: find.byType(Text, skipOffstage: false),
+            ),
             findsNWidgets(5),
           );
           final detailsBounds = tester.getRect(details);
@@ -376,7 +396,12 @@ void main() {
           }
           expect(preview, findsNothing);
           expect(tester.widget<AppActionButton>(details).label, 'View details');
-          await tester.ensureVisible(details);
+          await tester.scrollUntilVisible(
+            details,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
           await tester.tap(details);
           await tester.pumpAndSettle();
           final dialogIcon = find.descendant(

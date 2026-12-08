@@ -15,10 +15,10 @@ String speechModelSubtitle(AppLocalizations l10n, SpeechModel model) =>
     switch (model) {
       SpeechModel(format: .chineseVits, :final voiceCount) =>
         l10n.speechChineseVitsCardSubtitle(voiceCount),
-      SpeechModel(format: .kokoroMultiLanguage, :final voiceCount) =>
-        l10n.speechKokoroCardSubtitle(voiceCount),
-      SpeechModel(format: .matchaZh, :final voiceCount) =>
-        l10n.speechMatchaCardSubtitle(voiceCount),
+      SpeechModel(format: .supertonic, :final voiceCount) =>
+        l10n.speechSupertonicCardSubtitle(voiceCount),
+      SpeechModel(format: .pocketTts, :final voiceCount) =>
+        l10n.speechPocketTtsCardSubtitle(voiceCount),
       SpeechModel(format: .bilingualZipformer) =>
         l10n.speechBilingualZipformerCardSubtitle,
       SpeechModel(format: .streamingParaformer) =>
@@ -35,9 +35,17 @@ String speechFormatLabel(AppLocalizations l10n, SpeechModelFormat format) =>
       .streamingParaformer => l10n.speechStreamingParaformerFormat,
       .senseVoice => l10n.speechSenseVoiceFormat,
       .chineseVits => l10n.speechSynthesisFormat,
-      .kokoroMultiLanguage => l10n.speechKokoroFormat,
-      .matchaZh => l10n.speechMatchaFormat,
+      .supertonic => l10n.speechSupertonicFormat,
+      .pocketTts => l10n.speechPocketTtsFormat,
     });
+
+String speechPreviewTextFor(
+  AppLocalizations l10n,
+  SpeechModelFormat format,
+) => switch (format) {
+  .supertonic || .pocketTts => l10n.speechEnglishPreviewText,
+  _ => l10n.speechPreviewText,
+};
 
 String speechErrorLabel(AppLocalizations l10n, SpeechFailureReason reason) =>
     switch (reason) {

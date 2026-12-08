@@ -74,6 +74,90 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
           if (_selection.selected.contains(model.id)) model,
       ], batch: true),
     );
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsContentHeader(
+          theme: theme,
+          title: l10n.speechTitle,
+          description: l10n.speechDescription,
+        ),
+        DesktopCardSelectionTarget(
+          child: SettingsSection(
+            theme: theme,
+            title: l10n.speechLibraryTitle,
+            description: l10n.speechLibraryDescription,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                AppActionButton.settings(
+                  key: const ValueKey('speech-export'),
+                  theme: theme,
+                  label: l10n.speechExport,
+                  onPressed: blocked || exportable.isEmpty
+                      ? null
+                      : () => unawaited(_export(speech, exportable, usage)),
+                ),
+                AppActionButton.settings(
+                  key: const ValueKey('speech-import'),
+                  theme: theme,
+                  label: l10n.speechImport,
+                  onPressed: blocked ? null : () => unawaited(_import(speech)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (!speech.loaded) ...[
+          Text(
+            speech.busy ? l10n.speechLoading : l10n.speechStorageError,
+            style: AppDialogStyle.descriptionStyle(theme),
+          ),
+          if (!speech.busy)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AppActionButton.settings(
+                theme: theme,
+                label: l10n.preferencesRetry,
+                onPressed: () => unawaited(speech.load()),
+              ),
+            ),
+        ] else ...[
+          DesktopCardSelectionTarget(
+            child: SettingsCollectionHeader(
+              theme: theme,
+              title: l10n.speechImportedModels,
+              description: l10n.speechImportedModelsDescription,
+              extraAction: Visibility(
+                visible: _selection.selected.isNotEmpty,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: AppActionButton.compact(
+                  key: _selection.selected.isEmpty
+                      ? null
+                      : const ValueKey('speech-delete-selected'),
+                  theme: theme,
+                  label: l10n.settingsDeleteSelected(
+                    _selection.selected.length,
+                  ),
+                  destructive: true,
+                  onPressed: canDeleteSelected ? deleteSelected : null,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (models.isEmpty)
+            Text(
+              l10n.speechNoModels,
+              style: AppDialogStyle.descriptionStyle(theme),
+            ),
+        ],
+      ],
+    );
     return DesktopCardSelectionRegion(
       focusNode: _selectionFocus,
       selection: _selection,
@@ -81,104 +165,28 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
       enabled: !blocked,
       onChanged: () => setState(() {}),
       onDelete: canDeleteSelected ? deleteSelected : null,
-      child: SettingsContentLayout(
-        theme: theme,
-        title: l10n.speechTitle,
-        description: l10n.speechDescription,
-        children: [
-          DesktopCardSelectionTarget(
-            child: SettingsSection(
-              theme: theme,
-              title: l10n.speechLibraryTitle,
-              description: l10n.speechLibraryDescription,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  AppActionButton.settings(
-                    key: const ValueKey('speech-export'),
-                    theme: theme,
-                    label: l10n.speechExport,
-                    onPressed: blocked || exportable.isEmpty
-                        ? null
-                        : () => unawaited(_export(speech, exportable, usage)),
-                  ),
-                  AppActionButton.settings(
-                    key: const ValueKey('speech-import'),
-                    theme: theme,
-                    label: l10n.speechImport,
-                    onPressed: blocked
-                        ? null
-                        : () => unawaited(_import(speech)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (!speech.loaded) ...[
-            Text(
-              speech.busy ? l10n.speechLoading : l10n.speechStorageError,
-              style: AppDialogStyle.descriptionStyle(theme),
-            ),
-            if (!speech.busy)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: AppActionButton.settings(
-                  theme: theme,
-                  label: l10n.preferencesRetry,
-                  onPressed: () => unawaited(speech.load()),
-                ),
-              ),
-          ] else ...[
-            if (speech.busy) ...[
-              Text(
-                l10n.speechLoading,
-                style: AppDialogStyle.descriptionStyle(theme),
-              ),
-              const SizedBox(height: 8),
-            ],
-            DesktopCardSelectionTarget(
-              child: SettingsCollectionHeader(
-                theme: theme,
-                title: l10n.speechImportedModels,
-                description: l10n.speechImportedModelsDescription,
-                extraAction: Visibility(
-                  visible: _selection.selected.isNotEmpty,
-                  maintainState: true,
-                  maintainAnimation: true,
-                  maintainSize: true,
-                  child: AppActionButton.compact(
-                    key: _selection.selected.isEmpty
-                        ? null
-                        : const ValueKey('speech-delete-selected'),
-                    theme: theme,
-                    label: l10n.settingsDeleteSelected(
-                      _selection.selected.length,
-                    ),
-                    destructive: true,
-                    onPressed: canDeleteSelected ? deleteSelected : null,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (models.isEmpty)
-              Text(
-                l10n.speechNoModels,
-                style: AppDialogStyle.descriptionStyle(theme),
-              )
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  for (final model in models)
-                    _modelRow(speech, model, usage[model.id] ?? 0, canDelete),
-                ],
-              ),
-          ],
-        ],
+      child: SettingsReorderableScrollView(
+        listKey: const ValueKey('speech-model-list'),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
+        header: header,
+        itemCount: speech.loaded ? models.length : 0,
+        onReorderStart: (index) {
+          final id = ids[index];
+          _selectionFocus.requestFocus();
+          if (!_selection.selected.contains(id)) {
+            setState(() => _selection.select(id, ids));
+          }
+        },
+        onReorderItem: (oldIndex, newIndex) =>
+            unawaited(_reorder(speech, oldIndex, newIndex)),
+        itemBuilder: (context, index) => _modelRow(
+          speech,
+          models[index],
+          index,
+          models.length,
+          usage[models[index].id] ?? 0,
+          canDelete,
+        ),
       ),
     );
   }
@@ -186,23 +194,40 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
   Widget _modelRow(
     SpeechProvider speech,
     SpeechModel model,
+    int index,
+    int total,
     int boundCount,
     bool canDelete,
   ) {
     final l10n = context.l10n;
     final blocked = speech.busy || _pickingFile;
-    return DesktopSelectableCard(
+    final canDrag = !blocked && total > 1;
+    return RepaintBoundary(
       key: ValueKey(model.id),
-      id: model.id,
-      theme: theme,
-      child: SettingsLibraryCard(
-        key: ValueKey('speech-model-${model.id}'),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: index == total - 1 ? 0 : 8),
+        child: DesktopSelectableCard(
+        id: model.id,
         theme: theme,
-        details: SpeechModelInfo(
+        selectedOutsideRegion: true,
+        child: SettingsLibraryCard(
+          key: ValueKey('speech-model-${model.id}'),
           theme: theme,
-          model: model,
-          boundCount: boundCount,
-        ),
+          leading: SettingsDragHandle(
+            key: ValueKey('speech-drag-model-${model.id}'),
+            theme: theme,
+            index: index,
+            total: total,
+            enabled: canDrag,
+            label: l10n.speechDragModel,
+            onMove: (oldIndex, newIndex) =>
+                unawaited(_reorder(speech, oldIndex, newIndex)),
+          ),
+          details: SpeechModelInfo(
+            theme: theme,
+            model: model,
+            boundCount: boundCount,
+          ),
         actions: [
           AppActionButton(
             key: ValueKey('speech-details-${model.id}'),
@@ -226,6 +251,8 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
           ),
         ],
       ),
+      ),
+      ),
     );
   }
 
@@ -235,6 +262,18 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
         builder: (_) =>
             SpeechModelDialog(theme: theme, speech: speech, model: model),
       );
+
+  Future<void> _reorder(
+    SpeechProvider speech,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    if (oldIndex == newIndex) return;
+    final reason = await speech.reorderModels(oldIndex, newIndex);
+    if (reason != null && mounted) {
+      _notice(speechErrorLabel(context.l10n, reason));
+    }
+  }
 
   Future<void> _import(SpeechProvider speech) async {
     if (_pickingFile || speech.busy) return;

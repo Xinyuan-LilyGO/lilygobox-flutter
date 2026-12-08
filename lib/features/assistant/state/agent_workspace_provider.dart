@@ -559,6 +559,25 @@ class AiWorkspaceProvider extends ChangeNotifier {
     return AiRoleplayLibraryDeleteResult.deleted;
   }
 
+  bool reorderRoleplayTemplates(int oldIndex, int newIndex) {
+    final entries = _roleplayLibrary.entries.toList();
+    if (oldIndex < 0 ||
+        oldIndex >= entries.length ||
+        newIndex < 0 ||
+        newIndex >= entries.length ||
+        oldIndex == newIndex) {
+      return false;
+    }
+    final moved = entries.removeAt(oldIndex);
+    entries.insert(newIndex, moved);
+    _roleplayLibrary
+      ..clear()
+      ..addEntries(entries);
+    _scheduleSave();
+    notifyListeners();
+    return true;
+  }
+
   List<Map<String, Object?>> _snapshotRoleplayLibrary([
     Iterable<AiRoleplayBinding>? bindings,
   ]) => [

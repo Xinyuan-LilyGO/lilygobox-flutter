@@ -292,6 +292,15 @@ abstract final class SpeechModelPackage {
     ];
   }
 
+  static bool _isUsableEntry(String relative, tar.ArchiveFile entry) {
+    if (!relative.toLowerCase().endsWith('.onnx')) return true;
+    if (entry.size <= 0) return false;
+    if (entry.size <= 512 && isGitLfsPointerBytes(entry.readBytes())) {
+      return false;
+    }
+    return true;
+  }
+
   static _ModelLocation _upstreamModel(
     Map<String, tar.ArchiveFile> entries,
     String name,
@@ -304,8 +313,10 @@ abstract final class SpeechModelPackage {
     final candidates = [
       for (final prefix in prefixes)
         if (detectSpeechModelFormat([
-              for (final entry in entries.keys)
-                if (entry.startsWith(prefix)) entry.substring(prefix.length),
+              for (final MapEntry(key: entry, value: file) in entries.entries)
+                if (entry.startsWith(prefix))
+                  if (_isUsableEntry(entry.substring(prefix.length), file))
+                    entry.substring(prefix.length),
             ])
             case final format?)
           (format: format, prefix: prefix),
@@ -335,8 +346,10 @@ abstract final class SpeechModelPackage {
   ) async {
     final (:format, :name, :prefix) = location;
     final relativePaths = [
-      for (final entry in entries.keys)
-        if (entry.startsWith(prefix)) entry.substring(prefix.length),
+      for (final MapEntry(key: entry, value: file) in entries.entries)
+        if (entry.startsWith(prefix))
+          if (_isUsableEntry(entry.substring(prefix.length), file))
+            entry.substring(prefix.length),
     ];
     final resolved = resolveSpeechModelFiles(format, relativePaths);
     if (resolved == null) throw const SpeechFailure(.missingFiles);

@@ -4070,16 +4070,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechSynthesisFormat => '中文 VITS（vits-zh-ll）';
 
   @override
-  String get speechKokoroFormat => 'Kokoro 多语言 v1.0（中英双语）';
-
-  @override
   String speechChineseVitsCardSubtitle(int count) {
     return '语音合成 · 中文 VITS · $count 种音色';
-  }
-
-  @override
-  String speechKokoroCardSubtitle(int count) {
-    return '语音合成 · 中英双语 Kokoro · $count 种音色';
   }
 
   @override
@@ -4174,10 +4166,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speechPreviewText => '你好，这是一段离线语音合成试听。';
-
-  @override
-  String get speechKokoroPreviewText =>
-      '你好，欢迎使用离线语音助手。今天我们来试试 offline speech synthesis 的中英文混读。';
 
   @override
   String get speechStopPlayback => '停止播放';
@@ -4527,19 +4515,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechSenseVoiceCardSubtitle => '语音识别 · SenseVoice 高精离线';
 
   @override
-  String speechMatchaCardSubtitle(int voiceCount) {
-    return '语音合成 · Matcha（$voiceCount 种音色）';
-  }
-
-  @override
   String get speechStreamingParaformerFormat =>
       '流式 Paraformer（encoder + decoder）';
 
   @override
   String get speechSenseVoiceFormat => 'SenseVoice 多语高精识别';
-
-  @override
-  String get speechMatchaFormat => 'Matcha + Vocoder 语音合成';
 
   @override
   String get agentDeviceImagePlaceholder => '[图片]';
@@ -4550,4 +4530,30 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get bleWifiConnectedLanUnreachableDescription =>
       '设备已成功连接 Wi-Fi，但当前无法建立应用连接。可能是 Wi-Fi 信号较弱、电脑与设备不在同一局域网，或路由器开启了设备隔离，请检查网络后重试。';
+
+  @override
+  String speechSupertonicCardSubtitle(int voiceCount) {
+    return '语音合成 · Supertonic（$voiceCount 种音色）';
+  }
+
+  @override
+  String speechPocketTtsCardSubtitle(int voiceCount) {
+    return '语音合成 · Pocket TTS（$voiceCount 种音色）';
+  }
+
+  @override
+  String get speechSupertonicFormat => 'Supertonic 语音合成';
+
+  @override
+  String get speechPocketTtsFormat => 'Pocket TTS 语音合成';
+
+  @override
+  String get speechEnglishPreviewText =>
+      'Hello, welcome to offline speech synthesis.';
+
+  @override
+  String get speechDragModel => '拖动调整语音模型顺序';
+
+  @override
+  String get aiDragRoleplayCard => '拖动调整角色卡顺序';
 }

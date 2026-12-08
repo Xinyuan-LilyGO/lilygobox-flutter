@@ -135,6 +135,7 @@ class SpeechModelStore {
     if (decoded case {'models': final List<Object?> entries}) {
       final models = <SpeechModel>[];
       final ids = <String>{};
+      var pruned = false;
       for (final entry in entries) {
         if (entry
             case {
@@ -144,7 +145,14 @@ class SpeechModelStore {
               'voiceCount': final int voiceCount,
             }
             when _idPattern.hasMatch(id) && name.isNotEmpty && ids.add(id)) {
-          final format = SpeechModelFormat.values.byName(formatName);
+          final format = SpeechModelFormat.values
+              .where((value) => value.name == formatName)
+              .firstOrNull;
+          if (format == null) {
+            await _cleanTemporary(_modelDirectory(id));
+            pruned = true;
+            continue;
+          }
           if (!_validVoiceCount(format, voiceCount)) {
             throw const SpeechFailure(.storage);
           }
@@ -161,7 +169,11 @@ class SpeechModelStore {
           throw const SpeechFailure(.storage);
         }
       }
-      return SpeechLibrary(models: models);
+      final library = SpeechLibrary(models: models);
+      if (pruned) {
+        await _write(library);
+      }
+      return library;
     }
     throw const SpeechFailure(.storage);
   }
@@ -261,6 +273,26 @@ class SpeechModelStore {
     return sha256
         .convert(utf8.encode(jsonEncode([format.name, hashes])))
         .toString();
+  }
+
+  Future<SpeechLibrary> reorderModels(
+    SpeechLibrary library,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final models = [...library.models];
+    if (oldIndex < 0 ||
+        oldIndex >= models.length ||
+        newIndex < 0 ||
+        newIndex >= models.length ||
+        oldIndex == newIndex) {
+      return library;
+    }
+    final moved = models.removeAt(oldIndex);
+    models.insert(newIndex, moved);
+    final updated = SpeechLibrary(models: models);
+    await _write(updated);
+    return updated;
   }
 
   Future<void> export(
@@ -438,6 +470,12 @@ class SpeechModelStore {
       }
       final relative = path.relative(entity.path, from: directory.path);
       final canonical = path.split(relative).join('/');
+      if (canonical.toLowerCase().endsWith('.onnx')) {
+        final length = await entity.length();
+        if (length <= 512 && isGitLfsPointerBytes(await entity.readAsBytes())) {
+          continue;
+        }
+      }
       allDiskFiles[canonical] = entity;
     }
     final resolved = resolveSpeechModelFiles(format, allDiskFiles.keys);

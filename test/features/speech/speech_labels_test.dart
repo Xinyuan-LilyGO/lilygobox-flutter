@@ -12,14 +12,14 @@ void main() {
       name: 'vits-zh',
       voiceCount: 5,
     );
-    const kokoro = SpeechModel(
-      id: 'kokoro-model',
-      format: .kokoroMultiLanguage,
-      name: 'kokoro-int8-multi-lang-v1_1',
-      voiceCount: 103,
+    const supertonic = SpeechModel(
+      id: 'supertonic-model',
+      format: .supertonic,
+      name: 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11',
+      voiceCount: 10,
     );
 
     expect(speechVoiceLabel(l10n, vits, 0), l10n.speechVoiceNumber(1));
-    expect(speechVoiceLabel(l10n, kokoro, 3), l10n.speechVoiceNumber(4));
+    expect(speechVoiceLabel(l10n, supertonic, 3), l10n.speechVoiceNumber(4));
   });
 }

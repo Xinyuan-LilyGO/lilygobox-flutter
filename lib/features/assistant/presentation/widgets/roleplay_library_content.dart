@@ -72,16 +72,15 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
         batch: true,
       ),
     );
-    final header = SliverToBoxAdapter(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsContentHeader(
-            theme: theme,
-            title: l10n.aiRoleplayLibraryTitle,
-            description: l10n.aiRoleplayLibraryDescription,
-          ),
-          if (available) ...[
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsContentHeader(
+          theme: theme,
+          title: l10n.aiRoleplayLibraryTitle,
+          description: l10n.aiRoleplayLibraryDescription,
+        ),
+        if (available) ...[
             DesktopCardSelectionTarget(
               child: SettingsSection(
                 theme: theme,
@@ -150,8 +149,7 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
               style: AppDialogStyle.descriptionStyle(theme),
             ),
         ],
-      ),
-    );
+      );
     return DesktopCardSelectionRegion(
       focusNode: _selectionFocus,
       selection: _selection,
@@ -159,44 +157,30 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
       enabled: available,
       onChanged: () => setState(() {}),
       onDelete: available ? deleteSelected : null,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const pagePadding = SettingsContentLayout.pagePadding;
-          final sidePadding =
-              ((constraints.maxWidth - SettingsContentLayout.contentWidth) / 2)
-                  .clamp(pagePadding.left, double.infinity);
-          final padding = pagePadding.copyWith(
-            left: sidePadding,
-            right: sidePadding,
-          );
-          return CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: cards.isEmpty ? padding : padding.copyWith(bottom: 0),
-                sliver: header,
-              ),
-              if (cards.isNotEmpty)
-                SliverPadding(
-                  padding: padding.copyWith(top: 0),
-                  sliver: SliverList.builder(
-                    itemCount: cards.length,
-                    findChildIndexCallback: (key) {
-                      final index = ids.indexOf(
-                        (key as ValueKey<String>).value,
-                      );
-                      return index < 0 ? null : index;
-                    },
-                    itemBuilder: (_, index) => _buildCard(
-                      context,
-                      workspaces,
-                      cards[index],
-                      usage?[ids[index]]?.length ?? 0,
-                    ),
-                  ),
-                ),
-            ],
-          );
+      child: SettingsReorderableScrollView(
+        listKey: const ValueKey('roleplay-library-list'),
+        header: header,
+        itemCount: cards.length,
+        onReorderStart: (index) {
+          final id = ids[index];
+          _selectionFocus.requestFocus();
+          if (!_selection.selected.contains(id)) {
+            setState(() => _selection.select(id, ids));
+          }
         },
+        onReorderItem: (oldIndex, newIndex) {
+          if (!available) return;
+          workspaces.reorderRoleplayTemplates(oldIndex, newIndex);
+        },
+        itemBuilder: (_, index) => _buildCard(
+          context,
+          workspaces,
+          cards[index],
+          index,
+          cards.length,
+          available,
+          usage?[ids[index]]?.length ?? 0,
+        ),
       ),
     );
   }
@@ -336,6 +320,9 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
     BuildContext context,
     AiWorkspaceProvider workspaces,
     AiRoleplayCard card,
+    int index,
+    int total,
+    bool available,
     int boundCount,
   ) {
     final l10n = context.l10n;
@@ -365,17 +352,31 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
         onPressed: () => unawaited(_confirmDelete(context, workspaces, [card])),
       ),
     ];
-    return Padding(
+    final canDrag = available && total > 1;
+    return RepaintBoundary(
       key: ValueKey(fingerprint),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: DesktopSelectableCard(
-        id: fingerprint,
-        theme: theme,
-        child: SettingsLibraryCard(
-          key: ValueKey('roleplay-library-card-$fingerprint'),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: DesktopSelectableCard(
+          id: fingerprint,
           theme: theme,
-          details: details,
-          actions: actions,
+          selectedOutsideRegion: true,
+          child: SettingsLibraryCard(
+            key: ValueKey('roleplay-library-card-$fingerprint'),
+            theme: theme,
+            leading: SettingsDragHandle(
+              key: ValueKey('roleplay-drag-card-$fingerprint'),
+              theme: theme,
+              index: index,
+              total: total,
+              enabled: canDrag,
+              label: l10n.aiDragRoleplayCard,
+              onMove: (oldIndex, newIndex) =>
+                  workspaces.reorderRoleplayTemplates(oldIndex, newIndex),
+            ),
+            details: details,
+            actions: actions,
+          ),
         ),
       ),
     );

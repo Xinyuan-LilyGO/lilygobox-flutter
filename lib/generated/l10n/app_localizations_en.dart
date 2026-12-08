@@ -4381,10 +4381,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speechSynthesisFormat => 'Chinese VITS (vits-zh-ll)';
 
   @override
-  String get speechKokoroFormat =>
-      'Kokoro Multilingual v1.0 (Chinese and English)';
-
-  @override
   String speechChineseVitsCardSubtitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4393,17 +4389,6 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 voice',
     );
     return 'Speech synthesis · Chinese VITS · $_temp0';
-  }
-
-  @override
-  String speechKokoroCardSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count voices',
-      one: '1 voice',
-    );
-    return 'Speech synthesis · Chinese–English Kokoro · $_temp0';
   }
 
   @override
@@ -4503,10 +4488,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechPreviewText => '你好，这是一段离线语音合成试听。';
-
-  @override
-  String get speechKokoroPreviewText =>
-      'Hello! 今天我们来试试 offline speech synthesis 的中英文混读。';
 
   @override
   String get speechStopPlayback => 'Stop playback';
@@ -4885,19 +4866,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speechSenseVoiceCardSubtitle => 'Recognition · SenseVoice Offline';
 
   @override
-  String speechMatchaCardSubtitle(int voiceCount) {
-    return 'Synthesis · Matcha ($voiceCount voices)';
-  }
-
-  @override
   String get speechStreamingParaformerFormat =>
       'Streaming Paraformer (encoder + decoder)';
 
   @override
   String get speechSenseVoiceFormat => 'SenseVoice Multi-language ASR';
-
-  @override
-  String get speechMatchaFormat => 'Matcha + Vocoder TTS';
 
   @override
   String get agentDeviceImagePlaceholder => '[Image]';
@@ -4909,4 +4882,30 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get bleWifiConnectedLanUnreachableDescription =>
       'Your device is connected to Wi-Fi, but the app could not connect. This may be due to weak Wi-Fi signal, being on different local networks, or router client isolation. Check your network and try again.';
+
+  @override
+  String speechSupertonicCardSubtitle(int voiceCount) {
+    return 'Synthesis · Supertonic ($voiceCount voices)';
+  }
+
+  @override
+  String speechPocketTtsCardSubtitle(int voiceCount) {
+    return 'Synthesis · Pocket TTS ($voiceCount voices)';
+  }
+
+  @override
+  String get speechSupertonicFormat => 'Supertonic TTS';
+
+  @override
+  String get speechPocketTtsFormat => 'Pocket TTS';
+
+  @override
+  String get speechEnglishPreviewText =>
+      'Hello, welcome to offline speech synthesis.';
+
+  @override
+  String get speechDragModel => 'Drag to reorder voice models';
+
+  @override
+  String get aiDragRoleplayCard => 'Drag to reorder character cards';
 }

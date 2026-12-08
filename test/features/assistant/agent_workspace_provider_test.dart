@@ -5155,4 +5155,36 @@ void main() {
       expect(importedAssistant.speechSynthesisHardwareId, isNull);
     },
   );
+
+  test('reorders roleplay templates in library order', () async {
+    await workspaces.create(
+      title: 'Roleplay',
+      task: 'Reorder test',
+      startImmediately: false,
+    );
+    final first = AiRoleplayBinding(
+      card: AiRoleplayCard.fromFields({
+        'name': 'First Card',
+        'description': 'First description.',
+      }),
+      playerName: 'Player',
+    );
+    final second = AiRoleplayBinding(
+      card: AiRoleplayCard.fromFields({
+        'name': 'Second Card',
+        'description': 'Second description.',
+      }),
+      playerName: 'Player',
+    );
+    workspaces.addRoleplayTemplates([first, second]);
+    expect(
+      [for (final b in workspaces.roleplayTemplates) b.sourceCard.name],
+      ['First Card', 'Second Card'],
+    );
+    expect(workspaces.reorderRoleplayTemplates(0, 1), isTrue);
+    expect(
+      [for (final b in workspaces.roleplayTemplates) b.sourceCard.name],
+      ['Second Card', 'First Card'],
+    );
+  });
 }

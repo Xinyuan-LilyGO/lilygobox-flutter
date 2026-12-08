@@ -323,7 +323,7 @@ void main() {
       await provider.load();
       for (final format in [
         SpeechModelFormat.bilingualZipformer,
-        SpeechModelFormat.kokoroMultiLanguage,
+        SpeechModelFormat.chineseVits,
       ]) {
         final source = await speechArchiveFixture(root, format.name, format);
         expect(await provider.import(source), isNull);
@@ -418,7 +418,7 @@ void main() {
     Finder voiceTooltip(Finder menu, String message) =>
         find.ancestor(of: menu, matching: find.byTooltip(message));
     const synthesisSubtitle =
-        'Speech synthesis · Chinese–English Kokoro · 5 voices';
+        'Speech synthesis · Chinese VITS · 5 voices';
     const recognitionSubtitle =
         'Speech recognition · Chinese–English Zipformer';
     void expectModelOption(SpeechModel model, String subtitle, double height) {
@@ -815,7 +815,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(engine.spoken, '你好，欢迎。');
     expect(engine.spokenVoice, 3);
-    expect(engine.spokenFormat, SpeechModelFormat.kokoroMultiLanguage);
+    expect(engine.spokenFormat, SpeechModelFormat.chineseVits);
     expect(engine.synthesisCalls, 1);
     await tapAndWait(play, speaker.stopped);
     await tester.pumpAndSettle();
@@ -1070,8 +1070,8 @@ void main() {
       await provider.load();
       final source = await speechArchiveFixture(
         root,
-        SpeechModelFormat.kokoroMultiLanguage.name,
-        SpeechModelFormat.kokoroMultiLanguage,
+        SpeechModelFormat.chineseVits.name,
+        SpeechModelFormat.chineseVits,
       );
       expect(await provider.import(source), isNull);
       final recognitionSource = await speechArchiveFixture(
@@ -1283,8 +1283,8 @@ void main() {
       final store = SpeechModelStore(directory: root);
       final ttsArchive = await speechArchiveFixture(
         root,
-        SpeechModelFormat.kokoroMultiLanguage.name,
-        SpeechModelFormat.kokoroMultiLanguage,
+        SpeechModelFormat.chineseVits.name,
+        SpeechModelFormat.chineseVits,
       );
       final asrArchive = await speechArchiveFixture(
         root,

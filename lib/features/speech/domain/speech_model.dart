@@ -2,6 +2,7 @@
  * @Description: 定义离线语音模型、会话绑定和故障类型。
  */
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 enum SpeechModelKind { recognition, synthesis }
@@ -32,22 +33,6 @@ enum SpeechModelFormat {
     'dict/pos_dict/prob_start.utf8',
     'dict/pos_dict/prob_trans.utf8',
   ]),
-  kokoroMultiLanguage(SpeechModelKind.synthesis, [
-    'model.onnx',
-    'voices.bin',
-    'tokens.txt',
-    'lexicon-us-en.txt',
-    'lexicon-zh.txt',
-    'phone-zh.fst',
-    'date-zh.fst',
-    'number-zh.fst',
-    'espeak-ng-data/phondata',
-    'espeak-ng-data/phonindex',
-    'espeak-ng-data/phontab',
-    'espeak-ng-data/intonations',
-    'espeak-ng-data/en_dict',
-    'espeak-ng-data/lang/gmw/en-US',
-  ], resourceDirectory: 'espeak-ng-data'),
   streamingParaformer(SpeechModelKind.recognition, [
     'encoder.int8.onnx',
     'decoder.int8.onnx',
@@ -57,18 +42,29 @@ enum SpeechModelFormat {
     'model.int8.onnx',
     'tokens.txt',
   ]),
-  matchaZh(SpeechModelKind.synthesis, [
-    'model-steps-3.onnx',
-    'vocos-22khz-univ.onnx',
-    'tokens.txt',
-    'lexicon.txt',
+  supertonic(SpeechModelKind.synthesis, [
+    'duration_predictor.int8.onnx',
+    'text_encoder.int8.onnx',
+    'vector_estimator.int8.onnx',
+    'vocoder.int8.onnx',
+    'tts.json',
+    'unicode_indexer.bin',
+    'voice.bin',
+  ]),
+  pocketTts(SpeechModelKind.synthesis, [
+    'lm_flow.int8.onnx',
+    'lm_main.int8.onnx',
+    'encoder.onnx',
+    'decoder.int8.onnx',
+    'text_conditioner.onnx',
+    'vocab.json',
+    'token_scores.json',
   ]);
 
-  const SpeechModelFormat(this.kind, this.files, {this.resourceDirectory});
+  const SpeechModelFormat(this.kind, this.files);
 
   final SpeechModelKind kind;
   final List<String> files;
-  final String? resourceDirectory;
 }
 
 class ResolvedSpeechModel {
@@ -80,11 +76,22 @@ class ResolvedSpeechModel {
     this.model,
     this.vocoder,
     this.voices,
-    required this.tokens,
+    this.tokens = '',
     this.lexicons = const [],
     this.ruleFsts = const [],
     this.dictDir,
     this.dataDir,
+    this.durationPredictor,
+    this.textEncoder,
+    this.vectorEstimator,
+    this.ttsJson,
+    this.unicodeIndexer,
+    this.voiceStyle,
+    this.lmFlow,
+    this.lmMain,
+    this.textConditioner,
+    this.vocabJson,
+    this.tokenScoresJson,
   });
 
   final List<String> requiredFiles;
@@ -99,6 +106,17 @@ class ResolvedSpeechModel {
   final List<String> ruleFsts;
   final String? dictDir;
   final String? dataDir;
+  final String? durationPredictor;
+  final String? textEncoder;
+  final String? vectorEstimator;
+  final String? ttsJson;
+  final String? unicodeIndexer;
+  final String? voiceStyle;
+  final String? lmFlow;
+  final String? lmMain;
+  final String? textConditioner;
+  final String? vocabJson;
+  final String? tokenScoresJson;
 }
 
 String? _pickOnnx(Iterable<String> files, bool Function(String lower) match) {
@@ -108,15 +126,27 @@ String? _pickOnnx(Iterable<String> files, bool Function(String lower) match) {
       hits.first;
 }
 
+bool isGitLfsPointerBytes(List<int>? bytes) {
+  const prefix = 'version https://git-lfs.github.com/spec/v1';
+  if (bytes == null || bytes.length < prefix.length || bytes.length > 512) {
+    return false;
+  }
+  return utf8.decode(bytes, allowMalformed: true).startsWith(prefix);
+}
+
 bool isSpeechModelAsset(String relative) {
   final lower = relative.toLowerCase();
-  if (lower.startsWith('dict/') || lower.startsWith('espeak-ng-data/')) {
+  if (lower.startsWith('dict/') ||
+      lower.startsWith('espeak-ng-data/') ||
+      lower.startsWith('test_wavs/')) {
     return true;
   }
   if (lower.contains('/')) return false;
   return lower.endsWith('.txt') ||
       lower.endsWith('.bin') ||
-      lower.endsWith('.fst');
+      lower.endsWith('.fst') ||
+      lower.endsWith('.wav') ||
+      lower.endsWith('.raw');
 }
 
 SpeechModelFormat? detectSpeechModelFormat(Iterable<String> relativePaths) {
@@ -125,32 +155,43 @@ SpeechModelFormat? detectSpeechModelFormat(Iterable<String> relativePaths) {
   final onnx = topLevel.where((f) => f.toLowerCase().endsWith('.onnx')).toList();
   if (onnx.isEmpty) return null;
 
-  final hasVoices = topLevel.any((f) => f.toLowerCase() == 'voices.bin');
   final hasLexicon = topLevel.any(
     (f) => f.toLowerCase().startsWith('lexicon') && f.toLowerCase().endsWith('.txt'),
   );
   final hasDict = paths.any((p) => p.toLowerCase().startsWith('dict/'));
   final modelOnnx = _pickOnnx(
     onnx,
-    (f) => f.contains('model') && !f.contains('vocos') && !f.contains('vocoder'),
+    (f) => f.contains('model'),
   );
 
-  // 1. TTS: Kokoro
-  if (hasVoices && modelOnnx != null) {
-    return SpeechModelFormat.kokoroMultiLanguage;
-  }
-  // 2. TTS: Matcha + Vocoder
-  final vocoder = _pickOnnx(
-    onnx,
-    (f) => f.contains('vocos') || f.contains('vocoder'),
+  // 1. TTS: Supertonic
+  final hasTtsJson = topLevel.any((f) => f.toLowerCase() == 'tts.json');
+  final hasUnicodeIndexer = topLevel.any(
+    (f) => f.toLowerCase() == 'unicode_indexer.bin',
   );
-  final hasMatchaAcoustic = onnx.any((f) => f.toLowerCase().contains('model-steps'));
-  if ((vocoder != null || hasMatchaAcoustic) && hasLexicon) {
-    final acoustic = _pickOnnx(
-      onnx,
-      (f) => f != vocoder?.toLowerCase() && !f.contains('vocos') && !f.contains('vocoder'),
-    );
-    if (acoustic != null) return SpeechModelFormat.matchaZh;
+  final hasVoiceStyle = topLevel.any((f) => f.toLowerCase() == 'voice.bin');
+  if (hasTtsJson &&
+      hasUnicodeIndexer &&
+      hasVoiceStyle &&
+      _pickOnnx(onnx, (f) => f.contains('duration_predictor')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('text_encoder')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('vector_estimator')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('vocoder')) != null) {
+    return SpeechModelFormat.supertonic;
+  }
+  // 2. TTS: PocketTTS
+  final hasVocabJson = topLevel.any((f) => f.toLowerCase() == 'vocab.json');
+  final hasTokenScoresJson = topLevel.any(
+    (f) => f.toLowerCase() == 'token_scores.json',
+  );
+  if (hasVocabJson &&
+      hasTokenScoresJson &&
+      _pickOnnx(onnx, (f) => f.contains('lm_flow')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('lm_main')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('encoder')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('decoder')) != null &&
+      _pickOnnx(onnx, (f) => f.contains('text_conditioner')) != null) {
+    return SpeechModelFormat.pocketTts;
   }
   // 3. ASR: Streaming Zipformer (encoder + decoder + joiner)
   final encoder = _pickOnnx(onnx, (f) => f.contains('encoder'));
@@ -159,8 +200,8 @@ SpeechModelFormat? detectSpeechModelFormat(Iterable<String> relativePaths) {
   if (encoder != null && decoder != null && joiner != null) {
     return SpeechModelFormat.bilingualZipformer;
   }
-  // 4. ASR: Streaming Paraformer (encoder + decoder, no joiner)
-  if (encoder != null && decoder != null) {
+  // 4. ASR: Streaming Paraformer (encoder + decoder, no joiner or lexicon)
+  if (encoder != null && decoder != null && !hasLexicon) {
     return SpeechModelFormat.streamingParaformer;
   }
   // 5. TTS: General VITS (lexicon or dict/ + single onnx)
@@ -189,7 +230,11 @@ ResolvedSpeechModel? resolveSpeechModelFiles(
   final tokens =
       topLevel.where((f) => f.toLowerCase() == 'tokens.txt').firstOrNull ??
       topLevel.where((f) => f.toLowerCase().endsWith('tokens.txt')).firstOrNull;
-  if (tokens == null) return null;
+  if (tokens == null &&
+      format != SpeechModelFormat.supertonic &&
+      format != SpeechModelFormat.pocketTts) {
+    return null;
+  }
   final onnx = topLevel.where((f) => f.toLowerCase().endsWith('.onnx')).toList();
   final lexicons = topLevel
       .where(
@@ -217,7 +262,7 @@ ResolvedSpeechModel? resolveSpeechModelFiles(
       final joiner = _pickOnnx(onnx, (f) => f.contains('joiner'));
       if (encoder == null || decoder == null || joiner == null) return null;
       return ResolvedSpeechModel(
-        requiredFiles: [encoder, decoder, joiner, tokens],
+        requiredFiles: [encoder, decoder, joiner, tokens!],
         encoder: encoder,
         decoder: decoder,
         joiner: joiner,
@@ -228,7 +273,7 @@ ResolvedSpeechModel? resolveSpeechModelFiles(
       final decoder = _pickOnnx(onnx, (f) => f.contains('decoder'));
       if (encoder == null || decoder == null) return null;
       return ResolvedSpeechModel(
-        requiredFiles: [encoder, decoder, tokens],
+        requiredFiles: [encoder, decoder, tokens!],
         encoder: encoder,
         decoder: decoder,
         tokens: tokens,
@@ -244,7 +289,7 @@ ResolvedSpeechModel? resolveSpeechModelFiles(
       );
       if (model == null) return null;
       return ResolvedSpeechModel(
-        requiredFiles: [model, tokens],
+        requiredFiles: [model, tokens!],
         model: model,
         tokens: tokens,
       );
@@ -260,51 +305,93 @@ ResolvedSpeechModel? resolveSpeechModelFiles(
           );
       if (model == null) return null;
       return ResolvedSpeechModel(
-        requiredFiles: [model, tokens, if (lexicons.isNotEmpty) lexicons.first],
+        requiredFiles: [model, tokens!, if (lexicons.isNotEmpty) lexicons.first],
         model: model,
         tokens: tokens,
         lexicons: lexicons,
         ruleFsts: ruleFsts,
         dictDir: dictDir,
-      );
-    case SpeechModelFormat.kokoroMultiLanguage:
-      final model = _pickOnnx(onnx, (f) => f.contains('model'));
-      final voices =
-          topLevel.where((f) => f.toLowerCase() == 'voices.bin').firstOrNull;
-      final phondata = paths
-          .where((p) => p.toLowerCase() == 'espeak-ng-data/phondata')
-          .firstOrNull;
-      if (model == null || voices == null || phondata == null) return null;
-      return ResolvedSpeechModel(
-        requiredFiles: [model, voices, tokens, phondata],
-        model: model,
-        voices: voices,
-        tokens: tokens,
-        lexicons: lexicons,
-        ruleFsts: ruleFsts,
         dataDir: dataDir,
       );
-    case SpeechModelFormat.matchaZh:
-      final vocoder = _pickOnnx(
-        onnx,
-        (f) => f.contains('vocos') || f.contains('vocoder'),
-      );
-      final acoustic = _pickOnnx(
-        onnx,
-        (f) =>
-            f != vocoder?.toLowerCase() &&
-            !f.contains('vocos') &&
-            !f.contains('vocoder'),
-      );
-      if (acoustic == null || vocoder == null || lexicons.isEmpty) return null;
+    case SpeechModelFormat.supertonic:
+      final durationPredictor =
+          _pickOnnx(onnx, (f) => f.contains('duration_predictor'));
+      final textEncoder = _pickOnnx(onnx, (f) => f.contains('text_encoder'));
+      final vectorEstimator =
+          _pickOnnx(onnx, (f) => f.contains('vector_estimator'));
+      final vocoder = _pickOnnx(onnx, (f) => f.contains('vocoder'));
+      final ttsJson =
+          topLevel.where((f) => f.toLowerCase() == 'tts.json').firstOrNull;
+      final unicodeIndexer = topLevel
+          .where((f) => f.toLowerCase() == 'unicode_indexer.bin')
+          .firstOrNull;
+      final voiceStyle =
+          topLevel.where((f) => f.toLowerCase() == 'voice.bin').firstOrNull;
+      if (durationPredictor == null ||
+          textEncoder == null ||
+          vectorEstimator == null ||
+          vocoder == null ||
+          ttsJson == null ||
+          unicodeIndexer == null ||
+          voiceStyle == null) {
+        return null;
+      }
       return ResolvedSpeechModel(
-        requiredFiles: [acoustic, vocoder, tokens, lexicons.first],
-        model: acoustic,
+        requiredFiles: [
+          durationPredictor,
+          textEncoder,
+          vectorEstimator,
+          vocoder,
+          ttsJson,
+          unicodeIndexer,
+          voiceStyle,
+        ],
+        durationPredictor: durationPredictor,
+        textEncoder: textEncoder,
+        vectorEstimator: vectorEstimator,
         vocoder: vocoder,
-        tokens: tokens,
-        lexicons: lexicons,
-        ruleFsts: ruleFsts,
-        dictDir: dictDir,
+        ttsJson: ttsJson,
+        unicodeIndexer: unicodeIndexer,
+        voiceStyle: voiceStyle,
+      );
+    case SpeechModelFormat.pocketTts:
+      final lmFlow = _pickOnnx(onnx, (f) => f.contains('lm_flow'));
+      final lmMain = _pickOnnx(onnx, (f) => f.contains('lm_main'));
+      final encoder = _pickOnnx(onnx, (f) => f.contains('encoder'));
+      final decoder = _pickOnnx(onnx, (f) => f.contains('decoder'));
+      final textConditioner =
+          _pickOnnx(onnx, (f) => f.contains('text_conditioner'));
+      final vocabJson =
+          topLevel.where((f) => f.toLowerCase() == 'vocab.json').firstOrNull;
+      final tokenScoresJson = topLevel
+          .where((f) => f.toLowerCase() == 'token_scores.json')
+          .firstOrNull;
+      if (lmFlow == null ||
+          lmMain == null ||
+          encoder == null ||
+          decoder == null ||
+          textConditioner == null ||
+          vocabJson == null ||
+          tokenScoresJson == null) {
+        return null;
+      }
+      return ResolvedSpeechModel(
+        requiredFiles: [
+          lmFlow,
+          lmMain,
+          encoder,
+          decoder,
+          textConditioner,
+          vocabJson,
+          tokenScoresJson,
+        ],
+        lmFlow: lmFlow,
+        lmMain: lmMain,
+        encoder: encoder,
+        decoder: decoder,
+        textConditioner: textConditioner,
+        vocabJson: vocabJson,
+        tokenScoresJson: tokenScoresJson,
       );
   }
 }

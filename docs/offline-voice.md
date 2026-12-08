@@ -6,19 +6,26 @@
 
 打开「设置 → 智能体 → 语音 → 导入模型」，直接选择官方 `.tar.bz2` / `.tar.zst` 或本应用导出的模型包，不需要手动解包。上游单模型包的模型文件可在包的根目录或同一个子目录下。
 
-语音页和角色卡库共用列表卡片。顶部提供「导出模型包」和「导入模型」，下方是带主标题和副标题的单列模型列表。卡片显示名称、用途与格式或不可用状态，以及绑定的智能体数量；统计包含回收站。合成模型的副标题还显示音色数量，例如「语音合成 · 中文 VITS · 5 种音色」。操作按钮靠右排列，窄窗口时换行。「查看详情」统一打开模型信息弹窗：合成模型可切换音色并试听；识别模型使用默认麦克风录音，边录边在输入框显示识别结果，停止后可编辑、复制。再次录音把结果追加到现有文字下方。测试不需要绑定智能体，不发送聊天消息，关闭弹窗会取消正在进行的录音或识别。
+语音页和角色卡库共用列表卡片。顶部提供「导出模型包」和「导入模型」，下方是带主标题、副标题和前置拖动手柄的单列模型列表；拖动卡片可手动调整顺序并自动保存，聊天右上角的模型选择列表会同步按该顺序展示。卡片显示名称、用途与格式或不可用状态，以及绑定的智能体数量；统计包含回收站。合成模型的副标题还显示音色数量，例如「语音合成 · 中文 VITS · 5 种音色」。操作按钮靠右排列，窄窗口时换行。「查看详情」统一打开模型信息弹窗：合成模型可切换音色并试听；识别模型使用默认麦克风录音，边录边在输入框显示识别结果，停止后可编辑、复制。再次录音把结果追加到现有文字下方。测试不需要绑定智能体，不发送聊天消息，关闭弹窗会取消正在进行的录音或识别。
 
 单击卡片可选中，Ctrl／Cmd 单击可增减选区，Shift 单击可连续选中。也可通过右键菜单或 Ctrl／Cmd+A 全选。点击「删除选中」或按 Delete 会打开同一个确认框，列出所选模型和受影响的智能体，包括回收站中和已暂停模型的智能体。确认后解除对应的语音绑定，保留聊天记录、其余语音绑定和原始压缩包。
 
-| 用途 | 已在 Windows x64 验证的上游模型 | 所需文件 |
-| --- | --- | --- |
-| 中英双语识别 | [Streaming Zipformer 2023-02-20](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20.tar.bz2) | `encoder-epoch-99-avg-1.int8.onnx`、`decoder-epoch-99-avg-1.onnx`、`joiner-epoch-99-avg-1.int8.onnx`、`tokens.txt` |
-| 中文合成 | [VITS vits-zh-ll](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2) | `model.onnx`、`lexicon.txt`、`tokens.txt`、`phone.fst`、`date.fst`、`number.fst` 和原始 `dict/` |
-| 英文朗读和同句中英混读 | [Kokoro Multilingual v1.0](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2) | `model.onnx`、`voices.bin`、`tokens.txt`、`lexicon-us-en.txt`、`lexicon-zh.txt`、`phone-zh.fst`、`date-zh.fst`、`number-zh.fst` 和原始 `espeak-ng-data/` |
+### 支持的模型类型
 
-应用只安装所需文件，保持模型内部路径；上游模型不需要额外清单。模型按文件内容去重，修改文件名不影响去重。导入只加入模型库，不会自动绑定智能体。试听音色只在当前弹窗生效。对内容指纹匹配的 `vits-zh-ll` 与 `kokoro-multi-lang-v1_0`，界面按上游的音色 ID 顺序显示原始名称；未核验映射的模型只显示编号。已有智能体保存的音色 ID 不变。
+| 类别 | 支持格式 | 典型上游模型示例 | 所需文件 / 说明 |
+| --- | --- | --- | --- |
+| 语音识别（ASR） | 流式 Zipformer（`bilingualZipformer`） | `sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20`、`streaming-zipformer-zh-*` | `encoder*.onnx`、`decoder*.onnx`、`joiner*.onnx`、`tokens.txt` |
+| 语音识别（ASR） | 流式 Paraformer（`streamingParaformer`） | `sherpa-onnx-streaming-paraformer-bilingual-zh-en` | `encoder*.onnx`、`decoder*.onnx`、`tokens.txt` |
+| 语音识别（ASR） | 离线 SenseVoice（`senseVoice`） | `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-*` | `model*.onnx`、`tokens.txt` |
+| 语音合成（TTS） | VITS（`chineseVits`，中文 / 中英混读） | `sherpa-onnx-vits-zh-ll`、`vits-melo-tts-zh_en`、`vits-zh-hf-*` | `model*.onnx`、`tokens.txt`，以及 `lexicon*.txt` 或 `dict/`（可选 `*.fst`；自动跳过 Git LFS 指针 `.onnx`） |
+| 语音合成（TTS） | Supertonic / Supertonic-3（`supertonic`，英文） | `sherpa-onnx-supertonic-3-tts-int8-*`、`sherpa-onnx-supertonic-tts-int8-*` | `duration_predictor*.onnx`、`text_encoder*.onnx`、`vector_estimator*.onnx`、`vocoder*.onnx`、`tts.json`、`unicode_indexer.bin`、`voice.bin` |
+| 语音合成（TTS） | Pocket TTS（`pocketTts`，英文） | `sherpa-onnx-pocket-tts-*` | `lm_flow*.onnx`、`lm_main*.onnx`、`encoder*.onnx`、`decoder*.onnx`、`text_conditioner*.onnx`、`vocab.json`、`token_scores.json`（可选 `test_wavs/*.wav` 作内置参考音色） |
 
-要朗读英文或中英混合回复，在设置中导入 `kokoro-multi-lang-v1_0.tar.bz2`，然后在聊天右上角的「语音合成」为当前智能体选择 Kokoro。模型库详情中的「试听」会播放中英混读示例。
+> 注：早期曾实验性接入的 **Kokoro**、**Matcha**、**ZipVoice** 已移除，不再支持导入；本地 `library.json` 中若残留已移除格式的旧记录，软件在读取时会自动删除对应模型目录并清理索引。
+
+应用只安装所需文件，保持模型内部路径；上游模型不需要额外清单。模型按文件内容去重，修改文件名不影响去重。导入只加入模型库，不会自动绑定智能体。试听音色只在当前弹窗生效；所有合成模型的音色统一按编号展示（`音色 1`、`音色 2`…），已有智能体保存的音色 ID 不变。
+
+要朗读中文或中英混合回复，可在设置中导入 `vits-melo-tts-zh_en.tar.bz2`（或中文模型 `sherpa-onnx-vits-zh-ll.tar.bz2`）；纯英文可选用 `sherpa-onnx-supertonic-3-tts-int8-*.tar.bz2` 或 `sherpa-onnx-pocket-tts-*.tar.bz2`，然后在聊天右上角的「语音合成」为当前智能体选择对应模型。
 
 点击「导出模型包」打开与角色卡库同款的选择弹窗。可用模型默认全选，点击卡片可取消选择。确认后将所选模型保存为 `lilygobox-voice-model-package-YYYYMMDDHHmm.tar.zst`。包内保留原始推理文件和各模型的名称、格式，不包括音色设置或智能体绑定。重新导入组合包时会跳过已经安装的完整模型。`.tar.bz2` 仅支持导入。压缩在后台分块执行，单个模型最多 512 MiB，整个压缩包和展开的 TAR 均不得超过 1 GiB。
 
