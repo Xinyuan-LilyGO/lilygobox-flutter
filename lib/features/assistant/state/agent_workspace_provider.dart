@@ -356,6 +356,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
   }) {
     for (final session in _sessions) {
       if (session.id != excludeSessionId &&
+          session.assistant.speechBindings.modelIdFor(kind) != null &&
           session.assistant.speechBindings.hardwareIdFor(kind) == deviceId) {
         return session;
       }
@@ -381,6 +382,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
   }) => {
     for (final session in _sessions)
       if (session.id != excludeSessionId &&
+          session.assistant.speechBindings.modelIdFor(kind) != null &&
           session.assistant.speechBindings.hardwareIdFor(kind) != null)
         session.assistant.speechBindings.hardwareIdFor(kind)!: (
           id: session.id,
@@ -420,6 +422,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     if (deviceId == null) return null;
     for (final session in _sessions) {
       if (!identical(session.assistant, assistant) &&
+          session.assistant.speechBindings.modelIdFor(kind) != null &&
           session.assistant.speechBindings.hardwareIdFor(kind) == deviceId) {
         return session.title;
       }

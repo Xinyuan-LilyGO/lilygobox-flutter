@@ -953,13 +953,15 @@ class AiAssistantProvider extends ChangeNotifier {
         )
         .withRecognitionHardwareId(
           switch (snapshot['speechRecognitionHardwareId']) {
-            final String id when id.isNotEmpty => id,
+            final String id
+                when id.isNotEmpty && bindings.recognitionId != null =>
+              id,
             _ => null,
           },
         )
         .withSynthesisHardwareId(
           switch (snapshot['speechSynthesisHardwareId']) {
-            final String id when id.isNotEmpty => id,
+            final String id when id.isNotEmpty && bindings.voice != null => id,
             _ => null,
           },
         )

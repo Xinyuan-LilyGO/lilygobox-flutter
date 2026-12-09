@@ -8,6 +8,8 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 
+import '../../devices/state/lan_connection.dart';
+import '../domain/speech_model.dart';
 import 'lan_device_audio_bridge.dart';
 import 'speech_aec3.dart';
 
@@ -127,7 +129,7 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
     if (!WebRtcAec3Library.listAudioDevices(
       isCapture: false,
     ).any((device) => device.id == deviceId)) {
-      return;
+      throw const SpeechFailure(.deviceOffline);
     }
     var cancelled = false;
     unawaited(cancellation.then((_) => cancelled = true));
@@ -144,7 +146,7 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
           sampleRateHz: parsed.sampleRate,
           channels: parsed.channels,
         );
-        if (playback == null) return;
+        if (playback == null) throw const SpeechFailure(.deviceOffline);
         playbackClock ??= Stopwatch()..start();
         final bytesPerSecond = parsed.sampleRate * parsed.channels * 2;
         final maxBufferedBytes = bytesPerSecond * 3;
@@ -191,25 +193,28 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
     Future<void> cancellation,
     String deviceId,
   ) async {
-    final lanConn = LanDeviceAudioBridge.instance.activeConnectionFor(deviceId);
-    if (lanConn == null) return;
     var cancelled = false;
     unawaited(
       cancellation.then((_) {
         cancelled = true;
       }),
     );
+    LanConnection? lanConn;
     var sentBytes = 0;
     final watch = Stopwatch();
     try {
-      final err = await lanConn.startVoiceSession(
-        agentName: lanConn.device?.name ?? 'AI',
+      lanConn = await LanDeviceAudioBridge.instance.acquireVoiceSession(
+        deviceId,
         state: 'speaking',
       );
-      if (err != null || cancelled || !lanConn.connected) return;
+      if (cancelled || !lanConn.connected) {
+        if (!cancelled) throw const SpeechFailure(.deviceOffline);
+        return;
+      }
       watch.start();
       await for (final wav in wavChunks) {
-        if (cancelled || !lanConn.connected) break;
+        if (cancelled) break;
+        if (!lanConn.connected) throw const SpeechFailure(.deviceOffline);
         final parsed = _parseWavPcm16(wav);
         if (parsed == null || parsed.pcm.isEmpty) continue;
         final mono16k = LanDeviceAudioBridge.resampleToMono16k(
@@ -220,9 +225,10 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
         const chunkBytes = 1280; // 40ms @ 16kHz mono 16-bit
         for (
           var offset = 0;
-          offset < mono16k.length && !cancelled && lanConn.connected;
+          offset < mono16k.length && !cancelled;
           offset += chunkBytes
         ) {
+          if (!lanConn.connected) throw const SpeechFailure(.deviceOffline);
           final end = math.min(offset + chunkBytes, mono16k.length);
           final slice = Uint8List.sublistView(mono16k, offset, end);
           if ((sentBytes * 1000) ~/ 32000 < watch.elapsedMilliseconds) {
@@ -244,6 +250,9 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
           }
         }
       }
+      if (!cancelled && !lanConn.connected) {
+        throw const SpeechFailure(.deviceOffline);
+      }
       final tailMs = (sentBytes * 1000) ~/ 32000 - watch.elapsedMilliseconds;
       if (!cancelled && tailMs > 0) {
         await Future.any([
@@ -252,7 +261,9 @@ class WindowsSpeechAudioOutput implements SpeechAudioOutput {
         ]);
       }
     } finally {
-      // Capture side owns cross-device AEC3 lifecycle.
+      if (lanConn != null) {
+        LanDeviceAudioBridge.instance.releaseVoiceSession(lanConn);
+      }
     }
   }
 

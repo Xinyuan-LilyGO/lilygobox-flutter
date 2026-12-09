@@ -67,7 +67,7 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
           captureDeviceId.isNotEmpty &&
           !WebRtcAec3Library.listAudioDevices(isCapture: true)
               .any((device) => device.id == captureDeviceId)) {
-        throw const SpeechFailure(.microphone);
+        throw const SpeechFailure(.deviceOffline);
       }
       final crossDevicePlaybackIsLan =
           parseLanDeviceAudioId(playbackDeviceId) != null;
@@ -84,7 +84,7 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
           aec3 == null &&
           captureDeviceId != null &&
           captureDeviceId.isNotEmpty) {
-        throw const SpeechFailure(.microphone);
+        throw const SpeechFailure(.deviceOffline);
       }
       if (aec3 != null) {
         if (crossDevicePlaybackIsLan) {
@@ -159,7 +159,7 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
         device = (await recorder.listInputDevices())
             .where((input) => input.id == captureDeviceId)
             .firstOrNull;
-        if (device == null) throw const SpeechFailure(.microphone);
+        if (device == null) throw const SpeechFailure(.deviceOffline);
       }
       await recorder.setOnConfigChanged((config) {
         if (capturedBytes != 0 &&
@@ -259,8 +259,10 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
     }
 
     _audioBridge.addListener(connectionChanged);
+    var sessionAcquired = false;
     try {
       final stream = await _audioBridge.openCapture(hardwareId);
+      sessionAcquired = true;
       if (closed.isCompleted) throw const SpeechFailure(.deviceOffline);
       subscription = stream.listen(
         (pcm) {
@@ -304,6 +306,9 @@ class WindowsSpeechAudioInput implements SpeechAudioInput {
       _audioBridge.removeListener(connectionChanged);
       limit?.cancel();
       await subscription?.cancel();
+      if (sessionAcquired && connection != null) {
+        _audioBridge.releaseVoiceSession(connection);
+      }
       if (useBridgeAec3) {
         _audioBridge.releaseAec3(hardwareId);
       }

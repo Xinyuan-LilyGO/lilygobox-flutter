@@ -49,6 +49,7 @@ class LanDeviceAudioBridge extends ChangeNotifier {
   LanConnectionManager? _manager;
   DeviceManagerProvider? _deviceManager;
   final Map<String?, _LanAudioEchoState> _echoStates = {};
+  final Map<LanConnection, int> _voiceSessionUsers = {};
 
   void attachManager(
     LanConnectionManager manager,
@@ -108,32 +109,51 @@ class LanDeviceAudioBridge extends ChangeNotifier {
 
   bool isLanDeviceAvailable(String? hardwareId) => isDeviceOnline(hardwareId);
 
-  Future<Stream<Uint8List>> openCapture(String hardwareId) async {
+  /// 按连接引用计数启动局域网语音会话，避免单次朗读或采集结束后占用设备音频焦点。
+  Future<LanConnection> acquireVoiceSession(
+    String hardwareId, {
+    String state = 'listening',
+  }) async {
     final connection = activeConnectionFor(hardwareId);
     if (connection == null) throw const SpeechFailure(.deviceOffline);
-    final error = await connection.startVoiceSession(
-      agentName: connection.device!.name,
-    );
-    if (error != null ||
-        !identical(activeConnectionFor(hardwareId), connection)) {
-      throw const SpeechFailure(.deviceOffline);
+    _voiceSessionUsers[connection] = (_voiceSessionUsers[connection] ?? 0) + 1;
+    try {
+      final error = await connection.startVoiceSession(
+        agentName: connection.device!.name,
+        state: state,
+      );
+      if (error != null ||
+          !identical(activeConnectionFor(hardwareId), connection)) {
+        throw const SpeechFailure(.deviceOffline);
+      }
+      return connection;
+    } catch (_) {
+      releaseVoiceSession(connection);
+      rethrow;
     }
+  }
+
+  /// 释放局域网语音会话引用；当双工与播放均结束时发送 `voice.session.stop`。
+  void releaseVoiceSession(LanConnection connection) {
+    final users = _voiceSessionUsers[connection];
+    if (users == null) return;
+    if (users > 1) {
+      _voiceSessionUsers[connection] = users - 1;
+      return;
+    }
+    _voiceSessionUsers.remove(connection);
+    connection.stopVoiceSession();
+  }
+
+  Future<Stream<Uint8List>> openCapture(String hardwareId) async {
+    final connection = await acquireVoiceSession(hardwareId);
     return connection.voiceUplinkPcm.where(
       (_) => identical(activeConnectionFor(hardwareId), connection),
     );
   }
 
   Future<void> playPcm(String hardwareId, Uint8List mono16kPcm) async {
-    final connection = activeConnectionFor(hardwareId);
-    if (connection == null) throw const SpeechFailure(.deviceOffline);
-    final error = await connection.startVoiceSession(
-      agentName: connection.device!.name,
-      state: 'speaking',
-    );
-    if (error != null ||
-        !identical(activeConnectionFor(hardwareId), connection)) {
-      throw const SpeechFailure(.deviceOffline);
-    }
+    final connection = await acquireVoiceSession(hardwareId, state: 'speaking');
     if (_echoStates[hardwareId] case final state?) {
       _feedRenderPcm(state, mono16kPcm, _now());
     }

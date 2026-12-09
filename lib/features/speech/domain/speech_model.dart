@@ -1201,11 +1201,11 @@ SpeechBindings sanitizeSpeechBindings(
 ) {
   var result = bindings;
   if (result.voice != null && library.synthesisModel(result.voice) == null) {
-    result = result.withVoice(null);
+    result = result.withVoice(null).withSynthesisHardwareId(null);
   }
   if (result.recognitionId != null &&
       library.recognitionModel(result.recognitionId) == null) {
-    result = result.withRecognition(null);
+    result = result.withRecognition(null).withRecognitionHardwareId(null);
   }
   return result;
 }
