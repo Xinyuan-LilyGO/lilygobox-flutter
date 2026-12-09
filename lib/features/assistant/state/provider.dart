@@ -251,7 +251,7 @@ class AiAssistantProvider extends ChangeNotifier {
   bool get speechRecognitionDenoise => _speechBindings.recognitionDenoise;
   bool get speechRecognitionEchoCancellation =>
       _speechBindings.recognitionEchoCancellation;
-  bool _speechContinuousPaused = false;
+  bool _speechContinuousPaused = true;
   bool _speechWakeActive = false;
   bool get speechContinuousPaused => _speechContinuousPaused;
   bool get speechWakeActive => _speechWakeActive;
@@ -274,8 +274,10 @@ class AiAssistantProvider extends ChangeNotifier {
     if (bindings.recognitionId != _speechBindings.recognitionId ||
         bindings.recognitionPaused != _speechBindings.recognitionPaused ||
         bindings.continuousRecognition !=
-            _speechBindings.continuousRecognition) {
-      _speechContinuousPaused = false;
+            _speechBindings.continuousRecognition ||
+        bindings.recognitionHardwareId !=
+            _speechBindings.recognitionHardwareId) {
+      _speechContinuousPaused = true;
       _speechWakeActive = false;
     } else if (bindings.wakeWords.isEmpty) {
       _speechWakeActive = false;
@@ -2649,13 +2651,6 @@ class AiAssistantProvider extends ChangeNotifier {
         'Unsupported processing_speed for target model',
       );
     }
-    if (service.imageInputFor(selected) == AiImageInput.unsupported &&
-        (hasImageHistory ||
-            _pendingGuidance.any(
-              (message) => message.attachments.isNotEmpty,
-            ))) {
-      throw const AiConfigurationException(AiProblem.imageUnsupported);
-    }
     final effort = updateReasoningEffort
         ? reasoningEffort
         : (model == null
@@ -2764,14 +2759,6 @@ class AiAssistantProvider extends ChangeNotifier {
     }
     if (!_busy && !hasApiKey) {
       _error = const AiConfigurationException(AiProblem.noService);
-      _notify();
-      return;
-    }
-    if ((!canAcceptImages() &&
-            (attachments.isNotEmpty ||
-                _pendingGuidance.any((item) => item.attachments.isNotEmpty))) ||
-        !canSendImageHistory) {
-      _error = const AiConfigurationException(AiProblem.imageUnsupported);
       _notify();
       return;
     }
@@ -2922,13 +2909,6 @@ class AiAssistantProvider extends ChangeNotifier {
     _resetTurnMemory();
     if (!hasApiKey) {
       _error = const AiConfigurationException(AiProblem.noService);
-      _notify();
-      return;
-    }
-    if (!canSendImageHistory ||
-        (!canAcceptImages() &&
-            _pendingGuidance.any((item) => item.attachments.isNotEmpty))) {
-      _error = const AiConfigurationException(AiProblem.imageUnsupported);
       _notify();
       return;
     }

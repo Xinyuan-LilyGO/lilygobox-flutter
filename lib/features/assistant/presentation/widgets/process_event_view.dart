@@ -285,15 +285,48 @@ class AiProcessEventView extends StatefulWidget {
 }
 
 class _AiProcessEventViewState extends State<AiProcessEventView> {
+  final _expandedNotifier = ValueNotifier<bool>(false);
+  late final InlineSpan _arrowSpan = WidgetSpan(
+    alignment: PlaceholderAlignment.middle,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(start: 4),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _expandedNotifier,
+        builder: (context, expanded, child) => AnimatedRotation(
+          turns: expanded ? .25 : 0,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          child: child,
+        ),
+        child: Builder(
+          builder: (context) => Icon(
+            Symbols.chevron_right_rounded,
+            size: 16,
+            color: IconTheme.of(context).color,
+          ),
+        ),
+      ),
+    ),
+  );
   bool _expanded = false;
   bool _hovered = false;
   bool _focused = false;
+
+  @override
+  void dispose() {
+    _expandedNotifier.dispose();
+    super.dispose();
+  }
 
   void _toggle() {
     final selection = context.findAncestorStateOfType<SelectionAreaState>();
     selection?.selectableRegion.clearSelection();
     selection?.selectableRegion.hideToolbar();
-    setState(() => _expanded = !_expanded);
+    setState(() {
+      _expanded = !_expanded;
+      _expandedNotifier.value = _expanded;
+    });
   }
 
   @override
@@ -428,9 +461,6 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200);
-    final arrowDuration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 150);
     final labelColor = failed
         ? Theme.of(context).colorScheme.error
         : hasDetails && (_hovered || _focused)
@@ -441,30 +471,16 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final titleView = InteractionDecoration.color(
       palette: theme,
       color: labelColor,
-      // 箭头参与文字排版，换行后紧跟末行，而不是占据独立的右侧列。
-      builder: (context, color) => Text.rich(
-        TextSpan(
-          text: title,
-          children: [
-            if (hasDetails)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 4),
-                  child: AnimatedRotation(
-                    turns: _expanded ? .25 : 0,
-                    duration: arrowDuration,
-                    child: Icon(
-                      Symbols.chevron_right_rounded,
-                      size: 16,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+      // 箭头参与文字排版，换行后紧跟末行，而不是占据独立的右侧列；复用同一 WidgetSpan 避免悬停改色时重排选区。
+      builder: (context, color) => IconTheme.merge(
+        data: IconThemeData(color: color),
+        child: Text.rich(
+          TextSpan(
+            text: title,
+            children: [if (hasDetails) _arrowSpan],
+          ),
+          style: TextStyle(color: color, fontSize: 12, height: 1.5),
         ),
-        style: TextStyle(color: color, fontSize: 12, height: 1.5),
       ),
     );
     final summary = Row(

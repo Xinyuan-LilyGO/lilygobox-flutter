@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show SelectionEdgeUpdateEvent;
+import 'package:flutter/rendering.dart'
+    show RenderBox, SelectionEdgeUpdateEvent, SelectionEventType, SelectionResult;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +31,7 @@ class ChatHistorySelection extends StatefulWidget {
 }
 
 class ChatHistorySelectionState extends State<ChatHistorySelection> {
+  final _selectionAreaKey = GlobalKey<SelectionAreaState>();
   bool _allSelected = false;
   bool hasSelection = false;
   int? _mousePointer;
@@ -127,6 +129,9 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
           if (event.buttons == kPrimaryMouseButton) _allSelected = false;
           if (event.kind == PointerDeviceKind.mouse &&
               event.buttons == kPrimaryMouseButton) {
+            if (!hasSelection) {
+              _selectionAreaKey.currentState?.selectableRegion.clearSelection();
+            }
             _mousePointer = event.pointer;
             _dragPosition = null;
           }
@@ -141,6 +146,7 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
           if (event.pointer == _mousePointer) _mousePointer = null;
         },
         child: SelectionArea(
+          key: _selectionAreaKey,
           focusNode: widget.focusNode,
           onSelectionChanged: (content) {
             final previous = hasSelection;
@@ -167,6 +173,68 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
 }
 
 String _joinMessages(List<String> contents) => contents.join('\n\n');
+
+/// 隔离嵌套滚动容器的横向越界判定，避免右侧气泡等窄滚动区在拖选下方文本时误返回 previous。
+class ScrollableSelectionGuard extends StatefulWidget {
+  const ScrollableSelectionGuard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ScrollableSelectionGuard> createState() =>
+      _ScrollableSelectionGuardState();
+}
+
+class _ScrollableSelectionGuardState extends State<ScrollableSelectionGuard> {
+  late final _delegate = _ScrollableSelectionGuardDelegate(
+    () => context.findRenderObject() as RenderBox?,
+  );
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer(delegate: _delegate, child: widget.child);
+}
+
+class _ScrollableSelectionGuardDelegate
+    extends StaticSelectionContainerDelegate {
+  _ScrollableSelectionGuardDelegate(this._box);
+
+  final RenderBox? Function() _box;
+
+  @override
+  SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    final box = _box();
+    if (box != null && box.attached && box.hasSize) {
+      final topLeft = box.localToGlobal(Offset.zero);
+      final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
+      final dy = event.globalPosition.dy;
+      if ((dy < topLeft.dy || dy > bottomRight.dy) &&
+          (event.globalPosition.dx < topLeft.dx ||
+              event.globalPosition.dx > bottomRight.dx)) {
+        final clampedX = event.globalPosition.dx
+            .clamp(topLeft.dx, bottomRight.dx)
+            .toDouble();
+        final adjusted = Offset(clampedX, dy);
+        event = event.type == SelectionEventType.endEdgeUpdate
+            ? SelectionEdgeUpdateEvent.forEnd(
+                globalPosition: adjusted,
+                granularity: event.granularity,
+              )
+            : SelectionEdgeUpdateEvent.forStart(
+                globalPosition: adjusted,
+                granularity: event.granularity,
+              );
+      }
+    }
+    return super.handleSelectionEdgeUpdate(event);
+  }
+}
 
 class _HistorySelectAllAction extends Action<SelectAllTextIntent> {
   _HistorySelectAllAction(this.onSelectAll);

@@ -1591,10 +1591,20 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
           }
         },
         onError: (_) {
-          if (identical(_audioSocket, socket)) _audioSocket = null;
+          if (identical(_audioSocket, socket)) {
+            _audioSocket = null;
+            if (_voiceUplink.hasListener && !_voiceUplink.isClosed) {
+              _voiceUplink.addError(StateError('audio_socket_closed'));
+            }
+          }
         },
         onDone: () {
-          if (identical(_audioSocket, socket)) _audioSocket = null;
+          if (identical(_audioSocket, socket)) {
+            _audioSocket = null;
+            if (_voiceUplink.hasListener && !_voiceUplink.isClosed) {
+              _voiceUplink.addError(StateError('audio_socket_closed'));
+            }
+          }
         },
       );
       return true;

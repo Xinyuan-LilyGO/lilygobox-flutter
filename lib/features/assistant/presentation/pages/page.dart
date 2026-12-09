@@ -107,6 +107,7 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _autoReadInitialized = false;
   bool _continuousStartPending = false;
   bool _continuousErrorBlocked = false;
+  bool _silentOfflineOnRestore = true;
   bool _wasContinuousMode = false;
   bool _wasPlaying = false;
   bool _inPlaybackCooldown = false;
@@ -615,9 +616,13 @@ class _AssistantPageState extends State<AssistantPage> {
       }
     }();
     if (!mounted) return;
+    final silentOffline = _silentOfflineOnRestore && error == .deviceOffline;
+    _silentOfflineOnRestore = false;
     if (error != null) {
       assistant.setSpeechContinuousState(paused: true, wakeActive: false);
-      setState(() => _continuousErrorBlocked = true);
+      if (!silentOffline) {
+        setState(() => _continuousErrorBlocked = true);
+      }
       showAppNotice(
         ScaffoldMessenger.of(context),
         speechErrorLabel(context.l10n, error),
@@ -665,14 +670,6 @@ class _AssistantPageState extends State<AssistantPage> {
     }
     if (!assistant.busy && !assistant.hasApiKey) {
       context.read<AppNavigationProvider>().openAiSettings();
-      return;
-    }
-    if ((_attachments.isNotEmpty && !assistant.canAcceptImages()) ||
-        !assistant.canSendImageHistory) {
-      showAppNotice(
-        ScaffoldMessenger.of(context),
-        context.l10n.aiImageUnsupported,
-      );
       return;
     }
     _input.clear();
@@ -1012,6 +1009,7 @@ class _AssistantPageState extends State<AssistantPage> {
     if (continuousMode != _wasContinuousMode) {
       _wasContinuousMode = continuousMode;
       _continuousErrorBlocked = false;
+      _silentOfflineOnRestore = true;
       if (!continuousMode) {
         _playbackCooldownTimer?.cancel();
         _inPlaybackCooldown = false;
@@ -1446,12 +1444,14 @@ class _AssistantPageState extends State<AssistantPage> {
         _inPlaybackCooldown = false;
         _wasPlaying = false;
         speech.stopConversation(_speechConversation, kind: .synthesis);
+        _silentOfflineOnRestore = false;
         setState(() => _continuousErrorBlocked = false);
         assistant.setSpeechContinuousState(paused: false, wakeActive: true);
         _resetWakeIdleTimer();
         return;
       }
       if (paused) {
+        _silentOfflineOnRestore = false;
         setState(() => _continuousErrorBlocked = false);
         assistant.setSpeechContinuousState(
           paused: false,
@@ -1539,12 +1539,14 @@ class _AssistantPageState extends State<AssistantPage> {
           _inPlaybackCooldown = false;
           _wasPlaying = false;
           speech.stopConversation(_speechConversation, kind: .synthesis);
+          _silentOfflineOnRestore = false;
           setState(() => _continuousErrorBlocked = false);
           assistant.setSpeechContinuousState(paused: false, wakeActive: true);
           _resetWakeIdleTimer();
           return;
         }
         if (paused) {
+          _silentOfflineOnRestore = false;
           setState(() => _continuousErrorBlocked = false);
           assistant.setSpeechContinuousState(
             paused: false,
@@ -2017,20 +2019,22 @@ class _MessageViewState extends State<_MessageView> {
                     data: ScrollbarTheme.of(context).copyWith(
                       crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
                     ),
-                    child: Scrollbar(
-                      controller: _ensureUserBubbleScrollController(),
-                      child: SingleChildScrollView(
-                        key: ValueKey('ai-user-bubble-scroll-${message.id}'),
+                    child: ScrollableSelectionGuard(
+                      child: Scrollbar(
                         controller: _ensureUserBubbleScrollController(),
-                        padding: EdgeInsets.only(
-                          left: horizontalPadding,
-                          right: _userBubbleHasOverflow
-                              ? 24.0
-                              : horizontalPadding,
+                        child: SingleChildScrollView(
+                          key: ValueKey('ai-user-bubble-scroll-${message.id}'),
+                          controller: _ensureUserBubbleScrollController(),
+                          padding: EdgeInsets.only(
+                            left: horizontalPadding,
+                            right: _userBubbleHasOverflow
+                                ? 24.0
+                                : horizontalPadding,
+                          ),
+                          child: ChatMessageBody.usesContentSegments(message)
+                              ? _windowBubbleContent(bubbleContent)
+                              : bubbleContent,
                         ),
-                        child: ChatMessageBody.usesContentSegments(message)
-                            ? _windowBubbleContent(bubbleContent)
-                            : bubbleContent,
                       ),
                     ),
                   ),
@@ -2190,6 +2194,20 @@ class _MessageViewState extends State<_MessageView> {
             alignment: Alignment.topCenter,
             child: FadeTransition(opacity: animation, child: child),
           ),
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              for (final child in previousChildren)
+                IgnorePointer(
+                  child: ExcludeFocus(
+                    child: ExcludeSemantics(
+                      child: SelectionContainer.disabled(child: child),
+                    ),
+                  ),
+                ),
+              ?currentChild,
+            ],
+          ),
           child: _detailsExpanded
               ? Padding(
                   key: const ValueKey('ai-response-details-expanded'),
@@ -2223,8 +2241,9 @@ class _MessageViewState extends State<_MessageView> {
                       if (events.isNotEmpty)
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 300),
-                          child: ProcessDetailsScrollView(
-                            active: !turnFinished,
+                          child: ScrollableSelectionGuard(
+                            child: ProcessDetailsScrollView(
+                              active: !turnFinished,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -2248,6 +2267,7 @@ class _MessageViewState extends State<_MessageView> {
                               ],
                             ),
                           ),
+                        ),
                         ),
                     ],
                   ),

@@ -39,6 +39,7 @@ import 'speech_package_fixture.dart';
 class _Microphone implements SpeechAudioInput {
   Completer<void> opened = Completer<void>();
   bool available = true;
+  SpeechFailure? failure;
   bool? lastEchoCancellation;
 
   @override
@@ -51,7 +52,7 @@ class _Microphone implements SpeechAudioInput {
     String? captureDeviceId,
     String? playbackDeviceId,
   }) async {
-    if (!available) throw const SpeechFailure(.microphone);
+    if (!available) throw failure ?? const SpeechFailure(.microphone);
     lastEchoCancellation = echoCancellation;
     started();
     if (!opened.isCompleted) opened.complete();
@@ -873,6 +874,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(assistant.speechWakeWords, ['小爱']);
     expect(assistant.speechContinuousRecognition, isTrue);
+    expect(assistant.speechContinuousPaused, isTrue);
+    expect(engine.continuousStarted.isCompleted, isFalse);
+    await tester.tap(mic);
+    await tester.pumpAndSettle();
     await waitFor(() => engine.continuousStarted.isCompleted);
     expect(speech.hasCapture, isTrue);
     expect(microphone.lastEchoCancellation, isFalse);
@@ -1103,6 +1108,8 @@ void main() {
           .withIdleTimeoutSeconds(0)
           .withAutoPlay(true),
     );
+    expect(assistant.speechContinuousPaused, isTrue);
+    assistant.setSpeechContinuousState(paused: false);
 
     await tester.pumpWidget(
       MultiProvider(
@@ -1353,6 +1360,106 @@ void main() {
       speech.stopPlayback(first);
       speech.stopPlayback(second);
       await Future.wait([listen1, listen2, play1, play2]);
+    },
+  );
+
+  testWidgets(
+    'restoring open continuous speech with an offline device pauses and shows an error notice',
+    (tester) async {
+      final theme = ThemeProvider();
+      final language = LanguageProvider();
+      final split = SplitViewProvider();
+      final shell = AppShellProvider();
+      final microphone = _Microphone()
+        ..available = false
+        ..failure = const SpeechFailure(.deviceOffline);
+      final speaker = _Speaker();
+      final engine = _Engine();
+      addTearDown(theme.dispose);
+      addTearDown(language.dispose);
+      addTearDown(split.dispose);
+      addTearDown(shell.dispose);
+
+      final scope = (await tester.runAsync(() async {
+        final scope = await createAssistantTestScope(
+          theme: theme,
+          language: language,
+          shell: shell,
+          splitView: split,
+        );
+        addTearDown(scope.dispose);
+        return scope;
+      }))!;
+
+      final speech = (await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp('speech-restore-');
+        addTearDown(() => root.delete(recursive: true));
+        final provider = SpeechProvider(
+          store: SpeechModelStore(
+            directory: Directory(path.join(root.path, 'store')),
+          ),
+          engine: engine,
+          input: microphone,
+          output: speaker,
+        );
+        addTearDown(provider.dispose);
+        await provider.load();
+        final recognitionSource = await speechArchiveFixture(
+          root,
+          SpeechModelFormat.bilingualZipformer.name,
+          SpeechModelFormat.bilingualZipformer,
+        );
+        expect(await provider.import(recognitionSource), isNull);
+        return provider;
+      }))!;
+
+      final assistant = scope.provider.forkForWorkspace();
+      addTearDown(assistant.dispose);
+      final workspace = AiWorkspaceProvider(assistant);
+      addTearDown(workspace.dispose);
+      await tester.runAsync(() => workspace.initialized);
+      final asr = speech.library.models.singleWhere(
+        (model) => model.kind == .recognition,
+      );
+
+      assistant.restoreWorkspaceConversation({
+        'messages': const <Object?>[],
+        'history': const <Object?>[],
+        'speechRecognitionId': asr.id,
+        'speechRecognitionHardwareId': 'lan:offline-box',
+        'speechContinuousRecognition': true,
+      });
+      expect(assistant.speechContinuousPaused, isFalse);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: theme),
+            ChangeNotifierProvider.value(value: language),
+            ChangeNotifierProvider.value(value: split),
+            ChangeNotifierProvider.value(value: shell),
+            ChangeNotifierProvider.value(value: assistant),
+            ChangeNotifierProvider.value(value: speech),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: AssistantPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 30 && !assistant.speechContinuousPaused; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pump();
+
+      expect(assistant.speechContinuousPaused, isTrue);
+      expect(speech.hasCapture, isFalse);
+      expect(find.byType(SnackBar), findsOneWidget);
     },
   );
 }

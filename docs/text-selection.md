@@ -37,3 +37,9 @@ AI Markdown 富文本使用一个 `SelectionArea` 包含所有段落，保留跨
 公共表单输入框、聊天输入框及聊天文本使用 `EmptyLineSelection` 补充空行的选区反馈。选区包含真实空行的换行符时，在该行起点绘制约 3–6 px 的窄高亮，颜色继承当前文本选区；取消选择或只选择普通文字时不显示。仍使用 `BoxWidthStyle.tight`，不把短行右侧铺满。末尾没有换行符的空白插入行不属于实际文本，不额外制造选区。
 
 此组件只补充绘制，不插入空格、零宽字符或其他占位符，不改动选区偏移、原文、复制内容、删除行为或 Markdown 结构。输入框通过编辑器绘制器跟随原有选择和滚动更新；只读段落依据实际选区绘制。新增同类文本容器应复用该组件，不用 `BoxWidthStyle.max` 或修改原文模拟空行反馈。
+
+## 嵌套滚动区与跨消息拖选
+
+Flutter 的 `_ScrollableSelectionContainerDelegate._inferPositionRelatedToOrigin` 在选区起点位于嵌套 `Scrollable` 外部时，若指针横向越界（`localPosition.dx < 0`）会优先返回 `Offset.zero`，导致位于右侧的窄滚动区（如带图片附件或超长正文的右对齐用户气泡）在用户拖选下方左侧 AI 文本时误返回 `SelectionResult.previous`，使外层 `SelectionArea` 的 `_initSelection` 提前中断。
+
+聊天页的用户气泡内层 `SingleChildScrollView` 与 `ProcessDetailsScrollView` 统一使用 `ScrollableSelectionGuard`（`lib/features/assistant/presentation/widgets/chat_history_selection.dart`）：当 `SelectionEdgeUpdateEvent` 位于滚动容器上下边界之外且横向越界时，将事件的 `dx` 钳位到容器水平范围内再交由 `StaticSelectionContainerDelegate` 处理，既防止上方右侧气泡截断下方左侧 AI 文本的拖选，也保留从上方跨气泡拖选到下方时对气泡内文字（含图片与文字组合消息）的正常选中。同时，`ChatHistorySelection` 在鼠标左键按下且当前无有效选区时会清理残留选区状态，AI 详情区 `AnimatedSwitcher` 的退场节点通过 `SelectionContainer.disabled` 隔离，避免影响后续拖选排序。

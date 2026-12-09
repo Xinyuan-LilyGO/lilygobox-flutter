@@ -104,8 +104,7 @@ extension AiWorkspaceDeviceTools on AiWorkspaceProvider {
   bool _canSendDeviceChat(AiAssistantProvider assistant) =>
       !assistant.busy &&
       assistant.canSendMessage &&
-      assistant.hasApiKey &&
-      assistant.canSendImageHistory;
+      assistant.hasApiKey;
 
   void _scheduleDeviceChat() {
     if (_disposed || _connectedDeviceConnections.isEmpty) return;

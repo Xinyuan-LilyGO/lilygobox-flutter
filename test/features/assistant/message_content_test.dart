@@ -18,6 +18,7 @@ import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/features/assistant/data/message_link_opener.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/chat_history_selection.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_message_list.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/task_navigation_scope.dart';
@@ -837,5 +838,107 @@ void main() {
       expect(find.byType(MarkdownBody), findsNothing);
       expect(tester.takeException(), isNull);
     },
+  );
+
+  testWidgets(
+    'mouse drag on left AI text below a narrow right scrollable bubble succeeds',
+    (tester) async {
+      final focus = FocusNode();
+      final selectionKey = GlobalKey<ChatHistorySelectionState>();
+      addTearDown(focus.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.windows),
+          localizationsDelegates: appLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 800,
+              height: 400,
+              child: ChatHistorySelection(
+                key: selectionKey,
+                focusNode: focus,
+                messages: const [],
+                hasUnloadedMessages: () => false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: SizedBox(
+                          width: 120,
+                          height: 100,
+                          child: ScrollableSelectionGuard(
+                            child: SingleChildScrollView(
+                              child: Text('Right bubble text'),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Left AI reply below right scrollable bubble'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final targetRect = tester.getRect(
+        find.text('Left AI reply below right scrollable bubble'),
+      );
+      final gesture = await tester.startGesture(
+        Offset(targetRect.left + 8, targetRect.center.dy),
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await tester.pump();
+      await gesture.moveTo(Offset(targetRect.left + 160, targetRect.center.dy));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+
+      expect(selectionKey.currentState?.hasSelection, isTrue);
+
+      // Dragging across the narrow right scrollable bubble from above to below
+      // should also include its inner text.
+      final region = tester.state<SelectableRegionState>(
+        find.byType(SelectableRegion),
+      );
+      region.clearSelection();
+      await tester.pump();
+
+      final above = Offset(targetRect.left + 8, 8);
+      final below = Offset(targetRect.left + 160, targetRect.bottom - 2);
+      final crossDrag = await tester.startGesture(
+        above,
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await tester.pump();
+      await crossDrag.moveTo(below);
+      await tester.pump();
+      await crossDrag.up();
+      await tester.pump();
+
+      expect(selectionKey.currentState?.hasSelection, isTrue);
+      final bubbleParagraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('Right bubble text'),
+          matching: find.byType(RichText),
+        ),
+      );
+      // ignore: invalid_use_of_visible_for_testing_member
+      expect(bubbleParagraph.selections, isNotEmpty);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );
 }
