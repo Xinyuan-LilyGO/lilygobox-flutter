@@ -1075,133 +1075,135 @@ class _SpeechReplyCardState extends State<SpeechReplyCard> {
       child: Padding(
         padding: const EdgeInsets.only(top: 10),
         child: DecoratedBox(
-        key: ValueKey('ai-voice-card-${message.id}'),
-        decoration: BoxDecoration(
-          color: theme.primary,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: (playing ? theme.basePrimary : theme.dividerColor)
-                .withValues(alpha: playing ? 0.65 : 0.45),
+          key: ValueKey('ai-voice-card-${message.id}'),
+          decoration: BoxDecoration(
+            color: theme.primary,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: (playing ? theme.basePrimary : theme.dividerColor)
+                  .withValues(alpha: playing ? 0.65 : 0.45),
+            ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            spacing: 10,
-            children: [
-              Icon(
-                Symbols.record_voice_over_rounded,
-                size: 16,
-                fill: 0,
-                color: accent,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 2,
-                  children: [
-                    Text(
-                      l10n.speechSpokenReply,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: accent,
-                      ),
-                    ),
-                    Text(
-                      spoken,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.45,
-                        color: theme.textColorPrimary,
-                      ),
-                    ),
-                  ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 10,
+              children: [
+                Icon(
+                  Symbols.record_voice_over_rounded,
+                  size: 16,
+                  fill: 0,
+                  color: accent,
                 ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  AppTooltip(
-                    message: copyLabel,
-                    child: Semantics(
-                      label: copyLabel,
-                      button: true,
-                      enabled: true,
-                      child: TitleBarIconButton(
-                        key: ValueKey('ai-voice-copy-${message.id}'),
-                        onPressed: () => unawaited(_copy(spoken)),
-                        isFocused: true,
-                        theme: theme,
-                        icon: _copied
-                            ? Symbols.check_rounded
-                            : Symbols.content_copy_rounded,
-                        size: 28,
-                        iconSize: 16,
-                        backgroundColor: Colors.transparent,
-                        surfaceColor: theme.primary,
-                        hoverColor: theme.interactionHoverColor(theme.primary),
-                        iconColor: theme.textColorSecondary,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        l10n.speechSpokenReply,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: accent,
+                        ),
+                      ),
+                      Text(
+                        spoken,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.45,
+                          color: theme.textColorPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    AppTooltip(
+                      message: copyLabel,
+                      child: Semantics(
+                        label: copyLabel,
+                        button: true,
+                        enabled: true,
+                        child: TitleBarIconButton(
+                          key: ValueKey('ai-voice-copy-${message.id}'),
+                          onPressed: () => unawaited(_copy(spoken)),
+                          isFocused: true,
+                          theme: theme,
+                          icon: _copied
+                              ? Symbols.check_rounded
+                              : Symbols.content_copy_rounded,
+                          size: 28,
+                          iconSize: 16,
+                          backgroundColor: Colors.transparent,
+                          surfaceColor: theme.primary,
+                          hoverColor: theme.interactionHoverColor(
+                            theme.primary,
+                          ),
+                          iconColor: theme.textColorSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                  AppTooltip(
-                    message: playing
-                        ? l10n.speechStopPlayback
-                        : l10n.speechPlayReply,
-                    child: Semantics(
-                      label: playing
+                    AppTooltip(
+                      message: playing
                           ? l10n.speechStopPlayback
                           : l10n.speechPlayReply,
-                      button: true,
-                      enabled: playing || enabled,
-                      child: MenuItemSurface(
-                        key: ValueKey('ai-voice-play-${message.id}'),
-                        theme: theme,
-                        surfaceColor: theme.primary,
-                        backgroundColor: playing
-                            ? theme.basePrimary
-                            : theme.primary,
-                        hoverColor: playing
-                            ? theme.hoverColorForBackground(theme.basePrimary)
-                            : null,
-                        borderRadius: BorderRadius.circular(14),
-                        onPressed: playing
-                            ? () => context
-                                  .read<SpeechProvider>()
-                                  .stopPlayback(owner)
-                            : enabled
-                            ? () => unawaited(
-                                _playSpeechText(context, owner, spoken),
-                              )
-                            : null,
-                        child: SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: Icon(
-                            playing
-                                ? Symbols.brand_awareness_rounded
-                                : Symbols.volume_up_rounded,
-                            fill: 0,
-                            size: 18,
-                            color: playing
-                                ? theme.materialColors.onPrimary
-                                : theme.textColorSecondary,
+                      child: Semantics(
+                        label: playing
+                            ? l10n.speechStopPlayback
+                            : l10n.speechPlayReply,
+                        button: true,
+                        enabled: playing || enabled,
+                        child: MenuItemSurface(
+                          key: ValueKey('ai-voice-play-${message.id}'),
+                          theme: theme,
+                          surfaceColor: theme.primary,
+                          backgroundColor: playing
+                              ? theme.basePrimary
+                              : theme.primary,
+                          hoverColor: playing
+                              ? theme.hoverColorForBackground(theme.basePrimary)
+                              : null,
+                          borderRadius: BorderRadius.circular(14),
+                          onPressed: playing
+                              ? () => context
+                                    .read<SpeechProvider>()
+                                    .stopPlayback(owner)
+                              : enabled
+                              ? () => unawaited(
+                                  _playSpeechText(context, owner, spoken),
+                                )
+                              : null,
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Icon(
+                              playing
+                                  ? Symbols.brand_awareness_rounded
+                                  : Symbols.volume_up_rounded,
+                              fill: 0,
+                              size: 18,
+                              color: playing
+                                  ? theme.materialColors.onPrimary
+                                  : theme.textColorSecondary,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }
@@ -1296,6 +1298,7 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
     return ChatCodeBlock(
       key: PageStorageKey('ai-message-code-$messageId-${_nextIndex++}'),
       text: code?.textContent ?? element.textContent,
+      omitFinalLineBreak: true,
       language: language,
       theme: theme,
     );

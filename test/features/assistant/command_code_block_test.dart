@@ -67,7 +67,7 @@ void main() {
       final textRect = tester.getRect(find.text('Write-Output hello'));
       expect(textRect.left - card.left, 12);
       expect(card.right - textRect.right, 12);
-      expect(card.bottom - textRect.bottom, 12);
+      expect(card.bottom - textRect.bottom, 20);
       expect(find.byType(SelectableText), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -149,13 +149,13 @@ void main() {
         expect(cardRect.right - (scrollbar.right - margin), 6);
         expect(cardRect.bottom - (scrollbar.bottom - margin), 6);
       }
-      expect(bodyRect.bottom - codeContentRect(tester).bottom, 6);
+      expect(bodyRect.bottom - codeContentRect(tester).bottom, 20);
       expect(bodyRect.right - codeContentRect(tester).right, 20);
       final before = tester.getRect(find.byKey(const ValueKey('ai-copy-code')));
       vertical.jumpTo(vertical.position.maxScrollExtent);
       horizontal.jumpTo(horizontal.position.maxScrollExtent);
       await tester.pumpAndSettle();
-      expect(bodyRect.bottom - codeContentRect(tester).bottom, 6);
+      expect(bodyRect.bottom - codeContentRect(tester).bottom, 20);
       expect(bodyRect.right - codeContentRect(tester).right, 20);
       expect(
         tester.getRect(find.byKey(const ValueKey('ai-copy-code'))),

@@ -37,6 +37,7 @@ void main() {
   late List<Map<String, dynamic>> requests;
   var toolName = 'write_file';
   var twoCalls = false;
+  bool Function()? shouldUseTool;
   int? reviewServiceStatus;
   String? reviewFinishReason;
   int? reviewOutputTokens;
@@ -53,6 +54,7 @@ void main() {
     awaiting = Completer<void>();
     requests = [];
     twoCalls = false;
+    shouldUseTool = null;
     reviewServiceStatus = null;
     reviewFinishReason = null;
     reviewOutputTokens = null;
@@ -92,8 +94,9 @@ void main() {
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }
-        final useTool =
-            requests.length == 1 || (twoCalls && requests.length == 2);
+        final useTool = shouldUseTool != null
+            ? shouldUseTool!()
+            : requests.length == 1 || (twoCalls && requests.length == 2);
         return http.Response(
           jsonEncode({
             'choices': [
@@ -1217,6 +1220,49 @@ void main() {
         scope.provider.messages.last.processingSteps.single.output,
       )['error_code'],
       'command_forbidden',
+    );
+  });
+
+  test('automatic mode exempts workspace read_file and list_directory', () async {
+    useAutomaticApproval();
+    final workspaceDir = Directory.current.path;
+    final pubspec = File('$workspaceDir${Platform.pathSeparator}pubspec.yaml');
+    toolName = 'read_file';
+    arguments = {'path': pubspec.path};
+    await scope.provider.sendMessage('Inspect project dependencies');
+    expect(requests, hasLength(2));
+    expect(
+      scope.provider.messages.last.processingSteps.single.succeeded,
+      isTrue,
+    );
+  });
+
+  test('automatic review receives recent prior user requests for follow-ups', () async {
+    useAutomaticApproval();
+    reviewReply = () async => 'ALLOW';
+    shouldUseTool = () => requests.length == 1 || requests.length == 4;
+    final target = File('${root.path}${Platform.pathSeparator}follow.txt');
+    await target.writeAsString('initial');
+    toolName = 'read_file';
+    arguments = {'path': target.path};
+    await scope.provider.sendMessage('Inspect ${target.path}');
+
+    await scope.provider.sendMessage('Continue with that file');
+    final reviewRequests = requests
+        .where(
+          (r) => (r['messages'] as List).first['content']
+              .toString()
+              .startsWith('Review one proposed tool operation.'),
+        )
+        .toList();
+    final latestReview =
+        jsonDecode((reviewRequests.last['messages'] as List).last['content']
+                as String)
+            as Map<String, dynamic>;
+    expect(latestReview['request'], 'Continue with that file');
+    expect(
+      latestReview['recent_user_requests'],
+      ['Inspect ${target.path}'],
     );
   });
 }

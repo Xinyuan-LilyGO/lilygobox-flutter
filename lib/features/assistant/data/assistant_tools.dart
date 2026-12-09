@@ -80,12 +80,15 @@ class AssistantTools {
     AiCommandAssessment assessment, {
     bool allowAllPermissions = false,
   }) {
+    final hardRisks = assessment.risks
+        .where((risk) => risk != AiCommandRisk.opaqueScript)
+        .toList();
     if (assessment.decision == AiCommandDecision.forbidden ||
-        (allowAllPermissions && assessment.risks.isNotEmpty)) {
+        (allowAllPermissions && hardRisks.isNotEmpty)) {
       throw AiCommandPolicyFailure(
         AiCommandPolicyProblem.forbidden,
         rules: assessment.rules,
-        risks: allowAllPermissions ? assessment.risks : const [],
+        risks: allowAllPermissions ? hardRisks : const [],
       );
     }
   }

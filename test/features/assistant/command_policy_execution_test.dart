@@ -108,7 +108,6 @@ void main() {
         ['git', 'clean', '-fd'],
         ['git', 'checkout', '--', marker.path],
         ['mkdir', '.git/hooks'],
-        ['python', '-c', 'print(1)'],
         if (Platform.isWindows) ...[
           ['powershell.exe', '-Command', 'Remove-Item -Force ${marker.path}'],
           ['cmd.exe', '/c', 'echo ready&del /f "${marker.path}"'],
@@ -142,6 +141,19 @@ void main() {
           );
           expect(await marker.readAsString(), 'keep');
         }
+      }
+      final opaqueScripts = <List<String>>[
+        ['python', '-c', 'print(1)'],
+        if (Platform.isWindows)
+          ['powershell.exe', '-NoProfile', '-Command', r'$p = 1; Write-Output $p'],
+      ];
+      for (final words in opaqueScripts) {
+        final tool = await tools.prepare('run_command', {
+          ...command('echo fixture'),
+          'executable': words.first,
+          'arguments': words.skip(1).toList(),
+        });
+        expect(await tools.requiredApprovals(tool, permissions), isEmpty);
       }
     },
   );

@@ -25,6 +25,7 @@ class ChatCodeBlock extends StatefulWidget {
     this.backgroundColor,
     this.maxBodyHeight,
     this.initialSoftWrap = false,
+    this.omitFinalLineBreak = false,
   });
   final String text;
   final String language;
@@ -38,6 +39,9 @@ class ChatCodeBlock extends StatefulWidget {
 
   /// 完整命令默认换行，普通 Markdown 保留原始行布局；用户可单独切换。
   final bool initialSoftWrap;
+
+  /// 隐藏 Markdown 代码围栏自带的末尾换行，复制时保留原文。
+  final bool omitFinalLineBreak;
 
   @override
   State<ChatCodeBlock> createState() => _ChatCodeBlockState();
@@ -55,6 +59,21 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
   double _measuredCodeWidth = 0;
   TextScaler? _widthTextScaler;
   TextDirection? _widthTextDirection;
+
+  String get _displayText {
+    final text = widget.text;
+    if (!widget.omitFinalLineBreak || !text.endsWith('\n')) return text;
+    final end = text.length - (text.endsWith('\r\n') ? 2 : 1);
+    return text.substring(0, end);
+  }
+
+  // 与竖向滚动条一样预留独立通道，换行前后保持底部留白一致。
+  double _bottomPadding() {
+    final base = 20.0;
+    if (!widget.omitFinalLineBreak || !widget.text.endsWith('\n')) return base;
+    final desired = 6.0 + MediaQuery.textScalerOf(context).scale(13) * 1.5 / 2;
+    return desired < base ? base : desired;
+  }
 
   Object? get _wrapStorageId =>
       widget.key is PageStorageKey ? ('ai-code-wrap', widget.key) : null;
@@ -89,7 +108,8 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
   @override
   void didUpdateWidget(ChatCodeBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.text != oldWidget.text) {
+    if (widget.text != oldWidget.text ||
+        widget.omitFinalLineBreak != oldWidget.omitFinalLineBreak) {
       _segments = null;
       if (!widget.text.startsWith(oldWidget.text)) _measuredCodeWidth = 0;
     }
@@ -226,9 +246,9 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
                     color: theme.textColorPrimary,
                   );
                   if (widget.maxBodyHeight == null &&
-                      widget.text.length >= 4096 &&
+                      _displayText.length >= 4096 &&
                       ChatContentScope.maybeOf(context) != null) {
-                    final segments = _segments ??= splitChatText(widget.text);
+                    final segments = _segments ??= splitChatText(_displayText);
                     if (segments.length > 1) {
                       return _segmentedBody(
                         style,
@@ -238,7 +258,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
                     }
                   }
                   final painter = TextPainter(
-                    text: TextSpan(text: widget.text, style: style),
+                    text: TextSpan(text: _displayText, style: style),
                     textDirection: Directionality.of(context),
                     textScaler: MediaQuery.textScalerOf(context),
                   )..layout();
@@ -268,7 +288,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
   ) {
     Widget body = ChatContentWindow(
       childCount: segments.length,
-      revision: widget.text.hashCode,
+      revision: _displayText.hashCode,
       storageId: ('chat-code-lines', widget.key ?? _fallbackStorageId),
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey('ai-code-lines-$index'),
@@ -285,7 +305,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     );
     if (_softWrap) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        padding: EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
         child: body,
       );
     }
@@ -294,7 +314,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       controller: _scroll,
       scrollDirection: Axis.horizontal,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+        padding: EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
         child: _MeasuredCodeWidth(
           minimumWidth: _measuredCodeWidth,
           onMeasured: (width) => _measuredCodeWidth = width,
@@ -328,7 +348,9 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
           behavior: const AppScrollBehavior(scrollbars: false),
           child: ClipRect(
             key: const ValueKey('ai-code-scroll-gutter'),
-            clipper: const _CodeBodyClipper(EdgeInsets.fromLTRB(12, 0, 12, 6)),
+            clipper: _CodeBodyClipper(
+              EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
+            ),
             child: body,
           ),
         ),
@@ -348,35 +370,39 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     bool horizontal;
     if (_softWrap) {
       final painter = TextPainter(
-        text: TextSpan(text: widget.text, style: style),
+        text: TextSpan(text: _displayText, style: style),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       )..layout(maxWidth: (maxWidth - 24).clamp(0, double.infinity));
-      vertical = maxHeight != null && painter.height + 12 > maxHeight;
+      vertical =
+          maxHeight != null &&
+          painter.height + _bottomPadding() > maxHeight;
       painter.dispose();
       horizontal = false;
     } else {
-      vertical = maxHeight != null && textHeight + 12 > maxHeight;
+      vertical =
+          maxHeight != null && textHeight + _bottomPadding() > maxHeight;
       horizontal = textWidth > maxWidth - 12 - (vertical ? 20 : 12);
       vertical =
-          maxHeight != null && textHeight + (horizontal ? 6 : 12) > maxHeight;
+          maxHeight != null &&
+          textHeight + _bottomPadding() > maxHeight;
       horizontal = textWidth > maxWidth - 12 - (vertical ? 20 : 12);
     }
     if (!vertical && !horizontal) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Text(widget.text, style: style),
+        padding: EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
+        child: Text(_displayText, style: style),
       );
     }
 
     final gutter = EdgeInsets.only(
       left: 12,
       right: vertical ? 20 : 12,
-      bottom: horizontal ? 6 : 12,
+      bottom: _bottomPadding(),
     );
     Widget body = Padding(
       padding: gutter,
-      child: Text(widget.text, style: style, softWrap: _softWrap),
+      child: Text(_displayText, style: style, softWrap: _softWrap),
     );
     if (horizontal) {
       body = SingleChildScrollView(

@@ -184,6 +184,27 @@ bool _within(String path, String root) {
       );
 }
 
+/// 检查路径是否位于当前工作目录或已配置的项目目录内（同时校验词法与规范路径）。
+Future<bool> isWithinAiWorkspace(
+  String path, {
+  Iterable<String> folders = const [],
+}) async {
+  try {
+    final target = await canonicalAiPath(path);
+    final lexicalTarget = _absolute(path);
+    final roots = <String>[Directory.current.path, ...folders];
+    for (final folder in roots) {
+      final lexicalRoot = _absolute(folder);
+      if (!_within(lexicalTarget, lexicalRoot)) continue;
+      final canonicalRoot = await canonicalAiPath(folder);
+      if (_within(target, canonicalRoot)) return true;
+    }
+  } catch (_) {
+    return false;
+  }
+  return false;
+}
+
 /// 新文件沿父目录解析；已有符号链接必须按实际目标检查。
 Future<String> canonicalAiPath(String path) async {
   if (path.trim().isEmpty || !File(path).isAbsolute) {
