@@ -209,6 +209,9 @@ enum AiProblem {
   request,
   contextCompaction,
   timeout,
+  connection,
+  streamInterrupted,
+  tls,
   imageUnsupported,
 }
 
@@ -272,9 +275,19 @@ enum AiResponseStatus {
 }
 
 class AiRequestRetry {
-  const AiRequestRetry(this.attempt, this.error);
+  const AiRequestRetry(this.attempt, this.error, {this.total, this.delay});
   final int attempt;
   final Object error;
+  final int? total;
+  final Duration? delay;
+
+  int remainingSeconds(Duration elapsedSinceRetry) {
+    final remaining = (delay ?? Duration.zero) - elapsedSinceRetry;
+    return remaining > Duration.zero
+        ? (remaining.inMicroseconds + Duration.microsecondsPerSecond - 1) ~/
+              Duration.microsecondsPerSecond
+        : 0;
+  }
 }
 
 enum AiProcessEventType { status, reasoning, action, retry }

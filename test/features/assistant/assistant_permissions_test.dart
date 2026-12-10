@@ -47,6 +47,13 @@ void main() {
     },
   );
 
+  test('write path protection covers configured sensitive directories', () {
+    expect(isProtectedAiWritePath('/work/.other-app/config'), isFalse);
+    for (final name in ['.git', '.ssh']) {
+      expect(isProtectedAiWritePath('/work/$name/config'), isTrue);
+    }
+  });
+
   test('command bypass resets when local commands are disabled', () {
     final enabled = AiPermissions(
       mode: AiApprovalMode.custom,

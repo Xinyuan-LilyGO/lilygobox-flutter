@@ -4,7 +4,7 @@ import 'dart:io';
 String get aiCommandDisplayLanguage =>
     Platform.isWindows ? 'powershell' : 'shell';
 
-/// 参照 Codex 对参数逐项引用；只用于展示，不参与进程启动或重新解析。
+/// 对参数逐项引用；只用于展示，不参与进程启动或重新解析。
 /// Windows 使用 PowerShell 的单引号规则，其他平台使用 POSIX shell 规则。
 /// 保留 shell 包装、全部参数和脚本换行，便于核对实际请求。
 String formatAiCommand(Map<String, Object?> arguments, {bool? windows}) {

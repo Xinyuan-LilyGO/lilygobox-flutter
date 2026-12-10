@@ -472,6 +472,9 @@ class AiAssistantProvider extends ChangeNotifier {
   bool Function()? workspaceTurnAllowed;
   VoidCallback? onWorkspaceStopped;
   VoidCallback? onWorkspaceHumanMessage;
+  VoidCallback? onWorkspaceConversationCleared;
+  void Function(AiMessage reply, String input, AiServiceConfiguration config,
+      String key)? onWorkspaceDialogueCompleted;
 
   final AppPreferences _preferences;
   AppPreferences get workspacePreferences => _preferences;
@@ -1446,10 +1449,17 @@ class AiAssistantProvider extends ChangeNotifier {
     var currentStatus = AiResponseStatus.connecting;
     var batchIndex = 0;
     var batchTotal = 0;
-    void update({AiResponseStatus? status, AiRequestRetry? retry, bool force = false}) {
+    void update({
+      AiResponseStatus? status,
+      AiRequestRetry? retry,
+      Duration? headerWait,
+      int? headerRetryAttempt,
+      bool force = false,
+    }) {
       if (_disposed || abort.isCompleted) return;
-      if (!force && status != null && currentStatus == status && retry == null)
+      if (!force && status != null && currentStatus == status && retry == null) {
         return;
+      }
       if (status != null) currentStatus = status;
       final duration = elapsed();
       final event = status == null
@@ -1463,7 +1473,16 @@ class AiAssistantProvider extends ChangeNotifier {
               status: status,
               retry: retry,
               toolName: inline ? 'compact_context' : null,
-              toolArguments: {if (inline) 'trigger': trigger, if (batchIndex > 0) 'batchIndex': batchIndex, if (batchTotal > 0) 'batchTotal': batchTotal},
+              toolArguments: {
+                if (inline) 'trigger': trigger,
+                if (batchIndex > 0) 'batchIndex': batchIndex,
+                if (batchTotal > 0) 'batchTotal': batchTotal,
+                if (headerWait != null) ...{
+                  'headerWaitSeconds': headerWait.inSeconds,
+                  'headerRetryAttempt': headerRetryAttempt,
+                  'headerRetryTotal': ChatCompletionClient.maxRetries,
+                },
+              },
             );
       if (inline) {
         if (event != null) {
@@ -1508,10 +1527,18 @@ class AiAssistantProvider extends ChangeNotifier {
                 batchTotal = total;
                 update(status: AiResponseStatus.connecting, force: true);
               },
-              onStatus: (status) => update(status: status),
-              onRetry: (attempt, error) => update(
+              onStatus: (status) {
+                if (status != AiResponseStatus.connecting) update(status: status);
+              },
+              onHeaderWait: (duration, attempt) => update(
+                status: AiResponseStatus.connecting,
+                headerWait: duration,
+                headerRetryAttempt: attempt,
+                force: true,
+              ),
+              onRetry: (retry) => update(
                 status: AiResponseStatus.retrying,
-                retry: AiRequestRetry(attempt, error),
+                retry: retry,
               ),
             )
             .then(
@@ -1732,7 +1759,8 @@ class AiAssistantProvider extends ChangeNotifier {
     required bool requiresSavings,
     required void Function(AiResponseStatus) onStatus,
     required void Function(int, int) onBatch,
-    required void Function(int, Object) onRetry,
+    required void Function(AiRequestRetry) onRetry,
+    required void Function(Duration?, int) onHeaderWait,
   }) async {
     final turnAbort = _abortRequest;
     bool cancelled() =>
@@ -1769,6 +1797,7 @@ class AiAssistantProvider extends ChangeNotifier {
             abortTrigger: abortTrigger,
             onStatus: onStatus,
             onRetry: onRetry,
+            onHeaderWait: onHeaderWait,
           );
           if (cancelled()) return AiContextCompactionOutcome.cancelled;
           final text = completion.text.trim();
@@ -1801,7 +1830,7 @@ class AiAssistantProvider extends ChangeNotifier {
             throw failure;
           }
           retryLimit = outputLimit * 2;
-          onRetry(1, failure);
+          onRetry(AiRequestRetry(1, failure, total: 1, delay: Duration.zero));
         }
       }
       if (cancelled()) return AiContextCompactionOutcome.cancelled;
@@ -2031,7 +2060,7 @@ class AiAssistantProvider extends ChangeNotifier {
       authorizationIsCurrent: authorizationIsCurrent,
     );
     if (failure == null &&
-        (_pendingSteerOrStop ||
+        (_stopRequested ||
             _disposed ||
             !authorizationIsCurrent() ||
             _permissions.mode != AiApprovalMode.automatic ||
@@ -2056,7 +2085,7 @@ class AiAssistantProvider extends ChangeNotifier {
     required AiModelSelection? selection,
     required bool Function() authorizationIsCurrent,
   }) async {
-    if (_pendingSteerOrStop || _disposed) {
+    if (_stopRequested || _disposed) {
       return const _AutomaticApprovalFailure.cancelled();
     }
     final path = prepared?.target;
@@ -2153,7 +2182,7 @@ class AiAssistantProvider extends ChangeNotifier {
     _approvalReviewAbort = abort;
     bool cancelled() =>
         abort.isCompleted ||
-        _pendingSteerOrStop ||
+        _stopRequested ||
         _disposed ||
         !authorizationIsCurrent() ||
         _permissions.mode != AiApprovalMode.automatic ||
@@ -2569,8 +2598,12 @@ class AiAssistantProvider extends ChangeNotifier {
   final Set<Completer<void>> _taskTitleRequests = {};
 
   /// 独立命名请求不写入任务对话，也不提供任何执行工具。
-  Future<String?> suggestTaskTitle(String task) async {
-    final key = _apiKeyForSelectedService;
+  Future<String?> suggestTaskTitle(
+    String task, {
+    AiServiceConfiguration? namingConfiguration,
+    String? namingKey,
+  }) async {
+    final key = namingKey ?? _apiKeyForSelectedService;
     if (_disposed || key == null || key.isEmpty) return null;
     final client = _client.fork();
     final abort = Completer<void>();
@@ -2578,7 +2611,7 @@ class AiAssistantProvider extends ChangeNotifier {
     try {
       final result = await client
           .complete(
-            configuration: configuration,
+            configuration: namingConfiguration ?? configuration,
             apiKey: key,
             messages: [
               {
@@ -2814,6 +2847,21 @@ class AiAssistantProvider extends ChangeNotifier {
       _notify();
       return;
     }
+    // Validate both new attachments and queued input before changing state.
+    // During a turn canAcceptImages uses the running model's snapshot.
+    AiMessage? queuedInput;
+    if (!_busy && text.isEmpty && attachments.isEmpty) {
+      final index = queuedMessageId == null
+          ? (_pendingGuidance.isEmpty ? -1 : 0)
+          : _pendingGuidance.indexWhere((message) => message.id == queuedMessageId);
+      if (index >= 0) queuedInput = _pendingGuidance[index];
+    }
+    if ((attachments.isNotEmpty || (queuedInput?.attachments.isNotEmpty ?? false)) &&
+        !canAcceptImages()) {
+      _error = const AiConfigurationException(AiProblem.imageUnsupported);
+      _notify();
+      return;
+    }
     _error = null;
     if (sourceAgentId == null) _manuallyPaused = false;
     if (sourceAgentId != null && steer && _manuallyPaused) {
@@ -3037,6 +3085,8 @@ class AiAssistantProvider extends ChangeNotifier {
   void clearConversation() {
     if (_busy) return;
     _resetConversation(resetPermissions: true);
+    _cancelTaskNaming();
+    onWorkspaceConversationCleared?.call();
     _roleplayBinding = _roleplayBinding?.withStory(active: false);
     _notify();
   }
@@ -3141,7 +3191,6 @@ class AiAssistantProvider extends ChangeNotifier {
     }
     _pendingTurnSteerId = id;
     _cancelPendingManualCompaction();
-    _cancelApprovalReview();
     if (_summaryAbort case final abort? when !abort.isCompleted) {
       abort.complete();
     }
@@ -3607,20 +3656,33 @@ class AiAssistantProvider extends ChangeNotifier {
               _stopRequested ||
               modelAbort.isCompleted ||
               status == AiResponseStatus.preparingTools ||
+              status == AiResponseStatus.connecting ||
               _activeStatus == status) {
             return;
           }
-          _recordStatus(
-            status == AiResponseStatus.connecting && requestNumber > 1
-                ? AiResponseStatus.awaitingReply
-                : status,
-          );
+          _recordStatus(status);
         },
-        onRetry: (attempt, error) {
+        onHeaderWait: (duration, attempt) {
+          if (_disposed || _stopRequested || modelAbort.isCompleted) return;
+          _activeStatus = requestNumber > 1
+              ? AiResponseStatus.awaitingReply
+              : AiResponseStatus.connecting;
+          _appendStatusEvent(
+            _activeStatus,
+            toolArguments: duration == null
+                ? null
+                : {
+                    'headerWaitSeconds': duration.inSeconds,
+                    'headerRetryAttempt': attempt,
+                    'headerRetryTotal': ChatCompletionClient.maxRetries,
+                  },
+          );
+          _refreshElapsed();
+        },
+        onRetry: (retry) {
           if (_disposed || _stopRequested || modelAbort.isCompleted) {
             return;
           }
-          final retry = AiRequestRetry(attempt, error);
           _activeRetries.add(retry);
           _flushActiveReasoning();
           _discardActiveReasoning();
@@ -4106,6 +4168,8 @@ class AiAssistantProvider extends ChangeNotifier {
       if (_stopRequested || modelAbort.isCompleted) {
         appendStreamedHistory();
         _flushStreamNotify();
+      } else {
+        renderStreamedContent();
       }
       if (_activeMessageId case final id?) {
         final index = _messages.indexWhere((message) => message.id == id);
@@ -4267,6 +4331,15 @@ class AiAssistantProvider extends ChangeNotifier {
     _discardActiveReasoning();
     // 即使尚未收到正文，也保留停止轮次的用时及全部状态、思考和操作记录。
     _stoppedMessageId = _stopRequested && !_disposed ? _activeMessageId : null;
+    final key = _activeApiKey;
+    final reply = finishedIndex < 0 ? null : _messages[finishedIndex];
+    final input = _messages.lastIndexWhere((message) => message.role == 'user');
+    final dialogueCompleted = !_disposed &&
+        _activeStatus == AiResponseStatus.completed &&
+        reply != null && input >= 0 && input < finishedIndex &&
+        _messages.getRange(input + 1, finishedIndex + 1).any((message) =>
+          message.role == 'assistant' &&
+          (message.content.trim().isNotEmpty || message.processingSteps.isNotEmpty));
     _activeMessageId = null;
     _clearStreamedContext();
     _activeConfiguration = null;
@@ -4277,6 +4350,37 @@ class AiAssistantProvider extends ChangeNotifier {
     _pendingTurnSteerId = null;
     _streamNotifyTimer?.cancel();
     _streamNotifyTimer = null;
+    if (dialogueCompleted && configuration != null && key != null) {
+      final user = _messages[input];
+      onWorkspaceDialogueCompleted?.call(reply, user.content, configuration, key);
+    }
+    _notify();
+  }
+
+  void recordFirstNaming(String replyId, String operationId, Duration duration, {
+    required bool started,
+    String? title,
+  }) {
+    if (_disposed) return;
+    final index = _messages.indexWhere((message) => message.id == replyId);
+    if (index < 0) return;
+    final reply = _messages[index];
+    final step = started ? null : AiProcessingStep(
+      name: 'first_auto_name', arguments: const {}, succeeded: title != null,
+      output: title ?? '',
+    );
+    _messages[index] = reply.copyWith(
+      processEvents: [
+        ...reply.processEvents,
+        AiProcessEvent(
+          type: started ? AiProcessEventType.status : AiProcessEventType.action,
+          status: started ? AiResponseStatus.executingTools : null,
+          toolName: 'first_auto_name', operationId: operationId,
+          elapsed: (reply.elapsed ?? Duration.zero) + duration, action: step,
+        ),
+      ],
+      processingSteps: [...reply.processingSteps, ?step],
+    );
     _notify();
   }
 

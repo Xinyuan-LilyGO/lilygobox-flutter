@@ -257,6 +257,6 @@ Future<String> canonicalAiPath(String path) async {
 bool isProtectedAiWritePath(String path) {
   final segments = path.replaceAll('\\', '/').toLowerCase().split('/');
   return segments.any(
-    const {'.git', '.codex', '.agents', '.aws', '.ssh'}.contains,
+    const {'.git', '.ssh'}.contains,
   );
 }

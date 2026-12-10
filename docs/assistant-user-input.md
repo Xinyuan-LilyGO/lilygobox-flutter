@@ -6,7 +6,7 @@
 
 每次包含 1–3 个问题。每题有唯一的 `id`、简短标签 `header`、完整问题 `question`，以及 2–3 个带名称和说明的选项。推荐项由模型放在第一项；界面不预选，不代替用户回答。用户可以选择一个选项、输入自己的答案，或为所选项补充说明。所有问题均有答案后才可提交。
 
-返回结构与 Codex 的答案映射保持一致：
+返回结构如下：
 
 ```json
 {
@@ -18,8 +18,6 @@
 ```
 
 答案按问题 ID 回传，关联本次工具调用的 ID，再由模型继续回复。取消返回 `cancelled: true` 和空答案。提问卡片右上角从 30 秒倒计时；点击卡片任意位置或用键盘聚焦内部控件会取消本次倒计时，不自动选项或提交。切换页面不暂停或重置倒计时。到期自动取消本次提问并额外返回 `timed_out: true`，不提交部分答案。无效问题结构不创建卡片，将工具错误回传模型。提问不授予文件、网络或命令权限，也不能代替请求批准。
-
-参考本地 Codex：`codex-rs/core/src/tools/handlers/request_user_input_spec.rs`（工具格式）、`request_user_input.rs`（处理器）、`codex-rs/protocol/src/request_user_input.rs`（问题与答案结构）、`codex-rs/core/src/session/mod.rs`（等待及继续执行）。这里复用交互协议，不照搬 Codex 的计划模式限制。
 
 ## 显示位置与公共风格
 
@@ -35,7 +33,7 @@
 
 ## 思考与正文分离
 
-优先遵循 API 的结构化 reasoning 字段及 Responses reasoning 事件，将思考写入现有“模型思考”，正文写入聊天回复。Codex 的 `codex-rs/codex-api/src/sse/responses.rs` 也以事件类型区分两者。
+优先遵循 API 的结构化 reasoning 字段及 Responses reasoning 事件，将思考写入现有“模型思考”，正文写入聊天回复。
 
 部分兼容接口会将 `<thinking>…</thinking>` 或 `<think>…</think>` 放进正文开头。客户端额外做流式兼容：支持标签跨增量分片，仅将开头的思考块转入思考通道，流式显示与最终回复使用一致结果。普通正文中途的标签、代码围栏示例及其他 XML 保持原样；未闭合的思考块继续视为思考。此兼容不针对特定模型名称，也不修改系统提示词。Responses 的原始输出项仍供后续协议延续使用，包括加密 reasoning，不作为界面正文渲染。
 

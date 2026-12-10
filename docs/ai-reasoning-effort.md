@@ -26,7 +26,7 @@
 
 界面、默认强度、持久化校验和请求参数编码共用这一个入口。识别不改写实际模型 ID，发送请求和保存配置时保留完整名称；不将不同前缀的模型合并。新增能力仍需核实支持档位，不能从名称推导新档位。第三方别名可能不对应真实型号或限制参数，实际兼容性取决于服务端。
 
-模型选择器的按钮、列表和强度面板标题共用 16px 图标位置。可识别的 GPT、OpenAI、o 系列及 Codex 模型显示居中的 14px OpenAI 标志，随界面前景色切换；DeepSeek 标志平时保留 `#4D6BFE` 品牌蓝，鼠标悬停在可点击的模型项时随高亮前景变白；其他模型仍显示默认点阵图标。默认字号下模型项统一为 28px 高，放大文字时行高统一增长，不受图标或选中状态影响。品牌识别不影响能力判断。标志来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，MIT 许可证随资源保留。
+模型选择器的按钮、列表和强度面板标题共用 16px 图标位置。可识别的 GPT、OpenAI、o 系列模型显示居中的 14px OpenAI 标志，随界面前景色切换；DeepSeek 标志平时保留 `#4D6BFE` 品牌蓝，鼠标悬停在可点击的模型项时随高亮前景变白；其他模型仍显示默认点阵图标。默认字号下模型项统一为 28px 高，放大文字时行高统一增长，不受图标或选中状态影响。品牌识别不影响能力判断。标志来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，MIT 许可证随资源保留。
 
 ## 请求参数
 
@@ -47,7 +47,6 @@
 
 - [OpenAI 模型目录](https://developers.openai.com/api/docs/models)、[GPT-6.2 迁移指南](https://developers.openai.com/api/docs/guides/latest-model) 和 [reasoning 文档](https://developers.openai.com/api/docs/guides/reasoning/)：模型档位、工具调用协议与请求参数。
 - [DeepSeek thinking mode 文档](https://api-docs.deepseek.com/guides/thinking_mode)：思考开关、有效强度和 Responses 映射。
-- 用户提供的 Codex 仓库 `codex-rs/models-manager/models.json` 与 `codex-rs/protocol/src/openai_models.rs`：按模型声明可用档位，避免全局使用同一组强度选项。
 
 回归验证覆盖两种协议参数、未指定参数省略、不支持等级过滤、按服务及模型隔离、保存恢复与失败回滚、生成中的配置快照，处理记录的强度快照，以及明暗主题和中英文窄窗口下的面板布局。
 

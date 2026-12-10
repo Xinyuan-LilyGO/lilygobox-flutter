@@ -16,6 +16,13 @@ void main() {
   AiCommandPolicy policy(List<Map<String, Object?>> rules) =>
       AiCommandPolicy.fromJson({'version': 1, 'rules': rules});
 
+  test('metadata command risk only covers configured protected directories', () {
+    expect(assess(['echo', '.other-app/config']).risks, isNot(contains(AiCommandRisk.protectedMetadata)));
+    for (final name in ['.git', '.ssh']) {
+      expect(assess(['echo', '$name/config']).risks, contains(AiCommandRisk.protectedMetadata));
+    }
+  });
+
   for (final words in <List<String>>[
     ['git', 'status'],
     ['git', 'diff'],

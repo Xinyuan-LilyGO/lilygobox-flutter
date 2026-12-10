@@ -222,6 +222,9 @@ void main() {
         for (final entry in requestGates.entries) {
           if (request.body.contains(entry.key)) await entry.value.future;
         }
+        if (request.body.contains('Fixture terminal failure')) {
+          return http.Response('{"error":{"message":"Fixture failure"}}', 401);
+        }
         final tool = nextTool;
         nextTool = null;
         return http.Response(
@@ -934,6 +937,88 @@ void main() {
       await finish(tester);
     },
   );
+
+  for (final failed in [false, true]) {
+    testWidgets('task result lamp clears on opening (failed=$failed)', (tester) async {
+      final session = (await tester.runAsync(
+        () => workspaces.create(
+          title: 'Result lamp', task: 'Observe result', startImmediately: false,
+        ),
+      ))!;
+      session.assistant.autoSaveMemory = false;
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final lamp = find.byKey(ValueKey('topology-status-lamp-${session.id}'));
+      expect(lamp, findsNothing);
+      final input = failed ? 'Fixture terminal failure' : 'Fixture terminal success';
+      final gate = requestGates[input] = Completer<void>();
+      late Future<void> running;
+      await tester.runAsync(() async {
+        running = session.assistant.sendMessage(input);
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+      Color? lampColor() => (tester.widget<DecoratedBox>(lamp).decoration as BoxDecoration).color;
+      expect(lampColor(), theme.themeData.basePrimary);
+      await tester.runAsync(() async {
+        gate.complete();
+        await running.timeout(const Duration(seconds: 5));
+      });
+      await tester.pumpAndSettle();
+      expect(lampColor(), failed
+          ? Theme.of(tester.element(lamp)).colorScheme.error
+          : theme.themeData.taskSuccessIndicatorColor);
+      await tester.tap(find.byKey(ValueKey('topology-open-${session.id}')));
+      await tester.pumpAndSettle();
+      expect(session.unreadTurnResult, isNull);
+      requestGates.remove(input);
+      final visibleTurn = session.assistant.sendMessage(input);
+      for (var i = 0; i < 100 && session.busy; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(session.busy, isFalse);
+      await visibleTurn;
+      await tester.pumpAndSettle();
+      expect(session.unreadTurnResult, isNull);
+      await tester.tap(find.byKey(const ValueKey('topology-back')));
+      await tester.pumpAndSettle();
+      expect(lamp, findsNothing);
+      expect(find.text(failed ? '处理失败' : '已完成'), findsWidgets);
+      await finish(tester);
+    });
+  }
+
+  testWidgets('failed task card uses the theme error color', (tester) async {
+    final session = (await tester.runAsync(
+      () => workspaces.create(
+        title: 'Failed task',
+        task: 'Observe failure',
+        startImmediately: false,
+      ),
+    ))!;
+    session.assistant.restoreWorkspaceConversation({
+      'history': [],
+      'messages': [
+        ConversationCodec.message(AiMessage(
+          id: 'failed',
+          role: 'assistant',
+          content: '',
+          status: AiResponseStatus.failed,
+          finishedAt: DateTime(2026),
+        )),
+      ],
+    });
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final label = find.descendant(
+      of: find.byKey(ValueKey('topology-node-${session.id}')),
+      matching: find.text('处理失败'),
+    );
+    final color = Theme.of(tester.element(label)).colorScheme.error;
+    expect(tester.widget<Text>(label).style?.color, color);
+    await finish(tester);
+  });
 
   for (final automatic in [false, true]) {
     final trigger = automatic ? 'automatic' : 'manual';
@@ -6200,6 +6285,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('topology-context-rename')));
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('topology-rename-input'));
+      final autoNaming = find.byKey(
+        const ValueKey('topology-rename-first-auto-name'),
+      );
+      await tester.tap(autoNaming);
+      await tester.pumpAndSettle();
+      expect(input, findsOneWidget);
       await tester.enterText(input, '   ');
       await tester.pump();
       expect(
@@ -6237,6 +6328,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Updated\ntitle'), findsWidgets);
       expect(find.byKey(const ValueKey('ai-message-input')), findsOneWidget);
+      expect(root.firstAutoName, isTrue);
       await finish(tester);
     },
   );
@@ -9474,6 +9566,11 @@ void main() {
       expect(workspaces.sessions, isEmpty);
       await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
       await tick(tester);
+      final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+      expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
+      await tester.ensureVisible(autoNaming);
+      await tester.tap(autoNaming);
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('topology-title-input')),
         findsOneWidget,
@@ -9740,7 +9837,30 @@ void main() {
     final l10n = AppLocalizations.of(
       tester.element(find.byType(TaskTopologyPage)),
     );
-    expect(find.text(l10n.aiTopologyNameOptional), findsOneWidget);
+    expect(find.text(l10n.aiTopologyFirstAutoName), findsOneWidget);
+    final titleInput = find.byKey(const ValueKey('topology-title-input'));
+    final autoNaming = find.byKey(
+      const ValueKey('topology-create-first-auto-name'),
+    );
+    final confirm = find.byKey(const ValueKey('topology-create-confirm'));
+    bool canCreate() =>
+        tester.widget<AppActionButton>(confirm).onPressed != null;
+    expect(titleInput, findsNothing);
+    await tester.tap(autoNaming);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.aiWorkspaceTaskTitle), findsOneWidget);
+    expect(titleInput, findsOneWidget);
+    expect(canCreate(), isFalse);
+    await tester.enterText(titleInput, '   ');
+    await tester.pump();
+    expect(canCreate(), isFalse);
+    await tester.enterText(titleInput, 'Manual name');
+    await tester.pump();
+    expect(canCreate(), isTrue);
+    await tester.tap(autoNaming);
+    await tester.pumpAndSettle();
+    expect(titleInput, findsNothing);
+    expect(canCreate(), isTrue);
     await tester.enterText(
       find.byKey(const ValueKey('topology-task-input')),
       'Inspect this project',
@@ -9757,6 +9877,7 @@ void main() {
     expect(workspaces.sessions, hasLength(1));
     expect(workspaces.sessions.single.title, isNotEmpty);
     expect(workspaces.sessions.single.task, 'Inspect this project');
+    expect(workspaces.sessions.single.firstAutoName, isTrue);
     expect(find.byKey(const ValueKey('ai-message-input')), findsOneWidget);
     await finish(tester);
   });
@@ -9811,6 +9932,11 @@ void main() {
           const ValueKey('ai-permissions-button'),
         );
         final l10n = AppLocalizations.of(tester.element(modelButton));
+        final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+        expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
+        await tester.ensureVisible(autoNaming);
+        await tester.tap(autoNaming);
+        await tester.pumpAndSettle();
         final formRight = tester
             .getRect(find.byKey(const ValueKey('topology-title-input')))
             .right;
@@ -9934,6 +10060,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(scope.provider.selectedModel, originalModel);
+        await tester.ensureVisible(find.byKey(const ValueKey('topology-title-input')));
         await tester.tap(find.byKey(const ValueKey('topology-title-input')));
         await tester.pumpAndSettle();
         await tester.drag(
@@ -9967,6 +10094,7 @@ void main() {
           ),
           findsOneWidget,
         );
+        await tester.ensureVisible(find.byKey(const ValueKey('topology-title-input')));
         await tester.tap(find.byKey(const ValueKey('topology-title-input')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('ai-permissions-button')));
@@ -10075,6 +10203,11 @@ void main() {
       final original = scope.provider.reasoningEffort;
       await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
       await tick(tester);
+      final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+      expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
+      await tester.ensureVisible(autoNaming);
+      await tester.tap(autoNaming);
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('topology-title-input')),
         'Custom effort',
@@ -10196,13 +10329,7 @@ void main() {
       await tick(tester);
       final modelSelector = find.byKey(const ValueKey('topology-model-select'));
       final inheritedModel = child.assistant.selectedModel!;
-      expect(
-        find.descendant(
-          of: modelSelector,
-          matching: find.textContaining(inheritedModel),
-        ),
-        findsOneWidget,
-      );
+      await tester.ensureVisible(modelSelector);
       await tester.tap(modelSelector);
       await tester.pumpAndSettle();
       final models = find.byKey(const ValueKey('ai-reasoning-models'));
@@ -10216,8 +10343,14 @@ void main() {
           'ai-model-${child.assistant.selectedService!.id}-$inheritedModel',
         ),
       );
-      expect(tester.widget<MenuItemSurface>(inheritedRow).isSelected, isTrue);
+      // 未显式选择时，提交仍使用父智能体模型。
+      expect(tester.widget<MenuItemSurface>(inheritedRow).isSelected, isFalse);
       await tester.tap(modelSelector);
+      await tester.pumpAndSettle();
+      final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+      expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
+      await tester.ensureVisible(autoNaming);
+      await tester.tap(autoNaming);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('topology-title-input')),

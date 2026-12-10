@@ -414,7 +414,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiSetupAction => 'Configure AI service';
 
   @override
-  String get aiAssistantThinking => 'Thinking…';
+  String get aiAssistantThinking => 'Thinking';
 
   @override
   String get aiConnecting => 'Connecting';
@@ -649,9 +649,30 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String aiRetryingRequest(int attempt, int total) {
-    return 'Retrying model request ($attempt/$total)';
+  String get aiRetryingRequest => 'Retrying model request';
+
+  @override
+  String get aiModelConnectionInterrupted =>
+      'The connection to the model service was interrupted. Check your network or try again later.';
+
+  @override
+  String aiRetryCountdown(int seconds, int attempt, int total) {
+    return 'Retrying in ${seconds}s ($attempt/$total)';
   }
+
+  @override
+  String aiWaitingForModelHeaders(int seconds, int attempt, int total) {
+    return 'Model request retry ($attempt/$total) · ${seconds}s remaining';
+  }
+
+  @override
+  String aiRetryAttempt(int attempt, int total) {
+    return 'Model request retry ($attempt/$total)';
+  }
+
+  @override
+  String get aiModelStreamInterrupted =>
+      'The model response stream ended unexpectedly.';
 
   @override
   String aiStatusElapsed(String status, String duration) {
@@ -670,7 +691,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aiThinkingElapsed(String duration) {
-    return 'Thinking… $duration';
+    return 'Thinking $duration';
   }
 
   @override
@@ -3131,14 +3152,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Identify this agent on the canvas and in conversations. Line breaks are supported.';
 
   @override
-  String get aiTopologyNameOptional => 'Agent name (optional)';
+  String get aiTopologyFirstAutoName => 'First-time automatic naming';
+
+  @override
+  String get aiTopologyFirstAutoNameHelp =>
+      'Generate a name from the first conversation.';
 
   @override
   String get aiTopologyTaskContentRequired => 'Enter the work instructions.';
-
-  @override
-  String get aiTopologyNameHelp =>
-      'Leave blank to generate a name from the work instructions.';
 
   @override
   String get aiTopologyModelHelp =>

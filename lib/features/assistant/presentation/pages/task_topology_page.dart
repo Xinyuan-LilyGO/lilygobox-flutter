@@ -39,6 +39,7 @@ import '../../../speech/presentation/speech_chat_controls.dart';
 import '../../../speech/presentation/speech_labels.dart';
 import '../../../speech/presentation/speech_model_dialog.dart';
 import '../../../speech/state/speech_provider.dart';
+import '../../domain/models.dart' show AiResponseStatus;
 import '../../domain/roleplay_card.dart';
 import '../../domain/task_canvas_style.dart';
 import '../../state/agent_workspace_provider.dart';
@@ -1894,12 +1895,22 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     AiWorkspaceProvider workspaces,
     AiAgentWorkspace session,
   ) async {
-    final title = await showDialog<String>(
+    final naming = await showDialog<({bool firstAutoName, String? title})>(
       context: context,
-      builder: (_) => _TopologyRenameDialog(title: session.title),
+      builder: (_) => _TopologyRenameDialog(
+        title: session.title,
+        firstAutoName: session.firstAutoName,
+      ),
     );
-    if (title == null || !mounted) return;
-    _edit(workspaces, () => workspaces.rename(session.id, title));
+    if (naming == null || !mounted) return;
+    _edit(
+      workspaces,
+      () => workspaces.updateNaming(
+        session.id,
+        firstAutoName: naming.firstAutoName,
+        title: naming.title,
+      ),
+    );
   }
 
   Offset _placementPoint() => _transform.toScene(
@@ -3398,11 +3409,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           selected: _selectedIds.contains(session.id),
           showPorts:
               _selectedIds.contains(session.id) || _connectingSource != null,
-          indicator: session.needsAttention
-              ? theme.permissionWarningColor
-              : session.busy
-              ? theme.basePrimary
-              : null,
+          indicator: _taskLampColor(context, theme, session),
           onOpen: () => _open(workspaces, session),
           onSelect: () => _selectNode(workspaces, session),
           theme: theme,
@@ -3557,6 +3564,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       session.status,
       session.busy,
       session.needsAttention,
+      session.unreadTurnResult,
       _taskStatus(context, session),
       selected,
       theme,
@@ -3633,6 +3641,18 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     Widget positionedNode(String id, {bool overview = false}) {
       final session = workspaces.find(id)!;
       final notifier = _nodePositions[id]!;
+      Widget buildNode() => _nodeView(
+        theme,
+        workspaces,
+        session,
+        connectedIds,
+        selectedActions,
+        overview: overview,
+      );
+      final response = session.latestProcessMessage;
+      final liveCountdown = response?.status == AiResponseStatus.retrying ||
+          response?.processEvents.lastOrNull?.toolArguments?['headerWaitSeconds']
+              is int;
       return ListenableBuilder(
         key: ValueKey('topology-position-listener-$id'),
         listenable: Listenable.merge([notifier, _dragPreview.partial]),
@@ -3653,14 +3673,12 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         },
         child: IgnorePointer(
           ignoring: _boxStart != null,
-          child: _nodeView(
-            theme,
-            workspaces,
-            session,
-            connectedIds,
-            selectedActions,
-            overview: overview,
-          ),
+          child: liveCountdown
+              ? ListenableBuilder(
+                  listenable: session.assistant,
+                  builder: (_, _) => buildNode(),
+                )
+              : buildNode(),
         ),
       );
     }
@@ -4633,6 +4651,14 @@ class _TaskNode extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final status = _taskStatus(context, session);
+    final lampColor = _taskLampColor(context, theme, session);
+    final response = session.latestProcessMessage;
+    final failed = status.icon == Symbols.error_outline_rounded ||
+        (status.icon == Symbols.error_rounded && session.status == 'failed');
+    final statusColor = failed ||
+            (response != null && aiMessageShowsModelRetry(response))
+        ? Theme.of(context).colorScheme.error
+        : theme.textColorSecondary;
     final serviceName =
         session.assistant.selectedService?.name ??
         session.assistant.services
@@ -4689,7 +4715,7 @@ class _TaskNode extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (session.busy || session.needsAttention) ...[
+                      if (lampColor != null) ...[
                         const SizedBox(width: 8),
                         AppTooltip(
                           message: status.label,
@@ -4697,9 +4723,7 @@ class _TaskNode extends StatelessWidget {
                             key: ValueKey('topology-status-lamp-${session.id}'),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: session.needsAttention
-                                  ? theme.permissionWarningColor
-                                  : theme.basePrimary,
+                              color: lampColor,
                             ),
                             child: const SizedBox(width: 8, height: 8),
                           ),
@@ -4748,7 +4772,7 @@ class _TaskNode extends StatelessWidget {
                         status.icon,
                         size: 13,
                         fill: status.fill,
-                        color: theme.textColorSecondary,
+                        color: statusColor,
                       ),
                       const SizedBox(width: 5),
                       Expanded(
@@ -4758,7 +4782,7 @@ class _TaskNode extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
-                            color: theme.textColorSecondary,
+                            color: statusColor,
                           ),
                         ),
                       ),
@@ -5013,6 +5037,21 @@ IconData _kindIcon(AiWorkspaceKind kind) => switch (kind) {
   AiWorkspaceKind.permanent => Symbols.account_tree_rounded,
 };
 
+Color? _taskLampColor(
+  BuildContext context,
+  AppTheme theme,
+  AiAgentWorkspace session,
+) {
+  if (session.closed) return null;
+  if (session.needsAttention) return theme.permissionWarningColor;
+  if (session.busy) return theme.basePrimary;
+  return switch (session.unreadTurnResult) {
+    AiResponseStatus.failed => Theme.of(context).colorScheme.error,
+    AiResponseStatus.completed => theme.taskSuccessIndicatorColor,
+    _ => null,
+  };
+}
+
 ({String label, IconData icon, double fill}) _taskStatus(
   BuildContext context,
   AiAgentWorkspace session,
@@ -5039,7 +5078,9 @@ IconData _kindIcon(AiWorkspaceKind kind) => switch (kind) {
   }
   if (response != null) {
     final summary = aiMessageProcessSummary(context, response);
-    if (summary != null) return summary;
+    if (summary != null) {
+      return (label: summary.label, icon: summary.icon, fill: summary.fill);
+    }
   }
   if (session.assistant.pendingApproval != null) {
     return (
@@ -5435,6 +5476,7 @@ class _TopologyCreateDialog extends StatefulWidget {
 class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
   final _title = TextEditingController();
   final _task = TextEditingController();
+  bool _firstAutoName = true;
   late final TextEditingController _contextBudget;
   late final TextEditingController _contextPercent;
   bool _invalidBudget = false;
@@ -5450,6 +5492,8 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
   late final AiAssistantProvider _draft;
 
   bool get _requiresTask => widget.parent != null && _roleplay == null;
+  bool get _canCreate =>
+      !_working && (_firstAutoName || _title.text.trim().isNotEmpty);
 
   @override
   void initState() {
@@ -5482,7 +5526,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
   }
 
   Future<void> _save() async {
-    if (_working) return;
+    if (!_canCreate) return;
     final budget = int.tryParse(_contextBudget.text.trim());
     final percent = int.tryParse(_contextPercent.text.trim());
     setState(() {
@@ -5504,10 +5548,12 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
       final choice = _model.isEmpty
           ? null
           : (jsonDecode(_model) as List).cast<String>();
+      final title = _firstAutoName ? '' : _title.text.trim();
       final session = widget.parent == null
           ? await widget.workspaces.createPrimary(
-              title: _title.text.trim(),
+              title: title,
               task: task,
+              firstAutoName: _firstAutoName,
               serviceId: choice?[0],
               model: choice?[1],
               permissions: _draft.permissions,
@@ -5523,8 +5569,9 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
               speechBindings: _speechBindings,
             )
           : await widget.workspaces.create(
-              title: _title.text.trim(),
+              title: title,
               task: task,
+              firstAutoName: _firstAutoName,
               serviceId: choice?[0],
               model: choice?[1],
               permissions: _draft.permissions,
@@ -5745,27 +5792,39 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   style: AppDialogStyle.descriptionStyle(theme),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  l10n.aiTopologyNameOptional,
-                  style: AppDialogStyle.fieldTitleStyle(theme),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.aiTopologyNameHelp,
-                  style: AppDialogStyle.descriptionStyle(theme),
-                ),
-                const SizedBox(height: 8),
-                SettingControlledTextField(
-                  key: const ValueKey('topology-title-input'),
+                _TopologyFirstAutoNameField(
+                  controlKey: const ValueKey('topology-create-first-auto-name'),
                   theme: theme,
-                  controller: _title,
-                  minLines: 1,
-                  maxLines: 4,
-                  maxLength: 200,
-                  autofocus: true,
-                  enabled: !_working,
+                  value: _firstAutoName,
+                  onChanged: _working
+                      ? null
+                      : (value) => setState(() => _firstAutoName = value),
                 ),
                 const SizedBox(height: 16),
+                if (!_firstAutoName) ...[
+                  Text(
+                    l10n.aiWorkspaceTaskTitle,
+                    style: AppDialogStyle.fieldTitleStyle(theme),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.aiTopologyRenameHelp,
+                    style: AppDialogStyle.descriptionStyle(theme),
+                  ),
+                  const SizedBox(height: 8),
+                  SettingControlledTextField(
+                    key: const ValueKey('topology-title-input'),
+                    theme: theme,
+                    controller: _title,
+                    minLines: 1,
+                    maxLines: 4,
+                    maxLength: 200,
+                    autofocus: true,
+                    enabled: !_working,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 SettingsField(
                   theme: theme,
                   title: l10n.aiTopologyModel,
@@ -6073,16 +6132,54 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
           theme: theme,
           label: title,
           primary: true,
-          onPressed: _working ? null : _save,
+          onPressed: _canCreate ? _save : null,
         ),
       ],
     );
   }
 }
 
+class _TopologyFirstAutoNameField extends StatelessWidget {
+  const _TopologyFirstAutoNameField({
+    required this.controlKey,
+    required this.theme,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Key controlKey;
+  final AppTheme theme;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SettingsField(
+      theme: theme,
+      title: l10n.aiTopologyFirstAutoName,
+      description: l10n.aiTopologyFirstAutoNameHelp,
+      trailing: Semantics(
+        label: l10n.aiTopologyFirstAutoName,
+        child: CompactSettingSwitch(
+          controlKey: controlKey,
+          theme: theme,
+          surface: AppDialogStyle.backgroundColor(theme),
+          value: value,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
 class _TopologyRenameDialog extends StatefulWidget {
-  const _TopologyRenameDialog({required this.title});
+  const _TopologyRenameDialog({
+    required this.title,
+    required this.firstAutoName,
+  });
   final String title;
+  final bool firstAutoName;
 
   @override
   State<_TopologyRenameDialog> createState() => _TopologyRenameDialogState();
@@ -6090,6 +6187,7 @@ class _TopologyRenameDialog extends StatefulWidget {
 
 class _TopologyRenameDialogState extends State<_TopologyRenameDialog> {
   late final _title = TextEditingController(text: widget.title);
+  late bool _firstAutoName = widget.firstAutoName;
 
   @override
   void dispose() {
@@ -6113,6 +6211,13 @@ class _TopologyRenameDialogState extends State<_TopologyRenameDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _TopologyFirstAutoNameField(
+              controlKey: const ValueKey('topology-rename-first-auto-name'),
+              theme: theme,
+              value: _firstAutoName,
+              onChanged: (value) => setState(() => _firstAutoName = value),
+            ),
+            const SizedBox(height: 16),
             Text(
               l10n.aiWorkspaceTaskTitle,
               style: AppDialogStyle.fieldTitleStyle(theme),
@@ -6149,7 +6254,12 @@ class _TopologyRenameDialogState extends State<_TopologyRenameDialog> {
           primary: true,
           onPressed: _title.text.trim().isEmpty
               ? null
-              : () => Navigator.pop(context, _title.text.trim()),
+              : () => Navigator.pop(context, (
+                  firstAutoName: _firstAutoName,
+                  title: _title.text.trim() == widget.title.trim()
+                      ? null
+                      : _title.text.trim(),
+                )),
         ),
       ],
     );

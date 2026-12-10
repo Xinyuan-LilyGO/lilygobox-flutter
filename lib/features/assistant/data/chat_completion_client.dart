@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -38,7 +39,8 @@ class AiIncompleteResponseException extends AiRequestException {
 class ChatCompletionClient {
   ChatCompletionClient({
     http.Client? client,
-    this.retryDelay = const Duration(seconds: 1),
+    this.retryDelay = Duration.zero,
+    this.responsesStreamIdleTimeout = const Duration(minutes: 5),
   }) : _client = client ?? http.Client(),
        _withoutStreamUsage = {},
        _ownsTransport = true;
@@ -47,6 +49,7 @@ class ChatCompletionClient {
     : _client = parent._client,
       _withoutStreamUsage = parent._withoutStreamUsage,
       retryDelay = parent.retryDelay,
+      responsesStreamIdleTimeout = parent.responsesStreamIdleTimeout,
       _ownsTransport = false;
 
   /// 每个对话拥有独立的流和取消状态，仅复用 HTTP 传输连接池。
@@ -56,7 +59,9 @@ class ChatCompletionClient {
   final http.Client _client;
   final Set<({String baseUrl, String model})> _withoutStreamUsage;
   final Duration retryDelay;
+  final Duration responsesStreamIdleTimeout;
   static const maxRetries = 2;
+  static const _modelHeaderTimeout = Duration(seconds: 20);
   StreamSubscription<String>? _responseSubscription;
   Timer? _responseTimeout;
   void Function(Object, StackTrace)? _failResponse;
@@ -81,7 +86,8 @@ class ChatCompletionClient {
     void Function(String)? onTextDelta,
     void Function(String)? onReasoningDelta,
     void Function(AiResponseStatus)? onStatus,
-    void Function(int, Object)? onRetry,
+    void Function(AiRequestRetry)? onRetry,
+    void Function(Duration?, int)? onHeaderWait,
     int? maxTokens,
   }) async {
     var cancelled = false;
@@ -98,14 +104,11 @@ class ChatCompletionClient {
     );
     final uri = Uri.parse(configuration.baseUrl);
     try {
-      for (var attempt = 0; ; attempt++) {
+      var attempt = 0;
+      while (true) {
         if (cancelled) throw http.RequestAbortedException(uri);
         var outputStarted = false;
-        onStatus?.call(
-          attempt == 0
-              ? AiResponseStatus.connecting
-              : AiResponseStatus.retrying,
-        );
+        onStatus?.call(AiResponseStatus.connecting);
         void emitReasoning(String text) {
           if (text.isEmpty) return;
           onStatus?.call(AiResponseStatus.thinking);
@@ -128,6 +131,8 @@ class ChatCompletionClient {
             tools: tools,
             abortTrigger: abortTrigger,
             maxTokens: maxTokens,
+            onHeaderWait: onHeaderWait,
+            retryAttempt: attempt,
             onReasoningDelta: emitReasoning,
             onStatus: (status) {
               if (status == AiResponseStatus.preparingTools) {
@@ -169,7 +174,14 @@ class ChatCompletionClient {
           // 已输出正文或工具调用后不重发，避免重复回复或重复执行设置。
           final retryable = switch (error) {
             http.RequestAbortedException() => false,
-            TimeoutException() || http.ClientException() => true,
+            TimeoutException() ||
+            AiConfigurationException(
+              problem: AiProblem.connection || AiProblem.streamInterrupted,
+            ) || http.ClientException() => true,
+            AiRequestException(
+              code: 'insufficient_quota' || 'billing_hard_limit_reached',
+            ) =>
+              false,
             AiRequestException(:final statusCode) =>
               statusCode == 408 ||
                   statusCode == 429 ||
@@ -184,11 +196,14 @@ class ChatCompletionClient {
               attempt >= maxRetries) {
             rethrow;
           }
-          onRetry?.call(attempt + 1, error);
-          onStatus?.call(AiResponseStatus.retrying);
           final delay = error is AiRequestException && error.retryAfter != null
               ? error.retryAfter!
               : retryDelay * (1 << attempt);
+          attempt++;
+          onRetry?.call(
+            AiRequestRetry(attempt, error, total: maxRetries, delay: delay),
+          );
+          onStatus?.call(AiResponseStatus.retrying);
           final waiting = Completer<void>();
           final timer = Timer(delay, () => waiting.complete());
           try {
@@ -204,6 +219,8 @@ class ChatCompletionClient {
   }
 
   Future<AiCompletion> _completeOnce({
+    required int retryAttempt,
+    void Function(Duration?, int)? onHeaderWait,
     required AiServiceConfiguration configuration,
     required String apiKey,
     required List<Map<String, Object?>> messages,
@@ -225,8 +242,13 @@ class ChatCompletionClient {
           ? '$base/models/${Uri.encodeComponent(configuration.model)}:streamGenerateContent?alt=sse'
           : '$base/${responses ? 'responses' : 'chat/completions'}',
     );
+    final headerTimeoutAbort = Completer<void>();
+    final requestAbort = Future.any<void>([
+      headerTimeoutAbort.future,
+      ?abortTrigger,
+    ]);
     final request =
-        http.AbortableRequest('POST', uri, abortTrigger: abortTrigger)
+        http.AbortableRequest('POST', uri, abortTrigger: requestAbort)
           ..headers.addAll({
             if (gemini)
               'x-goog-api-key': apiKey
@@ -263,9 +285,43 @@ class ChatCompletionClient {
                     },
                   },
           );
-    final response = await _sendCancellable(request, abortTrigger);
+    onHeaderWait?.call(
+      retryAttempt > 0 ? _modelHeaderTimeout : null,
+      retryAttempt,
+    );
+    final http.StreamedResponse response;
+    try {
+      response = await _sendCancellable(
+        request,
+        abortTrigger,
+        headerTimeout: _modelHeaderTimeout,
+        onHeaderTimeout: headerTimeoutAbort.complete,
+      );
+    } on http.RequestAbortedException {
+      rethrow;
+    } on HandshakeException catch (error) {
+      // TLS 握手期间远端提前关闭连接，与证书校验或协议失败分开处理。
+      if (error.message == 'Connection terminated during handshake') {
+        throw const AiConfigurationException(AiProblem.connection);
+      }
+      throw const AiConfigurationException(AiProblem.tls);
+    } on TlsException {
+      throw const AiConfigurationException(AiProblem.tls);
+    } on http.ClientException {
+      // 不把底层异常中的地址等传输细节带进对话或历史记录。
+      throw const AiConfigurationException(AiProblem.connection);
+    }
     final successful = response.statusCode >= 200 && response.statusCode < 300;
-    if (successful) onStatus?.call(AiResponseStatus.thinking);
+    final contentType = response.headers['content-type']?.toLowerCase() ?? '';
+    final useResponsesEventTimeout =
+        successful && responses && !contentType.startsWith('application/json');
+    var sawSse = contentType.startsWith('text/event-stream');
+    var geminiBlocked = false;
+    if (successful) {
+      onStatus?.call(AiResponseStatus.thinking);
+    } else if (retryAttempt > 0) {
+      onHeaderWait?.call(null, retryAttempt);
+    }
     final raw = StringBuffer();
     final dataLines = <String>[];
     final toolDeltas = <int, Map<String, Object?>>{};
@@ -283,6 +339,28 @@ class ChatCompletionClient {
     Duration? lastOutputAt;
     var outputChunks = 0;
     var outputDuration = Duration.zero;
+    Timer? responsesIdleTimer;
+    final completion = Completer<void>();
+    void fail(Object error, StackTrace stackTrace) {
+      if (!completion.isCompleted) {
+        completion.completeError(error, stackTrace);
+      }
+    }
+
+    // 仅在收到完整 SSE 事件时重置空闲计时，网络分片和注释心跳不计入。
+    void armResponsesIdleTimeout() {
+      responsesIdleTimer?.cancel();
+      responsesIdleTimer = Timer(responsesStreamIdleTimeout, () {
+        fail(
+          TimeoutException(
+            'Idle timeout waiting for SSE.',
+            responsesStreamIdleTimeout,
+          ),
+          StackTrace.current,
+        );
+      });
+    }
+
     void markOutput() {
       if (receivedAt == lastOutputAt) return;
       lastOutputAt = receivedAt;
@@ -305,6 +383,7 @@ class ChatCompletionClient {
       }
     }
 
+    var streamDone = false;
     void processEvent() {
       if (!successful) return;
       if (dataLines.isEmpty) {
@@ -312,10 +391,18 @@ class ChatCompletionClient {
         return;
       }
       final data = dataLines.join('\n');
+      if (useResponsesEventTimeout &&
+          data.isNotEmpty &&
+          !completion.isCompleted) {
+        armResponsesIdleTimeout();
+      }
       dataLines.clear();
       final currentEvent = eventName;
       eventName = '';
-      if (data == '[DONE]') return;
+      if (data == '[DONE]') {
+        if (!responses && !gemini) streamDone = true;
+        return;
+      }
       final decoded = _decode(data);
       final error = decoded['error'];
       if (error != null || decoded['type'] == 'error') {
@@ -352,6 +439,7 @@ class ChatCompletionClient {
             decoded['response'] as Map<String, dynamic>,
           );
           completeReasoning(responseCompletion!.reasoning);
+          streamDone = true;
         } else if (type == 'response.output_item.added' &&
             decoded['item'] is Map &&
             (decoded['item'] as Map)['type'] == 'function_call') {
@@ -376,6 +464,13 @@ class ChatCompletionClient {
         return;
       }
       if (gemini) {
+        final feedback = decoded['promptFeedback'];
+        final blockReason = feedback is Map ? feedback['blockReason'] : null;
+        if (blockReason is String &&
+            blockReason.isNotEmpty &&
+            blockReason != 'BLOCK_REASON_UNSPECIFIED') {
+          geminiBlocked = true;
+        }
         streamedUsage = _parseGeminiUsage(decoded['usageMetadata']) ?? streamedUsage;
         final candidates = decoded['candidates'];
         if (candidates is! List || candidates.isEmpty || candidates.first is! Map) {
@@ -463,13 +558,6 @@ class ChatCompletionClient {
       }
     }
 
-    final completion = Completer<void>();
-    void fail(Object error, StackTrace stackTrace) {
-      if (!completion.isCompleted) {
-        completion.completeError(error, stackTrace);
-      }
-    }
-
     _failResponse = fail;
     var reading = true;
     unawaited(
@@ -489,9 +577,10 @@ class ChatCompletionClient {
         .transform(utf8.decoder)
         .listen(
           (chunk) {
+            if (completion.isCompleted) return;
             try {
               receivedAt = streamClock.elapsed;
-              _armResponseTimeout();
+              if (!useResponsesEventTimeout) _armResponseTimeout();
               raw.write(chunk);
               lineTail += chunk;
               final lines = lineTail.split('\n');
@@ -502,10 +591,19 @@ class ChatCompletionClient {
                     : rawLine;
                 if (line.isEmpty) {
                   processEvent();
+                  if (streamDone) {
+                    lineTail = '';
+                    if (!completion.isCompleted) completion.complete();
+                    break;
+                  }
                 } else if (line.startsWith('data:')) {
+                  sawSse = true;
                   dataLines.add(line.substring(5).trimLeft());
                 } else if (line.startsWith('event:')) {
+                  sawSse = true;
                   eventName = line.substring(6).trim();
+                } else if (line.startsWith(':')) {
+                  sawSse = true;
                 }
               }
             } catch (error, stackTrace) {
@@ -522,16 +620,33 @@ class ChatCompletionClient {
           },
           cancelOnError: true,
         );
-    _armResponseTimeout();
+    if (useResponsesEventTimeout) {
+      armResponsesIdleTimeout();
+    } else {
+      _armResponseTimeout();
+    }
     try {
       await completion.future;
+    } on SocketException {
+      throw const AiConfigurationException(AiProblem.streamInterrupted);
     } finally {
       reading = false;
       _failResponse = null;
       _responseTimeout?.cancel();
-      await _responseSubscription?.cancel();
+      responsesIdleTimer?.cancel();
+      final subscription = _responseSubscription;
       _responseSubscription = null;
+      // 不等待连接清理完成，避免阻塞本轮收尾。
+      unawaited(subscription?.cancel().catchError((Object _, StackTrace _) {}));
     }
+    // Responses 必须收到完整的完成事件，不能在 EOF 时补发半截事件。
+    if (successful &&
+        responses &&
+        !streamDone &&
+        (sawSse || lineTail.startsWith('data:'))) {
+      throw const AiConfigurationException(AiProblem.streamInterrupted);
+    }
+    if (lineTail.startsWith('data:')) sawSse = true;
     if (lineTail.isNotEmpty) {
       final lastLine = lineTail.endsWith('\r')
           ? lineTail.substring(0, lineTail.length - 1)
@@ -542,7 +657,17 @@ class ChatCompletionClient {
         eventName = lastLine.substring(6).trim();
       }
     }
-    processEvent();
+    try {
+      processEvent();
+    } on AiConfigurationException catch (error) {
+      if (successful &&
+          sawSse &&
+          !streamDone &&
+          error.problem == AiProblem.invalidResponse) {
+        throw const AiConfigurationException(AiProblem.streamInterrupted);
+      }
+      rethrow;
+    }
 
     final body = raw.toString().trim();
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -591,7 +716,14 @@ class ChatCompletionClient {
         finishReason: completion.finishReason,
       );
     }
-    if (!body.startsWith('data:') && !body.contains('\ndata:')) {
+    final hasFinishReason =
+        finishReason?.isNotEmpty == true &&
+        finishReason != 'FINISH_REASON_UNSPECIFIED';
+    if (body.isEmpty ||
+        (sawSse && !streamDone && !hasFinishReason && !geminiBlocked)) {
+      throw const AiConfigurationException(AiProblem.streamInterrupted);
+    }
+    if (!sawSse) {
       final decoded = _decode(body);
       final parsed = gemini
           ? _parseGemini(decoded)
@@ -812,8 +944,10 @@ class ChatCompletionClient {
 
   Future<http.StreamedResponse> _sendCancellable(
     http.BaseRequest request,
-    Future<void>? abort,
-  ) async {
+    Future<void>? abort, {
+    Duration headerTimeout = const Duration(seconds: 90),
+    void Function()? onHeaderTimeout,
+  }) async {
     var abandoned = false;
     final sending = _client.send(request).then((response) {
       if (abandoned) {
@@ -834,7 +968,16 @@ class ChatCompletionClient {
           abort.then<http.StreamedResponse>(
             (_) => throw http.RequestAbortedException(request.url),
           ),
-      ]).timeout(const Duration(seconds: 90));
+      ]).timeout(
+        headerTimeout,
+        onTimeout: () {
+          onHeaderTimeout?.call();
+          throw TimeoutException(
+            'No response headers received.',
+            headerTimeout,
+          );
+        },
+      );
     } finally {
       abandoned = true;
     }

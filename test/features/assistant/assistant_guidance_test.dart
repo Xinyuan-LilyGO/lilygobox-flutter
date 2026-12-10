@@ -549,7 +549,13 @@ void main() {
               secondStarted.complete();
               await secondRelease.future;
             }
-            final result = protocol == AiApiProtocol.openAiResponses
+            final result = protocol == AiApiProtocol.googleGemini
+                ? {
+                    'candidates': [
+                      {'content': {'parts': [{'text': 'Done'}]}}
+                    ],
+                  }
+                : protocol == AiApiProtocol.openAiResponses
                 ? {
                     'output': [
                       {
@@ -591,7 +597,9 @@ void main() {
         }
         stream.add(
           utf8.encode(
-            protocol == AiApiProtocol.openAiResponses
+            protocol == AiApiProtocol.googleGemini
+                ? 'data: {"candidates":[{"content":{"parts":[{"text":"Partial"}]}}]}\n\n'
+                : protocol == AiApiProtocol.openAiResponses
                 ? 'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Partial"}\n\n'
                 : 'data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n',
           ),
@@ -642,7 +650,9 @@ void main() {
         );
         expect(payloads, hasLength(2));
         final history =
-            (payloads[1][protocol == AiApiProtocol.openAiResponses
+            (payloads[1][protocol == AiApiProtocol.googleGemini
+                    ? 'contents'
+                    : protocol == AiApiProtocol.openAiResponses
                     ? 'input'
                     : 'messages']
                 as List);
@@ -712,6 +722,34 @@ void main() {
     },
   );
 
+  test('queued image is retained when the next model cannot accept it', () async {
+    final send = scope.provider.sendMessage('Start');
+    await started.future;
+    await scope.provider.sendMessage('Look', attachments: [
+      AiImageAttachment(name: 'test.png', bytes: Uint8List(1), mimeType: 'image/png'),
+    ]);
+    expect(scope.provider.pendingGuidance, hasLength(1));
+    await scope.provider.saveService(
+      id: scope.provider.selectedService!.id,
+      name: 'Text only',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://other.test/v1',
+      models: ['vision-model'],
+      apiKey: 'key',
+      imageInputs: {'vision-model': AiImageInput.unsupported},
+    );
+    // The active vision model still accepts images despite the new selection.
+    await scope.provider.sendMessage('Look again', attachments: [
+      AiImageAttachment(name: 'test2.png', bytes: Uint8List(1), mimeType: 'image/png'),
+    ]);
+    expect(scope.provider.pendingGuidance, hasLength(2));
+    release.complete();
+    await send;
+    expect(scope.provider.pendingGuidance, hasLength(2));
+    expect(scope.provider.error, isA<AiConfigurationException>());
+    expect(requests, hasLength(1));
+  });
+
   test('image guidance checks the running model instead of the next selected model', () async {
     final serviceId = scope.provider.selectedService!.id;
     await scope.provider.saveService(
@@ -726,10 +764,11 @@ void main() {
     final send = scope.provider.sendMessage('Start');
     await started.future;
     await scope.provider.saveService(
+      id: serviceId,
       name: 'Vision',
       protocol: AiApiProtocol.openAiChatCompletions,
       baseUrl: 'https://other.test/v1',
-      models: ['other'],
+      models: ['vision-model'],
       apiKey: 'other',
     );
     await scope.provider.sendMessage(

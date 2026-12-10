@@ -226,7 +226,7 @@ List<AiProcessingSpeed> processingSpeedsForModel(
   List<String>? serviceTiers,
 }) {
   final id = model.toLowerCase();
-  // Codex 的内置模型目录提供这些模型的 Fast 档位；显式目录声明优先。
+  // 显式服务档位声明优先；否则使用内置模型的默认档位。
   final fast = serviceTiers != null
       ? serviceTiers.any((tier) => tier == 'priority' || tier == 'fast')
       : [

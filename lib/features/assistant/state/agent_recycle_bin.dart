@@ -449,6 +449,8 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
         id: entry.id,
         title: entry.title,
         task: entry.task,
+        firstAutoName: raw['firstAutoName'] == true,
+        firstDialogueSeen: raw['firstDialogueSeen'] == true,
         assistant: assistant,
         createdAt: DateTime.parse(raw['createdAt'] as String),
         kind: AiWorkspaceKind.primary,

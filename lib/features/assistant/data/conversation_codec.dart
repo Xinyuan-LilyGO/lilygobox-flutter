@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 
 import '../domain/models.dart';
 import '../domain/reasoning.dart';
@@ -28,9 +31,22 @@ abstract final class ConversationCodec {
           )
         : null,
   );
+  static String? _requestProblem(Object? error) => switch (error) {
+    AiConfigurationException(:final problem) => problem.name,
+    TimeoutException() => AiProblem.timeout.name,
+    http.RequestAbortedException() => null,
+    http.ClientException() => AiProblem.connection.name,
+    _ => null,
+  };
+
   static Map<String, Object?> _writeRetry(AiRequestRetry retry) => {
     'attempt': retry.attempt,
-    'error': retry.error.toString(),
+    'total': ?retry.total,
+    'delayUs': ?retry.delay?.inMicroseconds,
+    'error': _requestProblem(retry.error) ?? retry.error.toString(),
+    'errorProblem': ?_requestProblem(retry.error),
+    if (retry.error case AiRequestException(statusCode: final int code))
+      'errorHttpStatus': code,
     if (retry.error case AiCompactionException(:final issue))
       'compactionIssue': issue.name,
   };
@@ -51,7 +67,8 @@ abstract final class ConversationCodec {
     'effort': m.reasoningEffort?.name,
     'protocol': m.protocol?.name,
     'status': m.status?.name,
-    'error': m.requestError?.toString(),
+    'error': _requestProblem(m.requestError) ?? m.requestError?.toString(),
+    'errorProblem': ?_requestProblem(m.requestError),
     if (m.requestError case AiRequestException(statusCode: final int code))
       'errorHttpStatus': code,
     'steps': m.processingSteps.map(step).toList(),
@@ -92,13 +109,28 @@ abstract final class ConversationCodec {
         : AiResponseStatus.stopped;
   }
 
+  static Object? _readRequestError(Map data) {
+    final problem = value(AiProblem.values, data['errorProblem']);
+    if (problem != null) return AiConfigurationException(problem);
+    return switch ((data['error'], data['errorHttpStatus'])) {
+      (final String description, final int code) => AiRequestException(
+        description,
+        statusCode: code,
+      ),
+      _ => data['error'],
+    };
+  }
+
   static AiRequestRetry retry(Map r) {
     final issue = value(AiCompactionIssue.values, r['compactionIssue']);
     return AiRequestRetry(
       r['attempt'] as int,
-      issue == null
-          ? r['error']?.toString() ?? ''
-          : AiCompactionException(issue),
+      issue == null ? _readRequestError(r) ?? '' : AiCompactionException(issue),
+      total: r['total'] as int?,
+      delay: switch (r['delayUs']) {
+        final int delay => Duration(microseconds: delay),
+        _ => null,
+      },
     );
   }
 
@@ -137,11 +169,7 @@ abstract final class ConversationCodec {
       reasoningEffort: value(AiReasoningEffort.values, m['effort']),
       protocol: value(AiApiProtocol.values, m['protocol']),
       status: status(m['status']),
-      requestError: switch ((m['error'], m['errorHttpStatus'])) {
-        (final String description, final int code) =>
-          AiRequestException(description, statusCode: code),
-        _ => m['error'],
-      },
+      requestError: _readRequestError(m),
       processingSteps: [for (final s in m['steps'] as List) readStep(s as Map)],
       retries: [for (final r in m['retries'] as List) retry(r as Map)],
       attachments: [

@@ -2302,6 +2302,18 @@ void main() {
   });
 
   group('Automatic task names', () {
+    Future<void> waitForNaming(AiAgentWorkspace agent) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (!agent.assistant.messages.last.processingSteps.any(
+        (step) => step.name == 'first_auto_name',
+      ) && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(agent.assistant.messages.last.processingSteps.any(
+        (step) => step.name == 'first_auto_name',
+      ), isTrue);
+    }
+
     for (final title in ['', 'Named agent']) {
       test(
         'creates an idle root with no task or roleplay and title "$title"',
@@ -2362,6 +2374,10 @@ void main() {
         title: '',
         task: 'Inspect configuration',
       );
+      await finish(task.id);
+      expect(task.assistant.messages.last.processEvents.any(
+        (event) => event.toolName == 'first_auto_name',
+      ), isTrue);
       workspaces.rename(task.id, 'My edited name');
       namingGate!.complete();
       await finish(task.id);
@@ -2389,9 +2405,16 @@ void main() {
         model: 'deepseek-flash',
       );
       await finish(task.id);
+      await waitForNaming(task);
       expect(task.title, 'Generated task name');
-      expect(requests.first['model'], 'deepseek-flash');
-      expect(requests.first['tools'] ?? [], isEmpty);
+      expect(requests.last['model'], 'deepseek-flash');
+      expect(requests.last['tools'] ?? [], isEmpty);
+      final reply = task.assistant.messages.last;
+      final naming = reply.processEvents.where((event) =>
+        event.toolName == 'first_auto_name').toList();
+      expect(naming, hasLength(2));
+      expect(naming.first.operationId, naming.last.operationId);
+      expect(naming.last.action?.output, task.title);
       expect(
         task.assistant.messages.any(
           (m) => m.content.contains('Generated task name'),
@@ -2403,7 +2426,7 @@ void main() {
         'Inspect the build configuration',
       );
       expect(
-        requests.last['messages'].toString(),
+        requests.first['messages'].toString(),
         isNot(contains('Generate a concise task title')),
       );
       await workspaces.flush();
@@ -2413,6 +2436,32 @@ void main() {
       expect(workspaces.find(task.id)!.title, 'Generated task name');
     });
 
+    test('names only the first dialogue, and can name after explicit clear', () async {
+      final agent = await workspaces.create(
+        title: '', task: 'Not sent yet', firstAutoName: true, startImmediately: false,
+      );
+      int namingRequests() => requests.where((request) =>
+          request['messages'].toString().contains('Generate a concise task title')).length;
+      expect(namingRequests(), 0);
+      await agent.assistant.sendMessage('First dialogue');
+      await Future<void>.delayed(Duration.zero);
+      expect(namingRequests(), 1);
+      await agent.assistant.sendMessage('Second dialogue');
+      expect(namingRequests(), 1);
+      agent.assistant.clearConversation();
+      await agent.assistant.sendMessage('First after clearing');
+      await Future<void>.delayed(Duration.zero);
+      expect(namingRequests(), 2);
+      workspaces.updateNaming(agent.id, firstAutoName: false, title: 'Manual');
+      agent.assistant.clearConversation();
+      await agent.assistant.sendMessage('Do not rename');
+      expect(namingRequests(), 2);
+      workspaces.updateNaming(agent.id, firstAutoName: true);
+      await agent.assistant.sendMessage('Do not rename an existing chat');
+      expect(namingRequests(), 2);
+      expect(agent.title, 'Manual');
+    });
+
     test('should keep task creation working when naming fails and preserve explicit names', () async {
       failNaming = true;
       final unnamed = await workspaces.createPrimary(
@@ -2420,6 +2469,7 @@ void main() {
         task: 'Inspect configuration now',
       );
       await finish(unnamed.id);
+      await waitForNaming(unnamed);
       expect(unnamed.title, 'Inspect configuration now');
       final count = requests.length;
       final named = await workspaces.createPrimary(

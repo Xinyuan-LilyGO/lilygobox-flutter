@@ -404,7 +404,7 @@ class AiCommandPolicy {
 }
 
 final _protectedMetadataPath = RegExp(
-  r'''(?:^|[\\/:="'])(?:\.git|\.codex|\.agents|\.aws|\.ssh)(?:[ .]*)(?:$|[\\/"'])''',
+  r'''(?:^|[\\/:="'])(?:\.git|\.ssh)(?:[ .]*)(?:$|[\\/"'])''',
   caseSensitive: false,
 );
 final _webUrl = RegExp(r'''https?://[^\s"'<>]+''', caseSensitive: false);

@@ -31,14 +31,19 @@ class AiAgentWorkspace {
     required this.assistant,
     required this.createdAt,
     this.parentId,
+    this.firstAutoName = false,
+    this.firstDialogueSeen = false,
     this.kind = AiWorkspaceKind.permanent,
   });
   final String id;
   String title;
+  bool firstAutoName;
+  bool firstDialogueSeen;
   final String task;
   String? parentId;
   AiWorkspaceKind kind;
   bool closed = false;
+  AiResponseStatus? unreadTurnResult;
   String get model =>
       assistant.selectedModel ?? assistant.workspaceSavedModel ?? '';
   String get serviceId =>
@@ -142,6 +147,8 @@ class AiTaskCardCopy {
     Iterable<String> connectedSourceIds = const [],
   }) : sourceId = source.id,
        title = source.title,
+       firstAutoName = source.firstAutoName,
+       firstDialogueSeen = source.firstDialogueSeen,
        kind = source.kind,
        task = source.task,
        parentId = source.parentId,
@@ -157,6 +164,8 @@ class AiTaskCardCopy {
   final AiWorkspaceKind kind;
   final String sourceId;
   final String title;
+  final bool firstAutoName;
+  final bool firstDialogueSeen;
   final String task;
   final String? parentId;
   final String serviceId;

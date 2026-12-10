@@ -1940,7 +1940,7 @@ class _MessageViewState extends State<_MessageView> {
     };
     final verticalPadding = isUser
         ? (message.attachments.isNotEmpty ? 12.0 : 10.0)
-        : (message.attachments.isNotEmpty ? 12.0 : 11.0);
+        : (message.attachments.isNotEmpty ? 12.0 : 10.0);
     final horizontalPadding = isUser ? 12.0 : (message.attachments.isNotEmpty ? 12.0 : 14.0);
     final bubbleContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2056,8 +2056,7 @@ class _MessageViewState extends State<_MessageView> {
         child:
             isUser &&
                 message.attachments.isEmpty &&
-                message.toolName != 'agent_message' &&
-                !needsBubbleViewport
+                message.toolName != 'agent_message'
             ? LayoutBuilder(
                 builder: (context, constraints) {
                   var isSingleLine = false;
@@ -2075,6 +2074,7 @@ class _MessageViewState extends State<_MessageView> {
                             ),
                           ),
                           textDirection: Directionality.of(context),
+                          maxLines: 2,
                           textScaler: MediaQuery.textScalerOf(context),
                           locale: Localizations.maybeLocaleOf(context),
                         )..layout(
@@ -2112,6 +2112,9 @@ class _MessageViewState extends State<_MessageView> {
       );
     }
     final processSummary = aiMessageProcessSummary(context, message);
+    final statusColor = processSummary?.highlight == true
+        ? Theme.of(context).colorScheme.error
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2152,19 +2155,24 @@ class _MessageViewState extends State<_MessageView> {
                         processSummary.icon,
                         size: 12,
                         fill: processSummary.fill,
-                        color: color,
+                        color: statusColor ?? color,
                       ),
                       const SizedBox(width: 8),
                     ],
                     Flexible(
-                      child: Text(
-                        [
-                          ?processSummary?.label,
-                          l10n.aiResponseElapsed(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          if (processSummary != null) ...[
+                            TextSpan(
+                              text: processSummary.label,
+                            ),
+                            const TextSpan(text: ' · '),
+                          ],
+                          TextSpan(text: l10n.aiResponseElapsed(
                             formatAiElapsed(message.elapsed ?? Duration.zero),
-                          ),
-                        ].join(' · '),
-                        style: TextStyle(color: color, fontSize: 12),
+                          )),
+                        ]),
+                        style: TextStyle(color: statusColor ?? color, fontSize: 12),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -2174,7 +2182,7 @@ class _MessageViewState extends State<_MessageView> {
                       child: Icon(
                         Symbols.chevron_right_rounded,
                         size: 16,
-                        color: color,
+                        color: statusColor ?? color,
                       ),
                     ),
                   ],

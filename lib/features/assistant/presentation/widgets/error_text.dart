@@ -4,6 +4,8 @@
 
 import 'dart:async';
 
+import 'package:http/http.dart' as http;
+
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/chat_completion_client.dart';
 import '../../domain/command_policy.dart';
@@ -29,6 +31,9 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
     AiProblem.request => l10n.aiRequestFailed,
     AiProblem.contextCompaction => l10n.agentStorageCompactFailed,
     AiProblem.timeout => l10n.aiRequestTimeout,
+    AiProblem.connection => l10n.aiModelConnectionInterrupted,
+    AiProblem.streamInterrupted => l10n.aiModelStreamInterrupted,
+    AiProblem.tls => l10n.aiWebTls,
     AiProblem.imageUnsupported => l10n.aiImageUnsupported,
   },
   AiWebFailure(:final problem, :final statusCode) => switch (problem) {
@@ -60,7 +65,12 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
   },
   TimeoutException() => l10n.aiRequestTimeout,
   // 服务端错误保留原文；本地错误始终使用本地化消息。
-  AiRequestException(:final message) => message,
+  AiRequestException(:final message, :final statusCode) =>
+    statusCode == null || message == 'HTTP $statusCode'
+        ? message
+        : 'HTTP $statusCode: $message',
+  http.RequestAbortedException() => l10n.aiResponseStopped,
+  http.ClientException() => l10n.aiModelConnectionInterrupted,
   _ => l10n.aiRequestFailed,
 };
 

@@ -222,7 +222,18 @@ class AiWorkspaceProvider extends ChangeNotifier {
   String? _selectedId;
 
   /// UI sets this only while an active agent conversation is being viewed.
-  String? activeConversationId;
+  String? _activeConversationId;
+  String? get activeConversationId => _activeConversationId;
+  set activeConversationId(String? id) {
+    _activeConversationId = id;
+    final session = find(id);
+    if (session == null || session.unreadTurnResult == null) return;
+    session.unreadTurnResult = null;
+    // 对话可见性也会在构建期间同步，避免在构建中通知监听者。
+    scheduleMicrotask(() {
+      if (!_disposed) notifyListeners();
+    });
+  }
   int _navigationRevision = 0;
   ({int revision, String? sourceId, String targetId})? _navigationRequest;
 
@@ -1466,6 +1477,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
               id: raw['id'] as String,
               title: raw['title'] as String,
               task: raw['task'] as String,
+              firstAutoName: raw['firstAutoName'] == true,
+              firstDialogueSeen: raw['firstDialogueSeen'] == true,
               kind: kind,
               parentId: parentId,
               assistant: assistant,
@@ -1528,6 +1541,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
   ) => {
     'id': session.id,
     'title': session.title,
+    'firstAutoName': session.firstAutoName,
+    'firstDialogueSeen': session.firstDialogueSeen,
     'task': session.task,
     'kind': session.kind.name,
     'closed': session.closed,
@@ -1838,6 +1853,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
           id: mapping[raw['id']]!,
           title: raw['title'] as String,
           task: raw['task'] as String,
+              firstAutoName: raw['firstAutoName'] == true,
+              firstDialogueSeen: raw['firstDialogueSeen'] == true,
           kind: AiWorkspaceKind.values.singleWhere(
             (kind) => kind.name == raw['kind'],
           ),
@@ -2040,6 +2057,17 @@ class AiWorkspaceProvider extends ChangeNotifier {
       final group = _rootId(session.id);
       _deliveredMessages.remove(group);
     };
+    assistant.onWorkspaceConversationCleared = () {
+      session.firstDialogueSeen = false;
+      _pendingNames.remove(session.id);
+    };
+    assistant.onWorkspaceDialogueCompleted = (reply, input, config, key) {
+      if (_disposed || session.closed || session.firstDialogueSeen) return;
+      session.firstDialogueSeen = true;
+      if (session.firstAutoName) {
+        unawaited(_nameTask(session, reply, input, config, key));
+      }
+    };
     assistant.workspaceToolDefinitions = _allTools;
     assistant.workspaceToolHandler = (name, args) =>
         _executeTool(session.id, name, args);
@@ -2047,6 +2075,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
     _dirtyConversations.add(session.id);
     var roleplay = assistant.roleplayBinding;
     if (roleplay != null) _rememberRoleplayTemplate(roleplay);
+    AiMessage? latestReply() => assistant.messages.reversed
+        .where((message) => message.role == 'assistant' && message.finishedAt != null)
+        .firstOrNull;
+    var previousReplyId = latestReply()?.id;
+    var wasBusy = session.busy;
     var presentation = _sessionPresentation(session);
     var persistenceRevision = assistant.persistenceRevision;
     void listener() {
@@ -2060,6 +2093,22 @@ class AiWorkspaceProvider extends ChangeNotifier {
       }
       _dirtyConversations.add(session.id);
       _scheduleSave();
+      final busy = session.busy;
+      if (busy && !wasBusy) session.unreadTurnResult = null;
+      if (!busy) {
+        final reply = latestReply();
+        if (wasBusy && reply != null && reply.id != previousReplyId) {
+          final status = reply.status;
+          session.unreadTurnResult = activeConversationId != session.id &&
+                  (status == AiResponseStatus.completed || status == AiResponseStatus.failed)
+              ? status
+              : null;
+        } else if (reply == null) {
+          session.unreadTurnResult = null;
+        }
+        previousReplyId = reply?.id;
+      }
+      wasBusy = busy;
       final next = _sessionPresentation(session);
       if (presentation != next) {
         presentation = next;
@@ -2080,6 +2129,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     final event = response?.processEvents.lastOrNull;
     return (
       session.status,
+      session.unreadTurnResult,
       session.model,
       assistant.roleplayBinding,
       assistant.speechBindings,
@@ -2102,6 +2152,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
 
   Future<AiAgentWorkspace> createPrimary({
     required String title,
+    bool? firstAutoName,
     required String task,
     String? serviceId,
     String? model,
@@ -2118,6 +2169,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     SpeechBindings? speechBindings,
   }) => create(
     title: title,
+    firstAutoName: firstAutoName,
     task: task,
     kind: AiWorkspaceKind.primary,
     serviceId: serviceId,
@@ -2137,6 +2189,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
 
   Future<AiAgentWorkspace> create({
     required String title,
+    bool? firstAutoName,
     required String task,
     String? parentId,
     AiWorkspaceKind? kind,
@@ -2304,6 +2357,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     final session = AiAgentWorkspace(
       id: '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
       title: resolvedTitle,
+      firstAutoName: firstAutoName ?? requestedTitle.isEmpty,
       task: initialTask,
       assistant: worker,
       parentId: parentId,
@@ -2316,9 +2370,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
     );
     _register(session);
     _selectedId ??= session.id;
-    if (requestedTitle.isEmpty && initialTask.isNotEmpty) {
-      unawaited(_nameTask(session));
-    }
     if (startImmediately && modelInitiated && parentId != null) {
       final sender = requestedBy ?? parent;
       final senderId = sender?.id ?? parentId;
@@ -2345,15 +2396,34 @@ class AiWorkspaceProvider extends ChangeNotifier {
     return session;
   }
 
-  Future<void> _nameTask(AiAgentWorkspace session) async {
+  Future<void> _nameTask(
+    AiAgentWorkspace session,
+    AiMessage reply,
+    String input,
+    AiServiceConfiguration configuration,
+    String key,
+  ) async {
     final token = Object();
+    final operationId = 'first-auto-name-${reply.id}';
+    final clock = Stopwatch()..start();
     _pendingNames[session.id] = token;
-    final title = await session.assistant.suggestTaskTitle(session.task);
-    if (_disposed || _pendingNames[session.id] != token) return;
-    _pendingNames.remove(session.id);
-    if (title == null || !identical(find(session.id), session)) return;
-    session.title = title;
-    _notify();
+    session.assistant.recordFirstNaming(
+      reply.id, operationId, Duration.zero, started: true,
+    );
+    final title = await session.assistant.suggestTaskTitle(
+      [input, session.result].where((text) => text.trim().isNotEmpty).join('\n\n'),
+      namingConfiguration: configuration,
+      namingKey: key,
+    );
+    if (_disposed || !identical(find(session.id), session)) return;
+    final current = _pendingNames[session.id] == token;
+    if (current) _pendingNames.remove(session.id);
+    if (current && title != null) session.title = title;
+    session.assistant.recordFirstNaming(
+      reply.id, operationId, clock.elapsed, started: false,
+      title: current ? title : null,
+    );
+    if (current && title != null) _notify();
   }
 
   void _run(AiAgentWorkspace session, String message) {
@@ -2742,6 +2812,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
             ? requestedTitle
             : String.fromCharCodes(fallback.runes.take(32)),
         task: card.task,
+        firstAutoName: card.firstAutoName,
+        firstDialogueSeen: card.firstDialogueSeen,
         assistant: worker,
         parentId: parentId,
         kind: parentId == null
@@ -2763,6 +2835,20 @@ class AiWorkspaceProvider extends ChangeNotifier {
   }
 
   /// 用户重命名只更新显示名称，保留会话身份、权限和智能体关系。
+  void updateNaming(String id, {required bool firstAutoName, String? title}) {
+    if (_disposed) throw StateError('Workspace is closed');
+    final session = find(id);
+    if (session == null) throw StateError('Unknown agent');
+    if (title != null) rename(id, title);
+    if (session.firstAutoName == firstAutoName) return;
+    if (!firstAutoName || session.assistant.messages.any((m) => m.role == 'user')) {
+      _pendingNames.remove(id);
+      if (firstAutoName) session.firstDialogueSeen = true;
+    }
+    session.firstAutoName = firstAutoName;
+    _notify();
+  }
+
   void rename(String id, String title) {
     if (_disposed) throw StateError('Workspace is closed');
     final session = find(id);
@@ -2774,6 +2860,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
       );
     }
     _pendingNames.remove(id);
+    if (session.assistant.busy && !session.firstDialogueSeen) {
+      session.firstDialogueSeen = true;
+    }
     if (session.title == value) return;
     session.title = value;
     _notify();

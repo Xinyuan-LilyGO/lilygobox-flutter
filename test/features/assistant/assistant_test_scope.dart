@@ -33,6 +33,7 @@ Future<AssistantTestScope> createAssistantTestScope({
   required AppShellProvider shell,
   required SplitViewProvider splitView,
   http.Client? client,
+  ChatCompletionClient? completionClient,
   AssistantTools? tools,
   AgentStorage? storage,
   PreferencesStorage? preferencesStorage,
@@ -45,7 +46,9 @@ Future<AssistantTestScope> createAssistantTestScope({
     storage: storage,
     tools: tools,
     credentialStore: MemoryAiCredentialStore(),
-    client: client == null ? null : ChatCompletionClient(client: client),
+    client:
+        completionClient ??
+        (client == null ? null : ChatCompletionClient(client: client)),
     settings: SettingsToolHandler(
       preferences: preferences,
       theme: theme,

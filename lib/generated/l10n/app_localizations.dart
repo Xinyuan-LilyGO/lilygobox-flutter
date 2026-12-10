@@ -855,7 +855,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiAssistantThinking.
   ///
   /// In en, this message translates to:
-  /// **'Thinking…'**
+  /// **'Thinking'**
   String get aiAssistantThinking;
 
   /// No description provided for @aiConnecting.
@@ -1239,8 +1239,38 @@ abstract class AppLocalizations {
   /// No description provided for @aiRetryingRequest.
   ///
   /// In en, this message translates to:
-  /// **'Retrying model request ({attempt}/{total})'**
-  String aiRetryingRequest(int attempt, int total);
+  /// **'Retrying model request'**
+  String get aiRetryingRequest;
+
+  /// No description provided for @aiModelConnectionInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection to the model service was interrupted. Check your network or try again later.'**
+  String get aiModelConnectionInterrupted;
+
+  /// No description provided for @aiRetryCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying in {seconds}s ({attempt}/{total})'**
+  String aiRetryCountdown(int seconds, int attempt, int total);
+
+  /// No description provided for @aiWaitingForModelHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Model request retry ({attempt}/{total}) · {seconds}s remaining'**
+  String aiWaitingForModelHeaders(int seconds, int attempt, int total);
+
+  /// No description provided for @aiRetryAttempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Model request retry ({attempt}/{total})'**
+  String aiRetryAttempt(int attempt, int total);
+
+  /// No description provided for @aiModelStreamInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'The model response stream ended unexpectedly.'**
+  String get aiModelStreamInterrupted;
 
   /// No description provided for @aiStatusElapsed.
   ///
@@ -1263,7 +1293,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiThinkingElapsed.
   ///
   /// In en, this message translates to:
-  /// **'Thinking… {duration}'**
+  /// **'Thinking {duration}'**
   String aiThinkingElapsed(String duration);
 
   /// No description provided for @aiApprovalTitle.
@@ -5460,23 +5490,23 @@ abstract class AppLocalizations {
   /// **'Identify this agent on the canvas and in conversations. Line breaks are supported.'**
   String get aiTopologyRenameHelp;
 
-  /// No description provided for @aiTopologyNameOptional.
+  /// No description provided for @aiTopologyFirstAutoName.
   ///
   /// In en, this message translates to:
-  /// **'Agent name (optional)'**
-  String get aiTopologyNameOptional;
+  /// **'First-time automatic naming'**
+  String get aiTopologyFirstAutoName;
+
+  /// No description provided for @aiTopologyFirstAutoNameHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate a name from the first conversation.'**
+  String get aiTopologyFirstAutoNameHelp;
 
   /// No description provided for @aiTopologyTaskContentRequired.
   ///
   /// In en, this message translates to:
   /// **'Enter the work instructions.'**
   String get aiTopologyTaskContentRequired;
-
-  /// No description provided for @aiTopologyNameHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave blank to generate a name from the work instructions.'**
-  String get aiTopologyNameHelp;
 
   /// No description provided for @aiTopologyModelHelp.
   ///

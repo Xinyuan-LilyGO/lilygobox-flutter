@@ -132,7 +132,7 @@
   "aiClearConversation": "Clear conversation",
   "aiConfigureMessage": "Configure an AI service in Settings to start chatting.",
   "aiSetupAction": "Configure AI service",
-  "aiAssistantThinking": "Thinking…",
+  "aiAssistantThinking": "Thinking",
   "aiConnecting": "Connecting",
   "aiAwaitingReply": "Waiting for the model response",
   "aiProcessCompleted": "Completed",
@@ -274,17 +274,15 @@
   "aiTurnFailed": "This turn failed",
   "agentDeviceReplyHttpError": "Reply failed (HTTP {status}).",
   "@agentDeviceReplyHttpError": {"placeholders": {"status": {"type": "int"}}},
-  "aiRetryingRequest": "Retrying model request ({attempt}/{total})",
-  "@aiRetryingRequest": {
-    "placeholders": {
-      "attempt": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
+  "aiRetryingRequest": "Retrying model request",
+  "aiModelConnectionInterrupted": "The connection to the model service was interrupted. Check your network or try again later.",
+  "aiRetryCountdown": "Retrying in {seconds}s ({attempt}/{total})",
+  "aiWaitingForModelHeaders": "Model request retry ({attempt}/{total}) · {seconds}s remaining",
+  "@aiWaitingForModelHeaders": {"placeholders": {"seconds": {"type": "int"}, "attempt": {"type": "int"}, "total": {"type": "int"}}},
+  "@aiRetryCountdown": {"placeholders": {"seconds": {"type": "int"}, "attempt": {"type": "int"}, "total": {"type": "int"}}},
+  "aiRetryAttempt": "Model request retry ({attempt}/{total})",
+  "@aiRetryAttempt": {"placeholders": {"attempt": {"type": "int"}, "total": {"type": "int"}}},
+  "aiModelStreamInterrupted": "The model response stream ended unexpectedly.",
   "aiStatusElapsed": "{status} · {duration}",
   "@aiStatusElapsed": {
     "placeholders": {
@@ -312,7 +310,7 @@
       }
     }
   },
-  "aiThinkingElapsed": "Thinking… {duration}",
+  "aiThinkingElapsed": "Thinking {duration}",
   "@aiThinkingElapsed": {
     "placeholders": {
       "duration": {
@@ -1588,9 +1586,9 @@
   "aiTopologyPasteWorkflow": "Paste agent workflow",
   "aiTopologyDuplicate": "Copy agent",
   "aiTopologyRenameHelp": "Identify this agent on the canvas and in conversations. Line breaks are supported.",
-  "aiTopologyNameOptional": "Agent name (optional)",
+  "aiTopologyFirstAutoName": "First-time automatic naming",
+  "aiTopologyFirstAutoNameHelp": "Generate a name from the first conversation.",
   "aiTopologyTaskContentRequired": "Enter the work instructions.",
-  "aiTopologyNameHelp": "Leave blank to generate a name from the work instructions.",
   "aiTopologyModelHelp": "Choose the service and model for this agent.",
   "aiTopologyPermissionsHelp": "Set the operations this agent is allowed to perform.",
   "aiTopologyTaskHelp": "Describe the goal and necessary context. Execution starts after creation.",

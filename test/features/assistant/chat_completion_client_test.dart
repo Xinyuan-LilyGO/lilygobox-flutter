@@ -579,6 +579,7 @@ void main() {
               {
                 'candidates': [
                   {
+                    'finishReason': 'STOP',
                     'content': {
                       'parts': [
                         {'thought': true, 'text': 'carefully.'},
@@ -646,7 +647,7 @@ void main() {
           messages: const [],
           tools: const [],
           onStatus: statuses.add,
-          onRetry: (attempt, _) => retries.add(attempt),
+          onRetry: (retry) => retries.add(retry.attempt),
         ),
         throwsA(
           isA<AiRequestException>().having(
@@ -715,7 +716,7 @@ void main() {
         messages: const [],
         tools: const [],
         abortTrigger: abort.future,
-        onRetry: (_, _) => abort.complete(),
+        onRetry: (_) => abort.complete(),
       ),
       throwsA(isA<http.RequestAbortedException>()),
     );

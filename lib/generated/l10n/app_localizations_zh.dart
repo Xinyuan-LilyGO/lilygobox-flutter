@@ -398,7 +398,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiSetupAction => '配置 AI 服务';
 
   @override
-  String get aiAssistantThinking => '正在思考…';
+  String get aiAssistantThinking => '正在思考';
 
   @override
   String get aiConnecting => '正在连接';
@@ -614,9 +614,28 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String aiRetryingRequest(int attempt, int total) {
-    return '正在重试模型请求（$attempt/$total）';
+  String get aiRetryingRequest => '正在重试模型请求';
+
+  @override
+  String get aiModelConnectionInterrupted => '与模型服务的连接中断，请检查网络或稍后重试。';
+
+  @override
+  String aiRetryCountdown(int seconds, int attempt, int total) {
+    return '$seconds 秒后重试（$attempt/$total）';
   }
+
+  @override
+  String aiWaitingForModelHeaders(int seconds, int attempt, int total) {
+    return '模型请求重试（$attempt/$total） · 剩余 $seconds 秒';
+  }
+
+  @override
+  String aiRetryAttempt(int attempt, int total) {
+    return '模型请求重试（$attempt/$total）';
+  }
+
+  @override
+  String get aiModelStreamInterrupted => '模型回复流意外中断。';
 
   @override
   String aiStatusElapsed(String status, String duration) {
@@ -2897,13 +2916,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTopologyRenameHelp => '用于在画布和对话中识别智能体，支持换行。';
 
   @override
-  String get aiTopologyNameOptional => '智能体名称（可选）';
+  String get aiTopologyFirstAutoName => '首次自动命名';
+
+  @override
+  String get aiTopologyFirstAutoNameHelp => '根据首次对话内容自动生成名称。';
 
   @override
   String get aiTopologyTaskContentRequired => '请填写工作内容。';
-
-  @override
-  String get aiTopologyNameHelp => '留空时根据工作内容生成名称。';
 
   @override
   String get aiTopologyModelHelp => '选择此智能体使用的服务和模型。';

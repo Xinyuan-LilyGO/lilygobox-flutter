@@ -718,6 +718,82 @@ void main() {
     },
   );
 
+  test('steering waits for an in-flight automatic approval and operation', () async {
+    useAutomaticApproval();
+    final started = Completer<void>();
+    final reply = Completer<String>();
+    reviewReply = () {
+      started.complete();
+      return reply.future;
+    };
+    final path = arguments['path'] as String;
+    final send = scope.provider.sendMessage('Write the requested file');
+    await started.future.timeout(const Duration(seconds: 5));
+    await scope.provider.sendMessage('Then summarize the result');
+    await scope.provider.steerPendingMessage(scope.provider.pendingGuidance.single.id);
+    expect(await File(path).exists(), isFalse);
+    expect(scope.provider.pendingTurnSteerId, isNotNull);
+    reply.complete('APPROVE');
+    await send.timeout(const Duration(seconds: 5));
+    expect(await File(path).readAsString(), 'approved');
+    expect(scope.provider.pendingGuidance, isEmpty);
+    expect(requests.last['messages'].toString(), contains('Then summarize the result'));
+  });
+
+  for (final stop in [false, true]) {
+    test('steering preserves ${stop ? 'stop' : 'permission change'} cancellation', () async {
+      useAutomaticApproval();
+      final started = Completer<void>();
+      final reply = Completer<String>();
+      reviewReply = () {
+        started.complete();
+        return reply.future;
+      };
+      final path = arguments['path'] as String;
+      final send = scope.provider.sendMessage('Write the requested file');
+      await started.future.timeout(const Duration(seconds: 5));
+      await scope.provider.sendMessage('Then summarize');
+      await scope.provider.steerPendingMessage(scope.provider.pendingGuidance.single.id);
+      if (stop) {
+        scope.provider.stopGeneration();
+      } else {
+        scope.provider.setPermissions(AiPermissions());
+      }
+      reply.complete('APPROVE');
+      await send.timeout(const Duration(seconds: 5));
+      expect(await File(path).exists(), isFalse);
+    });
+  }
+
+  test('steering does not revive revoked delegated authorization', () async {
+    useAutomaticApproval();
+    final started = Completer<void>();
+    final reply = Completer<String>();
+    var authorized = true;
+    reviewReply = () {
+      started.complete();
+      return reply.future;
+    };
+    final path = arguments['path'] as String;
+    final send = scope.provider.sendMessage(
+      'Write the requested file',
+      sourceAgentId: 'parent',
+      delegatedApproval: (
+        origin: scope.provider,
+        request: 'Write the requested file',
+        assignments: <String>[],
+        isCurrent: () => authorized,
+      ),
+    );
+    await started.future.timeout(const Duration(seconds: 5));
+    await scope.provider.sendMessage('Then summarize');
+    await scope.provider.steerPendingMessage(scope.provider.pendingGuidance.single.id);
+    authorized = false;
+    reply.complete('APPROVE');
+    await send.timeout(const Duration(seconds: 5));
+    expect(await File(path).exists(), isFalse);
+  });
+
   test('no file changes happen until an exact one-time approval', () async {
     final send = scope.provider.sendMessage('Write a file');
     await awaiting.future.timeout(const Duration(seconds: 5));

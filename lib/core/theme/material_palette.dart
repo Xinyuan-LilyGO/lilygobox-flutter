@@ -274,6 +274,12 @@ extension MaterialThemeRoles on AppTheme {
   Color get popupSurfaceColor =>
       adaptiveColor(dark: const Color(0xFF191919), light: Colors.white);
 
+  /// 已完成但尚未查看的任务使用柔和的绿色。
+  Color get taskSuccessIndicatorColor => adaptiveColor(
+    dark: Colors.green.shade400,
+    light: Colors.green.shade700,
+  );
+
   /// 扩大权限的标题、说明与只读盾牌共用偏红橙色，亮色主题降低亮度。
   Color get permissionWarningColor => adaptiveColor(
     dark: const Color(0xFFE88B57),

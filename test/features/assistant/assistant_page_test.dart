@@ -40,6 +40,7 @@ import 'package:lilygobox/features/assistant/presentation/widgets/chat_content_w
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_history_scrollbar.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
 import 'package:lilygobox/features/settings/presentation/widgets/split_view.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/model_selector.dart';
@@ -126,7 +127,7 @@ void main() {
         }
         if (transientFailures > 0) {
           transientFailures--;
-          return http.Response('Unavailable', 503);
+          return http.Response('Unavailable', 503, headers: {'retry-after': '4'});
         }
         return http.Response(
           jsonEncode({
@@ -1979,7 +1980,7 @@ void main() {
         find.descendant(of: operation, matching: find.byType(InkWell)).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('正在思考…'), findsOneWidget);
+      expect(find.text('正在思考'), findsOneWidget);
       if (failed) {
         expect(find.text('错误详情'), findsOneWidget);
         final block = tester.widget<ChatCodeBlock>(find.byType(ChatCodeBlock));
@@ -2546,7 +2547,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump(const Duration(milliseconds: 30));
     expect(scope.provider.busy, isFalse);
-    expect(find.textContaining('Thinking…'), findsNothing);
+    expect(find.textContaining('Thinking'), findsNothing);
     expect(find.textContaining('Responding'), findsNothing);
     expect(
       scope.provider.messages.last.content,
@@ -2631,13 +2632,26 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await pumpAssistantUntilIdle(tester);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Processing failed'), findsOneWidget);
-      expect(find.text('This turn failed  Invalid token'), findsOneWidget);
+      final failedHeading = find.textContaining('Processing failed');
+      final heading = tester.widget<Text>(failedHeading);
+      final errorColor = Theme.of(tester.element(failedHeading)).colorScheme.error;
+      final statusSpan = (heading.textSpan as TextSpan).children!.first as TextSpan;
+      expect(statusSpan.text, 'Processing failed');
+      expect(heading.style?.color, errorColor);
+      final details = find.byKey(
+        ValueKey('ai-response-details-${scope.provider.messages.last.id}'),
+      );
+      final arrow = find.descendant(
+        of: details,
+        matching: find.byIcon(Symbols.chevron_right_rounded),
+      );
+      expect(tester.widget<Icon>(arrow).color, errorColor);
+      expect(find.text('This turn failed  HTTP 401: Invalid token'), findsOneWidget);
       unawaited(scope.provider.sendMessage('Second attempt'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await pumpAssistantUntilIdle(tester);
       await tester.pumpAndSettle();
-      expect(find.text('This turn failed  Invalid token'), findsNWidgets(2));
+      expect(find.text('This turn failed  HTTP 401: Invalid token'), findsNWidgets(2));
       expect(requests, 2);
       final failedTurns = scope.provider.messages
           .where((message) => message.requestError != null)
@@ -2654,13 +2668,81 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await pumpAssistantUntilIdle(tester);
       await tester.pumpAndSettle();
-      expect(find.text('This turn failed  Invalid token'), findsNWidgets(2));
+      expect(find.text('This turn failed  HTTP 401: Invalid token'), findsNWidgets(2));
       expect(scope.provider.messages.last.status, AiResponseStatus.completed);
       expect(scope.provider.messages.last.requestError, isNull);
       expect(requestBodies.last, isNot(contains('Invalid token')));
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('process highlight follows the visible event and colors its time', (
+    tester,
+  ) async {
+    final failure = AiProcessEvent(
+      type: AiProcessEventType.action,
+      elapsed: Duration(seconds: 3),
+      action: AiProcessingStep(
+        name: 'read_process', arguments: {}, succeeded: false, output: '',
+      ),
+    );
+    const waiting = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration(seconds: 4),
+      status: AiResponseStatus.awaitingReply,
+    );
+    await tester.pumpWidget(app(content: Builder(builder: (context) {
+      bool? highlighted(AiResponseStatus status, List<AiProcessEvent> events) =>
+          aiMessageProcessSummary(context, AiMessage(
+            id: 'process', role: 'assistant', content: '',
+            status: status, processEvents: events,
+          ))?.highlight;
+      expect(highlighted(AiResponseStatus.awaitingReply, [failure]), isTrue);
+      expect(highlighted(AiResponseStatus.awaitingReply, [failure, waiting]), isFalse);
+      expect(highlighted(AiResponseStatus.completed, [failure]), isFalse);
+      return Column(children: [
+        AiProcessEventView(event: failure, theme: theme.themeData),
+        AiProcessEventView(event: waiting, theme: theme.themeData),
+      ]);
+    })));
+    final failedTime = find.text('00:03:000');
+    expect(tester.widget<Text>(failedTime).style?.color,
+        Theme.of(tester.element(failedTime)).colorScheme.error);
+    expect(tester.widget<Text>(find.text('00:04:000')).style?.color,
+        theme.themeData.textColorTertiary);
+  });
+
+  testWidgets('model header countdown starts on retry and ends at headers', (tester) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    await scope.provider.saveService(
+      name: 'Test API',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1',
+      models: ['test-model'],
+      apiKey: 'test-key',
+    );
+    await tester.pumpWidget(app());
+    responseGate = Completer<void>();
+    unawaited(scope.provider.sendMessage('Hello'));
+    for (var i = 0; i < 20 && requests == 0; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(requests, 1);
+    expect(find.textContaining('s remaining'), findsNothing);
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(requests, 2);
+    expect(find.textContaining('Model request retry (1/2) · 20s remaining'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Model request retry (1/2) · 19s remaining'), findsOneWidget);
+    responseGate!.complete();
+    await pumpAssistantUntilIdle(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('s remaining'), findsNothing);
+    expect(requests, 2);
+  });
 
   testWidgets('retry state and its cause are shown in the matching chat turn', (
     tester,
@@ -2686,7 +2768,11 @@ void main() {
     }
     await tester.pump();
     expect(scope.provider.messages.last.status, AiResponseStatus.retrying);
-    expect(find.textContaining('Model request retry 1'), findsOneWidget);
+    expect(find.textContaining('Retrying in 4s (1/2): HTTP 503'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Retrying in 3s (1/2): HTTP 503'), findsOneWidget);
+    expect(requests, 1);
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
     final reply = scope.provider.messages.last;
@@ -2697,7 +2783,7 @@ void main() {
     await tester.tap(find.byKey(ValueKey('ai-response-details-${reply.id}')));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Model request retry 1: HTTP 503'),
+      find.textContaining('Model request retry (1/2): HTTP 503'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -2852,6 +2938,44 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('user bubble radius follows rendered line count', (tester) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(() => tester.view.resetDevicePixelRatio());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 1000);
+    const longLine = '这是一条长度超过滚动视口预判阈值但在宽窗口中仍然可以完整显示在一行里的用户消息测试文字';
+    final messages = [
+      AiMessage(id: 'line', role: 'user', content: longLine),
+      AiMessage(id: 'multiline', role: 'user', content: 'first line\nsecond line'),
+      AiMessage(id: 'image', role: 'user', content: 'image caption', attachments: [
+        AiImageAttachment(name: 'image.png', bytes: base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='), mimeType: 'image/png'),
+      ]),
+    ];
+    scope.provider.restoreWorkspaceConversation({
+      'messages': messages.map(ConversationCodec.message).toList(),
+      'history': <Map<String, Object?>>[],
+    });
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    BorderRadiusGeometry? radiusFor(String text) {
+      final ancestors = find.ancestor(of: find.text(text), matching: find.byType(DecoratedBox));
+      for (final element in ancestors.evaluate()) {
+        final decoration = (element.widget as DecoratedBox).decoration;
+        if (decoration is BoxDecoration && decoration.color == theme.themeData.primary) {
+          return decoration.borderRadius;
+        }
+      }
+      return null;
+    }
+    expect(radiusFor(longLine), BorderRadius.circular(999));
+    expect(radiusFor('first line\nsecond line'), BorderRadius.circular(10));
+    expect(radiusFor('image caption'), BorderRadius.circular(10));
+    tester.view.physicalSize = const Size(500, 1000);
+    await tester.pumpAndSettle();
+    expect(radiusFor(longLine), BorderRadius.circular(10));
+  });
 
   testWidgets('select all copies a capped windowed user bubble in full', (
     tester,
