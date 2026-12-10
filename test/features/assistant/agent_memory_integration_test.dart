@@ -1,3 +1,4 @@
+import 'package:lilygobox/features/assistant/data/context_compaction.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1626,7 +1627,7 @@ void main() {
     final recovered = StringBuffer();
     for (final request in requests) {
       final content = (request['messages'] as List).last['content'] as String;
-      expect(content.length, lessThan(4500));
+      expect(estimateContextTokens(content), lessThan(8192 - 1024));
       expect(request['max_tokens'], 1024);
       final payload = jsonDecode(content) as Map;
       for (final entry in (payload['messages'] as List).whereType<Map>()) {

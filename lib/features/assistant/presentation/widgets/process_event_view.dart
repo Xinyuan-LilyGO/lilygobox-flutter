@@ -141,7 +141,7 @@ String? aiResponseStatusLabel(
   };
   final batchIndex = event.toolArguments?['batchIndex'];
   final batchTotal = event.toolArguments?['batchTotal'];
-  final batchLabel = batchIndex is int && batchTotal is int
+  final batchLabel = batchIndex is int && batchTotal is int && batchTotal > 1
       ? l10n.aiCompactionBatch(batchIndex, batchTotal)
       : null;
   final displayLabel = batchLabel == null ? label : '$batchLabel · $label';

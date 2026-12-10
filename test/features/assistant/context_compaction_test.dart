@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/features/assistant/data/context_compaction.dart';
 
@@ -66,4 +68,157 @@ void main() {
       isNull,
     );
   });
+
+  test('fits many records in one budgeted batch and deterministically splits tight budgets', () {
+    final history = <Map<String, Object?>>[
+      for (var i = 0; i < 60; i++)
+        {
+          'role': i.isEven ? 'user' : 'assistant',
+          'content': 'context $i ${'x' * 300}',
+        },
+      {'role': 'user', 'content': 'latest'},
+    ];
+    ContextCompactionPlan plan(int budget) => planContextCompaction(
+      history,
+      budget,
+      underPressure: true,
+      threshold: 2000,
+      previousSummary: 'Earlier decisions',
+    )!;
+    final ample = plan(100000).batches.toList();
+    final tight = plan(4000).batches.toList();
+    expect(ample, hasLength(1));
+    expect(tight.length, greaterThan(1));
+    expect(plan(4000).batches.toList(), tight);
+    expect(tight.expand((batch) => batch), ample.single);
+    expect(ample.single.first, contains('Earlier decisions'));
+  });
+
+  test('batching retains tool excerpts and image omission', () {
+    final history = <Map<String, Object?>>[
+      {'role': 'user', 'content': 'original'},
+      {'role': 'tool', 'content': 'a' * 5000},
+      {
+        'role': 'assistant',
+        'content': [
+          {'type': 'image_url', 'image_url': 'secret'},
+        ],
+      },
+      {'role': 'user', 'content': 'latest'},
+    ];
+    final plan = planContextCompaction(
+      history,
+      4000,
+      underPressure: true,
+      threshold: 1000,
+      previousSummary: '',
+    )!;
+    final records = plan.batches.expand((batch) => batch).join();
+    expect(records, contains('[excerpt shortened; original retained]'));
+    expect(records, contains('[image omitted]'));
+    expect(records, isNot(contains('secret')));
+  });
+  test('oversized escaped records split within a small token budget', () {
+    final text = '🌱多\n\u0001' * 300;
+    final plan = planContextCompaction(
+      [
+        {'role': 'user', 'content': text},
+        {'role': 'assistant', 'content': 'done'},
+        {'role': 'user', 'content': 'latest'},
+      ],
+      1000,
+      underPressure: true,
+      threshold: 500,
+      previousSummary: '',
+    )!;
+    final batches = plan.batches.toList();
+    expect(batches.length, greaterThan(1));
+    final recovered = StringBuffer();
+    for (final batch in batches) {
+      expect(
+        estimateContextTokens(compactionPayload('', batch)),
+        lessThan(500),
+      );
+      for (final record in batch) {
+        final decoded = jsonDecode(record) as Map;
+        if (decoded['role'] == 'user') recovered.write(decoded['content']);
+      }
+    }
+    expect(recovered.toString(), text);
+  });
+  test('summary and tool fragments fit small estimated batch budget', () {
+    final plan = planContextCompaction(
+      [
+        {'role': 'user', 'content': 'old'},
+        {
+          'role': 'assistant',
+          'tool_calls': [
+            {
+              'id': 'call',
+              'function': {'name': 'lookup', 'arguments': '参\n' * 200},
+            },
+          ],
+        },
+        {'role': 'tool', 'tool_call_id': 'call', 'content': '工具\n' * 500},
+        {'role': 'user', 'content': 'latest'},
+      ],
+      1000,
+      underPressure: true,
+      threshold: 500,
+      previousSummary: '摘要🌱\n' * 300,
+    )!;
+    final records = <Map>[];
+    for (final batch in plan.batches) {
+      expect(
+        estimateContextTokens(compactionPayload('', batch)),
+        lessThan(491),
+      );
+      records.addAll(batch.map((record) => jsonDecode(record) as Map));
+    }
+    expect(
+      records.where((r) => r['role'] == 'previous_summary').length,
+      greaterThan(1),
+    );
+    expect(records.where((r) => r['arguments'] != null).length, greaterThan(1));
+    expect(records.where((r) => r['role'] == 'tool'), isNotEmpty);
+  });
+
+  test(
+    'insufficient fixed overhead and oversized metadata fail explicitly',
+    () {
+      expect(
+        () => planContextCompaction(
+          [
+            {'role': 'user', 'content': 'old'},
+            {'role': 'user', 'content': 'latest'},
+          ],
+          100,
+          underPressure: true,
+          threshold: 80,
+          previousSummary: '',
+        ),
+        throwsStateError,
+      );
+      final plan = planContextCompaction(
+        [
+          {'role': 'user', 'content': 'old'},
+          {
+            'role': 'assistant',
+            'tool_calls': [
+              {
+                'id': '工' * 64,
+                'function': {'name': '具' * 64, 'arguments': 'x'},
+              },
+            ],
+          },
+          {'role': 'user', 'content': 'latest'},
+        ],
+        550,
+        underPressure: true,
+        threshold: 500,
+        previousSummary: '',
+      )!;
+      expect(() => plan.batches.toList(), throwsStateError);
+    },
+  );
 }

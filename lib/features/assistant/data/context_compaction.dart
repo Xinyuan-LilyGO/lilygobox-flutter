@@ -64,7 +64,8 @@ int compactionOutputTokens(int budget) => (budget ~/ 8).clamp(1, 4096);
       ? ((inputTokens + target + 255) ~/ 256 * 256).clamp(2048, 4096)
       : baseLimit;
   return (
-    instruction: '$compactionInstruction Aim for at most $target tokens of '
+    instruction:
+        '$compactionInstruction Aim for at most $target tokens of '
         'summary text, prioritizing details needed to resume the task.',
     maxTokens: outputLimit,
   );
@@ -126,6 +127,18 @@ ContextCompactionPlan? planContextCompaction(
   }
   if (cut == 0) return null;
   final maxCharacters = _batchCharacters(budget);
+  // Leave room for the instruction, output and the rolling summary. The
+  // latter is a target, not a hard limit imposed on the model.
+  final batchTokens =
+      budget -
+      compactionOutputTokens(budget) -
+      math.min(1024, math.max(128, budget ~/ 8)).toInt() -
+      256;
+  if (batchTokens < 64) {
+    throw StateError(
+      'Compaction budget is too small for fixed request overhead',
+    );
+  }
   return (
     cut: cut,
     retainedUserIndex: retainedUserIndex,
@@ -135,6 +148,7 @@ ContextCompactionPlan? planContextCompaction(
       cut,
       retainedUserIndex,
       maxCharacters,
+      batchTokens,
       previousSummary,
     ),
   );
@@ -181,24 +195,29 @@ Iterable<List<String>> _batches(
   int cut,
   int? retainedUserIndex,
   int maxCharacters,
+  int batchTokens,
   String previousSummary,
 ) sync* {
   var batch = <String>[];
-  var batchCharacters = 0;
+  // Include the payload envelope and a little per-record JSON overhead.
+  var tokens = 16;
   for (var index = previousSummary.isEmpty ? 0 : -1; index < cut; index++) {
     if (index == retainedUserIndex) continue;
     final message = index < 0
         ? {'role': 'previous_summary', 'content': previousSummary}
         : history[index];
-    for (final record in _records(message, maxCharacters)) {
-      if (batchCharacters + record.length + 1 > maxCharacters &&
-          batch.isNotEmpty) {
+    for (final record in _records(message, maxCharacters, batchTokens)) {
+      final recordTokens = estimateContextTokens(record) + 2;
+      if (16 + recordTokens > batchTokens) {
+        throw StateError('Compaction budget is too small for record metadata');
+      }
+      if (tokens + recordTokens > batchTokens && batch.isNotEmpty) {
         yield batch;
         batch = [];
-        batchCharacters = 0;
+        tokens = 16;
       }
       batch.add(record);
-      batchCharacters += record.length + 1;
+      tokens += recordTokens;
     }
   }
   if (batch.isNotEmpty) yield batch;
@@ -207,6 +226,7 @@ Iterable<List<String>> _batches(
 Iterable<String> _records(
   Map<String, Object?> message,
   int maxCharacters,
+  int batchTokens,
 ) sync* {
   final content = message['content'];
   final role = _excerpt(message['role']?.toString() ?? '', 20);
@@ -216,13 +236,22 @@ Iterable<String> _records(
       'tool_call_id': _excerpt(id, 64),
   };
   final limit = (maxCharacters - 1024) ~/ 6;
+  // Bound individual text chunks even for very small budgets. Six covers
+  // JSON escapes; metadata and the payload envelope have separate headroom.
+  int chunkLimit(Map<String, String> metadata) => math.max(
+    2,
+    math.min(
+      limit,
+      (batchTokens - 48 - estimateContextTokens(jsonEncode(metadata))) ~/ 6,
+    ),
+  );
   if (content is String) {
     final text = role == 'tool' ? _excerpt(content, limit) : content;
-    yield* _textRecords(fields, text, limit);
+    yield* _textRecords(fields, text, chunkLimit(fields));
   } else if (content is List) {
     for (final part in content.whereType<Map>()) {
       if (part['text'] case final String text) {
-        yield* _textRecords(fields, text, limit);
+        yield* _textRecords(fields, text, chunkLimit(fields));
       } else if (part['type'] == 'image_url' || part['type'] == 'input_image') {
         yield jsonEncode({...fields, 'content': '[image omitted]'});
       }
@@ -231,13 +260,21 @@ Iterable<String> _records(
   if (message['tool_calls'] case final List calls) {
     for (final call in calls.whereType<Map>()) {
       if (call['function'] case final Map function) {
-        yield jsonEncode({
+        final callFields = {
           ...fields,
           'name': _excerpt(function['name']?.toString() ?? '', 64),
           'id': _excerpt(call['id']?.toString() ?? '', 64),
-          if (function['arguments'] case final String arguments)
-            'arguments': _excerpt(arguments, limit ~/ 2),
-        });
+        };
+        if (function['arguments'] case final String arguments) {
+          yield* _textRecords(
+            callFields,
+            _excerpt(arguments, limit ~/ 2),
+            chunkLimit(callFields),
+            key: 'arguments',
+          );
+        } else {
+          yield jsonEncode(callFields);
+        }
       }
     }
   }
@@ -246,8 +283,9 @@ Iterable<String> _records(
 Iterable<String> _textRecords(
   Map<String, String> fields,
   String text,
-  int limit,
-) sync* {
+  int limit, {
+  String key = 'content',
+}) sync* {
   var start = 0;
   do {
     var end = math.min(text.length, start + limit);
@@ -255,7 +293,7 @@ Iterable<String> _textRecords(
     yield jsonEncode({
       ...fields,
       if (start > 0) 'continued': true,
-      'content': text.substring(start, end),
+      key: text.substring(start, end),
     });
     start = end;
   } while (start < text.length);

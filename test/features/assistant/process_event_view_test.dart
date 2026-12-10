@@ -62,6 +62,18 @@ Widget host(
 );
 
 void main() {
+  testWidgets('single compaction batch omits batch progress', (tester) async {
+    const event = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration.zero,
+      status: AiResponseStatus.connecting,
+      toolArguments: {'batchIndex': 1, 'batchTotal': 1},
+    );
+    await tester.pumpWidget(host(event, locale: 'zh'));
+    expect(processText('正在连接'), findsOneWidget);
+    expect(processText('压缩第 1/1 批 · 正在连接'), findsNothing);
+  });
+
   testWidgets('compaction batch and retry show distinct localized details', (tester) async {
     const event = AiProcessEvent(
       type: AiProcessEventType.status,
