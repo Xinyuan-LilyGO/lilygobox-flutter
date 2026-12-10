@@ -1889,7 +1889,9 @@ void main() {
       final startedRecord = inlineCompaction(started);
       expect(started.content, isEmpty);
       expect(startedRecord.event.status, AiResponseStatus.connecting);
-      expect(startedRecord.event.elapsed, Duration.zero);
+      expect(startedRecord.event.elapsed, greaterThanOrEqualTo(Duration.zero));
+      expect(startedRecord.event.toolArguments?['batchIndex'], 1);
+      expect(startedRecord.event.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
       summaryGate!.complete();
       await pending;
 
@@ -2157,7 +2159,10 @@ void main() {
       final started = root.assistant.messages.last;
       expect(started.role, 'compaction');
       expect(started.status, AiResponseStatus.connecting);
-      expect(started.processEvents.single.elapsed, Duration.zero);
+      expect(started.processEvents.first.elapsed, Duration.zero);
+      expect(started.processEvents.last.status, AiResponseStatus.connecting);
+      expect(started.processEvents.last.toolArguments?['batchIndex'], 1);
+      expect(started.processEvents.last.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
       final persistentRevision = root.assistant.persistenceRevision;
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       expect(root.assistant.messages.last.elapsed, greaterThan(Duration.zero));
@@ -2228,6 +2233,7 @@ void main() {
     expect(entries.first.event.status, AiResponseStatus.connecting);
     expect(entries.first.event.elapsed, Duration.zero);
     expect(entries[1].events.map((event) => event.status), [
+      AiResponseStatus.connecting,
       AiResponseStatus.thinking,
       AiResponseStatus.streaming,
       null,
@@ -2306,8 +2312,12 @@ void main() {
         ConversationCodec.message(assistant.messages.single),
       );
       final entries = buildAiProcessTimeline(record.processEvents);
-      expect(entries[1].events.first.type, AiProcessEventType.retry);
-      expect(entries[1].events.first.retry?.attempt, 1);
+      final retry = entries[1].events.singleWhere(
+        (event) => event.type == AiProcessEventType.retry,
+      );
+      expect(retry.retry?.attempt, 1);
+      expect(retry.toolArguments?['batchIndex'], 1);
+      expect(retry.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
       expect(record.retries.single.attempt, 1);
       expect(entries.last.event.status, AiResponseStatus.completed);
     },

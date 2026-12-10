@@ -142,6 +142,12 @@ String? aiResponseStatusLabel(
     AiProcessEventType.retry =>
       '${l10n.aiRequestRetryRecord(retry!.attempt)}: ${aiErrorText(l10n, retry.error)}',
   };
+  final batchIndex = event.toolArguments?['batchIndex'];
+  final batchTotal = event.toolArguments?['batchTotal'];
+  final batchLabel = batchIndex is int && batchTotal is int
+      ? l10n.aiCompactionBatch(batchIndex, batchTotal)
+      : null;
+  final displayLabel = batchLabel == null ? label : '$batchLabel · $label';
   final modelNote = event.type == AiProcessEventType.reasoning;
   final statusIcon = switch (event.status) {
     AiResponseStatus.connecting => Symbols.cloud_sync_rounded,
@@ -185,8 +191,8 @@ String? aiResponseStatusLabel(
       includeTarget &&
           event.type == AiProcessEventType.status &&
           target is String
-      ? '$label · ${_shortOperationTarget(target, web: toolName == 'read_webpage')}'
-      : label;
+      ? '$displayLabel · ${_shortOperationTarget(target, web: toolName == 'read_webpage')}'
+      : displayLabel;
   return (
     label: title,
     icon: failed
@@ -475,10 +481,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
       builder: (context, color) => IconTheme.merge(
         data: IconThemeData(color: color),
         child: Text.rich(
-          TextSpan(
-            text: title,
-            children: [if (hasDetails) _arrowSpan],
-          ),
+          TextSpan(text: title, children: [if (hasDetails) _arrowSpan]),
           style: TextStyle(color: color, fontSize: 12, height: 1.5),
         ),
       ),

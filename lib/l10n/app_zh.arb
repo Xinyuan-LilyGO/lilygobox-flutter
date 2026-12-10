@@ -3,6 +3,8 @@
   "aiOutputTokensPerSecond": "{rate} tok/s",
   "aiAverageOutputSpeedHint": "根据上次完成回复时收到的流式输出估算。采样不足时不显示速度。",
   "githubSignInDialogDescription": "请在浏览器中完成授权，然后返回此处等待登录完成。关闭此提示框将取消本次登录。",
+  "aiCompactionBatch": "压缩第 {current}/{total} 批",
+  "@aiCompactionBatch": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "@@locale": "zh",
   "bleProvisioning": "蓝牙配网",
   "bleUnnamedDevice": "LilygoBox",

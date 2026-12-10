@@ -1444,9 +1444,12 @@ class AiAssistantProvider extends ChangeNotifier {
     final abort = Completer<void>();
     _summaryAbort = abort;
     var currentStatus = AiResponseStatus.connecting;
-    void update({AiResponseStatus? status, AiRequestRetry? retry}) {
+    var batchIndex = 0;
+    var batchTotal = 0;
+    void update({AiResponseStatus? status, AiRequestRetry? retry, bool force = false}) {
       if (_disposed || abort.isCompleted) return;
-      if (status != null && currentStatus == status && retry == null) return;
+      if (!force && status != null && currentStatus == status && retry == null)
+        return;
       if (status != null) currentStatus = status;
       final duration = elapsed();
       final event = status == null
@@ -1460,7 +1463,7 @@ class AiAssistantProvider extends ChangeNotifier {
               status: status,
               retry: retry,
               toolName: inline ? 'compact_context' : null,
-              toolArguments: inline ? {'trigger': trigger} : null,
+              toolArguments: {if (inline) 'trigger': trigger, if (batchIndex > 0) 'batchIndex': batchIndex, if (batchTotal > 0) 'batchTotal': batchTotal},
             );
       if (inline) {
         if (event != null) {
@@ -1500,6 +1503,11 @@ class AiAssistantProvider extends ChangeNotifier {
               maxTokens: maxTokens,
               deepSeekThinking: deepSeekThinking,
               requiresSavings: force || !manual,
+              onBatch: (index, total) {
+                batchIndex = index;
+                batchTotal = total;
+                update(status: AiResponseStatus.connecting, force: true);
+              },
               onStatus: (status) => update(status: status),
               onRetry: (attempt, error) => update(
                 status: AiResponseStatus.retrying,
@@ -1723,6 +1731,7 @@ class AiAssistantProvider extends ChangeNotifier {
     required bool deepSeekThinking,
     required bool requiresSavings,
     required void Function(AiResponseStatus) onStatus,
+    required void Function(int, int) onBatch,
     required void Function(int, Object) onRetry,
   }) async {
     final turnAbort = _abortRequest;
@@ -1734,7 +1743,11 @@ class AiAssistantProvider extends ChangeNotifier {
     var summary = '';
     var retryLimit = 0;
     try {
+      final totalBatches = plan.batches.length;
+      var batchNumber = 0;
       for (final batch in plan.batches) {
+        if (cancelled()) return AiContextCompactionOutcome.cancelled;
+        onBatch(++batchNumber, totalBatches);
         final payload = compactionPayload(summary, batch);
         final budget = compactionBatchBudget(
           payload,
@@ -2209,7 +2222,7 @@ class AiAssistantProvider extends ChangeNotifier {
                 {'role': 'user', 'content': evidence},
               ],
             )
-            .timeout(const Duration(seconds: 20)),
+            .timeout(const Duration(seconds: 90)),
       );
       if (cancelled()) return const _AutomaticApprovalFailure.cancelled();
       if (completion.toolCalls.isNotEmpty) {

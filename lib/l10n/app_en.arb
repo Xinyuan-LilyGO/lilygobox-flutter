@@ -4,6 +4,8 @@
   "@aiOutputTokensPerSecond": {"placeholders": {"rate": {"type": "String"}}},
   "aiAverageOutputSpeedHint": "Estimated from the output received in the last completed reply. Insufficient samples show a dash.",
   "githubSignInDialogDescription": "Authorize this app in your browser, then return here to finish signing in. Closing this dialog cancels this sign-in attempt.",
+  "aiCompactionBatch": "Compaction batch {current} of {total}",
+  "@aiCompactionBatch": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "@@locale": "en",
   "bleProvisioning": "BLE setup",
   "@bleProvisioning": {"description": "Subtitle for nearby Bluetooth devices in the Add Device discovery list."},

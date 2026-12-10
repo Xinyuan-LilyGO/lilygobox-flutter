@@ -164,7 +164,7 @@ class ChatComposer extends StatelessWidget {
       Actions.invoke(
         editingContext,
         ReplaceTextIntent(
-          input.value,
+          input.value.copyWith(selection: TextSelection.collapsed(offset: end)),
           text,
           TextRange(start: start, end: end),
           SelectionChangedCause.keyboard,

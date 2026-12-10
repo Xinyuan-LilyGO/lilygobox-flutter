@@ -126,6 +126,12 @@ abstract class AppLocalizations {
   /// **'Authorize this app in your browser, then return here to finish signing in. Closing this dialog cancels this sign-in attempt.'**
   String get githubSignInDialogDescription;
 
+  /// No description provided for @aiCompactionBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction batch {current} of {total}'**
+  String aiCompactionBatch(int current, int total);
+
   /// Subtitle for nearby Bluetooth devices in the Add Device discovery list.
   ///
   /// In en, this message translates to:

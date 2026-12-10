@@ -29,6 +29,11 @@ class AppLocalizationsZh extends AppLocalizations {
       '请在浏览器中完成授权，然后返回此处等待登录完成。关闭此提示框将取消本次登录。';
 
   @override
+  String aiCompactionBatch(int current, int total) {
+    return '压缩第 $current/$total 批';
+  }
+
+  @override
   String get bleProvisioning => '蓝牙配网';
 
   @override

@@ -30,6 +30,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Authorize this app in your browser, then return here to finish signing in. Closing this dialog cancels this sign-in attempt.';
 
   @override
+  String aiCompactionBatch(int current, int total) {
+    return 'Compaction batch $current of $total';
+  }
+
+  @override
   String get bleProvisioning => 'BLE setup';
 
   @override

@@ -1030,6 +1030,60 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final withAttachment in [false, true]) {
+    testWidgets('text paste collapses selection with attachment: $withAttachment', (tester) async {
+      final input = TextEditingController();
+      final focus = FocusNode();
+      final scroll = ScrollController();
+      addTearDown(input.dispose);
+      addTearDown(focus.dispose);
+      addTearDown(scroll.dispose);
+      final image = AiImageAttachment(
+        name: 'image.png',
+        bytes: base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='),
+        mimeType: 'image/png',
+      );
+      await tester.pumpWidget(app(content: Align(
+        alignment: Alignment.bottomCenter,
+        child: ChatComposer(
+          input: input, focusNode: focus, scrollController: scroll,
+          theme: theme.themeData, assistant: scope.provider, ready: true,
+          onSend: (_) {}, attachments: withAttachment ? [image] : const [],
+          onAttachmentsChanged: (_) {}, readClipboardImage: () async => null,
+        ),
+      )));
+      await tester.tap(find.byKey(const ValueKey('ai-message-input')));
+      var clipboardText = '';
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform, (call) async =>
+            call.method == 'Clipboard.getData' ? {'text': clipboardText} : null,
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      Future<void> paste(String clipboard) async {
+        clipboardText = clipboard;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+      input.value = const TextEditingValue(text: 'abcOLDxyz', selection: TextSelection(baseOffset: 6, extentOffset: 3));
+      await paste('新文字');
+      expect(input.text, 'abc新文字xyz');
+      expect(input.selection, const TextSelection.collapsed(offset: 6));
+      await tester.enterText(find.byKey(const ValueKey('ai-message-input')), 'abc新文字!xyz');
+      input.selection = const TextSelection.collapsed(offset: 7);
+      await paste('123');
+      expect(input.text, 'abc新文字!123xyz');
+      expect(input.selection, const TextSelection.collapsed(offset: 10));
+      input.value = const TextEditingValue(text: 'abc', selection: TextSelection(baseOffset: 0, extentOffset: 3));
+      await paste('abc');
+      expect(input.text, 'abc');
+      expect(input.selection, const TextSelection.collapsed(offset: 3));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('text-only capability blocks image sends and history replay', (
     tester,
   ) async {

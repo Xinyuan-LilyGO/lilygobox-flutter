@@ -454,44 +454,141 @@ void main() {
     split.dispose();
   });
 
-  test('voice listening tool works without a device and targets its caller', () async {
-    final agent = await workspaces.create(
-      title: 'Voice agent',
-      task: 'Manage voice listening',
-      startImmediately: false,
+  test('rename tool changes only self or managed descendants', () async {
+    final root = await workspaces.createPrimary(title: 'Root', task: 'Plan');
+    final child = await workspaces.create(
+      title: 'Child', task: 'Windows release', parentId: root.id, startImmediately: false,
     );
-    final assistant = agent.assistant;
-    const toolName = 'set_voice_listening_mode';
-    final definition = assistant.workspaceToolDefinitions
-        .map((spec) => spec['function'] as Map)
-        .singleWhere((function) => function['name'] == toolName);
-    expect(definition['parameters']['properties']['mode']['enum'], [
-      'standby',
-      'paused',
-    ]);
-    expect(assistant.speechRecognitionHardwareId, isNull);
-    final invoke = assistant.workspaceToolHandler!;
-
-    assistant.setSpeechContinuousState(wakeActive: true);
-    expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'paused'});
-    expect(assistant.speechContinuousPaused, isTrue);
-    expect(assistant.speechWakeActive, isFalse);
-
-    assistant.setSpeechBindings(
-      assistant.speechBindings.withWakeWords(['Hello']),
+    final leaf = await workspaces.create(
+      title: 'Leaf', task: 'Build', parentId: child.id, startImmediately: false,
     );
-    expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'standby'});
-    expect(assistant.speechContinuousPaused, isFalse);
-    expect(assistant.speechWakeActive, isFalse);
-
-    assistant.setSpeechContinuousState(wakeActive: true);
-    expect(await invoke(toolName, {'mode': 'paused'}), {'mode': 'paused'});
-    expect(assistant.speechContinuousPaused, isTrue);
-    expect(assistant.speechWakeActive, isFalse);
-    expect(scope.provider.speechContinuousPaused, isFalse);
-    await expectLater(invoke(toolName, {'mode': 'active'}), throwsArgumentError);
-    expect(assistant.speechContinuousPaused, isTrue);
+    final outside = await workspaces.create(
+      title: 'Outside', task: 'Other', startImmediately: false,
+    );
+    final rootTool = root.assistant.workspaceToolHandler!;
+    final childTool = child.assistant.workspaceToolHandler!;
+    final self = await rootTool('rename_agent', {'title': '  Project assistant  ', 'expected_title': 'Root'});
+    expect(self['previous_title'], 'Root');
+    expect(self['title'], 'Project assistant');
+    expect(self['changed'], isTrue);
+    final same = await rootTool('rename_agent', {'title': 'Project assistant', 'expected_title': 'Project assistant'});
+    expect(same['changed'], isFalse);
+    expect((await childTool('rename_agent', {'agent_id': leaf.id, 'title': 'Build assistant', 'expected_title': 'Leaf'}))['title'], 'Build assistant');
+    await expectLater(childTool('rename_agent', {'agent_id': root.id, 'title': 'No', 'expected_title': 'Project assistant'}), throwsStateError);
+    await expectLater(rootTool('rename_agent', {'agent_id': outside.id, 'title': 'No', 'expected_title': 'Outside'}), throwsStateError);
+    await expectLater(rootTool('rename_agent', {'agent_id': child.id, 'title': ' ', 'expected_title': 'Child'}), throwsFormatException);
+    await expectLater(rootTool('rename_agent', {'agent_id': child.id, 'title': 'x' * 201, 'expected_title': 'Child'}), throwsFormatException);
+    final conflict = await rootTool('rename_agent', {'agent_id': child.id, 'title': 'Generated', 'expected_title': 'Old'});
+    expect(conflict['conflict'], isTrue);
+    expect(conflict['changed'], isFalse);
+    expect(child.title, 'Child');
+    expect(child.parentId, root.id);
+    expect(leaf.parentId, child.id);
+    expect(child.task, 'Windows release');
+    expect((await rootTool('rename_agent', {'agent_id': leaf.id, 'title': 'Windows release assistant', 'expected_title': 'Build assistant'}))['changed'], isTrue);
+    await workspaces.flush();
+    expect(workspaces.find(leaf.id)!.title, 'Windows release assistant');
   });
+
+  test(
+    'runtime overview is live, scoped to direct children and concise',
+    () async {
+      final parent = await workspaces.create(
+        title: 'Parent',
+        task: 'Coordinate',
+        startImmediately: false,
+      );
+      final child = await workspaces.create(
+        title: 'Child',
+        task: 'Private child task',
+        parentId: parent.id,
+        startImmediately: false,
+      );
+      final grandchild = await workspaces.create(
+        title: 'Grandchild',
+        task: 'Private grandchild task',
+        parentId: child.id,
+        startImmediately: false,
+      );
+      final outsider = await workspaces.create(
+        title: 'Other',
+        task: 'Unrelated',
+        startImmediately: false,
+      );
+      final context = parent.assistant.workspaceRuntimeContext!()!;
+      expect(context['event'], 'managed_agents_overview');
+      final agents = context['agents'] as List;
+      expect(agents, hasLength(1));
+      expect(agents.single['agent_id'], child.id);
+      expect(agents.single['status'], child.status);
+      expect(agents.single['original_task_excerpt'], 'Private child task');
+      expect(jsonEncode(context), isNot(contains('Private grandchild task')));
+      final read = parent.assistant.workspaceToolHandler!;
+      final history = await read('read_agent_history', {'agent_id': child.id});
+      expect(history['task'], 'Private child task');
+      expect(history['messages'], isEmpty);
+      expect((await read('read_agent_history', {'agent_id': grandchild.id}))['agent_id'], grandchild.id);
+      await expectLater(child.assistant.workspaceToolHandler!('read_agent_history', {'agent_id': parent.id}), throwsStateError);
+      await expectLater(read('read_agent_history', {'agent_id': outsider.id}), throwsStateError);
+      expect(jsonEncode(context), isNot(contains(grandchild.id)));
+      expect(jsonEncode(context), isNot(contains(outsider.id)));
+      expect(
+        child.assistant.workspaceRuntimeContext!()!['agents'],
+        hasLength(1),
+      );
+      workspaces.reparent(grandchild.id, parent.id);
+      expect(
+        parent.assistant.workspaceRuntimeContext!()!['agents'],
+        hasLength(2),
+      );
+      expect(child.assistant.workspaceRuntimeContext!(), isNull);
+    },
+  );
+
+  test(
+    'voice listening tool works without a device and targets its caller',
+    () async {
+      final agent = await workspaces.create(
+        title: 'Voice agent',
+        task: 'Manage voice listening',
+        startImmediately: false,
+      );
+      final assistant = agent.assistant;
+      const toolName = 'set_voice_listening_mode';
+      final definition = assistant.workspaceToolDefinitions
+          .map((spec) => spec['function'] as Map)
+          .singleWhere((function) => function['name'] == toolName);
+      expect(definition['parameters']['properties']['mode']['enum'], [
+        'standby',
+        'paused',
+      ]);
+      expect(assistant.speechRecognitionHardwareId, isNull);
+      final invoke = assistant.workspaceToolHandler!;
+
+      assistant.setSpeechContinuousState(wakeActive: true);
+      expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'paused'});
+      expect(assistant.speechContinuousPaused, isTrue);
+      expect(assistant.speechWakeActive, isFalse);
+
+      assistant.setSpeechBindings(
+        assistant.speechBindings.withWakeWords(['Hello']),
+      );
+      expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'standby'});
+      expect(assistant.speechContinuousPaused, isFalse);
+      expect(assistant.speechWakeActive, isFalse);
+
+      assistant.setSpeechContinuousState(wakeActive: true);
+      expect(await invoke(toolName, {'mode': 'paused'}), {'mode': 'paused'});
+      expect(assistant.speechContinuousPaused, isTrue);
+      expect(assistant.speechWakeActive, isFalse);
+      expect(scope.provider.speechContinuousPaused, isFalse);
+      await expectLater(
+        invoke(toolName, {'mode': 'active'}),
+        throwsArgumentError,
+      );
+      expect(assistant.speechContinuousPaused, isTrue);
+    },
+  );
 
   test('open_device_page validates and reports the device result', () async {
     const toolName = 'open_device_page';
@@ -890,49 +987,56 @@ void main() {
     },
   );
 
-  test('manager replacement and workspace disposal detach chat callbacks', () async {
-    final manager = LanConnectionManager(
-      connectionFactory: _AssistantDeviceConnection.new,
-    );
-    final replacement = LanConnectionManager(
-      connectionFactory: _AssistantDeviceConnection.new,
-    );
-    addTearDown(manager.dispose);
-    addTearDown(replacement.dispose);
-    final desk = _connectAssistantDevice(manager, _deskDevice);
-    final shelf = _connectAssistantDevice(replacement, _shelfDevice);
-    workspaces.attachDeviceConnection(desk);
-    expect(desk.onAgentChatText, isNotNull);
-    workspaces.attachDeviceManager(manager);
-    workspaces.attachDeviceManager(replacement);
-    expect(desk.onAgentChatText, isNull);
-    expect(shelf.onAgentChatText, isNotNull);
-    workspaces.dispose();
-    workspaces = AiWorkspaceProvider(scope.provider);
-    expect(shelf.onAgentChatText, isNull);
-    await workspaces.initialized;
-  });
+  test(
+    'manager replacement and workspace disposal detach chat callbacks',
+    () async {
+      final manager = LanConnectionManager(
+        connectionFactory: _AssistantDeviceConnection.new,
+      );
+      final replacement = LanConnectionManager(
+        connectionFactory: _AssistantDeviceConnection.new,
+      );
+      addTearDown(manager.dispose);
+      addTearDown(replacement.dispose);
+      final desk = _connectAssistantDevice(manager, _deskDevice);
+      final shelf = _connectAssistantDevice(replacement, _shelfDevice);
+      workspaces.attachDeviceConnection(desk);
+      expect(desk.onAgentChatText, isNotNull);
+      workspaces.attachDeviceManager(manager);
+      workspaces.attachDeviceManager(replacement);
+      expect(desk.onAgentChatText, isNull);
+      expect(shelf.onAgentChatText, isNotNull);
+      workspaces.dispose();
+      workspaces = AiWorkspaceProvider(scope.provider);
+      expect(shelf.onAgentChatText, isNull);
+      await workspaces.initialized;
+    },
+  );
 
-  test('AEC defaults on for new and legacy snapshots and persists when off', () {
-    final assistant = scope.provider.forkForWorkspace();
-    addTearDown(assistant.dispose);
-    const key = 'speechRecognitionEchoCancellation';
-    expect(assistant.speechRecognitionEchoCancellation, isTrue);
-    final legacy = assistant.snapshotWorkspaceConversation();
-    expect(legacy, isNot(contains(key)));
+  test(
+    'AEC defaults on for new and legacy snapshots and persists when off',
+    () {
+      final assistant = scope.provider.forkForWorkspace();
+      addTearDown(assistant.dispose);
+      const key = 'speechRecognitionEchoCancellation';
+      expect(assistant.speechRecognitionEchoCancellation, isTrue);
+      final legacy = assistant.snapshotWorkspaceConversation();
+      expect(legacy, isNot(contains(key)));
 
-    final disabled = assistant.speechBindings
-        .withRecognitionEchoCancellation(false);
-    expect(disabled, isNot(assistant.speechBindings));
-    assistant.setSpeechBindings(disabled.withRecognitionDenoise(true));
-    final saved = assistant.snapshotWorkspaceConversation();
-    expect(saved[key], isFalse);
+      final disabled = assistant.speechBindings.withRecognitionEchoCancellation(
+        false,
+      );
+      expect(disabled, isNot(assistant.speechBindings));
+      assistant.setSpeechBindings(disabled.withRecognitionDenoise(true));
+      final saved = assistant.snapshotWorkspaceConversation();
+      expect(saved[key], isFalse);
 
-    assistant.restoreWorkspaceConversation(legacy);
-    expect(assistant.speechRecognitionEchoCancellation, isTrue);
-    assistant.restoreWorkspaceConversation(saved);
-    expect(assistant.speechRecognitionEchoCancellation, isFalse);
-  });
+      assistant.restoreWorkspaceConversation(legacy);
+      expect(assistant.speechRecognitionEchoCancellation, isTrue);
+      assistant.restoreWorkspaceConversation(saved);
+      expect(assistant.speechRecognitionEchoCancellation, isFalse);
+    },
+  );
 
   test('P4 exchanges chat with its bound agent across window switches and reconnects', () async {
     const deviceId = '000000123456';
@@ -985,14 +1089,18 @@ void main() {
             }),
           );
         } else if (frame['type'].toString().startsWith('agent.chat.')) {
-          if (frame['type'] == 'agent.chat.entry') deliveredTexts.add(frame['text'] as String);
+          if (frame['type'] == 'agent.chat.entry')
+            deliveredTexts.add(frame['text'] as String);
           events.add(frame);
         }
       });
     });
     Future<Map<String, dynamic>> next(String type, [String? text]) async {
-      while (await frames.moveNext().timeout(const Duration(seconds: 3),
-          onTimeout: () => throw StateError('Missing $type/$text, received $deliveredTexts'))) {
+      while (await frames.moveNext().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () =>
+            throw StateError('Missing $type/$text, received $deliveredTexts'),
+      )) {
         if (frames.current['type'] == 'agent.chat.$type' &&
             (text == null || frames.current['text'] == text))
           return frames.current;
@@ -1015,7 +1123,8 @@ void main() {
       expect(await connection.connect(device), isTrue);
       expect((await next('begin'))['scope'], owner.id);
       routeConversation = (messages) => {
-        'content': '<speech>Spoken ${messages.lastWhere((m) => m["role"] == "user")["content"]}</speech>Desktop only',
+        'content':
+            '<speech>Spoken ${messages.lastWhere((m) => m["role"] == "user")["content"]}</speech>Desktop only',
       };
       await owner.assistant.sendMessage('from desktop');
       expect((await next('entry', 'from desktop'))['outgoing'], isTrue);
@@ -1043,14 +1152,37 @@ void main() {
       other.assistant.restoreWorkspaceConversation({
         ...other.assistant.snapshotWorkspaceConversation(),
         'messages': [
-          ConversationCodec.message(const AiMessage(id: 'internal', role: 'user', content: '智能体内部消息', toolName: 'agent_message')),
-          ConversationCodec.message(const AiMessage(id: 'plain', role: 'assistant', content: '仅电脑正文')),
-          ConversationCodec.message(const AiMessage(id: 'stop', role: 'assistant', content: '', status: AiResponseStatus.stopped)),
+          ConversationCodec.message(
+            const AiMessage(
+              id: 'internal',
+              role: 'user',
+              content: '智能体内部消息',
+              toolName: 'agent_message',
+            ),
+          ),
+          ConversationCodec.message(
+            const AiMessage(id: 'plain', role: 'assistant', content: '仅电脑正文'),
+          ),
+          ConversationCodec.message(
+            const AiMessage(
+              id: 'stop',
+              role: 'assistant',
+              content: '',
+              status: AiResponseStatus.stopped,
+            ),
+          ),
           for (final body in ['仅电脑正文', '<speech>部分台词</speech>仅电脑正文'])
-            ConversationCodec.message(AiMessage(
-              id: 'failed-$body', role: 'assistant', content: body,
-              requestError: const AiRequestException('private provider detail', statusCode: 400),
-            )),
+            ConversationCodec.message(
+              AiMessage(
+                id: 'failed-$body',
+                role: 'assistant',
+                content: body,
+                requestError: const AiRequestException(
+                  'private provider detail',
+                  statusCode: 400,
+                ),
+              ),
+            ),
         ],
       });
       owner.assistant.setSpeechBindings(emptySpeechBindings);
@@ -1062,8 +1194,13 @@ void main() {
       }
       await next('end');
       expect(deliveredTexts.toSet(), {
-        'from desktop', 'Spoken from desktop', 'from board', 'Spoken from board',
-        '已停止', '', '部分台词',
+        'from desktop',
+        'Spoken from desktop',
+        'from board',
+        'Spoken from board',
+        '已停止',
+        '',
+        '部分台词',
       });
     } finally {
       connection.dispose();
@@ -5061,8 +5198,9 @@ void main() {
         exported,
         speechLibrary: SpeechLibrary(),
       );
-      final importedMissing =
-          workspaces.find(withMissing[source.id])!.assistant;
+      final importedMissing = workspaces
+          .find(withMissing[source.id])!
+          .assistant;
       expect(importedMissing.speechBindings.voice, isNull);
       expect(importedMissing.speechBindings.recognitionId, isNull);
       expect(importedMissing.speechVoice, isNull);
@@ -5085,76 +5223,68 @@ void main() {
           ],
         ),
       );
-      final importedOutOfRange =
-          workspaces.find(outOfRangeVoice[source.id])!.assistant;
+      final importedOutOfRange = workspaces
+          .find(outOfRangeVoice[source.id])!
+          .assistant;
       expect(importedOutOfRange.speechBindings.voice, isNull);
       expect(importedOutOfRange.speechBindings.recognitionId, 'asr-1');
     },
   );
 
-  test(
-    'exclusive per-kind speech hardware owners are tracked and cleared on conflicting import',
-    () async {
-      final first = await workspaces.create(
-        title: 'Agent A',
-        task: 'Hardware owner',
-        startImmediately: false,
-      );
-      final second = await workspaces.create(
-        title: 'Agent B',
-        task: 'Other agent',
-        startImmediately: false,
-      );
-      expect(workspaces.speechHardwareOwners(.recognition), isEmpty);
-      expect(workspaces.speechHardwareOwners(.synthesis), isEmpty);
+  test('exclusive per-kind speech hardware owners are tracked and cleared on conflicting import', () async {
+    final first = await workspaces.create(
+      title: 'Agent A',
+      task: 'Hardware owner',
+      startImmediately: false,
+    );
+    final second = await workspaces.create(
+      title: 'Agent B',
+      task: 'Other agent',
+      startImmediately: false,
+    );
+    expect(workspaces.speechHardwareOwners(.recognition), isEmpty);
+    expect(workspaces.speechHardwareOwners(.synthesis), isEmpty);
 
-      first.assistant.setSpeechBindings(
-        emptySpeechBindings
-            .withRecognitionHardwareId('mic-usb-1')
-            .withSynthesisHardwareId('spk-usb-1'),
-      );
-      expect(
-        workspaces.speechHardwareOwners(
-          .recognition,
-          excludeSessionId: first.id,
-        ),
-        isEmpty,
-      );
-      expect(
-        workspaces.speechHardwareOwners(
-          .recognition,
-          excludeSessionId: second.id,
-        ),
-        {'mic-usb-1': (id: first.id, title: 'Agent A', busy: false)},
-      );
-      expect(
-        workspaces.speechHardwareOwners(
-          .synthesis,
-          excludeSessionId: second.id,
-        ),
-        {'spk-usb-1': (id: first.id, title: 'Agent A', busy: false)},
-      );
+    first.assistant.setSpeechBindings(
+      emptySpeechBindings
+          .withRecognitionHardwareId('mic-usb-1')
+          .withSynthesisHardwareId('spk-usb-1'),
+    );
+    expect(
+      workspaces.speechHardwareOwners(.recognition, excludeSessionId: first.id),
+      isEmpty,
+    );
+    expect(
+      workspaces.speechHardwareOwners(
+        .recognition,
+        excludeSessionId: second.id,
+      ),
+      {'mic-usb-1': (id: first.id, title: 'Agent A', busy: false)},
+    );
+    expect(
+      workspaces.speechHardwareOwners(.synthesis, excludeSessionId: second.id),
+      {'spk-usb-1': (id: first.id, title: 'Agent A', busy: false)},
+    );
 
-      expect(
-        workspaces.releaseSpeechHardware(
-          .recognition,
-          'mic-usb-1',
-          exceptSessionId: second.id,
-        ),
-        isTrue,
-      );
-      expect(first.assistant.speechRecognitionHardwareId, isNull);
-      expect(first.assistant.speechSynthesisHardwareId, 'spk-usb-1');
+    expect(
+      workspaces.releaseSpeechHardware(
+        .recognition,
+        'mic-usb-1',
+        exceptSessionId: second.id,
+      ),
+      isTrue,
+    );
+    expect(first.assistant.speechRecognitionHardwareId, isNull);
+    expect(first.assistant.speechSynthesisHardwareId, 'spk-usb-1');
 
-      final exported = Map<String, dynamic>.from(
-        workspaces.exportData(agentId: first.id),
-      );
-      final imported = await workspaces.importData(exported);
-      final importedAssistant = workspaces.find(imported[first.id])!.assistant;
-      expect(importedAssistant.speechRecognitionHardwareId, isNull);
-      expect(importedAssistant.speechSynthesisHardwareId, isNull);
-    },
-  );
+    final exported = Map<String, dynamic>.from(
+      workspaces.exportData(agentId: first.id),
+    );
+    final imported = await workspaces.importData(exported);
+    final importedAssistant = workspaces.find(imported[first.id])!.assistant;
+    expect(importedAssistant.speechRecognitionHardwareId, isNull);
+    expect(importedAssistant.speechSynthesisHardwareId, isNull);
+  });
 
   test('reorders roleplay templates in library order', () async {
     await workspaces.create(

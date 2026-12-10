@@ -62,6 +62,29 @@ Widget host(
 );
 
 void main() {
+  testWidgets('compaction batch and retry show distinct localized details', (tester) async {
+    const event = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration.zero,
+      status: AiResponseStatus.connecting,
+      toolArguments: {'batchIndex': 2, 'batchTotal': 6},
+    );
+    await tester.pumpWidget(host(event, locale: 'zh'));
+    expect(processText('压缩第 2/6 批 · 正在连接'), findsOneWidget);
+    final retry = AiProcessEvent(
+      type: AiProcessEventType.retry,
+      elapsed: Duration.zero,
+      status: AiResponseStatus.retrying,
+      retry: AiRequestRetry(1, const AiCompactionException(AiCompactionIssue.outputLimit)),
+      toolArguments: const {'batchIndex': 2, 'batchTotal': 6},
+    );
+    await tester.pumpWidget(host(retry, locale: 'zh'));
+    final context = tester.element(find.byType(AiProcessEventView));
+    final label = aiProcessEventSummary(context, retry).label;
+    expect(label, contains('压缩第 2/6 批'));
+    expect(label, contains('1'));
+    expect(label, contains('上限'));
+  });
   testWidgets(
     'inline compaction shows its own duration and expander model metadata',
     (tester) async {
