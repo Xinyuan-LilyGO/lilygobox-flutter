@@ -14,6 +14,45 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String aiCompactionBatchEstimated(int current, int total) {
+    return 'Compaction progress ($current/$total)';
+  }
+
+  @override
+  String get agentStorageChatContextTitle => 'Chat context';
+
+  @override
+  String get agentStorageChatContextDescription =>
+      'Controls when chat context is automatically compacted.';
+
+  @override
+  String get agentStorageCompactionContextTitle => 'Compaction model context';
+
+  @override
+  String get agentStorageCompactionContextDescription =>
+      'Controls the request size used by the compaction model. Enter the actual model window; it is not automatically verified.';
+
+  @override
+  String get agentStorageCompactionSize => 'Context size';
+
+  @override
+  String get agentStorageCompactionPercent => 'Request budget';
+
+  @override
+  String get agentStorageCompactionRequestBudgetHint =>
+      'Context size × request budget percentage = estimated request budget. Press Enter or leave the field to save. The budget includes instructions, summaries and model output; actual usage depends on the provider.';
+
+  @override
+  String agentStorageCompactionRequestBudget(int tokens) {
+    return 'Estimated request budget: $tokens tokens';
+  }
+
+  @override
+  String aiCompactionBatchCurrent(int current) {
+    return 'Compaction batch $current';
+  }
+
+  @override
   String get aiAverageOutputSpeed => 'Stream speed';
 
   @override
@@ -31,7 +70,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aiCompactionBatch(int current, int total) {
-    return 'Compaction batch $current of $total';
+    return 'Compaction progress ($current/$total)';
   }
 
   @override
@@ -4102,7 +4141,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentStorageCompactionModelHint =>
-      'Applies to automatic and manual compaction. By default, both use the current chat model and its reasoning effort.';
+      'Applies to automatic and manual compaction. By default, uses the current chat model and its reasoning effort.';
 
   @override
   String get agentStorageMemoryModel => 'Memory consolidation model';

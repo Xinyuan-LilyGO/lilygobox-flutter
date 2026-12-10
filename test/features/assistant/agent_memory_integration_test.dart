@@ -1,4 +1,5 @@
 import 'package:lilygobox/features/assistant/data/context_compaction.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -38,6 +39,7 @@ void main() {
   final requests = <Map<String, dynamic>>[];
   final routes = <({String host, String? authorization})>[];
   var summary = 'Retained goals and unresolved work.';
+  final summarySequence = <String>[];
   var consolidation = '{"memories":[]}';
   var consolidationStatus = 200;
   var replyStatus = 200;
@@ -51,6 +53,7 @@ void main() {
   Completer<void>? summaryStarted;
   http.Response? summaryResponse;
   var retrySummaryOnce = false;
+  var summaryContextErrorsRemaining = 0;
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('lilygobox-memory-');
     storage = AgentStorage(path: '${directory.path}/main.db');
@@ -61,6 +64,7 @@ void main() {
     requests.clear();
     routes.clear();
     summary = 'Retained goals and unresolved work.';
+    summarySequence.clear();
     consolidation = '{"memories":[]}';
     consolidationStatus = 200;
     replyStatus = 200;
@@ -74,6 +78,7 @@ void main() {
     summaryStarted = null;
     summaryResponse = null;
     retrySummaryOnce = false;
+    summaryContextErrorsRemaining = 0;
     scope = await createAssistantTestScope(
       theme: theme,
       language: language,
@@ -109,6 +114,19 @@ void main() {
           );
         }
         if ((messages.first['content'] as String).startsWith('Summarize')) {
+          if (summaryContextErrorsRemaining > 0) {
+            summaryContextErrorsRemaining--;
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'context_length_exceeded',
+                  'message': 'context window is full',
+                },
+              }),
+              400,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           if (summaryStarted case final started? when !started.isCompleted) {
             started.complete();
           }
@@ -181,7 +199,7 @@ void main() {
                       (messages.first['content'] as String).startsWith(
                         'Summarize',
                       )
-                      ? summary
+                      ? (summarySequence.isEmpty ? summary : summarySequence.removeAt(0))
                       : consolidating
                       ? consolidation
                       : reply,
@@ -1186,84 +1204,89 @@ void main() {
     expect(await storage.request('allMemories'), isEmpty);
   });
 
-  test('small memory package uses scoped reads and preserves saved conversations', () async {
-    final source = await create('Source');
-    final other = await create('Unrelated');
-    final recycled = await create('Recycled');
-    await recycled.assistant.sendMessage(
-      List.filled(1000, 'Archived text').join(' '),
-    );
-    workspaces.removeMany([recycled.id]);
-    await storage.putMemory(
-      id: 'unrelated-fact',
-      owner: other.id,
-      content: 'Unrelated',
-    );
-    for (var index = 0; index < 7; index++) {
-      await storage.putMemory(
-        id: 'fact-$index',
-        owner: source.id,
-        content: 'Fact $index',
+  test(
+    'small memory package uses scoped reads and preserves saved conversations',
+    () async {
+      final source = await create('Source');
+      final other = await create('Unrelated');
+      final recycled = await create('Recycled');
+      await recycled.assistant.sendMessage(
+        List.filled(1000, 'Archived text').join(' '),
       );
-    }
-    await workspaces.flush();
-    final db = sqlite3.open('${directory.path}/main.db');
-    addTearDown(db.close);
-    db.execute('''
+      workspaces.removeMany([recycled.id]);
+      await storage.putMemory(
+        id: 'unrelated-fact',
+        owner: other.id,
+        content: 'Unrelated',
+      );
+      for (var index = 0; index < 7; index++) {
+        await storage.putMemory(
+          id: 'fact-$index',
+          owner: source.id,
+          content: 'Fact $index',
+        );
+      }
+      await workspaces.flush();
+      final db = sqlite3.open('${directory.path}/main.db');
+      addTearDown(db.close);
+      db.execute('''
       CREATE TRIGGER reject_conversation_rewrite BEFORE UPDATE ON state
       WHEN OLD.key IN ('conversation:${source.id}', 'conversation:${other.id}')
       BEGIN SELECT RAISE(ABORT, 'Existing conversation was rewritten'); END;
     ''');
 
-    final controller = AgentStorageController(workspaces)..owner = source.id;
-    addTearDown(controller.dispose);
-    final path = '${directory.path}/small-memory.tar.zst';
-    await controller.export(path, 'memory');
-    final exported = await controller.inspect(path);
-    expect(exported['workflow'], isNull);
-    expect(
-      (exported['memories'] as List).map((fact) => fact['owner']),
-      everyElement(source.id),
-    );
-    expect(exported['memories'], hasLength(7));
+      final controller = AgentStorageController(workspaces)..owner = source.id;
+      addTearDown(controller.dispose);
+      final path = '${directory.path}/small-memory.tar.zst';
+      await controller.export(path, 'memory');
+      final exported = await controller.inspect(path);
+      expect(exported['workflow'], isNull);
+      expect(
+        (exported['memories'] as List).map((fact) => fact['owner']),
+        everyElement(source.id),
+      );
+      expect(exported['memories'], hasLength(7));
 
-    final agentPackage = controller.memoryPackageForNewAgent(
-      exported,
-      title: 'Imported',
-    );
-    final analysisTotals = <int>{};
-    controller.addListener(() {
-      if (controller.transferProgress case AgentPackageProgress(
-        stage: .analyzing,
-        :final total?,
-      )) {
-        analysisTotals.add(total);
-      }
-    });
-    final plan = await controller.plan(agentPackage);
-    expect(plan, hasLength(7));
-    expect(analysisTotals, {7});
-    await controller.import(agentPackage, plan: plan);
-    final imported = workspaces.sessions.singleWhere(
-      (agent) => agent.title == 'Imported',
-    );
-    expect(imported.assistant.messages, isEmpty);
-    expect(await storage.memories(imported.id), hasLength(7));
-    expect(await storage.memories(other.id), hasLength(1));
-    expect(workspaces.recycledAgents.single.id, recycled.id);
+      final agentPackage = controller.memoryPackageForNewAgent(
+        exported,
+        title: 'Imported',
+      );
+      final analysisTotals = <int>{};
+      controller.addListener(() {
+        if (controller.transferProgress case AgentPackageProgress(
+          stage: .analyzing,
+          :final total?,
+        )) {
+          analysisTotals.add(total);
+        }
+      });
+      final plan = await controller.plan(agentPackage);
+      expect(plan, hasLength(7));
+      expect(analysisTotals, {7});
+      await controller.import(agentPackage, plan: plan);
+      final imported = workspaces.sessions.singleWhere(
+        (agent) => agent.title == 'Imported',
+      );
+      expect(imported.assistant.messages, isEmpty);
+      expect(await storage.memories(imported.id), hasLength(7));
+      expect(await storage.memories(other.id), hasLength(1));
+      expect(workspaces.recycledAgents.single.id, recycled.id);
 
-    controller.owner = imported.id;
-    await controller.export(path, 'memory');
-    final roundtrip = await controller.inspect(path);
-    expect(
-      (roundtrip['memories'] as List).map((fact) => fact['content']),
-      unorderedEquals((exported['memories'] as List).map((fact) => fact['content'])),
-    );
+      controller.owner = imported.id;
+      await controller.export(path, 'memory');
+      final roundtrip = await controller.inspect(path);
+      expect(
+        (roundtrip['memories'] as List).map((fact) => fact['content']),
+        unorderedEquals(
+          (exported['memories'] as List).map((fact) => fact['content']),
+        ),
+      );
 
-    controller.owner = other.id;
-    await controller.import(exported);
-    expect(await storage.memories(other.id), hasLength(8));
-  });
+      controller.owner = other.id;
+      await controller.import(exported);
+      expect(await storage.memories(other.id), hasLength(8));
+    },
+  );
   Map<String, Object?> compactionSnapshot({int count = 16}) => {
     'serviceId': service,
     'model': 'gpt-6.1-sol',
@@ -1389,130 +1412,120 @@ void main() {
   });
 
   for (final type in ['chat', 'agent', 'workflow']) {
-    test(
-      '$type archive round-trips approval and context settings',
-      () async {
-        final source = await create('Scoped package');
-        final key = 'export-private-key';
-        final auxiliaryService = await scope.provider.saveService(
-          name: 'Auxiliary models',
-          protocol: AiApiProtocol.openAiChatCompletions,
-          baseUrl: 'https://auxiliary.example.test/v1',
-          models: ['deepseek-flash', 'deepseek-v4-pro'],
-          apiKey: key,
-        );
-        final approval = (
-          serviceId: auxiliaryService,
-          model: 'deepseek-v4-pro',
-          reasoningEffort: AiReasoningEffort.none,
-        );
-        final compaction = (
-          serviceId: auxiliaryService,
-          model: 'deepseek-flash',
-          reasoningEffort: AiReasoningEffort.high,
-        );
-        final permissions = AiPermissions(
-          mode: AiApprovalMode.custom,
-          network: false,
-          execution: true,
-          commandNoApproval: true,
-          fullFiles: true,
-          files: AiFileAccess.none,
-          folders: [directory.path],
-          folderAccess: {directory.path: AiFileAccess.readWrite},
-        );
-        final reviewRecord = ConversationCodec.message(
-          const AiMessage(
-            id: 'review-record',
-            role: 'assistant',
-            content: 'The read was approved.',
-            processEvents: [
-              AiProcessEvent(
-                type: AiProcessEventType.status,
-                status: AiResponseStatus.reviewingPermission,
-                elapsed: Duration.zero,
-                model: 'deepseek-v4-pro',
-                reasoningEffort: AiReasoningEffort.none,
-              ),
-            ],
-          ),
-        );
-        source.assistant.restoreWorkspaceConversation({
-          'messages': [reviewRecord],
-          'history': [
-            {'role': 'assistant', 'content': 'The read was approved.'},
+    test('$type archive round-trips approval and context settings', () async {
+      final source = await create('Scoped package');
+      final key = 'export-private-key';
+      final auxiliaryService = await scope.provider.saveService(
+        name: 'Auxiliary models',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://auxiliary.example.test/v1',
+        models: ['deepseek-flash', 'deepseek-v4-pro'],
+        apiKey: key,
+      );
+      final approval = (
+        serviceId: auxiliaryService,
+        model: 'deepseek-v4-pro',
+        reasoningEffort: AiReasoningEffort.none,
+      );
+      final compaction = (
+        serviceId: auxiliaryService,
+        model: 'deepseek-flash',
+        reasoningEffort: AiReasoningEffort.high,
+      );
+      final permissions = AiPermissions(
+        mode: AiApprovalMode.custom,
+        network: false,
+        execution: true,
+        commandNoApproval: true,
+        fullFiles: true,
+        files: AiFileAccess.none,
+        folders: [directory.path],
+        folderAccess: {directory.path: AiFileAccess.readWrite},
+      );
+      final reviewRecord = ConversationCodec.message(
+        const AiMessage(
+          id: 'review-record',
+          role: 'assistant',
+          content: 'The read was approved.',
+          processEvents: [
+            AiProcessEvent(
+              type: AiProcessEventType.status,
+              status: AiResponseStatus.reviewingPermission,
+              elapsed: Duration.zero,
+              model: 'deepseek-v4-pro',
+              reasoningEffort: AiReasoningEffort.none,
+            ),
           ],
-          'summary': 'Saved context summary',
-        });
-        source.assistant
-          ..selectApprovalModel(approval)
-          ..selectCompactionModel(compaction)
-          ..contextBudgetTokens = 12000
-          ..contextCompactionPercent = 28
-          ..setPermissions(permissions);
-        await source.assistant.setReasoningEffort(AiReasoningEffort.high);
+        ),
+      );
+      source.assistant.restoreWorkspaceConversation({
+        'messages': [reviewRecord],
+        'history': [
+          {'role': 'assistant', 'content': 'The read was approved.'},
+        ],
+        'summary': 'Saved context summary',
+      });
+      source.assistant
+        ..selectApprovalModel(approval)
+        ..selectCompactionModel(compaction)
+        ..contextBudgetTokens = 12000
+        ..contextCompactionPercent = 28
+        ..setPermissions(permissions);
+      await source.assistant.setReasoningEffort(AiReasoningEffort.high);
 
-        final controller = AgentStorageController(workspaces)
-          ..owner = source.id;
-        addTearDown(controller.dispose);
-        await controller.saveMemory('Long-term memory fixture');
-        final path = '${directory.path}/scoped-$type.tar.zst';
-        await controller.export(path, type);
-        final package = await controller.inspect(path);
-        final workflow = package['workflow'] as Map;
-        final record = (workflow['sessions'] as List).single as Map;
-        final conversation = record['conversation'] as Map;
-        expect(conversation['approvalModel'], {
-          'serviceId': auxiliaryService,
-          'model': approval.model,
-          'effort': approval.reasoningEffort.name,
-        });
-        expect(conversation['compactionModel'], {
-          'serviceId': auxiliaryService,
-          'model': compaction.model,
-          'effort': compaction.reasoningEffort.name,
-        });
-        expect(record['permissions'], permissions.toJson());
-        expect(workflow, isNot(contains('recycleBin')));
-        expect(package['memories'], hasLength(type == 'chat' ? 0 : 1));
-        expect(jsonEncode(package), isNot(contains(key)));
-        expect((conversation['messages'] as List).single, reviewRecord);
+      final controller = AgentStorageController(workspaces)..owner = source.id;
+      addTearDown(controller.dispose);
+      await controller.saveMemory('Long-term memory fixture');
+      final path = '${directory.path}/scoped-$type.tar.zst';
+      await controller.export(path, type);
+      final package = await controller.inspect(path);
+      final workflow = package['workflow'] as Map;
+      final record = (workflow['sessions'] as List).single as Map;
+      final conversation = record['conversation'] as Map;
+      expect(conversation['approvalModel'], {
+        'serviceId': auxiliaryService,
+        'model': approval.model,
+        'effort': approval.reasoningEffort.name,
+      });
+      expect(conversation['compactionModel'], {
+        'serviceId': auxiliaryService,
+        'model': compaction.model,
+        'effort': compaction.reasoningEffort.name,
+      });
+      expect(record['permissions'], permissions.toJson());
+      expect(workflow, isNot(contains('recycleBin')));
+      expect(package['memories'], hasLength(type == 'chat' ? 0 : 1));
+      expect(jsonEncode(package), isNot(contains(key)));
+      expect((conversation['messages'] as List).single, reviewRecord);
 
-        await controller.import(package);
-        final imported = workspaces.sessions.singleWhere(
-          (session) => session.id != source.id,
-        );
-        expect(imported.busy, isFalse);
-        expect(
-          imported.assistant.selectedModel,
-          source.assistant.selectedModel,
-        );
-        expect(imported.assistant.reasoningEffort, AiReasoningEffort.high);
-        expect(imported.assistant.contextBudgetTokens, 12000);
-        expect(imported.assistant.contextCompactionPercent, 28);
-        expect(
-          imported.assistant.snapshotWorkspaceConversation(),
-          allOf(
-            containsPair('summary', conversation['summary']),
-            containsPair('history', conversation['history']),
-          ),
-        );
-        expect(
-          imported.assistant.messages.single.processEvents.single.model,
-          'deepseek-v4-pro',
-        );
-        expect(imported.assistant.auxiliaryModels, (
-          approval: approval,
-          compaction: compaction,
-          memory: null,
-        ));
-        expect(
-          imported.assistant.permissions.toJson(),
-          permissions.toJson(),
-        );
-        expect(source.assistant.permissions.toJson(), permissions.toJson());
-      },
-    );
+      await controller.import(package);
+      final imported = workspaces.sessions.singleWhere(
+        (session) => session.id != source.id,
+      );
+      expect(imported.busy, isFalse);
+      expect(imported.assistant.selectedModel, source.assistant.selectedModel);
+      expect(imported.assistant.reasoningEffort, AiReasoningEffort.high);
+      expect(imported.assistant.contextBudgetTokens, 12000);
+      expect(imported.assistant.contextCompactionPercent, 28);
+      expect(
+        imported.assistant.snapshotWorkspaceConversation(),
+        allOf(
+          containsPair('summary', conversation['summary']),
+          containsPair('history', conversation['history']),
+        ),
+      );
+      expect(
+        imported.assistant.messages.single.processEvents.single.model,
+        'deepseek-v4-pro',
+      );
+      expect(imported.assistant.auxiliaryModels, (
+        approval: approval,
+        compaction: compaction,
+        memory: null,
+      ));
+      expect(imported.assistant.permissions.toJson(), permissions.toJson());
+      expect(source.assistant.permissions.toJson(), permissions.toJson());
+    });
   }
 
   test(
@@ -1620,6 +1633,8 @@ void main() {
         {'role': 'user', 'content': 'CURRENT_REQUEST'},
       ],
     });
+    assistant.compactionModelContextWindowTokens = 8192;
+    assistant.compactionModelContextPercent = 80;
     final first = assistant.compactContext();
     expect(identical(first, assistant.compactContext()), isTrue);
     expect(await first, AiContextCompactionOutcome.compacted);
@@ -1627,8 +1642,8 @@ void main() {
     final recovered = StringBuffer();
     for (final request in requests) {
       final content = (request['messages'] as List).last['content'] as String;
-      expect(estimateContextTokens(content), lessThan(8192 - 1024));
-      expect(request['max_tokens'], 1024);
+      expect(estimateContextTokens(content), lessThan(6553 - 819));
+      expect(request['max_tokens'], 819);
       final payload = jsonDecode(content) as Map;
       for (final entry in (payload['messages'] as List).whereType<Map>()) {
         if (entry['role'] == 'user') recovered.write(entry['content']);
@@ -1640,6 +1655,149 @@ void main() {
     expect(assistant.snapshotWorkspaceConversation()['history'], [
       {'role': 'user', 'content': 'CURRENT_REQUEST'},
     ]);
+  });
+
+  test(
+    'summary context overflow retries a smaller batch without losing history',
+    () async {
+      final assistant = (await create('Summary overflow')).assistant;
+      final oldText = 'History content with important details. ' * 2500;
+      assistant.restoreWorkspaceConversation({
+        ...compactionSnapshot(),
+        'contextBudgetTokens': 8192,
+        'history': [
+          {'role': 'user', 'content': oldText},
+          {'role': 'assistant', 'content': 'Recorded'},
+          {'role': 'user', 'content': 'CURRENT_REQUEST'},
+        ],
+      });
+      assistant.compactionModelContextWindowTokens = 8192;
+      summaryContextErrorsRemaining = 1;
+      expect(
+        await assistant.compactContext(),
+        AiContextCompactionOutcome.compacted,
+      );
+      expect(requests.length, greaterThan(2));
+      final first = (requests[0]['messages'] as List).last['content'] as String;
+      final retry = (requests[1]['messages'] as List).last['content'] as String;
+      expect(
+        estimateContextTokens(retry),
+        lessThan(estimateContextTokens(first)),
+      );
+      final recovered = StringBuffer();
+      for (final request in requests.skip(1)) {
+        final payload = jsonDecode(
+          (request['messages'] as List).last['content'] as String,
+        ) as Map;
+        for (final entry in (payload['messages'] as List).whereType<Map>()) {
+          if (entry['role'] == 'user') recovered.write(entry['content']);
+        }
+      }
+      expect(recovered.toString(), oldText);
+    },
+  );
+
+  test(
+    'repeated summary context overflow is bounded and keeps original context',
+    () async {
+      final assistant = (await create('Repeated summary overflow')).assistant;
+      assistant.restoreWorkspaceConversation(compactionSnapshot());
+      final before = assistant.snapshotWorkspaceConversation()['history'];
+      summaryContextErrorsRemaining = 10;
+      await expectLater(assistant.compactContext(), throwsA(anything));
+      expect(requests.length, lessThanOrEqualTo(4));
+      expect(assistant.snapshotWorkspaceConversation()['history'], before);
+      expect(assistant.snapshotWorkspaceConversation()['summary'], isEmpty);
+    },
+  );
+
+  test('compaction model settings persist and remain independent of model selection', () async {
+    final assistant = (await create('Compaction window')).assistant;
+    final selection = (
+      serviceId: service,
+      model: 'gpt-6.1-sol',
+      reasoningEffort: AiReasoningEffort.low,
+    );
+    assistant.selectCompactionModel(selection);
+    assistant.compactionModelContextWindowTokens = 128000;
+    assistant.compactionModelContextPercent = 75;
+    expect(assistant.compactionModelRequestBudget, 96000);
+    final snapshot = assistant.snapshotWorkspaceConversation();
+    expect(snapshot['compactionModelContextWindowTokens'], 128000);
+    expect(snapshot['compactionModelContextPercent'], 75);
+    final restored = (await create('Restored compaction window')).assistant;
+    restored.restoreWorkspaceConversation(snapshot);
+    expect(restored.compactionModelContextWindowTokens, 128000);
+    restored.selectCompactionModel((
+      serviceId: service,
+      model: 'other',
+      reasoningEffort: null,
+    ));
+    expect(restored.compactionModelContextWindowTokens, 128000);
+    expect(restored.compactionModelContextPercent, 75);
+    expect(
+      () => restored.compactionModelContextWindowTokens = 0,
+      throwsRangeError,
+    );
+  });
+
+  test('estimated batch total changes when the rolling summary grows', () async {
+    final assistant = (await create('Changing batch estimate')).assistant;
+    assistant.restoreWorkspaceConversation({
+      ...compactionSnapshot(),
+      'contextBudgetTokens': 8192,
+      'history': [
+        {'role': 'user', 'content': 'Long English transcript data. ' * 6000},
+        {'role': 'assistant', 'content': 'Recorded'},
+        {'role': 'user', 'content': 'CURRENT_REQUEST'},
+      ],
+    });
+    assistant.compactionModelContextWindowTokens = 8192;
+    assistant.compactionModelContextPercent = 100;
+    summarySequence.add('S' * 12000);
+    expect(await assistant.compactContext(), AiContextCompactionOutcome.compacted);
+    final events = assistant.messages.last.processEvents.where((event) =>
+        event.type == AiProcessEventType.status &&
+        event.status == AiResponseStatus.connecting &&
+        event.toolArguments?['batchTotalEstimated'] == true).toList();
+    expect(events.length, greaterThan(1));
+    expect(events.first.toolArguments?['batchIndex'], 1);
+    expect(events[1].toolArguments?['batchIndex'], 2);
+    expect(events[1].toolArguments?['batchTotal'],
+        greaterThan(events.first.toolArguments!['batchTotal'] as int));
+  });
+
+  test('larger configured compaction window reduces batch requests', () async {
+    final oldText = 'English history with a pending task and details. ' * 3000;
+    Future<int> run(int window) async {
+      final assistant = (await create('Window comparison $window')).assistant;
+      assistant.restoreWorkspaceConversation({
+        ...compactionSnapshot(),
+        'contextBudgetTokens': 8192,
+        'history': [
+          {'role': 'user', 'content': oldText},
+          {'role': 'assistant', 'content': 'Recorded'},
+          {'role': 'user', 'content': 'CURRENT_REQUEST'},
+        ],
+      });
+      assistant.selectCompactionModel((
+        serviceId: service,
+        model: 'gpt-6.1-sol',
+        reasoningEffort: null,
+      ));
+      assistant.compactionModelContextWindowTokens = window;
+      requests.clear();
+      expect(
+        await assistant.compactContext(),
+        AiContextCompactionOutcome.compacted,
+      );
+      return requests.length;
+    }
+
+    final fallback = await run(16384);
+    final larger = await run(128000);
+    expect(fallback, greaterThan(1));
+    expect(larger, 1);
   });
 
   test('final reply crossing the threshold compacts prior turns', () async {
@@ -1893,6 +2051,7 @@ void main() {
       expect(startedRecord.event.elapsed, greaterThanOrEqualTo(Duration.zero));
       expect(startedRecord.event.toolArguments?['batchIndex'], 1);
       expect(startedRecord.event.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
+      expect(startedRecord.event.toolArguments?['batchTotalEstimated'], isTrue);
       summaryGate!.complete();
       await pending;
 
@@ -2164,6 +2323,7 @@ void main() {
       expect(started.processEvents.last.status, AiResponseStatus.connecting);
       expect(started.processEvents.last.toolArguments?['batchIndex'], 1);
       expect(started.processEvents.last.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
+      expect(started.processEvents.last.toolArguments?['batchTotalEstimated'], isTrue);
       final persistentRevision = root.assistant.persistenceRevision;
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       expect(root.assistant.messages.last.elapsed, greaterThan(Duration.zero));
@@ -2319,6 +2479,7 @@ void main() {
       expect(retry.retry?.attempt, 1);
       expect(retry.toolArguments?['batchIndex'], 1);
       expect(retry.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
+      expect(retry.toolArguments?['batchTotalEstimated'], isTrue);
       expect(record.retries.single.attempt, 1);
       expect(entries.last.event.status, AiResponseStatus.completed);
     },
@@ -2352,70 +2513,67 @@ void main() {
     );
   });
 
-  test(
-    'custom memory model runs non-blocking in background and is inherited by child agents',
-    () async {
-      final memoryService = await scope.provider.saveService(
-        name: 'Memory service',
-        baseUrl: 'https://memory.test/v1',
-        protocol: AiApiProtocol.openAiChatCompletions,
-        models: ['gpt-6.1-sol'],
-        apiKey: 'memory-test-key',
-      );
-      final memorySelection = (
-        serviceId: memoryService,
-        model: 'gpt-6.1-sol',
-        reasoningEffort: AiReasoningEffort.low,
-      );
-      final agent = await create('Background memory agent');
-      agent.assistant.selectMemoryModel(memorySelection);
-      consolidation = '{"memories":["Prefers concise summaries"]}';
-      consolidationGate = Completer<void>();
-      consolidationStarted = Completer<void>();
+  test('custom memory model runs non-blocking in background and is inherited by child agents', () async {
+    final memoryService = await scope.provider.saveService(
+      name: 'Memory service',
+      baseUrl: 'https://memory.test/v1',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      models: ['gpt-6.1-sol'],
+      apiKey: 'memory-test-key',
+    );
+    final memorySelection = (
+      serviceId: memoryService,
+      model: 'gpt-6.1-sol',
+      reasoningEffort: AiReasoningEffort.low,
+    );
+    final agent = await create('Background memory agent');
+    agent.assistant.selectMemoryModel(memorySelection);
+    consolidation = '{"memories":["Prefers concise summaries"]}';
+    consolidationGate = Completer<void>();
+    consolidationStarted = Completer<void>();
 
-      await agent.assistant.sendMessage('Remember I prefer concise summaries');
-      expect(agent.assistant.busy, isFalse);
-      expect(agent.assistant.messages.last.content, 'Done');
-      await consolidationStarted!.future;
-      expect(await storage.memories(agent.id), isEmpty);
+    await agent.assistant.sendMessage('Remember I prefer concise summaries');
+    expect(agent.assistant.busy, isFalse);
+    expect(agent.assistant.messages.last.content, 'Done');
+    await consolidationStarted!.future;
+    expect(await storage.memories(agent.id), isEmpty);
 
-      consolidationGate!.complete();
-      await agent.assistant.pendingMemoryConsolidation;
+    consolidationGate!.complete();
+    await agent.assistant.pendingMemoryConsolidation;
 
-      final extraction = consolidationRequests().single;
-      expect(extraction['model'], 'gpt-6.1-sol');
-      expect(extraction['reasoning_effort'], 'low');
-      final saved = await storage.memories(agent.id);
-      expect(
-        saved.map((m) => m['content']),
-        contains('Prefers concise summaries'),
-      );
+    final extraction = consolidationRequests().single;
+    expect(extraction['model'], 'gpt-6.1-sol');
+    expect(extraction['reasoning_effort'], 'low');
+    final saved = await storage.memories(agent.id);
+    expect(
+      saved.map((m) => m['content']),
+      contains('Prefers concise summaries'),
+    );
 
-      final child = await workspaces.create(
-        title: 'Child Worker',
-        task: 'Handle delegated task',
-        parentId: agent.id,
-        requestedBy: agent,
-        startImmediately: false,
-      );
-      expect(child.assistant.auxiliaryModels.memory, memorySelection);
-    },
-  );
+    final child = await workspaces.create(
+      title: 'Child Worker',
+      task: 'Handle delegated task',
+      parentId: agent.id,
+      requestedBy: agent,
+      startImmediately: false,
+    );
+    expect(child.assistant.auxiliaryModels.memory, memorySelection);
+  });
 
-  test(
-    'disabling per-turn memory retrieval still keeps manual memory tools available',
-    () async {
-      final agent = await create('Manual memory tools');
-      agent.assistant.useMemory = false;
-      requestMemoryTool = true;
-      await agent.assistant.sendMessage('Save this preference manually');
-      final toolNames = (requests.first['tools'] as List)
-          .map((tool) => (tool['function'] as Map)['name'])
-          .toSet();
-      expect(toolNames, containsAll(['search_memory', 'save_memory', 'delete_memory']));
-      final saved = await storage.memories(agent.id);
-      expect(saved.map((m) => m['content']), contains('Use filled icons'));
-      expect(consolidationRequests(), isEmpty);
-    },
-  );
+  test('disabling per-turn memory retrieval still keeps manual memory tools available', () async {
+    final agent = await create('Manual memory tools');
+    agent.assistant.useMemory = false;
+    requestMemoryTool = true;
+    await agent.assistant.sendMessage('Save this preference manually');
+    final toolNames = (requests.first['tools'] as List)
+        .map((tool) => (tool['function'] as Map)['name'])
+        .toSet();
+    expect(
+      toolNames,
+      containsAll(['search_memory', 'save_memory', 'delete_memory']),
+    );
+    final saved = await storage.memories(agent.id);
+    expect(saved.map((m) => m['content']), contains('Use filled icons'));
+    expect(consolidationRequests(), isEmpty);
+  });
 }

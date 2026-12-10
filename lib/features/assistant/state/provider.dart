@@ -73,6 +73,8 @@ class AiConversationFork {
     this.autoSaveMemory,
     this.contextBudgetTokens,
     this.contextCompactionPercent,
+    this.compactionModelContextWindowTokens,
+    this.compactionModelContextPercent,
     this.auxiliaryModels,
     this._roleplaySnapshot,
   );
@@ -81,6 +83,8 @@ class AiConversationFork {
   final bool autoSaveMemory;
   final int contextBudgetTokens;
   final int contextCompactionPercent;
+  final int compactionModelContextWindowTokens;
+  final int compactionModelContextPercent;
   final AiAuxiliaryModels auxiliaryModels;
   final List<AiMessage> _messages;
   final List<Map<String, Object?>> _history;
@@ -473,8 +477,13 @@ class AiAssistantProvider extends ChangeNotifier {
   VoidCallback? onWorkspaceStopped;
   VoidCallback? onWorkspaceHumanMessage;
   VoidCallback? onWorkspaceConversationCleared;
-  void Function(AiMessage reply, String input, AiServiceConfiguration config,
-      String key)? onWorkspaceDialogueCompleted;
+  void Function(
+    AiMessage reply,
+    String input,
+    AiServiceConfiguration config,
+    String key,
+  )?
+  onWorkspaceDialogueCompleted;
 
   final AppPreferences _preferences;
   AppPreferences get workspacePreferences => _preferences;
@@ -520,6 +529,8 @@ class AiAssistantProvider extends ChangeNotifier {
       autoSaveMemory,
       contextBudgetTokens,
       contextCompactionPercent,
+      compactionModelContextWindowTokens,
+      compactionModelContextPercent,
       auxiliaryModels,
       _snapshotRoleplay(),
     );
@@ -541,6 +552,9 @@ class AiAssistantProvider extends ChangeNotifier {
     contextBudgetTokens = fork.contextBudgetTokens;
     contextCompactionPercent = fork.contextCompactionPercent;
     auxiliaryModels = fork.auxiliaryModels;
+    compactionModelContextWindowTokens =
+        fork.compactionModelContextWindowTokens;
+    compactionModelContextPercent = fork.compactionModelContextPercent;
     _restoreRoleplay(fork._roleplaySnapshot);
     _notify();
   }
@@ -595,6 +609,38 @@ class AiAssistantProvider extends ChangeNotifier {
     if (_contextCompactionPercent == value) return;
     _contextCompactionPercent = value;
     _notify();
+  }
+
+  int _compactionModelContextWindowTokens = defaultContextBudgetTokens;
+  int get compactionModelContextWindowTokens =>
+      _compactionModelContextWindowTokens;
+  set compactionModelContextWindowTokens(int value) {
+    if (value <= 0)
+      throw RangeError.value(value, 'compactionModelContextWindowTokens');
+    if (_compactionModelContextWindowTokens == value) return;
+    _compactionModelContextWindowTokens = value;
+    _notify();
+  }
+
+  int _compactionModelContextPercent = defaultContextCompactionPercent;
+  int get compactionModelContextPercent => _compactionModelContextPercent;
+  set compactionModelContextPercent(int value) {
+    RangeError.checkValueInInterval(
+      value,
+      1,
+      100,
+      'compactionModelContextPercent',
+    );
+    if (_compactionModelContextPercent == value) return;
+    _compactionModelContextPercent = value;
+    _notify();
+  }
+
+  int get compactionModelRequestBudget {
+    final window = compactionModelContextWindowTokens;
+    final percent = compactionModelContextPercent;
+    final budget = (window ~/ 100) * percent + (window % 100) * percent ~/ 100;
+    return math.max(1, budget);
   }
 
   AiAuxiliaryModels _auxiliaryModels = (
@@ -792,6 +838,8 @@ class AiAssistantProvider extends ChangeNotifier {
     'autoSaveMemory': autoSaveMemory,
     'contextBudgetTokens': contextBudgetTokens,
     'contextCompactionPercent': contextCompactionPercent,
+    'compactionModelContextWindowTokens': compactionModelContextWindowTokens,
+    'compactionModelContextPercent': compactionModelContextPercent,
     if (auxiliaryModels.approval case final model?)
       'approvalModel': _writeModelSelection(model),
     if (auxiliaryModels.compaction case final model?)
@@ -901,6 +949,19 @@ class AiAssistantProvider extends ChangeNotifier {
       compaction: _readModelSelection(snapshot['compactionModel']),
       memory: _readModelSelection(snapshot['memoryModel']),
     );
+    final savedCompactionWindow =
+        snapshot['compactionModelContextWindowTokens'];
+    compactionModelContextWindowTokens =
+        savedCompactionWindow is int && savedCompactionWindow > 0
+        ? savedCompactionWindow
+        : defaultContextBudgetTokens;
+    final savedCompactionPercent = snapshot['compactionModelContextPercent'];
+    compactionModelContextPercent =
+        savedCompactionPercent is int &&
+            savedCompactionPercent >= 1 &&
+            savedCompactionPercent <= 100
+        ? savedCompactionPercent
+        : defaultContextCompactionPercent;
     _restoreRoleplay(snapshot['roleplay']);
     final bindings = emptySpeechBindings
         .withVoice(switch (snapshot['speechVoice']) {
@@ -1382,10 +1443,8 @@ class AiAssistantProvider extends ChangeNotifier {
       return Future.value(AiContextCompactionOutcome.unavailableModel);
     }
     final (:configuration, :apiKey) = request;
-    const auxiliaryRequestBudget = 16384;
-    final requestBudget = selection == null
-        ? contextBudgetTokens
-        : math.min(contextBudgetTokens, auxiliaryRequestBudget);
+    // 压缩模型请求预算与聊天触发阈值分别配置。
+    final requestBudget = compactionModelRequestBudget;
     final deepSeekThinking =
         configuration.protocol == AiApiProtocol.openAiChatCompletions &&
         AiReasoningCapabilities.forModel(configuration.model).deepSeek &&
@@ -1457,7 +1516,10 @@ class AiAssistantProvider extends ChangeNotifier {
       bool force = false,
     }) {
       if (_disposed || abort.isCompleted) return;
-      if (!force && status != null && currentStatus == status && retry == null) {
+      if (!force &&
+          status != null &&
+          currentStatus == status &&
+          retry == null) {
         return;
       }
       if (status != null) currentStatus = status;
@@ -1476,7 +1538,10 @@ class AiAssistantProvider extends ChangeNotifier {
               toolArguments: {
                 if (inline) 'trigger': trigger,
                 if (batchIndex > 0) 'batchIndex': batchIndex,
-                if (batchTotal > 0) 'batchTotal': batchTotal,
+                if (batchTotal > 0) ...{
+                  'batchTotal': batchTotal,
+                  'batchTotalEstimated': true,
+                },
                 if (headerWait != null) ...{
                   'headerWaitSeconds': headerWait.inSeconds,
                   'headerRetryAttempt': headerRetryAttempt,
@@ -1520,6 +1585,7 @@ class AiAssistantProvider extends ChangeNotifier {
               abort,
               plan,
               maxTokens: maxTokens,
+              requestBudget: requestBudget,
               deepSeekThinking: deepSeekThinking,
               requiresSavings: force || !manual,
               onBatch: (index, total) {
@@ -1528,18 +1594,20 @@ class AiAssistantProvider extends ChangeNotifier {
                 update(status: AiResponseStatus.connecting, force: true);
               },
               onStatus: (status) {
-                if (status != AiResponseStatus.connecting) update(status: status);
+                if (status != AiResponseStatus.connecting)
+                  update(status: status);
               },
-              onHeaderWait: (duration, attempt) => update(
-                status: AiResponseStatus.connecting,
-                headerWait: duration,
-                headerRetryAttempt: attempt,
-                force: true,
-              ),
-              onRetry: (retry) => update(
-                status: AiResponseStatus.retrying,
-                retry: retry,
-              ),
+              onHeaderWait: (duration, attempt) {
+                if (duration == null && attempt == 0) return;
+                update(
+                  status: AiResponseStatus.connecting,
+                  headerWait: duration,
+                  headerRetryAttempt: attempt,
+                  force: true,
+                );
+              },
+              onRetry: (retry) =>
+                  update(status: AiResponseStatus.retrying, retry: retry),
             )
             .then(
               (outcome) {
@@ -1755,6 +1823,7 @@ class AiAssistantProvider extends ChangeNotifier {
     Completer<void> abort,
     ContextCompactionPlan plan, {
     required int maxTokens,
+    required int requestBudget,
     required bool deepSeekThinking,
     required bool requiresSavings,
     required void Function(AiResponseStatus) onStatus,
@@ -1769,36 +1838,97 @@ class AiAssistantProvider extends ChangeNotifier {
     await Future<void>.delayed(Duration.zero);
     if (cancelled()) return AiContextCompactionOutcome.cancelled;
     var summary = '';
-    var retryLimit = 0;
     try {
-      final totalBatches = plan.batches.length;
+      var cursor = ContextCompactionCursor(
+        plan.batches.expand((batch) => batch),
+      );
       var batchNumber = 0;
-      for (final batch in plan.batches) {
+      while (cursor.hasMore) {
         if (cancelled()) return AiContextCompactionOutcome.cancelled;
-        onBatch(++batchNumber, totalBatches);
-        final payload = compactionPayload(summary, batch);
-        final budget = compactionBatchBudget(
-          payload,
-          baseLimit: maxTokens,
-          deepSeekThinking: deepSeekThinking,
-        );
-        final messages = [
-          {'role': 'system', 'content': budget.instruction},
-          {'role': 'user', 'content': payload},
-        ];
+        batchNumber++;
+        var retryLimit = 0;
+        var contextRetries = 0;
+        int? inputLimit;
         while (!cancelled()) {
-          final outputLimit = math.max(budget.maxTokens, retryLimit);
-          final completion = await _client.complete(
-            configuration: requestConfiguration,
-            tools: const [],
-            apiKey: apiKey,
-            messages: messages,
-            maxTokens: outputLimit,
-            abortTrigger: abortTrigger,
-            onStatus: onStatus,
-            onRetry: onRetry,
-            onHeaderWait: onHeaderWait,
+          final outputReserve = math.max(
+            retryLimit,
+            deepSeekThinking ? 4096 : maxTokens,
           );
+          final selection = nextContextCompactionBatch(
+            cursor,
+            requestBudget: requestBudget,
+            summary: summary,
+            outputTokens: outputReserve,
+            instruction:
+                '$compactionInstruction Aim for at most 1024 tokens of '
+                'summary text, prioritizing details needed to resume the task.',
+            inputLimit: inputLimit,
+          );
+          if (selection == null) break;
+          // 以当前摘要试排剩余批次；后续摘要或重试可能改变预计总数。
+          var estimatedTotal = batchNumber;
+          var estimateCursor = selection.next;
+          try {
+            while (estimateCursor.hasMore &&
+                estimatedTotal - batchNumber < 256) {
+              final estimate = nextContextCompactionBatch(
+                estimateCursor,
+                requestBudget: requestBudget,
+                summary: summary,
+                outputTokens: outputReserve,
+                instruction:
+                    '$compactionInstruction Aim for at most 1024 tokens of '
+                    'summary text, prioritizing details needed to resume the task.',
+                inputLimit: inputLimit,
+              );
+              if (estimate == null) break;
+              estimatedTotal++;
+              estimateCursor = estimate.next;
+            }
+            if (estimateCursor.hasMore) estimatedTotal = 0;
+          } on StateError {
+            estimatedTotal = 0;
+          }
+          onBatch(batchNumber, estimatedTotal);
+          final payload = compactionPayload(summary, selection.records);
+          final budget = compactionBatchBudget(
+            payload,
+            baseLimit: maxTokens,
+            deepSeekThinking: deepSeekThinking,
+          );
+          final outputLimit = math.max(budget.maxTokens, retryLimit);
+          final messages = [
+            {'role': 'system', 'content': budget.instruction},
+            {'role': 'user', 'content': payload},
+          ];
+          final AiCompletion completion;
+          try {
+            completion = await _client.complete(
+              configuration: requestConfiguration,
+              tools: const [],
+              apiKey: apiKey,
+              messages: messages,
+              maxTokens: outputLimit,
+              abortTrigger: abortTrigger,
+              onStatus: onStatus,
+              onRetry: onRetry,
+              onHeaderWait: onHeaderWait,
+            );
+          } catch (error) {
+            if (cancelled()) return AiContextCompactionOutcome.cancelled;
+            if (!_isContextLimitError(error) || contextRetries >= 3) rethrow;
+            contextRetries++;
+            inputLimit = selection.estimatedInputTokens * 3 ~/ 4;
+            onRetry(
+              AiRequestRetry(
+                contextRetries,
+                error,
+                total: 3,
+                delay: Duration.zero,
+              ),
+            );
+            continue;
+          }
           if (cancelled()) return AiContextCompactionOutcome.cancelled;
           final text = completion.text.trim();
           final issue = switch (completion.finishReason) {
@@ -1816,6 +1946,7 @@ class AiAssistantProvider extends ChangeNotifier {
           };
           if (issue == null) {
             summary = text;
+            cursor = selection.next;
             break;
           }
           final failure = AiCompactionException(
@@ -2853,10 +2984,13 @@ class AiAssistantProvider extends ChangeNotifier {
     if (!_busy && text.isEmpty && attachments.isEmpty) {
       final index = queuedMessageId == null
           ? (_pendingGuidance.isEmpty ? -1 : 0)
-          : _pendingGuidance.indexWhere((message) => message.id == queuedMessageId);
+          : _pendingGuidance.indexWhere(
+              (message) => message.id == queuedMessageId,
+            );
       if (index >= 0) queuedInput = _pendingGuidance[index];
     }
-    if ((attachments.isNotEmpty || (queuedInput?.attachments.isNotEmpty ?? false)) &&
+    if ((attachments.isNotEmpty ||
+            (queuedInput?.attachments.isNotEmpty ?? false)) &&
         !canAcceptImages()) {
       _error = const AiConfigurationException(AiProblem.imageUnsupported);
       _notify();
@@ -4334,12 +4468,20 @@ class AiAssistantProvider extends ChangeNotifier {
     final key = _activeApiKey;
     final reply = finishedIndex < 0 ? null : _messages[finishedIndex];
     final input = _messages.lastIndexWhere((message) => message.role == 'user');
-    final dialogueCompleted = !_disposed &&
+    final dialogueCompleted =
+        !_disposed &&
         _activeStatus == AiResponseStatus.completed &&
-        reply != null && input >= 0 && input < finishedIndex &&
-        _messages.getRange(input + 1, finishedIndex + 1).any((message) =>
-          message.role == 'assistant' &&
-          (message.content.trim().isNotEmpty || message.processingSteps.isNotEmpty));
+        reply != null &&
+        input >= 0 &&
+        input < finishedIndex &&
+        _messages
+            .getRange(input + 1, finishedIndex + 1)
+            .any(
+              (message) =>
+                  message.role == 'assistant' &&
+                  (message.content.trim().isNotEmpty ||
+                      message.processingSteps.isNotEmpty),
+            );
     _activeMessageId = null;
     _clearStreamedContext();
     _activeConfiguration = null;
@@ -4352,12 +4494,20 @@ class AiAssistantProvider extends ChangeNotifier {
     _streamNotifyTimer = null;
     if (dialogueCompleted && configuration != null && key != null) {
       final user = _messages[input];
-      onWorkspaceDialogueCompleted?.call(reply, user.content, configuration, key);
+      onWorkspaceDialogueCompleted?.call(
+        reply,
+        user.content,
+        configuration,
+        key,
+      );
     }
     _notify();
   }
 
-  void recordFirstNaming(String replyId, String operationId, Duration duration, {
+  void recordFirstNaming(
+    String replyId,
+    String operationId,
+    Duration duration, {
     required bool started,
     String? title,
   }) {
@@ -4365,18 +4515,24 @@ class AiAssistantProvider extends ChangeNotifier {
     final index = _messages.indexWhere((message) => message.id == replyId);
     if (index < 0) return;
     final reply = _messages[index];
-    final step = started ? null : AiProcessingStep(
-      name: 'first_auto_name', arguments: const {}, succeeded: title != null,
-      output: title ?? '',
-    );
+    final step = started
+        ? null
+        : AiProcessingStep(
+            name: 'first_auto_name',
+            arguments: const {},
+            succeeded: title != null,
+            output: title ?? '',
+          );
     _messages[index] = reply.copyWith(
       processEvents: [
         ...reply.processEvents,
         AiProcessEvent(
           type: started ? AiProcessEventType.status : AiProcessEventType.action,
           status: started ? AiResponseStatus.executingTools : null,
-          toolName: 'first_auto_name', operationId: operationId,
-          elapsed: (reply.elapsed ?? Duration.zero) + duration, action: step,
+          toolName: 'first_auto_name',
+          operationId: operationId,
+          elapsed: (reply.elapsed ?? Duration.zero) + duration,
+          action: step,
         ),
       ],
       processingSteps: [...reply.processingSteps, ?step],

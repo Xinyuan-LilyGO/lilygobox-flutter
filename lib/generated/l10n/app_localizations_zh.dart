@@ -14,6 +14,44 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String aiCompactionBatchEstimated(int current, int total) {
+    return '压缩进度 ($current/$total)';
+  }
+
+  @override
+  String get agentStorageChatContextTitle => '聊天上下文';
+
+  @override
+  String get agentStorageChatContextDescription => '决定聊天上下文达到多少时触发自动压缩。';
+
+  @override
+  String get agentStorageCompactionContextTitle => '压缩模型上下文';
+
+  @override
+  String get agentStorageCompactionContextDescription =>
+      '决定压缩模型每次请求可用的预算。请填写模型实际支持的上下文大小，软件不会自动验证。';
+
+  @override
+  String get agentStorageCompactionSize => '上下文大小';
+
+  @override
+  String get agentStorageCompactionPercent => '请求预算比例';
+
+  @override
+  String get agentStorageCompactionRequestBudgetHint =>
+      '上下文大小 × 请求预算比例 = 估算请求预算。回车或离开输入框后保存；预算包含指令、摘要和模型输出，实际用量以服务商为准。';
+
+  @override
+  String agentStorageCompactionRequestBudget(int tokens) {
+    return '估算请求预算：$tokens token';
+  }
+
+  @override
+  String aiCompactionBatchCurrent(int current) {
+    return '压缩第 $current 批';
+  }
+
+  @override
   String get aiAverageOutputSpeed => '流式输出速度';
 
   @override
@@ -30,7 +68,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String aiCompactionBatch(int current, int total) {
-    return '压缩第 $current/$total 批';
+    return '压缩进度 ($current/$total)';
   }
 
   @override

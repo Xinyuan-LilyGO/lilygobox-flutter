@@ -142,9 +142,17 @@ String? aiResponseStatusLabel(
   final batchIndex = event.toolArguments?['batchIndex'];
   final batchTotal = event.toolArguments?['batchTotal'];
   final batchLabel = batchIndex is int && batchTotal is int && batchTotal > 1
-      ? l10n.aiCompactionBatch(batchIndex, batchTotal)
+      ? (event.toolArguments?['batchTotalEstimated'] == true)
+            ? l10n.aiCompactionBatchEstimated(batchIndex, batchTotal)
+            : l10n.aiCompactionBatch(batchIndex, batchTotal)
+      : batchIndex is int && batchIndex > 1 && batchTotal == null
+      ? l10n.aiCompactionBatchCurrent(batchIndex)
       : null;
-  final displayLabel = batchLabel == null ? label : '$batchLabel · $label';
+  final displayLabel = batchLabel == null ||
+          event.type != AiProcessEventType.status ||
+          event.status != AiResponseStatus.streaming
+      ? label
+      : '$label · $batchLabel';
   final modelNote = event.type == AiProcessEventType.reasoning;
   final statusIcon = switch (event.status) {
     AiResponseStatus.connecting => Symbols.cloud_sync_rounded,
@@ -248,10 +256,7 @@ bool aiMessageShowsModelRetry(AiMessage message) {
 }
 
 ({String label, IconData icon, double fill, bool highlight})?
-aiMessageProcessSummary(
-  BuildContext context,
-  AiMessage message,
-) {
+aiMessageProcessSummary(BuildContext context, AiMessage message) {
   final terminal =
       message.status == AiResponseStatus.completed ||
       message.status == AiResponseStatus.failed ||
@@ -279,11 +284,7 @@ aiMessageProcessSummary(
   final headerTotal = event.toolArguments?['headerRetryTotal'];
   final elapsed = (message.elapsed ?? event.elapsed) - event.elapsed;
   final label = message.status == AiResponseStatus.retrying && retry != null
-      ? _retryLabel(
-          l10n,
-          retry,
-          seconds: retry.remainingSeconds(elapsed),
-        )
+      ? _retryLabel(l10n, retry, seconds: retry.remainingSeconds(elapsed))
       : headerWait is int &&
             headerAttempt is int &&
             headerTotal is int &&
@@ -294,10 +295,16 @@ aiMessageProcessSummary(
           headerTotal,
         )
       : summary.label;
-  final highlight = _highlightProcessEvent(event) ||
+  final highlight =
+      _highlightProcessEvent(event) ||
       (!terminal && aiMessageShowsModelRetry(message));
   if (message.role != 'compaction') {
-    return (label: label, icon: summary.icon, fill: summary.fill, highlight: highlight);
+    return (
+      label: label,
+      icon: summary.icon,
+      fill: summary.fill,
+      highlight: highlight,
+    );
   }
   final trigger = message.toolArguments?['trigger'] == 'auto'
       ? l10n.aiAutoCompaction
@@ -462,7 +469,9 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         : null;
     final stages = widget.operationEvents.where(
       (step) =>
-          (widget.inlineCompaction || !identical(step, event)) &&
+          (widget.inlineCompaction ||
+              widget.operationEvents.length > 1 ||
+              !identical(step, event)) &&
           (step.type == AiProcessEventType.status ||
               step.type == AiProcessEventType.retry),
     );
@@ -503,8 +512,12 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     ];
     final hasDetails =
         widget.detailsEnabled &&
-        ((const {'compact_context', 'first_auto_name', 'rename_agent'}
-                    .contains(toolName) && resultSummary != null) ||
+        ((const {
+                  'compact_context',
+                  'first_auto_name',
+                  'rename_agent',
+                }.contains(toolName) &&
+                resultSummary != null) ||
             compactionError != null ||
             questionDetails != null ||
             approvalStage != null ||
@@ -1061,7 +1074,8 @@ String? _decodedRenameTitle(String output) {
 
 String? _operationSummary(BuildContext context, AiProcessingStep action) {
   final l10n = context.l10n;
-  if (action.name == 'first_auto_name' && action.succeeded) return action.output;
+  if (action.name == 'first_auto_name' && action.succeeded)
+    return action.output;
   if (action.name == 'rename_agent' && action.succeeded) {
     return _decodedRenameTitle(action.output);
   }

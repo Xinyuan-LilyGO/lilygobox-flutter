@@ -33,6 +33,7 @@ Widget host(
   double width = 320,
   ValueChanged<SelectedContent?>? onSelectionChanged,
   List<AiProcessEvent> stages = const [],
+  bool inlineCompaction = true,
 }) => MaterialApp(
   locale: Locale(locale),
   localizationsDelegates: appLocalizationDelegates,
@@ -54,6 +55,7 @@ Widget host(
             theme: MaterialPalette.create(type),
             isThinking: thinking,
             operationEvents: stages,
+            inlineCompaction: inlineCompaction,
           ),
         ),
       ),
@@ -62,6 +64,32 @@ Widget host(
 );
 
 void main() {
+  testWidgets('manual compaction details include the latest status', (tester) async {
+    const thinking = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration(seconds: 3),
+      operationId: 'compaction',
+      status: AiResponseStatus.thinking,
+    );
+    const streaming = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration(seconds: 4),
+      operationId: 'compaction',
+      status: AiResponseStatus.streaming,
+      toolArguments: {'batchIndex': 2, 'batchTotal': 13},
+    );
+    await tester.pumpWidget(host(
+      streaming,
+      locale: 'zh',
+      inlineCompaction: false,
+      stages: [thinking, streaming],
+    ));
+    await tester.tap(processText('正在输出 · 压缩进度 (2/13)'));
+    await tester.pumpAndSettle();
+    expect(processText('正在思考'), findsOneWidget);
+    expect(processText('正在输出 · 压缩进度 (2/13)'), findsNWidgets(2));
+  });
+
   testWidgets('single compaction batch omits batch progress', (tester) async {
     const event = AiProcessEvent(
       type: AiProcessEventType.status,
@@ -74,15 +102,49 @@ void main() {
     expect(processText('压缩第 1/1 批 · 正在连接'), findsNothing);
   });
 
-  testWidgets('compaction batch and retry show distinct localized details', (tester) async {
+  testWidgets('compaction progress is hidden while connecting', (tester) async {
     const event = AiProcessEvent(
       type: AiProcessEventType.status,
       elapsed: Duration.zero,
       status: AiResponseStatus.connecting,
+      toolArguments: {'batchIndex': 2, 'batchTotal': 13, 'batchTotalEstimated': true},
+    );
+    await tester.pumpWidget(host(event, locale: 'zh'));
+    expect(processText('正在连接'), findsOneWidget);
+    expect(processText('正在连接 · 压缩进度 (2/13)'), findsNothing);
+  });
+
+  testWidgets('dynamic compaction displays progress in parentheses', (tester) async {
+    const event = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration.zero,
+      status: AiResponseStatus.streaming,
+      toolArguments: {'batchIndex': 2, 'batchTotal': 13, 'batchTotalEstimated': true},
+    );
+    await tester.pumpWidget(host(event, locale: 'zh'));
+    expect(processText('正在输出 · 压缩进度 (2/13)'), findsOneWidget);
+  });
+
+  testWidgets('dynamic compaction shows the current batch without a total', (tester) async {
+    const event = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration.zero,
+      status: AiResponseStatus.streaming,
+      toolArguments: {'batchIndex': 2},
+    );
+    await tester.pumpWidget(host(event, locale: 'zh'));
+    expect(processText('正在输出 · 压缩第 2 批'), findsOneWidget);
+  });
+
+  testWidgets('compaction batch and retry show distinct localized details', (tester) async {
+    const event = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration.zero,
+      status: AiResponseStatus.streaming,
       toolArguments: {'batchIndex': 2, 'batchTotal': 6},
     );
     await tester.pumpWidget(host(event, locale: 'zh'));
-    expect(processText('压缩第 2/6 批 · 正在连接'), findsOneWidget);
+    expect(processText('正在输出 · 压缩进度 (2/6)'), findsOneWidget);
     final retry = AiProcessEvent(
       type: AiProcessEventType.retry,
       elapsed: Duration.zero,
@@ -93,7 +155,7 @@ void main() {
     await tester.pumpWidget(host(retry, locale: 'zh'));
     final context = tester.element(find.byType(AiProcessEventView));
     final label = aiProcessEventSummary(context, retry).label;
-    expect(label, contains('压缩第 2/6 批'));
+    expect(label, isNot(contains('压缩进度')));
     expect(label, contains('1'));
     expect(label, contains('上限'));
   });

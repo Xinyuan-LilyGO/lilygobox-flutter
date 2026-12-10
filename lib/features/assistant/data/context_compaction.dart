@@ -314,3 +314,154 @@ bool _isLowSurrogate(int value) => value >= 0xDC00 && value <= 0xDFFF;
 
 String compactionPayload(String summary, List<String> records) =>
     '{"previousSummary":${jsonEncode(summary)},"messages":[${records.join(',')}]}';
+
+/// 可重试的顺序记录游标；多个游标共享惰性缓存，重试不会推进游标。
+/// 压缩期间调用方不得修改原始历史。
+class ContextCompactionCursor {
+  ContextCompactionCursor(Iterable<String> records)
+    : _source = _CompactionRecordSource(records.iterator),
+      index = 0,
+      offset = 0;
+  const ContextCompactionCursor._(this._source, this.index, this.offset);
+  final _CompactionRecordSource _source;
+  final int index;
+  final int offset;
+
+  bool get hasMore => _source.at(index) != null;
+}
+
+class _CompactionRecordSource {
+  _CompactionRecordSource(this.iterator);
+  final Iterator<String> iterator;
+  final List<String> cache = [];
+  bool done = false;
+  String? at(int index) {
+    while (cache.length <= index && !done) {
+      if (iterator.moveNext()) {
+        cache.add(iterator.current);
+      } else {
+        done = true;
+      }
+    }
+    return index < cache.length ? cache[index] : null;
+  }
+}
+
+typedef DynamicCompactionBatch = ({
+  List<String> records,
+  ContextCompactionCursor next,
+  int estimatedInputTokens,
+});
+
+/// 根据当前滚动摘要和实际输出预留选择下一批。
+/// 重试时可收紧输入上限；只有请求成功后才能推进游标。
+/// 估算包含请求正文、指令和协议余量，但不能保证与服务商计数完全一致。
+DynamicCompactionBatch? nextContextCompactionBatch(
+  ContextCompactionCursor cursor, {
+  required int requestBudget,
+  required String summary,
+  required int outputTokens,
+  required String instruction,
+  int protocolOverhead = 128,
+  int? inputLimit,
+}) {
+  if (requestBudget <= 0 ||
+      outputTokens < 0 ||
+      protocolOverhead < 0 ||
+      (inputLimit != null && inputLimit <= 0)) {
+    throw ArgumentError('Invalid compaction budget');
+  }
+  if (!cursor.hasMore) return null;
+  final cap = math.min(
+    requestBudget - outputTokens,
+    inputLimit ?? requestBudget - outputTokens,
+  );
+  int requestSize(List<String> records) =>
+      estimateContextTokens(compactionPayload(summary, records)) +
+      estimateContextTokens(instruction) +
+      protocolOverhead;
+  final emptySize = requestSize(const []);
+  if (emptySize >= cap) {
+    throw StateError(
+      'Compaction budget cannot contain summary and fixed overhead',
+    );
+  }
+  var index = cursor.index;
+  var offset = cursor.offset;
+  final batch = <String>[];
+  // 先累加记录的估算用量，最后验证完整正文，避免反复构造请求。
+  var remaining = cap - emptySize;
+  while (true) {
+    final raw = cursor._source.at(index);
+    if (raw == null) break;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw FormatException('Invalid compaction record');
+    }
+    final key = decoded['content'] is String
+        ? 'content'
+        : decoded['arguments'] is String
+        ? 'arguments'
+        : null;
+    final text = key == null ? null : decoded[key] as String;
+    String fragment(int end) =>
+        offset == 0 && (text == null || end == text.length)
+        ? raw
+        : jsonEncode({
+            ...decoded,
+            if (offset > 0) 'continued': true,
+            key!: text!.substring(offset, end),
+          });
+    final end = text?.length ?? 0;
+    var candidate = fragment(end);
+    // 按完整字符估算并预留采样偏差，避免英文内容被按四倍计算。
+    int cost(String value) =>
+        (contextTextUnits(value) + 3) ~/ 4 + value.length ~/ 256 + 8;
+    if (cost(candidate) <= remaining) {
+      batch.add(candidate);
+      remaining -= cost(candidate);
+      index++;
+      offset = 0;
+      continue;
+    }
+    if (batch.isNotEmpty) break;
+    if (text == null || offset >= text.length) {
+      throw StateError('Compaction budget cannot contain record metadata');
+    }
+    var low = offset;
+    var high = text.length;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      final safeEnd =
+          middle < text.length && _isLowSurrogate(text.codeUnitAt(middle))
+          ? middle - 1
+          : middle;
+      candidate = fragment(safeEnd);
+      if (cost(candidate) <= remaining) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    var split = low;
+    if (split < text.length && _isLowSurrogate(text.codeUnitAt(split))) split--;
+    if (split <= offset) {
+      throw StateError(
+        'Compaction budget cannot contain record metadata and content',
+      );
+    }
+    batch.add(fragment(split));
+    offset = split;
+    break;
+  }
+  final actual = requestSize(batch);
+  if (actual > cap) {
+    // 估算器会对长字符串采样，最终仍需检查完整请求。
+    throw StateError('Compaction request exceeds estimated input budget');
+  }
+  return (
+    records: List.unmodifiable(batch),
+    next: ContextCompactionCursor._(cursor._source, index, offset),
+    estimatedInputTokens: actual,
+  );
+}

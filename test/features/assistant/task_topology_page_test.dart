@@ -7630,6 +7630,43 @@ void main() {
       find.byKey(ValueKey('storage-compaction-model-${agent.id}')),
       findsOneWidget,
     );
+    final managerScroll = find.byKey(const ValueKey('storage-manager-scroll'));
+    expect(
+      tester.getSize(managerScroll).height,
+      greaterThan(MediaQuery.sizeOf(tester.element(managerScroll)).height * .65),
+    );
+    final compactionBudget = find.byKey(const ValueKey('storage-compaction-budget'));
+    final compactionPercent = find.byKey(const ValueKey('storage-compaction-percent'));
+    await tester.ensureVisible(compactionBudget);
+    await tester.pumpAndSettle();
+    expect(compactionBudget, findsOneWidget);
+    expect(compactionPercent, findsOneWidget);
+    expect(find.textContaining('Context size × request budget percentage'), findsOneWidget);
+    expect(agent.assistant.compactionModelContextWindowTokens, 272000);
+    expect(agent.assistant.compactionModelContextPercent, 90);
+    await tester.enterText(compactionBudget, '128000');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(agent.assistant.compactionModelContextWindowTokens, 128000);
+    await tester.runAsync(() async { await workspaces.flush(); });
+    await tester.pumpAndSettle();
+    await tester.enterText(compactionPercent, '75');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(agent.assistant.compactionModelContextPercent, 75);
+    expect(agent.assistant.compactionModelRequestBudget, 96000);
+    await tester.runAsync(() async { await workspaces.flush(); });
+    await tester.pumpAndSettle();
+    await tester.enterText(compactionBudget, '64000');
+    await tester.tap(compactionPercent);
+    await tester.pumpAndSettle();
+    expect(agent.assistant.compactionModelContextWindowTokens, 64000);
+    expect(agent.assistant.compactionModelRequestBudget, 48000);
+    await tester.binding.setSurfaceSize(const Size(420, 620));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(compactionBudget);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(managerScroll).bottom, lessThanOrEqualTo(620));
     expect(tester.takeException(), isNull);
     await finish(tester);
   });

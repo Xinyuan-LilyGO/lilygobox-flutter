@@ -77,6 +77,13 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
   final _memoryViews = DesktopCardViewCache();
   final _contextBudget = TextEditingController();
   final _contextPercent = TextEditingController();
+  final _compactionBudget = TextEditingController();
+  final _compactionPercent = TextEditingController();
+  String? _compactionOwner;
+  int? _savedCompactionBudget;
+  int? _savedCompactionPercent;
+  bool _invalidCompactionBudget = false;
+  bool _invalidCompactionPercent = false;
   int? _savedPercent;
   bool _invalidPercent = false;
   String? _budgetOwner;
@@ -166,6 +173,8 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     _memoryListFocus.dispose();
     _contextBudget.dispose();
     _contextPercent.dispose();
+    _compactionBudget.dispose();
+    _compactionPercent.dispose();
     super.dispose();
   }
 
@@ -740,6 +749,44 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     await _run(controller.workspaces.flush);
   }
 
+  Future<void> _saveCompactionBudget(AiAgentWorkspace selected) async {
+    if (!mounted ||
+        controller.busy ||
+        controller.workspaces.find(selected.id) != selected) {
+      return;
+    }
+    final value = int.tryParse(_compactionBudget.text.trim());
+    if (value == null || value <= 0) {
+      setState(() => _invalidCompactionBudget = true);
+      return;
+    }
+    setState(() {
+      _invalidCompactionBudget = false;
+      selected.assistant.compactionModelContextWindowTokens = value;
+      _savedCompactionBudget = value;
+    });
+    await _run(controller.workspaces.flush);
+  }
+
+  Future<void> _saveCompactionPercent(AiAgentWorkspace selected) async {
+    if (!mounted ||
+        controller.busy ||
+        controller.workspaces.find(selected.id) != selected) {
+      return;
+    }
+    final value = int.tryParse(_compactionPercent.text.trim());
+    if (value == null || value < 1 || value > 100) {
+      setState(() => _invalidCompactionPercent = true);
+      return;
+    }
+    setState(() {
+      _invalidCompactionPercent = false;
+      selected.assistant.compactionModelContextPercent = value;
+      _savedCompactionPercent = value;
+    });
+    await _run(controller.workspaces.flush);
+  }
+
   Widget _contextControls(
     AiWorkspaceProvider workspaces,
     AiAgentWorkspace? selected,
@@ -763,11 +810,51 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       _contextPercent.text = _savedPercent.toString();
       _invalidPercent = false;
     }
+    if (selected != null &&
+        (_compactionOwner != selected.id ||
+            _savedCompactionBudget !=
+                selected.assistant.compactionModelContextWindowTokens)) {
+      _compactionOwner = selected.id;
+      _savedCompactionBudget =
+          selected.assistant.compactionModelContextWindowTokens;
+      _compactionBudget.text = _savedCompactionBudget.toString();
+      _invalidCompactionBudget = false;
+      _savedCompactionPercent =
+          selected.assistant.compactionModelContextPercent;
+      _compactionPercent.text = _savedCompactionPercent.toString();
+      _invalidCompactionPercent = false;
+    }
+    if (selected != null &&
+        _savedCompactionPercent !=
+            selected.assistant.compactionModelContextPercent) {
+      _savedCompactionPercent =
+          selected.assistant.compactionModelContextPercent;
+      _compactionPercent.text = _savedCompactionPercent.toString();
+      _invalidCompactionPercent = false;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _scopeField(workspaces, forContext: true),
         if (selected != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            l.agentStorageChatContextTitle,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: theme.textColorPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.agentStorageChatContextDescription,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.4,
+              color: theme.textColorTertiary,
+            ),
+          ),
           const SizedBox(height: 16),
           SettingsField(
             theme: theme,
@@ -935,6 +1022,137 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          Text(
+            l.agentStorageCompactionContextTitle,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: theme.textColorPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.agentStorageCompactionContextDescription,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.4,
+              color: theme.textColorTertiary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: SettingsField(
+                  theme: theme,
+                  title: l.agentStorageCompactionSize,
+                  description: '',
+                  child: Focus(
+                    onFocusChange: (focused) {
+                      if (!focused &&
+                          _compactionBudget.text !=
+                              _savedCompactionBudget.toString()) {
+                        _saveCompactionBudget(selected);
+                      }
+                    },
+                    child: SettingControlledTextField(
+                      key: const ValueKey('storage-compaction-budget'),
+                      theme: theme,
+                      controller: _compactionBudget,
+                      enabled: !controller.busy,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      suffixIcon: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            'token',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.textColorTertiary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      onSubmitted: (_) => _saveCompactionBudget(selected),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SettingsField(
+                  theme: theme,
+                  title: l.agentStorageCompactionPercent,
+                  description: '',
+                  child: Focus(
+                    onFocusChange: (focused) {
+                      if (!focused &&
+                          _compactionPercent.text !=
+                              _savedCompactionPercent.toString()) {
+                        _saveCompactionPercent(selected);
+                      }
+                    },
+                    child: SettingControlledTextField(
+                      key: const ValueKey('storage-compaction-percent'),
+                      theme: theme,
+                      controller: _compactionPercent,
+                      enabled: !controller.busy,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      suffixIcon: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            '%',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.textColorTertiary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      onSubmitted: (_) => _saveCompactionPercent(selected),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.agentStorageCompactionRequestBudget(
+              selected.assistant.compactionModelRequestBudget,
+            ),
+            style: TextStyle(fontSize: 12, color: theme.textColorSecondary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.agentStorageCompactionRequestBudgetHint,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.4,
+              color: theme.textColorTertiary,
+            ),
+          ),
+          if (_invalidCompactionBudget) ...[
+            const SizedBox(height: 4),
+            Text(
+              l.agentStorageContextInvalid,
+              style: TextStyle(fontSize: 11, color: theme.materialColors.error),
+            ),
+          ],
+          if (_invalidCompactionPercent) ...[
+            const SizedBox(height: 4),
+            Text(
+              l.agentStorageContextPercentInvalid,
+              style: TextStyle(fontSize: 11, color: theme.materialColors.error),
+            ),
+          ],
           const SizedBox(height: 16),
           Divider(height: 1, color: theme.dividerColor),
           const SizedBox(height: 16),
@@ -1391,10 +1609,9 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
         content: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: (MediaQuery.sizeOf(context).height * .65).clamp(
-              160.0,
-              640.0,
-            ),
+            maxHeight: (MediaQuery.sizeOf(context).height *
+                    (manager == _StorageManager.context ? .72 : .65))
+                .clamp(160.0, manager == _StorageManager.context ? 720.0 : 640.0),
           ),
           child: SizedBox(
             width: 440,

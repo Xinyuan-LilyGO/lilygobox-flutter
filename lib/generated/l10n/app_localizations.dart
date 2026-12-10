@@ -102,6 +102,66 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @aiCompactionBatchEstimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction progress ({current}/{total})'**
+  String aiCompactionBatchEstimated(int current, int total);
+
+  /// No description provided for @agentStorageChatContextTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat context'**
+  String get agentStorageChatContextTitle;
+
+  /// No description provided for @agentStorageChatContextDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls when chat context is automatically compacted.'**
+  String get agentStorageChatContextDescription;
+
+  /// No description provided for @agentStorageCompactionContextTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction model context'**
+  String get agentStorageCompactionContextTitle;
+
+  /// No description provided for @agentStorageCompactionContextDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls the request size used by the compaction model. Enter the actual model window; it is not automatically verified.'**
+  String get agentStorageCompactionContextDescription;
+
+  /// No description provided for @agentStorageCompactionSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Context size'**
+  String get agentStorageCompactionSize;
+
+  /// No description provided for @agentStorageCompactionPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Request budget'**
+  String get agentStorageCompactionPercent;
+
+  /// No description provided for @agentStorageCompactionRequestBudgetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Context size × request budget percentage = estimated request budget. Press Enter or leave the field to save. The budget includes instructions, summaries and model output; actual usage depends on the provider.'**
+  String get agentStorageCompactionRequestBudgetHint;
+
+  /// No description provided for @agentStorageCompactionRequestBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated request budget: {tokens} tokens'**
+  String agentStorageCompactionRequestBudget(int tokens);
+
+  /// No description provided for @aiCompactionBatchCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction batch {current}'**
+  String aiCompactionBatchCurrent(int current);
+
   /// No description provided for @aiAverageOutputSpeed.
   ///
   /// In en, this message translates to:
@@ -129,7 +189,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiCompactionBatch.
   ///
   /// In en, this message translates to:
-  /// **'Compaction batch {current} of {total}'**
+  /// **'Compaction progress ({current}/{total})'**
   String aiCompactionBatch(int current, int total);
 
   /// Subtitle for nearby Bluetooth devices in the Add Device discovery list.
@@ -7119,7 +7179,7 @@ abstract class AppLocalizations {
   /// No description provided for @agentStorageCompactionModelHint.
   ///
   /// In en, this message translates to:
-  /// **'Applies to automatic and manual compaction. By default, both use the current chat model and its reasoning effort.'**
+  /// **'Applies to automatic and manual compaction. By default, uses the current chat model and its reasoning effort.'**
   String get agentStorageCompactionModelHint;
 
   /// No description provided for @agentStorageMemoryModel.

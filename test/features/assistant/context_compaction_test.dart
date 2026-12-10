@@ -221,4 +221,104 @@ void main() {
       expect(() => plan.batches.toList(), throwsStateError);
     },
   );
+  test(
+    'dynamic cursor budgets each request using its actual rolling summary',
+    () {
+      final raw = [
+        for (var i = 0; i < 10; i++)
+          jsonEncode({'role': 'user', 'content': '消息🌱' * 60}),
+      ];
+      final start = ContextCompactionCursor(raw);
+      final first = nextContextCompactionBatch(
+        start,
+        requestBudget: 1000,
+        summary: '',
+        outputTokens: 100,
+        instruction: 'instruction',
+      )!;
+      final again = nextContextCompactionBatch(
+        start,
+        requestBudget: 1000,
+        summary: '',
+        outputTokens: 100,
+        instruction: 'instruction',
+      )!;
+      expect(again.records, first.records);
+      final next = nextContextCompactionBatch(
+        first.next,
+        requestBudget: 1000,
+        summary: '摘要' * 200,
+        outputTokens: 100,
+        instruction: 'instruction',
+      )!;
+      expect(next.estimatedInputTokens, lessThanOrEqualTo(900));
+      expect(next.records.length, lessThanOrEqualTo(first.records.length));
+    },
+  );
+
+  test('dynamic retry refragments without loss or advancing its cursor', () {
+    final text = '多🌱\n\u0001' * 300;
+    final start = ContextCompactionCursor([
+      jsonEncode({
+        'role': 'assistant',
+        'name': 'tool',
+        'id': '1',
+        'arguments': text,
+      }),
+    ]);
+    DynamicCompactionBatch? get(ContextCompactionCursor c, int limit) =>
+        nextContextCompactionBatch(
+          c,
+          requestBudget: 1500,
+          summary: 'prior',
+          outputTokens: 100,
+          instruction: 'system',
+          inputLimit: limit,
+        );
+    final wide = get(start, 900)!;
+    final retried = get(start, 350)!;
+    expect(retried.records.single.length, lessThan(wide.records.single.length));
+    final recovered = StringBuffer();
+    var cursor = start;
+    while (cursor.hasMore) {
+      final batch = get(cursor, 350)!;
+      expect(batch.estimatedInputTokens, lessThanOrEqualTo(350));
+      for (final raw in batch.records) {
+        final record = jsonDecode(raw) as Map;
+        expect(record['name'], 'tool');
+        recovered.write(record['arguments']);
+      }
+      cursor = batch.next;
+    }
+    expect(recovered.toString(), text);
+  });
+
+  test('dynamic budget rejects excessive summary and metadata', () {
+    final cursor = ContextCompactionCursor([
+      jsonEncode({'role': 'user', 'content': 'text'}),
+    ]);
+    expect(
+      () => nextContextCompactionBatch(
+        cursor,
+        requestBudget: 200,
+        summary: '摘要' * 200,
+        outputTokens: 50,
+        instruction: 'system',
+      ),
+      throwsStateError,
+    );
+    final metadata = ContextCompactionCursor([
+      jsonEncode({'role': 'assistant', 'id': 'id' * 500}),
+    ]);
+    expect(
+      () => nextContextCompactionBatch(
+        metadata,
+        requestBudget: 250,
+        summary: '',
+        outputTokens: 20,
+        instruction: 'system',
+      ),
+      throwsStateError,
+    );
+  });
 }

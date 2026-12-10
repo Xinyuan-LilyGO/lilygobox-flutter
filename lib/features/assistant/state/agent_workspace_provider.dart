@@ -234,6 +234,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     });
   }
+
   int _navigationRevision = 0;
   ({int revision, String? sourceId, String targetId})? _navigationRequest;
 
@@ -1853,8 +1854,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
           id: mapping[raw['id']]!,
           title: raw['title'] as String,
           task: raw['task'] as String,
-              firstAutoName: raw['firstAutoName'] == true,
-              firstDialogueSeen: raw['firstDialogueSeen'] == true,
+          firstAutoName: raw['firstAutoName'] == true,
+          firstDialogueSeen: raw['firstDialogueSeen'] == true,
           kind: AiWorkspaceKind.values.singleWhere(
             (kind) => kind.name == raw['kind'],
           ),
@@ -2022,7 +2023,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
         .toList();
     if (children.isEmpty) return timer;
     const limit = 20;
-    String excerpt(String text) => text.length > 160 ? text.substring(0, 160) : text;
+    String excerpt(String text) =>
+        text.length > 160 ? text.substring(0, 160) : text;
     return {
       if (timer != null) 'timer_context': timer,
       'event': 'managed_agents_overview',
@@ -2039,7 +2041,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
                 : agent.title,
             'status': agent.status,
             'original_task_excerpt': excerpt(agent.task),
-            if (agent.result.isNotEmpty) 'latest_result_excerpt': excerpt(agent.result),
+            if (agent.result.isNotEmpty)
+              'latest_result_excerpt': excerpt(agent.result),
           },
       ],
       'omitted_count': children.length > limit ? children.length - limit : 0,
@@ -2076,7 +2079,10 @@ class AiWorkspaceProvider extends ChangeNotifier {
     var roleplay = assistant.roleplayBinding;
     if (roleplay != null) _rememberRoleplayTemplate(roleplay);
     AiMessage? latestReply() => assistant.messages.reversed
-        .where((message) => message.role == 'assistant' && message.finishedAt != null)
+        .where(
+          (message) =>
+              message.role == 'assistant' && message.finishedAt != null,
+        )
         .firstOrNull;
     var previousReplyId = latestReply()?.id;
     var wasBusy = session.busy;
@@ -2099,8 +2105,10 @@ class AiWorkspaceProvider extends ChangeNotifier {
         final reply = latestReply();
         if (wasBusy && reply != null && reply.id != previousReplyId) {
           final status = reply.status;
-          session.unreadTurnResult = activeConversationId != session.id &&
-                  (status == AiResponseStatus.completed || status == AiResponseStatus.failed)
+          session.unreadTurnResult =
+              activeConversationId != session.id &&
+                  (status == AiResponseStatus.completed ||
+                      status == AiResponseStatus.failed)
               ? status
               : null;
         } else if (reply == null) {
@@ -2342,6 +2350,10 @@ class AiWorkspaceProvider extends ChangeNotifier {
     worker.contextCompactionPercent =
         contextCompactionPercent ?? template.contextCompactionPercent;
     worker.auxiliaryModels = auxiliaryModels ?? template.auxiliaryModels;
+    worker.compactionModelContextWindowTokens =
+        template.compactionModelContextWindowTokens;
+    worker.compactionModelContextPercent =
+        template.compactionModelContextPercent;
     worker.useMemory = useMemory ?? template.useMemory;
     worker.autoSaveMemory = autoSaveMemory ?? template.autoSaveMemory;
     if (permissions != null) worker.setPermissions(permissions);
@@ -2408,10 +2420,16 @@ class AiWorkspaceProvider extends ChangeNotifier {
     final clock = Stopwatch()..start();
     _pendingNames[session.id] = token;
     session.assistant.recordFirstNaming(
-      reply.id, operationId, Duration.zero, started: true,
+      reply.id,
+      operationId,
+      Duration.zero,
+      started: true,
     );
     final title = await session.assistant.suggestTaskTitle(
-      [input, session.result].where((text) => text.trim().isNotEmpty).join('\n\n'),
+      [
+        input,
+        session.result,
+      ].where((text) => text.trim().isNotEmpty).join('\n\n'),
       namingConfiguration: configuration,
       namingKey: key,
     );
@@ -2420,7 +2438,10 @@ class AiWorkspaceProvider extends ChangeNotifier {
     if (current) _pendingNames.remove(session.id);
     if (current && title != null) session.title = title;
     session.assistant.recordFirstNaming(
-      reply.id, operationId, clock.elapsed, started: false,
+      reply.id,
+      operationId,
+      clock.elapsed,
+      started: false,
       title: current ? title : null,
     );
     if (current && title != null) _notify();
@@ -2841,7 +2862,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
     if (session == null) throw StateError('Unknown agent');
     if (title != null) rename(id, title);
     if (session.firstAutoName == firstAutoName) return;
-    if (!firstAutoName || session.assistant.messages.any((m) => m.role == 'user')) {
+    if (!firstAutoName ||
+        session.assistant.messages.any((m) => m.role == 'user')) {
       _pendingNames.remove(id);
       if (firstAutoName) session.firstDialogueSeen = true;
     }
@@ -3224,8 +3246,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
         if (requestedId != null && requestedId is! String) {
           throw const FormatException('agent_id must be a string');
         }
-        final target = requestedId == null ? source : find(requestedId as String);
-        if (target == null || target.closed ||
+        final target = requestedId == null
+            ? source
+            : find(requestedId as String);
+        if (target == null ||
+            target.closed ||
             (target.id != source.id && !managed(target))) {
           throw StateError('Only yourself or managed children may be renamed');
         }
@@ -3235,7 +3260,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
         }
         final expected = args['expected_title'];
         if (expected is! String) {
-          throw const FormatException('The observed expected_title is required');
+          throw const FormatException(
+            'The observed expected_title is required',
+          );
         }
         final previous = target.title;
         if (previous != expected) {
@@ -3262,7 +3289,10 @@ class AiWorkspaceProvider extends ChangeNotifier {
         };
       case 'read_agent_history':
         final target = find(args['agent_id'] as String);
-        if (source == null || target == null || target.closed || !managed(target)) {
+        if (source == null ||
+            target == null ||
+            target.closed ||
+            !managed(target)) {
           throw StateError('Only managed child agent history is available');
         }
         final index = args['message_index'] ?? 0;
@@ -3273,7 +3303,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
         return {
           'agent_id': target.id,
           'title': target.title,
-          'task': target.task.length > 1000 ? target.task.substring(0, 1000) : target.task,
+          'task': target.task.length > 1000
+              ? target.task.substring(0, 1000)
+              : target.task,
           'task_truncated': target.task.length > 1000,
           'status': target.status,
           ...agentHistoryPage(
@@ -3741,8 +3773,15 @@ final _tools = [
         'Do not rename autonomously. Changes the display name only.',
     {
       'agent_id': {'type': 'string'},
-      'title': {'type': 'string', 'description': 'The final display name, 1 to 200 characters.'},
-      'expected_title': {'type': 'string', 'description': 'Current display title observed before choosing the new name.'},
+      'title': {
+        'type': 'string',
+        'description': 'The final display name, 1 to 200 characters.',
+      },
+      'expected_title': {
+        'type': 'string',
+        'description':
+            'Current display title observed before choosing the new name.',
+      },
     },
     ['title', 'expected_title'],
   ),
