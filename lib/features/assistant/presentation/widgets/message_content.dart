@@ -187,6 +187,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
     final codeBuilder = _CodeElementBuilder(theme);
     final markdown = MarkdownBody(
       data: data,
+      inlineSyntaxes: [_CjkPunctuationStrongSyntax()],
       builders: {
         'code': codeBuilder,
         'pre': _CodeBlockBuilder(theme, codeBuilder, message.id),
@@ -247,6 +248,27 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
       );
     }
     return markdown;
+  }
+}
+
+/// 兼容中文标点结束的粗体紧接正文；不改写源码或代码片段。
+class _CjkPunctuationStrongSyntax extends md.InlineSyntax {
+  _CjkPunctuationStrongSyntax()
+    : super(
+        r'\*\*([^\s*`\\\[\]<>][^*`\\\[\]<>\n]*[，。！？：；、）】》」』])\*\*(?=[A-Za-z0-9\u4e00-\u9fff])',
+        startCharacter: 0x2a,
+      );
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    if (parser.pos > 0 && parser.source.codeUnitAt(parser.pos - 1) == 0x2a) {
+      parser.advanceBy(2);
+      return false;
+    }
+    parser.addNode(
+      md.Element('strong', parser.document.parseInline(match[1]!)),
+    );
+    return true;
   }
 }
 

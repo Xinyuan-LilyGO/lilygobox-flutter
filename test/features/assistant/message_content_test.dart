@@ -26,6 +26,51 @@ import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  for (final parentSelection in [false, true]) {
+    testWidgets(
+      'CJK punctuation strong renders without changing code ($parentSelection)',
+      (tester) async {
+        final theme = ThemeProvider();
+        addTearDown(theme.dispose);
+        const source =
+            '**发布前请注意：**Flutter 构建\n\n`**原文：**Flutter`\n\n```text\n**原文：**Flutter\n```';
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: appLocalizationDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SelectionArea(
+                child: ChatMessageBody(
+                  message: AiMessage(
+                    id: 'cjk-strong',
+                    role: 'assistant',
+                    content: source,
+                  ),
+                  theme: theme.themeData,
+                  useParentSelectionArea: parentSelection,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        var foundBold = false;
+        for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+          rich.text.visitChildren((span) {
+            if (span is TextSpan &&
+                span.text == '发布前请注意：' &&
+                span.style?.fontWeight == FontWeight.w600) {
+              foundBold = true;
+            }
+            return true;
+          });
+        }
+        expect(foundBold, isTrue);
+        expect(find.text('**原文：**Flutter'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('long Markdown preserves height and cross-block selection', (
     tester,
   ) async {
@@ -880,7 +925,9 @@ void main() {
                       const SizedBox(height: 24),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: Text('Left AI reply below right scrollable bubble'),
+                        child: Text(
+                          'Left AI reply below right scrollable bubble',
+                        ),
                       ),
                     ],
                   ),
