@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/empty_line_selection.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import 'chat_content_window.dart';
+import 'chat_selection_text.dart';
 import 'chat_text_segments.dart';
 
 /// 聊天 Markdown 与命令详情共用的代码面板，正文继续参与外层唯一选区。
@@ -293,7 +294,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey('ai-code-lines-$index'),
         child: EmptyLineSelection(
-          child: Text(
+          child: ChatSelectionText(
             index < segments.length - 1 && segments[index].endsWith('\r')
                 ? segments[index].substring(0, segments[index].length - 1)
                 : segments[index],
@@ -391,7 +392,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     if (!vertical && !horizontal) {
       return Padding(
         padding: EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
-        child: Text(_displayText, style: style),
+        child: ChatSelectionText(_displayText, style: style),
       );
     }
 
@@ -402,7 +403,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     );
     Widget body = Padding(
       padding: gutter,
-      child: Text(_displayText, style: style, softWrap: _softWrap),
+      child: ChatSelectionText(_displayText, style: style, softWrap: _softWrap),
     );
     if (horizontal) {
       body = SingleChildScrollView(

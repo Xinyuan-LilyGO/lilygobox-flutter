@@ -167,7 +167,7 @@ _ClipboardCapture _captureClipboard(WidgetTester tester) {
 
 Finder _bodyRichText() => find.descendant(
   of: find.byType(ChatMessageBody),
-  matching: find.byType(RichText),
+  matching: find.bySubtype<RichText>(),
 );
 
 Finder _visibleRichText(WidgetTester tester, {String? containing}) {
@@ -1275,7 +1275,7 @@ void main() {
         findsOneWidget,
       );
       final heading = tester.widget<RichText>(
-        find.descendant(of: firstHeading, matching: find.byType(RichText)),
+        find.descendant(of: firstHeading, matching: find.bySubtype<RichText>()),
       );
       expect(_hasFontLargerThan(heading.text, 14), isTrue);
 

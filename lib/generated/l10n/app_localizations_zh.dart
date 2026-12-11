@@ -3501,7 +3501,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiCompactionCancelledStatus => '已取消';
 
   @override
-  String get aiContextNoCompaction => '尚未压缩';
+  String get aiContextNoCompaction => '暂无记录';
 
   @override
   String get aiContextCompacting => '正在压缩上下文…';

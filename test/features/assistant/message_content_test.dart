@@ -27,6 +27,83 @@ import 'package:provider/provider.dart';
 void main() {
   for (final parentSelection in [false, true]) {
     testWidgets(
+      'chat body draws even highlights for Chinese Markdown ($parentSelection)',
+      (tester) async {
+        final theme = ThemeProvider();
+        addTearDown(theme.dispose);
+        const first = '两处都已改好：';
+        const mixed = '中文选区不平：正常文字 English。';
+        String? copied;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SelectionArea(
+                child: ChatMessageBody(
+                  message: const AiMessage(
+                    id: 'even-highlights',
+                    role: 'assistant',
+                    content: '$first\n\n- **中文选区不平：**正常文字 English。',
+                  ),
+                  theme: theme.themeData,
+                  useParentSelectionArea: parentSelection,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final region = tester.state<SelectableRegionState>(
+          find.byType(SelectableRegion).last,
+        );
+        region.selectAll(SelectionChangedCause.keyboard);
+        await tester.pump();
+        for (final line in [first, mixed]) {
+          final rich = find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == line,
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(rich);
+          final selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: line.length,
+          );
+          final boxes = paragraph.getBoxesForSelection(
+            selection,
+            boxHeightStyle: ui.BoxHeightStyle.max,
+          );
+          expect(boxes, isNotEmpty);
+          expect(
+            boxes.map((box) => (box.top, box.bottom)).toSet(),
+            hasLength(1),
+          );
+          final matcher = paints;
+          for (final box in boxes) {
+            matcher.rect(rect: box.toRect(), color: paragraph.selectionColor);
+          }
+          expect(paragraph, matcher);
+          Actions.invoke(tester.element(rich), CopySelectionTextIntent.copy);
+        }
+        await tester.pump();
+        expect(copied, contains(first));
+        expect(copied, contains(mixed));
+      },
+    );
+  }
+
+  for (final parentSelection in [false, true]) {
+    testWidgets(
       'CJK punctuation strong renders without changing code ($parentSelection)',
       (tester) async {
         final theme = ThemeProvider();
@@ -54,7 +131,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         var foundBold = false;
-        for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+        for (final rich in tester.widgetList<RichText>(
+          find.bySubtype<RichText>(),
+        )) {
           rich.text.visitChildren((span) {
             if (span is TextSpan &&
                 span.text == '发布前请注意：' &&
@@ -91,7 +170,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final text = tester
-        .widgetList<RichText>(find.byType(RichText))
+        .widgetList<RichText>(find.bySubtype<RichText>())
         .map((item) => item.text.toPlainText())
         .join();
     expect(text, isNot(contains('**')));
@@ -120,13 +199,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     final texts = tester
-        .widgetList<RichText>(find.byType(RichText))
+        .widgetList<RichText>(find.bySubtype<RichText>())
         .map((w) => w.text.toPlainText())
         .join();
     expect(texts, isNot(contains('**')));
     expect(find.text('[DONE]'), findsOneWidget);
     var bold = false;
-    for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+    for (final rich in tester.widgetList<RichText>(
+      find.bySubtype<RichText>(),
+    )) {
       rich.text.visitChildren((span) {
         if (span is TextSpan &&
             (span.text?.contains('我的建议：') ?? false) &&
@@ -175,7 +256,7 @@ void main() {
         BorderRadius.circular(4),
       );
       final paragraph = tester
-          .widgetList<RichText>(find.byType(RichText))
+          .widgetList<RichText>(find.bySubtype<RichText>())
           .firstWhere(
             (item) =>
                 item.text.toPlainText().contains('修复') &&
@@ -200,6 +281,110 @@ void main() {
       expect((codeRect.top - wordRect.top).abs(), lessThan(6));
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final parentSelection in [false, true]) {
+    testWidgets(
+      'long table code does not cover the following text ($parentSelection)',
+      (tester) async {
+        final theme = ThemeProvider();
+        addTearDown(theme.dispose);
+        const path = 'lib/features/assistant/state/provider.dart';
+        const suffix = '，约第 3883 行';
+        String? copied;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SelectionArea(
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 410,
+                    child: ChatMessageBody(
+                      message: const AiMessage(
+                        id: 'long-table-code',
+                        role: 'assistant',
+                        content:
+                            '| 用途 | 位置 | 何时使用 |\n'
+                            '| --- | --- | --- |\n'
+                            '| 基础提示词 | `$path`$suffix | 普通模型请求 |\n'
+                            '| 历史摘要 | `provider.dart`，备用 | 有摘要时 |',
+                      ),
+                      theme: theme.themeData,
+                      useParentSelectionArea: parentSelection,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final code = find.text(path);
+        expect(code, findsOneWidget);
+        final chip = find
+            .ancestor(of: code, matching: find.byType(DecoratedBox))
+            .first;
+        final rect = tester.getRect(chip);
+        final rich = find.byWidgetPredicate(
+          (widget) =>
+              widget is RichText && widget.text.toPlainText().contains(suffix),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(rich);
+        final position = paragraph.text.toPlainText().indexOf(suffix);
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(
+            baseOffset: position,
+            extentOffset: position + suffix.length,
+          ),
+        );
+        expect(boxes, isNotEmpty);
+        for (final box in boxes) {
+          expect(
+            rect.overlaps(
+              box.toRect().shift(paragraph.localToGlobal(Offset.zero)),
+            ),
+            isFalse,
+          );
+        }
+        final cell = tester.getRect(
+          find.ancestor(of: rich, matching: find.byType(TableCell)),
+        );
+        expect(rect.height, greaterThan(22), reason: 'the long path must wrap');
+        expect(rect.left, greaterThanOrEqualTo(cell.left));
+        expect(rect.right, lessThanOrEqualTo(cell.right));
+        expect(rect.top, greaterThanOrEqualTo(cell.top));
+        expect(rect.bottom, lessThanOrEqualTo(cell.bottom));
+        final regions = find.byType(SelectableRegion);
+        final region = tester.state<SelectableRegionState>(regions.last);
+        region.selectAll(SelectionChangedCause.keyboard);
+        await tester.pump();
+        final codeParagraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: code, matching: find.bySubtype<RichText>()),
+        );
+        expect(codeParagraph.selections.single.start, 0);
+        expect(codeParagraph.selections.single.end, path.length);
+        expect(paragraph.selections.single.end, suffix.length);
+        Actions.invoke(tester.element(rich), CopySelectionTextIntent.copy);
+        await tester.pump();
+        expect(copied, contains(path));
+        expect(copied, contains(suffix));
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('inline code can be mouse selected and copied', (tester) async {
@@ -246,7 +431,7 @@ void main() {
     await mouse.up();
     await tester.pump();
     final paragraph = tester.renderObject<RenderParagraph>(
-      find.descendant(of: target, matching: find.byType(RichText)),
+      find.descendant(of: target, matching: find.bySubtype<RichText>()),
     );
     expect(
       paragraph.selections.any((selection) => !selection.isCollapsed),
@@ -531,7 +716,7 @@ void main() {
             find
                 .descendant(
                   of: find.byType(ChatMessageBody).first,
-                  matching: find.byType(RichText),
+                  matching: find.bySubtype<RichText>(),
                 )
                 .first,
           ),
@@ -542,7 +727,7 @@ void main() {
         final render = tester.renderObject<RenderParagraph>(
           find.descendant(
             of: find.text(code.substring(0, code.length - 1)),
-            matching: find.byType(RichText),
+            matching: find.bySubtype<RichText>(),
           ),
         );
         final boxes = render.getBoxesForSelection(
@@ -623,7 +808,10 @@ void main() {
       await tester.pump();
       for (final text in ['USER_MESSAGE', 'SHORT_CODE', wideCode]) {
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.descendant(of: find.text(text), matching: find.byType(RichText)),
+          find.descendant(
+            of: find.text(text),
+            matching: find.bySubtype<RichText>(),
+          ),
         );
         expect(paragraph.selections, isNotEmpty, reason: text);
         expect(paragraph.selections.single.baseOffset, 0);
@@ -634,7 +822,7 @@ void main() {
           find
               .descendant(
                 of: find.byType(ChatMessageBody).first,
-                matching: find.byType(RichText),
+                matching: find.bySubtype<RichText>(),
               )
               .first,
         ),
@@ -791,7 +979,7 @@ void main() {
         bool hasSelection() {
           final paragraphs = find.descendant(
             of: body,
-            matching: find.byType(RichText),
+            matching: find.bySubtype<RichText>(),
           );
           for (final element in paragraphs.evaluate()) {
             if ((element.renderObject! as RenderParagraph).selections.any(
@@ -950,7 +1138,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(MarkdownBody), findsOneWidget);
+      expect(find.bySubtype<MarkdownBody>(), findsOneWidget);
       expect(find.byType(Table), findsOneWidget);
       expect(find.text('Heading'), findsOneWidget);
       expect(find.text('2026.11.09 15:23:15'), findsOneWidget);
@@ -963,7 +1151,7 @@ void main() {
       expect(find.byKey(const ValueKey('ai-code-block')), findsNWidgets(2));
       expect(find.textContaining('inline', findRichText: true), findsWidgets);
       final linkStyle = tester
-          .widget<MarkdownBody>(find.byType(MarkdownBody))
+          .widget<MarkdownBody>(find.bySubtype<MarkdownBody>())
           .styleSheet!
           .a!;
       expect(linkStyle.decorationColor, linkStyle.color);
@@ -1082,7 +1270,7 @@ void main() {
         ),
       );
       expect(find.text('**literal**'), findsOneWidget);
-      expect(find.byType(MarkdownBody), findsNothing);
+      expect(find.bySubtype<MarkdownBody>(), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1182,7 +1370,7 @@ void main() {
       final bubbleParagraph = tester.renderObject<RenderParagraph>(
         find.descendant(
           of: find.text('Right bubble text'),
-          matching: find.byType(RichText),
+          matching: find.bySubtype<RichText>(),
         ),
       );
       // ignore: invalid_use_of_visible_for_testing_member

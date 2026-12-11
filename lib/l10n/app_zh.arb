@@ -1438,7 +1438,7 @@
   "aiModelOutputLimit": "请求的输出上限：{limit} token",
   "aiModelOutputUsage": "模型报告的输出量：{used} token（请求上限：{limit}）",
   "aiCompactionCancelledStatus": "已取消",
-  "aiContextNoCompaction": "尚未压缩",
+  "aiContextNoCompaction": "暂无记录",
   "aiContextCompacting": "正在压缩上下文…",
   "aiCancelCompaction": "取消压缩",
   "aiCompactionCancelHint": "右键可取消压缩",

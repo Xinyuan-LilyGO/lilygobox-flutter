@@ -50,7 +50,7 @@ void main() {
     expect(retries, [1, 2]);
   });
 
-  testWidgets('Responses idle timeout follows dispatched SSE events', (
+  testWidgets('Responses idle timeout follows only meaningful progress', (
     tester,
   ) async {
     final stream = StreamController<List<int>>();
@@ -95,19 +95,25 @@ void main() {
     await tester.pump();
     expect(text.toString(), 'hello');
 
-    // 空闲计时不受字节超时或模型输出间隔限制。
     await tester.pump(const Duration(minutes: 4));
     expect(failure, isNull);
-    stream.add(utf8.encode('data: {"type":"response.in_progress"}\n\n'));
-    await tester.pump();
-    await tester.pump(const Duration(minutes: 4));
-    expect(failure, isNull);
-
-    // 注释和未收到结束分隔符的数据行都不重置计时。
     stream.add(
-      utf8.encode(': keepalive\n\ndata: {"type":"response.in_progress"}\n'),
+      utf8.encode(
+        'data: {"type":"response.reasoning_summary_text.delta","delta":"reasoning"}\n\n',
+      ),
     );
     await tester.pump();
+    // 新增推理文本续时；重复进行中事件、注释心跳和空增量不续时。
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(minutes: 1));
+      stream.add(
+        utf8.encode(
+          ': keepalive\n\ndata: {"type":"response.in_progress"}\n\ndata: {"type":"response.output_text.delta","delta":""}\n\n',
+        ),
+      );
+      await tester.pump();
+      expect(failure, isNull);
+    }
     await tester.pump(const Duration(seconds: 59));
     expect(failure, isNull);
     await tester.pump(const Duration(seconds: 1));

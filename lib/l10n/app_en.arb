@@ -1848,7 +1848,7 @@
   "aiModelOutputUsage": "Output reported by the model: {used} tokens (requested limit: {limit})",
   "@aiModelOutputUsage": {"placeholders": {"used": {"type": "int"}, "limit": {"type": "int"}}},
   "aiCompactionCancelledStatus": "Cancelled",
-  "aiContextNoCompaction": "Not compacted yet",
+  "aiContextNoCompaction": "No record available",
   "aiContextCompacting": "Compacting context…",
   "aiCancelCompaction": "Cancel compaction",
   "aiCompactionCancelHint": "Right-click to cancel compaction",

@@ -1,15 +1,16 @@
-import 'package:lilygobox/core/l10n/delegates.dart';
-import 'dart:ui' show PointerDeviceKind;
-import 'package:material_ui/material_ui.dart';
+import 'dart:ui' show BoxHeightStyle, PointerDeviceKind;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/theme/definition.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
 import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget host(
   String text, {
@@ -56,6 +57,44 @@ Rect codeContentRect(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'mixed Chinese and Latin code paints full-height selection boxes',
+    (tester) async {
+      const source = '中文 English，标点\n\n下一行';
+      String? selected;
+      await tester.pumpWidget(
+        host(source, selection: (value) => selected = value?.plainText),
+      );
+      await tester.pumpAndSettle();
+      tester
+          .state<SelectableRegionState>(find.byType(SelectableRegion))
+          .selectAll(SelectionChangedCause.toolbar);
+      await tester.pump();
+      expect(selected, source);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text(source),
+          matching: find.bySubtype<RichText>(),
+        ),
+      );
+      final selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: source.indexOf('\n'),
+      );
+      final boxes = paragraph.getBoxesForSelection(
+        selection,
+        boxHeightStyle: BoxHeightStyle.max,
+      );
+      expect(boxes, isNotEmpty);
+      expect(boxes.map((box) => (box.top, box.bottom)).toSet(), hasLength(1));
+      final matcher = paints;
+      for (final box in boxes) {
+        matcher.rect(rect: box.toRect(), color: paragraph.selectionColor);
+      }
+      expect(paragraph, matcher);
+    },
+  );
+
   testWidgets(
     'short command uses ordinary text without unnecessary scroll views',
     (tester) async {
@@ -125,9 +164,8 @@ void main() {
         'ai-code-horizontal-scrollbar',
       ]) {
         expect(
-          ScrollbarTheme.of(
-            tester.element(find.byKey(ValueKey(key))),
-          ).crossAxisMargin,
+          ScrollbarTheme.of(tester.element(find.byKey(ValueKey(key))))
+              .crossAxisMargin,
           AppScrollBehavior.scrollbarEdgeInset,
         );
       }
@@ -217,7 +255,9 @@ void main() {
       'horizontal scrollbar follows card bottom edge at height $maxHeight',
       (tester) async {
         final text = List.filled(100, 'long-argument').join(' ');
-        await tester.pumpWidget(host(text, maxHeight: maxHeight));
+        await tester.pumpWidget(
+          host(text, maxHeight: maxHeight, visibleScrollbars: true),
+        );
         await tester.pumpAndSettle();
         final card = tester.getRect(
           find.byKey(const ValueKey('ai-code-block')),
@@ -226,9 +266,8 @@ void main() {
           const ValueKey('ai-code-horizontal-scrollbar'),
         );
         final scrollbar = tester.getRect(scrollbarFinder);
-        final margin = ScrollbarTheme.of(
-          tester.element(scrollbarFinder),
-        ).crossAxisMargin!;
+        final margin = ScrollbarTheme.of(tester.element(scrollbarFinder))
+            .crossAxisMargin!;
         expect(scrollbar.bottom, card.bottom);
         expect(card.bottom - (scrollbar.bottom - margin), 6);
         final scrollFinder = find.byKey(
@@ -237,11 +276,17 @@ void main() {
         final scroll = tester
             .widget<SingleChildScrollView>(scrollFinder)
             .controller!;
-        expect(card.bottom - codeContentRect(tester).bottom, 6);
-        expect(codeContentRect(tester).left - card.left, 12);
+        // The thumb sits 6 px from the card edge, inside a separate 20 px
+        // gutter that keeps the text and its selection away from the thumb.
+        final clip = codeContentRect(tester);
+        expect(card.bottom - clip.bottom, 20);
+        expect(clip.left - card.left, 12);
+        expect(card.right - clip.right, 12);
+        expect(scroll.position.maxScrollExtent, greaterThan(0));
         scroll.jumpTo(scroll.position.maxScrollExtent);
         await tester.pumpAndSettle();
-        expect(card.bottom - codeContentRect(tester).bottom, 6);
+        expect(codeContentRect(tester), clip);
+        expect(tester.getRect(find.text(text)).right, closeTo(clip.right, .01));
         expect(tester.takeException(), isNull);
       },
     );
@@ -251,21 +296,53 @@ void main() {
     tester,
   ) async {
     final text = List.filled(40, 'short line').join('\n');
-    await tester.pumpWidget(host(text));
+    await tester.pumpWidget(host(text, visibleScrollbars: true));
     await tester.pumpAndSettle();
     final card = tester.getRect(find.byKey(const ValueKey('ai-code-block')));
     final scrollbarFinder = find.byKey(
       const ValueKey('ai-code-vertical-scrollbar'),
     );
     final scrollbar = tester.getRect(scrollbarFinder);
-    final margin = ScrollbarTheme.of(
-      tester.element(scrollbarFinder),
-    ).crossAxisMargin!;
+    final margin = ScrollbarTheme.of(tester.element(scrollbarFinder))
+        .crossAxisMargin!;
     expect(scrollbar.right, card.right);
     expect(card.right - (scrollbar.right - margin), 6);
+    final paint = find.descendant(
+      of: scrollbarFinder,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.foregroundPainter is ScrollbarPainter,
+      ),
+    );
+    final painter =
+        tester.widget<CustomPaint>(paint).foregroundPainter!
+            as ScrollbarPainter;
+    final size = tester.getSize(paint);
+    bool thumbContains(double y) => painter.hitTestOnlyThumbInteractive(
+      Offset(size.width - 6 - painter.thickness / 2, y),
+      PointerDeviceKind.mouse,
+    );
+    expect(thumbContains(5.9), isFalse);
+    expect(thumbContains(6.1), isTrue);
     final scrollRect = codeContentRect(tester);
     expect(card.right - scrollRect.right, 20);
-    expect(card.bottom - scrollRect.bottom, 12);
+    expect(card.bottom - scrollRect.bottom, 20);
+    final scroll = tester
+        .widget<SingleChildScrollView>(
+          find.byKey(const ValueKey('ai-code-vertical-scroll')),
+        )
+        .controller!;
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(thumbContains(size.height - 6.1), isTrue);
+    expect(thumbContains(size.height - 5.9), isFalse);
+    expect(codeContentRect(tester), scrollRect);
+    expect(
+      tester.getRect(find.text(text)).bottom,
+      closeTo(scrollRect.bottom, .01),
+    );
     expect(
       find.byKey(const ValueKey('ai-code-horizontal-scrollbar')),
       findsNothing,

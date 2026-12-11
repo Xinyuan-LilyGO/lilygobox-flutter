@@ -1054,6 +1054,80 @@ void main() {
     },
   );
 
+  test(
+    'restores latest successful compaction from saved events and steps',
+    () async {
+      AiProcessingStep step(
+        String outcome,
+        int? before,
+        int? after, {
+        bool success = true,
+      }) => AiProcessingStep(
+        name: 'compact_context',
+        succeeded: success,
+        output: '',
+        arguments: {
+          'outcome': outcome,
+          'beforeTokens': before,
+          'afterTokens': after,
+        },
+      );
+      AiMessage message(
+        String id, {
+        List<AiProcessingStep> steps = const [],
+        List<AiProcessEvent> events = const [],
+      }) => AiMessage(
+        id: id,
+        role: 'assistant',
+        content: '',
+        processingSteps: steps,
+        processEvents: events,
+      );
+      final old = step('compacted', 5000, 1000);
+      final latest = step('compacted', 9000, 2000);
+      final failed = step('failed', 12000, 1000, success: false);
+      final root = await create('Restore compaction');
+      root.assistant.restoreWorkspaceConversation({
+        'messages': [
+          ConversationCodec.message(message('old', steps: [old])),
+          ConversationCodec.message(
+            message(
+              'inline',
+              events: [
+                AiProcessEvent(
+                  type: AiProcessEventType.action,
+                  elapsed: Duration.zero,
+                  action: latest,
+                ),
+              ],
+            ),
+          ),
+          ConversationCodec.message(message('failed', steps: [failed])),
+        ],
+        'history': <Object?>[],
+        'summary': 'saved summary',
+      });
+      expect(root.assistant.lastCompaction, (before: 9000, after: 2000));
+      final snapshot = root.assistant.snapshotWorkspaceConversation();
+      final restored = await create('Restored copy');
+      restored.assistant.restoreWorkspaceConversation(snapshot);
+      expect(restored.assistant.lastCompaction, (before: 9000, after: 2000));
+      restored.assistant.clearConversation();
+      expect(restored.assistant.lastCompaction, isNull);
+      final missing = await create('Missing old metadata');
+      missing.assistant.restoreWorkspaceConversation({
+        'messages': [
+          ConversationCodec.message(
+            message('missing', steps: [step('compacted', null, null)]),
+          ),
+        ],
+        'history': <Object?>[],
+        'summary': 'old summary',
+      });
+      expect(missing.assistant.lastCompaction, isNull);
+    },
+  );
+
   test('new and missing context settings use the default budget', () async {
     final root = await create('Default context');
     expect(root.assistant.contextBudgetTokens, 272000);

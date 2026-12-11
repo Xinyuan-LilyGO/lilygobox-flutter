@@ -347,7 +347,7 @@ class ChatCompletionClient {
       }
     }
 
-    // 仅在收到完整 SSE 事件时重置空闲计时，网络分片和注释心跳不计入。
+    // 只在有效进展时续时，重复状态通知、心跳和空增量不计入。
     void armResponsesIdleTimeout() {
       responsesIdleTimer?.cancel();
       responsesIdleTimer = Timer(responsesStreamIdleTimeout, () {
@@ -362,6 +362,9 @@ class ChatCompletionClient {
     }
 
     void markOutput() {
+      if (useResponsesEventTimeout && !completion.isCompleted) {
+        armResponsesIdleTimeout();
+      }
       if (receivedAt == lastOutputAt) return;
       lastOutputAt = receivedAt;
       outputChunks++;
@@ -391,11 +394,6 @@ class ChatCompletionClient {
         return;
       }
       final data = dataLines.join('\n');
-      if (useResponsesEventTimeout &&
-          data.isNotEmpty &&
-          !completion.isCompleted) {
-        armResponsesIdleTimeout();
-      }
       dataLines.clear();
       final currentEvent = eventName;
       eventName = '';

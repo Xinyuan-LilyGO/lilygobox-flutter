@@ -610,7 +610,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 40));
         final wheelStart = scroll.offset;
         final visibleText = find
-            .descendant(of: list, matching: find.byType(RichText))
+            .descendant(of: list, matching: find.bySubtype<RichText>())
             .evaluate()
             .map((element) => element.widget as RichText)
             .firstWhere((widget) => widget.text.toPlainText().trim().isNotEmpty)
@@ -2318,7 +2318,7 @@ void main() {
     await tester.pump();
     final paragraphs = find.descendant(
       of: boundaryFinder,
-      matching: find.byType(RichText),
+      matching: find.bySubtype<RichText>(),
     );
     expect(
       paragraphs.evaluate().any(
@@ -2334,7 +2334,7 @@ void main() {
     theme.setTheme(ThemeType.dark);
     await tester.pumpAndSettle();
     final paragraph = find
-        .descendant(of: boundaryFinder, matching: find.byType(RichText))
+        .descendant(of: boundaryFinder, matching: find.bySubtype<RichText>())
         .evaluate()
         .map((element) => element.renderObject! as RenderParagraph)
         .firstWhere(
@@ -2897,7 +2897,7 @@ void main() {
         find.byType(SelectableRegion),
       );
       bool selected(Finder root) => find
-          .descendant(of: root, matching: find.byType(RichText))
+          .descendant(of: root, matching: find.bySubtype<RichText>())
           .evaluate()
           .any(
             (element) => (element.renderObject! as RenderParagraph).selections

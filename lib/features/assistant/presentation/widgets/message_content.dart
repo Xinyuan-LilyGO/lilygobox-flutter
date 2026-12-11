@@ -35,6 +35,7 @@ import '../../domain/models.dart';
 import '../../state/provider.dart';
 import 'chat_content_window.dart';
 import 'chat_message_list.dart';
+import 'chat_selection_text.dart';
 import 'chat_text_segments.dart';
 import 'code_block.dart';
 import 'task_navigation_scope.dart';
@@ -185,11 +186,12 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
     String data,
   ) {
     final codeBuilder = _CodeElementBuilder(theme);
-    final markdown = MarkdownBody(
+    final markdown = _ChatSelectionMarkdownBody(
       data: data,
       inlineSyntaxes: [_CjkPunctuationStrongSyntax()],
       builders: {
         'code': codeBuilder,
+        'table': _InlineCodeTableScope(codeBuilder),
         'pre': _CodeBlockBuilder(theme, codeBuilder, message.id),
       },
       onTapLink: widget.allowExternalContent
@@ -322,6 +324,92 @@ class _ChatUserTextState extends State<_ChatUserText> {
       ),
     );
   }
+}
+
+// Rewrite only the standard Markdown containers at build time, not render
+// objects during drag/paint. Custom widgets (including tables and code panels)
+// keep their own selection implementation.
+List<Widget> _withLineSelection(List<Widget> blocks) =>
+    blocks.map(_withLineSelectionWidget).toList(growable: false);
+
+Widget _withLineSelectionWidget(Widget widget) {
+  switch (widget) {
+    case Text(textSpan: final TextSpan span):
+      // Keep Flutter's widget-span selection grouping for rounded inline code.
+      if (!span.visitChildren((part) => part is TextSpan)) return widget;
+      return ChatSelectionText.rich(
+        span,
+        key: widget.key,
+        textAlign: widget.textAlign,
+        textScaler: widget.textScaler,
+        strutStyle: widget.strutStyle,
+      );
+    case Wrap():
+      return Wrap(
+        key: widget.key,
+        direction: widget.direction,
+        alignment: widget.alignment,
+        spacing: widget.spacing,
+        runAlignment: widget.runAlignment,
+        runSpacing: widget.runSpacing,
+        crossAxisAlignment: widget.crossAxisAlignment,
+        textDirection: widget.textDirection,
+        verticalDirection: widget.verticalDirection,
+        clipBehavior: widget.clipBehavior,
+        children: _withLineSelection(widget.children),
+      );
+    case Flex():
+      return Flex(
+        key: widget.key,
+        direction: widget.direction,
+        mainAxisSize: widget.mainAxisSize,
+        mainAxisAlignment: widget.mainAxisAlignment,
+        crossAxisAlignment: widget.crossAxisAlignment,
+        textDirection: widget.textDirection,
+        verticalDirection: widget.verticalDirection,
+        textBaseline: widget.textBaseline,
+        clipBehavior: widget.clipBehavior,
+        spacing: widget.spacing,
+        children: _withLineSelection(widget.children),
+      );
+    case Flexible(child: final child):
+      return Flexible(
+        key: widget.key,
+        flex: widget.flex,
+        fit: widget.fit,
+        child: _withLineSelectionWidget(child),
+      );
+    case Padding(child: final Widget child):
+      return Padding(
+        key: widget.key,
+        padding: widget.padding,
+        child: _withLineSelectionWidget(child),
+      );
+    case DecoratedBox(child: final Widget child):
+      return DecoratedBox(
+        key: widget.key,
+        decoration: widget.decoration,
+        position: widget.position,
+        child: _withLineSelectionWidget(child),
+      );
+    default:
+      return widget;
+  }
+}
+
+class _ChatSelectionMarkdownBody extends MarkdownBody {
+  const _ChatSelectionMarkdownBody({
+    required super.data,
+    required super.inlineSyntaxes,
+    required super.builders,
+    required super.onTapLink,
+    required super.imageBuilder,
+    required super.styleSheet,
+  });
+
+  @override
+  Widget build(BuildContext context, List<Widget>? children) =>
+      super.build(context, _withLineSelection(children!));
 }
 
 class ChatMarkdownBody extends MarkdownBody {
@@ -555,23 +643,25 @@ class _ChatMarkdownBodyState extends State<ChatMarkdownBody>
     for (final builder in widget.builders.values) {
       if (builder is _CodeBlockBuilder) builder.reset();
     }
-    _children = MarkdownBuilder(
-      delegate: this,
-      selectable: widget.selectable,
-      styleSheet: styleSheet,
-      imageDirectory: widget.imageDirectory,
-      imageBuilder: widget.imageBuilder,
-      checkboxBuilder: widget.checkboxBuilder,
-      bulletBuilder: widget.bulletBuilder,
-      builders: widget.builders,
-      paddingBuilders: widget.paddingBuilders,
-      fitContent: widget.fitContent,
-      listItemCrossAxisAlignment: widget.listItemCrossAxisAlignment,
-      onSelectionChanged: widget.onSelectionChanged,
-      onTapText: widget.onTapText,
-      contextMenuBuilder: widget.contextMenuBuilder,
-      softLineBreak: widget.softLineBreak,
-    ).build(_nodes!);
+    _children = _withLineSelection(
+      MarkdownBuilder(
+        delegate: this,
+        selectable: widget.selectable,
+        styleSheet: styleSheet,
+        imageDirectory: widget.imageDirectory,
+        imageBuilder: widget.imageBuilder,
+        checkboxBuilder: widget.checkboxBuilder,
+        bulletBuilder: widget.bulletBuilder,
+        builders: widget.builders,
+        paddingBuilders: widget.paddingBuilders,
+        fitContent: widget.fitContent,
+        listItemCrossAxisAlignment: widget.listItemCrossAxisAlignment,
+        onSelectionChanged: widget.onSelectionChanged,
+        onTapText: widget.onTapText,
+        contextMenuBuilder: widget.contextMenuBuilder,
+        softLineBreak: widget.softLineBreak,
+      ).build(_nodes!),
+    );
   }
 
   @override
@@ -800,6 +890,7 @@ class _ChatMarkdownSegmentState extends State<_ChatMarkdownSegment>
     if (originalCode is _CodeBlockBuilder) {
       final inline = _CodeElementBuilder(originalCode.theme);
       builders['code'] = inline;
+      builders['table'] = _InlineCodeTableScope(inline);
       builders['pre'] = _CodeBlockBuilder(
         originalCode.theme,
         inline,
@@ -807,23 +898,25 @@ class _ChatMarkdownSegmentState extends State<_ChatMarkdownSegment>
         initialIndex: widget.codeIndex,
       );
     }
-    return MarkdownBuilder(
-      delegate: this,
-      selectable: body.selectable,
-      styleSheet: widget.styleSheet,
-      imageDirectory: body.imageDirectory,
-      imageBuilder: body.imageBuilder,
-      checkboxBuilder: body.checkboxBuilder,
-      bulletBuilder: body.bulletBuilder,
-      builders: builders,
-      paddingBuilders: body.paddingBuilders,
-      fitContent: body.fitContent,
-      listItemCrossAxisAlignment: body.listItemCrossAxisAlignment,
-      onSelectionChanged: body.onSelectionChanged,
-      onTapText: body.onTapText,
-      contextMenuBuilder: body.contextMenuBuilder,
-      softLineBreak: body.softLineBreak,
-    ).build([widget.node]);
+    return _withLineSelection(
+      MarkdownBuilder(
+        delegate: this,
+        selectable: body.selectable,
+        styleSheet: widget.styleSheet,
+        imageDirectory: body.imageDirectory,
+        imageBuilder: body.imageBuilder,
+        checkboxBuilder: body.checkboxBuilder,
+        bulletBuilder: body.bulletBuilder,
+        builders: builders,
+        paddingBuilders: body.paddingBuilders,
+        fitContent: body.fitContent,
+        listItemCrossAxisAlignment: body.listItemCrossAxisAlignment,
+        onSelectionChanged: body.onSelectionChanged,
+        onTapText: body.onTapText,
+        contextMenuBuilder: body.contextMenuBuilder,
+        softLineBreak: body.softLineBreak,
+      ).build([widget.node]),
+    );
   }
 
   @override
@@ -1257,6 +1350,7 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
   _CodeElementBuilder(this.theme);
   final AppTheme theme;
   bool insideBlock = false;
+  int tableDepth = 0;
 
   @override
   Widget? visitElementAfterWithContext(
@@ -1266,37 +1360,58 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
     TextStyle? parentStyle,
   ) {
     if (insideBlock) return null;
-    // 保持一个可合并的行内段，同时让代码文本参与选择区域。
+    final chip = DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.primary,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        child: Text(
+          element.textContent,
+          style: (parentStyle ?? const TextStyle())
+              .merge(preferredStyle)
+              .copyWith(
+                fontFamily: 'monospace',
+                color: theme.textColorPrimary,
+                fontSize: 13,
+                height: 1.5,
+                backgroundColor: Colors.transparent,
+              ),
+        ),
+      ),
+    );
+    // 表格单元格已有 Wrap。让圆角代码直接参与单元格换行，避免多行
+    // WidgetSpan 在合并后的段落中盖住其后的文字。
+    if (tableDepth > 0) return chip;
     return Text.rich(
       TextSpan(
         children: [
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.primary,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                child: Text(
-                  element.textContent,
-                  style: (parentStyle ?? const TextStyle())
-                      .merge(preferredStyle)
-                      .copyWith(
-                        fontFamily: 'monospace',
-                        color: theme.textColorPrimary,
-                        fontSize: 13,
-                        height: 1.5,
-                        backgroundColor: Colors.transparent,
-                      ),
-                ),
-              ),
-            ),
-          ),
+          WidgetSpan(alignment: PlaceholderAlignment.middle, child: chip),
         ],
       ),
     );
+  }
+}
+
+/// 只记录表格范围，返回 null 以保留 Markdown 库原有的表格构建。
+class _InlineCodeTableScope extends MarkdownElementBuilder {
+  _InlineCodeTableScope(this.codeBuilder);
+
+  final _CodeElementBuilder codeBuilder;
+
+  @override
+  void visitElementBefore(md.Element element) => codeBuilder.tableDepth++;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    codeBuilder.tableDepth--;
+    return null;
   }
 }
 

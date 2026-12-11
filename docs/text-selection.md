@@ -20,9 +20,17 @@ Flutter 桌面端默认的 `BoxWidthStyle.max` 会把跨行选区扩展至整个
 
 修改后检查长短行混合、空行、自动折行、中英文内容，以及鼠标拖选、全选、复制和右键菜单；复制结果应保留原有内容和换行。菜单接入见 [右键与文本操作菜单](context-menus.md)。
 
-AI Markdown 富文本使用一个 `SelectionArea` 包含所有段落，保留跨段落连续选择；段落由 `Text.rich` 绘制，采用 Flutter 段落贴合文字的选区。不要开启 Markdown 库逐段独立的 `SelectableText` 模式。消息下方的复制按钮复制完整原始 Markdown，选择后复制则复制当前选中的可见文本。
+AI Markdown 富文本使用一个 `SelectionArea` 包含所有段落，保留跨段落连续选择；普通 Markdown 段落在保留原有富文本样式和排版的基础上，使用下文的同行等高高亮。不要开启 Markdown 库逐段独立的 `SelectableText` 模式。消息下方的复制按钮复制完整原始 Markdown，选择后复制则复制当前选中的可见文本。
 
-聊天代码块仅在文本超宽时使用横向滚动；可直接容纳的纯文本代码使用 `SelectableText` 和 `BoxWidthStyle.tight`，完整保留原文换行；空行的选中标记沿用 Flutter 的原生绘制，不注入占位字符或铺满整行。聊天页中的超宽代码也注册到外层 `SelectionArea`，确保右键“全选”覆盖完整代码；独立组件测试仍使用普通文本，避免嵌套选区截断跨代码块拖选。横向滚动条保持可点击拖动。聊天页面的统一 `SelectionArea` 必须包住外层垂直滚动视口，使拖选到视口边缘时外层滚动器可以自动延伸选区。可容纳的代码和表格继续参与正文跨段落选区。不要为每个代码块、表格无条件增加横向滚动层，Windows 长消息中这会影响后续内容的鼠标选区定位。
+聊天代码块仅在文本超宽时使用横向滚动；可直接容纳的纯文本代码同样注册到外层 `SelectionArea`，保持 `BoxWidthStyle.tight`；代码块复制按钮保留原文换行，空行标记不注入占位字符或铺满整行。聊天页中的超宽代码也注册到外层 `SelectionArea`，确保右键“全选”覆盖完整代码；独立组件测试仍使用普通文本，避免嵌套选区截断跨代码块拖选。横向滚动条保持可点击拖动。聊天页面的统一 `SelectionArea` 必须包住外层垂直滚动视口，使拖选到视口边缘时外层滚动器可以自动延伸选区。可容纳的代码和表格继续参与正文跨段落选区。不要为每个代码块、表格无条件增加横向滚动层，Windows 长消息中这会影响后续内容的鼠标选区定位。
+
+## 聊天 Markdown 正文的中文选区高低不齐
+
+**现象：**在聊天回复里拖选「两处都已改好：」，或选中粗体和普通文字混排的列表项，同一行高亮的上下边缘可能出现小台阶。这个问题不只发生在围栏代码块。多行选区因文字长短不同而右边缘不齐是预期行为；如果出现漏选或漏复制，应另按功能问题排查。
+
+**原因与修复：**Flutter 默认的 [`BoxHeightStyle.tight`](https://api.flutter.dev/flutter/dart-ui/BoxHeightStyle.html) 会按各文字片段的字体度量绘制选区；中文标点、字体回退或粗体混排时，同一行的选区框可能高度不同。聊天 Markdown 普通段落和代码块共用 [`ChatSelectionText`](../lib/features/assistant/presentation/widgets/chat_selection_text.dart)，由 [`message_content.dart`](../lib/features/assistant/presentation/widgets/message_content.dart) 在构建常规 Markdown 文本时接入。仅在绘制选区时使用 `BoxHeightStyle.max` 统一同一行的上下边缘，横向继续使用 `BoxWidthStyle.tight`，不改变换行、选择命中、选区范围或复制内容。表格和含嵌入组件的行内代码保留原有选择实现。
+
+**性能与回归：**常规富文本在构建时接入，拖选时不重新解析 Markdown、不额外重排文字，也不新增整条聊天记录的遍历。本次 95 项相关自动化测试通过，覆盖中文与标点、粗体混排的实际高亮绘制和复制，以及长消息滚动拖选、跨段复制、代码块滚动与状态恢复。尚未用 Windows 原会话目视验收或测量帧率；后续若调整选区实现，应复测这些场景，不能用组件测试代替桌面性能实测。
 
 ## 点击空白取消选区
 

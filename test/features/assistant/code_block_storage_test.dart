@@ -3,7 +3,9 @@ import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/theme/definition.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/chat_content_window.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/conversation_scroll_controller.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -69,23 +71,38 @@ void main() {
       final code = 'unwrapped ${'argument ' * 30}';
       final prefix = long ? '${'A paragraph of text. ' * 120}\n\n' : '';
       final content = '$prefix```text\n$code\n```\n\n```text\n$code\n```';
+      final controller = ConversationScrollController(startAtEnd: false);
+      addTearDown(controller.dispose);
+      final registry = ChatContentRegistry(
+        controller: controller,
+        followsLatest: () => false,
+        hasSelection: () => false,
+        onChanged: () {},
+      );
+      addTearDown(registry.dispose);
+      Widget message(bool dark) {
+        final body = ChatMessageBody(
+          message: AiMessage(
+            id: 'wrap-message',
+            role: 'assistant',
+            content: content,
+          ),
+          theme: MaterialPalette.create(
+            dark ? ThemeType.dark : ThemeType.light,
+          ),
+          useParentSelectionArea: true,
+        );
+        return long ? ChatContentScope(state: registry, child: body) : body;
+      }
+
       Future<void> pump(bool visible, {bool dark = false}) => tester.pumpWidget(
         _host(
           bucket,
           visible
               ? SelectionArea(
                   child: SingleChildScrollView(
-                    child: ChatMessageBody(
-                      message: AiMessage(
-                        id: 'wrap-message',
-                        role: 'assistant',
-                        content: content,
-                      ),
-                      theme: MaterialPalette.create(
-                        dark ? ThemeType.dark : ThemeType.light,
-                      ),
-                      useParentSelectionArea: true,
-                    ),
+                    controller: controller,
+                    child: message(dark),
                   ),
                 )
               : const SizedBox(),
@@ -97,31 +114,53 @@ void main() {
         of: block(index),
         matching: find.byKey(const ValueKey('ai-code-wrap')),
       );
-      bool wrapped(int index) =>
+      void expectWrap(int index, bool wrapped) {
+        final codeBlock = tester.widget<ChatCodeBlock>(block(index));
+        // The fenced newline stays in the copy source, not the rendered text.
+        expect(codeBlock.text, '$code\n');
+        final body = find.descendant(
+          of: block(index),
+          matching: find.text(code),
+        );
+        expect(body, findsOneWidget);
+        expect(
           tester
-              .widget<Text>(
-                find.descendant(
-                  of: block(index),
-                  matching: find.text('$code\n'),
-                ),
+              .widget<RichText>(
+                find.descendant(of: body, matching: find.bySubtype<RichText>()),
               )
-              .softWrap ??
-          true;
+              .softWrap,
+          wrapped,
+        );
+        final horizontal = find.descendant(
+          of: block(index),
+          matching: find.byKey(const ValueKey('ai-code-horizontal-scroll')),
+        );
+        expect(horizontal, wrapped ? findsNothing : findsOneWidget);
+      }
 
       await pump(true);
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(ChatContentWindow),
+        long ? findsOneWidget : findsNothing,
+      );
+      expectWrap(0, false);
+      expectWrap(1, false);
       await tester.ensureVisible(wrap(0));
       await tester.tap(wrap(0));
-      await tester.pump();
-      expect(wrapped(0), isTrue);
-      expect(wrapped(1), isFalse);
+      await tester.pumpAndSettle();
+      expectWrap(0, true);
+      expectWrap(1, false);
       await pump(true, dark: true);
-      expect(wrapped(0), isTrue);
-      expect(wrapped(1), isFalse);
+      await tester.pumpAndSettle();
+      expectWrap(0, true);
+      expectWrap(1, false);
       await pump(false);
       expect(find.byType(ChatCodeBlock), findsNothing);
       await pump(true);
-      expect(wrapped(0), isTrue);
-      expect(wrapped(1), isFalse);
+      await tester.pumpAndSettle();
+      expectWrap(0, true);
+      expectWrap(1, false);
       expect(tester.takeException(), isNull);
     });
   }

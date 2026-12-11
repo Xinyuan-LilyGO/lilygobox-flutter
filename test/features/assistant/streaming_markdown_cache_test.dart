@@ -294,7 +294,7 @@ void main() {
           .widgetList<RichText>(
             find.descendant(
               of: find.byWidgetPredicate((widget) => widget is MarkdownBody),
-              matching: find.byType(RichText),
+              matching: find.bySubtype<RichText>(),
             ),
           )
           .map((widget) => widget.text.toPlainText())

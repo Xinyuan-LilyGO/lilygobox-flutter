@@ -3785,7 +3785,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiCompactionCancelledStatus => 'Cancelled';
 
   @override
-  String get aiContextNoCompaction => 'Not compacted yet';
+  String get aiContextNoCompaction => 'No record available';
 
   @override
   String get aiContextCompacting => 'Compacting context…';

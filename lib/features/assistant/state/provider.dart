@@ -934,6 +934,31 @@ class AiAssistantProvider extends ChangeNotifier {
     if (_speechContinuousPaused) 'speechContinuousPaused': true,
   };
 
+  // 旧会话未单独保存统计，从聊天过程中的成功压缩事件恢复。
+  ({int before, int after})? _findLastCompaction(List<AiMessage> messages) {
+    for (final message in messages.reversed) {
+      final steps = [
+        ...message.processEvents.reversed
+            .map((event) => event.action)
+            .whereType<AiProcessingStep>(),
+        ...message.processingSteps.reversed,
+      ];
+      for (final step in steps) {
+        final before = step.arguments['beforeTokens'];
+        final after = step.arguments['afterTokens'];
+        if (step.name == 'compact_context' &&
+            step.succeeded &&
+            step.arguments['outcome'] == 'compacted') {
+          if (before is int && after is int && before >= 0 && after >= 0) {
+            return (before: before, after: after);
+          }
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
   void restoreWorkspaceConversation(Map<String, dynamic> snapshot) {
     if (_busy || _messages.isNotEmpty || _history.isNotEmpty) {
       throw StateError('Conversation is active');
@@ -959,6 +984,7 @@ class AiAssistantProvider extends ChangeNotifier {
         Map<String, Object?>.from(raw as Map),
     ];
     _messages.addAll(messages);
+    _lastCompaction = _findLastCompaction(messages);
     _history.addAll(history);
     _historyTokens = null;
     final pending = <String>{};
@@ -2702,17 +2728,23 @@ class AiAssistantProvider extends ChangeNotifier {
   bool isModelSelectionAvailable(String? serviceId, String? model) {
     if (serviceId == null || model == null || model.isEmpty) return false;
     final service = _repository.find(serviceId);
-    return service != null && service.models.contains(model) && hasServiceKey(serviceId);
+    return service != null &&
+        service.models.contains(model) &&
+        hasServiceKey(serviceId);
   }
 
   bool get creationModelsAvailable {
-    if (!isModelSelectionAvailable(selectedService?.id, selectedModel)) return false;
+    if (!isModelSelectionAvailable(selectedService?.id, selectedModel))
+      return false;
     bool valid(bool follows, AiModelSelection? selection) =>
-        follows || (selection != null && isModelSelectionAvailable(selection.serviceId, selection.model));
+        follows ||
+        (selection != null &&
+            isModelSelectionAvailable(selection.serviceId, selection.model));
     return valid(approvalFollowsChat, auxiliaryModels.approval) &&
         valid(memoryFollowsChat, auxiliaryModels.memory) &&
         valid(compactionFollowsChat, auxiliaryModels.compaction);
   }
+
   bool get busy => _busy;
   bool get stopRequested => _stopRequested;
   bool get canContinue => !_busy && canSendMessage && _stoppedMessageId != null;

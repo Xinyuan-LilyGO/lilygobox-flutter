@@ -6549,7 +6549,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiContextNoCompaction.
   ///
   /// In en, this message translates to:
-  /// **'Not compacted yet'**
+  /// **'No record available'**
   String get aiContextNoCompaction;
 
   /// No description provided for @aiContextCompacting.
