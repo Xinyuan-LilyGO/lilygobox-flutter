@@ -255,7 +255,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
 class _CjkPunctuationStrongSyntax extends md.InlineSyntax {
   _CjkPunctuationStrongSyntax()
     : super(
-        r'\*\*([^\s*`\\\[\]<>][^*`\\\[\]<>\n]*[，。！？：；、）】》」』])\*\*(?=[A-Za-z0-9\u4e00-\u9fff])',
+        r'\*\*((?![\s*\\\[\]<>])(?:`[^`\n]+`|[^*`\\\[\]<>\n])*[，。！？：；、）】》」』])\*\*(?=[A-Za-z0-9\u4e00-\u9fff])',
         startCharacter: 0x2a,
       );
 
@@ -1266,22 +1266,35 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
     TextStyle? parentStyle,
   ) {
     if (insideBlock) return null;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.primary,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-        child: Text(
-          element.textContent,
-          style: TextStyle(
-            fontFamily: 'monospace',
-            color: theme.textColorPrimary,
-            fontSize: 13,
-            height: 1.5,
+    // 保持一个可合并的行内段，同时让代码文本参与选择区域。
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.primary,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                child: Text(
+                  element.textContent,
+                  style: (parentStyle ?? const TextStyle())
+                      .merge(preferredStyle)
+                      .copyWith(
+                        fontFamily: 'monospace',
+                        color: theme.textColorPrimary,
+                        fontSize: 13,
+                        height: 1.5,
+                        backgroundColor: Colors.transparent,
+                      ),
+                ),
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

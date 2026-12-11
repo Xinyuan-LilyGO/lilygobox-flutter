@@ -857,7 +857,7 @@ void main() {
             );
             expect(theme.themeData.tertiary, const Color(0xFFD0D0D0));
           } else {
-            expect(theme.themeData.tertiary, const Color(0xFF414141));
+            expect(theme.themeData.tertiary, const Color(0xFF464646));
           }
           expect(tester.takeException(), isNull);
           await capture(

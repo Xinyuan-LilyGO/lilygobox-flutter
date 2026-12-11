@@ -3656,6 +3656,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This operation has no current authorization from the user. The operation was not sent for review.';
 
   @override
+  String get aiPermissionReviewDelegationExpired =>
+      'The delegated authorization is no longer valid. The operation was not sent for review. Please reassign the task or authorize it again.';
+
+  @override
   String get aiPermissionReviewEvidenceTooLarge =>
       'The operation details exceed the review size limit. The operation was not sent for review.';
 

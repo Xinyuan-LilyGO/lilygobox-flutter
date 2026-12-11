@@ -2,7 +2,10 @@
  * @Description: 统一应用设置的紧凑内容布局、设置字段和局部深浅配色。
  */
 
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -422,6 +425,8 @@ class _SettingsReorderableScrollViewState
                   sliver: SliverReorderableList(
                     key: widget.listKey,
                     autoScrollerVelocityScalar: 500,
+                    dragBoundaryProvider: (context) =>
+                        _SettingsDragBoundary(context, this.context),
                     itemCount: widget.itemCount,
                     proxyDecorator: (child, index, animation) => IgnorePointer(
                       child: Material(color: Colors.transparent, child: child),
@@ -442,6 +447,66 @@ class _SettingsReorderableScrollViewState
           );
         },
       ),
+    );
+  }
+}
+
+// 拖拽代理限制在列表可见区域内，边缘保留少量余量以触发自动滚动。
+class _SettingsDragBoundary extends DragBoundaryDelegate<Rect> {
+  _SettingsDragBoundary(this.listContext, this.viewportContext);
+
+  final BuildContext listContext;
+  final BuildContext viewportContext;
+
+  Rect _bounds(Rect item) {
+    final sliver = listContext.findRenderObject()! as RenderSliver;
+    final viewport = viewportContext.findRenderObject()! as RenderBox;
+    final origin = MatrixUtils.transformPoint(
+      sliver.getTransformTo(null),
+      Offset.zero,
+    );
+    final viewportOrigin = viewport.localToGlobal(Offset.zero);
+    final top = math.max(
+      viewportOrigin.dy,
+      origin.dy - sliver.constraints.scrollOffset,
+    );
+    final bottom = math.min(
+      viewportOrigin.dy + viewport.size.height + 1,
+      origin.dy -
+          sliver.constraints.scrollOffset +
+          sliver.geometry!.scrollExtent,
+    );
+    return Rect.fromLTRB(
+      origin.dx,
+      top,
+      origin.dx + sliver.constraints.crossAxisExtent,
+      math.max(bottom, top + item.height),
+    );
+  }
+
+  @override
+  bool isWithinBoundary(Rect item) {
+    final bounds = _bounds(item);
+    return item.left >= bounds.left &&
+        item.right <= bounds.right &&
+        item.top >= bounds.top &&
+        item.bottom <= bounds.bottom;
+  }
+
+  @override
+  Rect nearestPositionWithinBoundary(Rect item) {
+    final bounds = _bounds(item);
+    return Rect.fromLTWH(
+      item.left.clamp(
+        bounds.left,
+        math.max(bounds.left, bounds.right - item.width),
+      ),
+      item.top.clamp(
+        bounds.top,
+        math.max(bounds.top, bounds.bottom - item.height),
+      ),
+      item.width,
+      item.height,
     );
   }
 }
@@ -547,7 +612,8 @@ class SettingsField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final stacked = trailing != null &&
+      final stacked =
+          trailing != null &&
           stackTrailingBelowWidth != null &&
           constraints.maxWidth < stackTrailingBelowWidth!;
       final text = Column(
@@ -593,7 +659,10 @@ class SettingsField extends StatelessWidget {
                 ],
               ],
             ),
-          if (child case final control?) ...[const SizedBox(height: 8), control],
+          if (child case final control?) ...[
+            const SizedBox(height: 8),
+            control,
+          ],
         ],
       );
     },

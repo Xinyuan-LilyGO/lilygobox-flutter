@@ -637,6 +637,7 @@ void main() {
       ]);
       expect(assistant.speechRecognitionHardwareId, isNull);
       final invoke = assistant.workspaceToolHandler!;
+      final originalMainPaused = scope.provider.speechContinuousPaused;
 
       assistant.setSpeechContinuousState(wakeActive: true);
       expect(await invoke(toolName, {'mode': 'standby'}), {'mode': 'paused'});
@@ -654,7 +655,7 @@ void main() {
       expect(await invoke(toolName, {'mode': 'paused'}), {'mode': 'paused'});
       expect(assistant.speechContinuousPaused, isTrue);
       expect(assistant.speechWakeActive, isFalse);
-      expect(scope.provider.speechContinuousPaused, isFalse);
+      expect(scope.provider.speechContinuousPaused, originalMainPaused);
       await expectLater(
         invoke(toolName, {'mode': 'active'}),
         throwsArgumentError,
@@ -1124,7 +1125,9 @@ void main() {
       title: 'Other',
       task: 'Other conversation',
       startImmediately: false,
-      speechBindings: emptySpeechBindings.withSynthesisHardwareId(audioId),
+      speechBindings: emptySpeechBindings
+          .withVoice((modelId: 'tts-1', voice: 0))
+          .withSynthesisHardwareId(audioId),
     );
     workspaces.select(other.id);
     final server = await HttpServer.bindSecure(
@@ -1221,7 +1224,7 @@ void main() {
         expect((await next('entry', text))['outgoing'], isTrue);
         expect((await next('entry', 'Spoken $text'))['outgoing'], isFalse);
       }
-      owner.assistant.workspacePreferences.setValue('language', 'zh');
+      scope.provider.workspacePreferences.setValue('language', 'zh');
       other.assistant.restoreWorkspaceConversation({
         ...other.assistant.snapshotWorkspaceConversation(),
         'messages': [
@@ -1283,13 +1286,15 @@ void main() {
     }
   });
 
-  for (final (existing, revoke) in [
-    (false, false),
-    (true, false),
-    (false, true),
+  for (final (existing, revoke, supplement, beforeReview) in [
+    (false, false, false, false),
+    (true, false, false, false),
+    (false, true, false, false),
+    (false, false, true, false),
+    (false, false, true, true),
   ]) {
     test(
-      'delegated tool review uses the original user request (existing: $existing, revoked: $revoke)',
+      'delegated tool review uses the original user request (existing: $existing, revoked: $revoke, supplement: $supplement, before: $beforeReview)',
       () async {
         final directory = await Directory.systemTemp.createTemp(
           'delegated-review-',
@@ -1320,6 +1325,8 @@ void main() {
         const report = 'Worker has finished.';
         final reviews = <Map<String, dynamic>>[];
         final writeReviewStarted = Completer<void>();
+        final workerReady = Completer<void>();
+        final workerContinue = Completer<void>();
         final writeReviewDecision = Completer<void>();
         addTearDown(() {
           if (!writeReviewDecision.isCompleted) writeReviewDecision.complete();
@@ -1348,13 +1355,16 @@ void main() {
             reviews.add(review);
             if (review['operation'] == 'write_file') {
               writeReviewStarted.complete();
-              if (revoke) await writeReviewDecision.future;
+              if (revoke || (supplement && !beforeReview)) await writeReviewDecision.future;
             }
             return {'content': 'APPROVE'};
           }
           final used = messages
               .where((message) => message['role'] == 'tool')
               .length;
+          if (user == 'Unrelated display adjustment') {
+            return {'content': 'Understood'};
+          }
           if (user == human) {
             if (used != 0) return {'content': 'Waiting for worker'};
             return existingWorker == null
@@ -1367,6 +1377,10 @@ void main() {
           final envelope = jsonDecode(user) as Map<String, dynamic>;
           if (envelope['content'] == assignment) {
             if (used == 0) {
+              if (beforeReview) {
+                workerReady.complete();
+                await workerContinue.future;
+              }
               return call('write_file', {
                 'path': output.path,
                 'content': 'delegated result',
@@ -1384,12 +1398,20 @@ void main() {
         };
 
         final running = root.assistant.sendMessage(human);
+        if (beforeReview) {
+          await workerReady.future.timeout(const Duration(seconds: 5));
+          await root.assistant.sendMessage('Unrelated display adjustment');
+          workerContinue.complete();
+        }
         await writeReviewStarted.future.timeout(const Duration(seconds: 5));
         final child = workspaces.sessions.singleWhere(
           (item) => item.parentId == root.id,
         );
         expect(output.existsSync(), isFalse);
         if (revoke) root.assistant.stopGeneration();
+        if (supplement && !beforeReview) {
+          await root.assistant.sendMessage('Unrelated display adjustment');
+        }
         writeReviewDecision.complete();
         await running;
         final finished = Completer<void>();
@@ -1410,7 +1432,6 @@ void main() {
         );
         expect(childReviews.map((item) => item['operation']), [
           'write_file',
-          if (!revoke) 'send_agent_message',
         ]);
         for (final review in childReviews) {
           expect(review['request'], human);
@@ -5439,6 +5460,8 @@ void main() {
 
     first.assistant.setSpeechBindings(
       emptySpeechBindings
+          .withRecognition('asr-1')
+          .withVoice((modelId: 'tts-1', voice: 0))
           .withRecognitionHardwareId('mic-usb-1')
           .withSynthesisHardwareId('spk-usb-1'),
     );

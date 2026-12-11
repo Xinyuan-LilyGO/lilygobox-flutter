@@ -82,7 +82,8 @@ class ChatComposer extends StatelessWidget {
   final Widget? voiceButton;
   final bool voiceRecording;
   final Future<Uint8List?> Function()? readClipboardImage;
-  final Future<List<({String name, Uint8List bytes, String mimeType})>> Function()
+  final Future<List<({String name, Uint8List bytes, String mimeType})>>
+  Function()
   readClipboardImages;
 
   Future<void> _pickImages(BuildContext context) async {
@@ -122,7 +123,9 @@ class ChatComposer extends StatelessWidget {
       if (readClipboardImage case final singleReader?) {
         final single = await singleReader();
         if (single != null) {
-          images = [(name: 'clipboard.png', bytes: single, mimeType: 'image/png')];
+          images = [
+            (name: 'clipboard.png', bytes: single, mimeType: 'image/png'),
+          ];
         }
       } else {
         images = await readClipboardImages();
@@ -508,14 +511,15 @@ class ChatComposer extends StatelessWidget {
                                       primary: false,
                                       child: TextField(
                                         key: const ValueKey('ai-message-input'),
-                                        contextMenuBuilder: (menuContext, editable) =>
-                                            AppTextSelectionMenu.buildWithPaste(
-                                              menuContext,
-                                              editable,
-                                              () => unawaited(
-                                                _pasteImage(context),
-                                              ),
-                                            ),
+                                        contextMenuBuilder:
+                                            (menuContext, editable) =>
+                                                AppTextSelectionMenu.buildWithPaste(
+                                                  menuContext,
+                                                  editable,
+                                                  () => unawaited(
+                                                    _pasteImage(context),
+                                                  ),
+                                                ),
                                         controller: input,
                                         readOnly: voiceRecording,
                                         selectionWidthStyle:
@@ -1100,9 +1104,8 @@ class _MemoryMetricState extends State<_MemoryMetric> {
   Future<int>? _countFuture;
 
   Future<int> _loadCount() async =>
-      (await widget.assistant.storage?.memories(
-        widget.assistant.memoryOwner,
-      ))?.length ??
+      (await widget.assistant.storage?.memories(widget.assistant.memoryOwner))
+          ?.length ??
       0;
 
   @override
@@ -1180,9 +1183,10 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                         future: _countFuture,
                         builder: (context, snapshot) {
                           final count = snapshot.data;
-                          final memoryModel =
-                              assistant.auxiliaryModels.memory?.model ??
-                              l10n.aiMemoryFollowChatModel;
+                          final memoryModel = assistant.memoryFollowsChat
+                              ? l10n.aiMemoryFollowChatModel
+                              : assistant.auxiliaryModels.memory?.model ??
+                                    l10n.aiAuxiliarySelectRequired;
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2070,9 +2074,7 @@ class _ComposerDropTargetState extends State<_ComposerDropTarget> {
           theme.secondary,
         ),
         borderRadius: BorderRadius.circular(22),
-        border: _draggingOver
-            ? Border.all(color: theme.basePrimary)
-            : null,
+        border: _draggingOver ? Border.all(color: theme.basePrimary) : null,
         boxShadow: PopupMenuSurface.shadowsFor(theme),
       ),
       child: widget.child,

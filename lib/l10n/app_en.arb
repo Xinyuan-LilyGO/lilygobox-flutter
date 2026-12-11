@@ -1808,6 +1808,7 @@
   "aiPermissionReviewNoReason": "The approval model denied the operation without giving a reason.",
   "aiPermissionReviewProtectedTarget": "The target is protected by application policy. The operation was not sent for review.",
   "aiPermissionReviewNoAuthorization": "This operation has no current authorization from the user. The operation was not sent for review.",
+  "aiPermissionReviewDelegationExpired": "The delegated authorization is no longer valid. The operation was not sent for review. Please reassign the task or authorize it again.",
   "aiPermissionReviewEvidenceTooLarge": "The operation details exceed the review size limit. The operation was not sent for review.",
   "aiPermissionReviewModelUnavailable": "The selected approval model is unavailable. Check its service and API key.",
   "aiPermissionReviewInvalidResponse": "No valid automatic approval decision was received.",

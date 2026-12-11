@@ -506,6 +506,7 @@ void main() {
       );
       expect(after.id, isNot(before.id));
       expect(after.processEvents.first.status, AiResponseStatus.awaitingReply);
+      expect(after.processEvents[1].status, isNot(AiResponseStatus.awaitingReply));
       expect(
         after.processEvents.first.elapsed,
         lessThan(const Duration(milliseconds: 50)),

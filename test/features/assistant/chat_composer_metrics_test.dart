@@ -22,6 +22,86 @@ import 'package:material_ui/material_ui.dart';
 import 'assistant_test_scope.dart';
 
 void main() {
+  testWidgets('memory metric respects follow and independent model settings', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    final language = LanguageProvider();
+    final shell = AppShellProvider();
+    final split = SplitViewProvider();
+    final scope = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: split,
+    );
+    await scope.provider.initialized;
+    final input = TextEditingController();
+    final focus = FocusNode();
+    final scroll = ScrollController();
+    addTearDown(() {
+      input.dispose();
+      focus.dispose();
+      scroll.dispose();
+      scope.dispose();
+      theme.dispose();
+      language.dispose();
+      shell.dispose();
+      split.dispose();
+    });
+    scope.provider.selectMemoryModel((
+      serviceId: 'independent',
+      model: 'deepseek-flash',
+      reasoningEffort: null,
+    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: appLocalizationDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 820,
+              child: ChatComposer(
+                input: input,
+                focusNode: focus,
+                scrollController: scroll,
+                theme: theme.themeData,
+                assistant: scope.provider,
+                ready: true,
+                onSend: (_) {},
+                attachments: const [],
+                onAttachmentsChanged: (_) {},
+                onManageMemory: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> open() async {
+      await tester.tap(find.byKey(const ValueKey('ai-memory-metric')));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text('跟随当前模型'), findsOneWidget);
+    expect(find.text('deepseek-flash'), findsNothing);
+    await open();
+    scope.provider.memoryFollowsChat = false;
+    await tester.pumpAndSettle();
+    await open();
+    expect(find.text('deepseek-flash'), findsOneWidget);
+    await open();
+    scope.provider.selectMemoryModel(null);
+    await tester.pumpAndSettle();
+    await open();
+    expect(find.text('请选择独立模型后使用。'), findsOneWidget);
+  });
+
   testWidgets('context metric opens its details on left click', (tester) async {
     final theme = ThemeProvider();
     final language = LanguageProvider();

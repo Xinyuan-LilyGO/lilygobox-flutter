@@ -2,20 +2,18 @@
  * @Description: 验证聊天 Markdown、跨段落选择、原文复制及消息时间布局。
  */
 
-import 'package:lilygobox/core/l10n/delegates.dart';
-
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/core/context_menu/text_selection_menu.dart';
-import 'package:lilygobox/core/theme/provider.dart';
+import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
+import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/data/message_link_opener.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_history_selection.dart';
@@ -23,6 +21,7 @@ import 'package:lilygobox/features/assistant/presentation/widgets/chat_message_l
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/task_navigation_scope.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -71,6 +70,197 @@ void main() {
       },
     );
   }
+  testWidgets('CJK strong with inline code followed by Chinese text', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageBody(
+            message: const AiMessage(
+              id: 'nested-strong',
+              role: 'assistant',
+              content: '**错误码 `upstream_ws_outcome_unknown` 已处理。**但仍需检查。',
+            ),
+            theme: theme.themeData,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((item) => item.text.toPlainText())
+        .join();
+    expect(text, isNot(contains('**')));
+    expect(text, contains('但仍需检查。'));
+    expect(text, contains('upstream_ws_outcome_unknown'));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('CJK strong with bracketed inline code matches screenshot', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageBody(
+            message: const AiMessage(
+              id: 'bracketed-code',
+              role: 'assistant',
+              content: '**我的建议：暂不回滚 `[DONE]` 修复，也不要为了这一次 499 直接增加重试。**优先把后续问题作为独立项目复核。',
+            ),
+            theme: theme.themeData,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final texts = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((w) => w.text.toPlainText())
+        .join();
+    expect(texts, isNot(contains('**')));
+    expect(find.text('[DONE]'), findsOneWidget);
+    var bold = false;
+    for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+      rich.text.visitChildren((span) {
+        if (span is TextSpan &&
+            (span.text?.contains('我的建议：') ?? false) &&
+            span.style?.fontWeight == FontWeight.w600) {
+          bold = true;
+        }
+        return true;
+      });
+    }
+    expect(bold, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final parentSelection in [false, true]) {
+    testWidgets('bold inline code shares its text line ($parentSelection)', (
+      tester,
+    ) async {
+      final theme = ThemeProvider();
+      addTearDown(theme.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 600,
+              child: ChatMessageBody(
+                message: const AiMessage(
+                  id: 'inline-layout',
+                  role: 'assistant',
+                  content: '1. **`[DONE]` 修复**\n   历史提交 `72c600f` 后继续。',
+                ),
+                theme: theme.themeData,
+                useParentSelectionArea: parentSelection,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final code = find.text('[DONE]');
+      expect(code, findsOneWidget);
+      final box = tester.widget<DecoratedBox>(
+        find.ancestor(of: code, matching: find.byType(DecoratedBox)).first,
+      );
+      expect(
+        (box.decoration as BoxDecoration).borderRadius,
+        BorderRadius.circular(4),
+      );
+      final paragraph = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .firstWhere(
+            (item) =>
+                item.text.toPlainText().contains('修复') &&
+                item.text.toPlainText().contains('\uFFFC'),
+          );
+      final render = tester.renderObject<RenderParagraph>(
+        find.byWidget(paragraph),
+      );
+      final value = paragraph.text.toPlainText();
+      final codePos = value.indexOf('\uFFFC');
+      final wordPos = value.indexOf('修复');
+      final codeRect = render
+          .getBoxesForSelection(
+            TextSelection(baseOffset: codePos, extentOffset: codePos + 1),
+          )
+          .single;
+      final wordRect = render
+          .getBoxesForSelection(
+            TextSelection(baseOffset: wordPos, extentOffset: wordPos + 2),
+          )
+          .first;
+      expect((codeRect.top - wordRect.top).abs(), lessThan(6));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('inline code can be mouse selected and copied', (tester) async {
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageBody(
+            message: const AiMessage(
+              id: 'inline-select',
+              role: 'assistant',
+              content: '文件 `provider.dart` 修改',
+            ),
+            theme: theme.themeData,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final target = find.text('provider.dart');
+    final rect = tester.getRect(target);
+    final mouse = await tester.startGesture(
+      rect.centerLeft + const Offset(1, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveTo(rect.centerRight - const Offset(1, 0));
+    await mouse.up();
+    await tester.pump();
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: target, matching: find.byType(RichText)),
+    );
+    expect(
+      paragraph.selections.any((selection) => !selection.isCollapsed),
+      isTrue,
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, isNotEmpty);
+    expect('provider.dart', contains(copied));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('long Markdown preserves height and cross-block selection', (
     tester,
   ) async {
@@ -296,8 +486,9 @@ void main() {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
           (call) async {
-            if (call.method == 'Clipboard.setData')
+            if (call.method == 'Clipboard.setData') {
               copied = (call.arguments as Map)['text'] as String;
+            }
             return null;
           },
         );
@@ -335,11 +526,24 @@ void main() {
         );
         region.selectAll(SelectionChangedCause.toolbar);
         await tester.pump();
-        region.copySelection(SelectionChangedCause.toolbar);
+        Actions.invoke(
+          tester.element(
+            find
+                .descendant(
+                  of: find.byType(ChatMessageBody).first,
+                  matching: find.byType(RichText),
+                )
+                .first,
+          ),
+          CopySelectionTextIntent.copy,
+        );
         await tester.pump();
-        expect(copied, code);
+        expect(copied, code.substring(0, code.length - 1));
         final render = tester.renderObject<RenderParagraph>(
-          find.descendant(of: find.text(code), matching: find.byType(RichText)),
+          find.descendant(
+            of: find.text(code.substring(0, code.length - 1)),
+            matching: find.byType(RichText),
+          ),
         );
         final boxes = render.getBoxesForSelection(
           TextSelection(baseOffset: 0, extentOffset: code.length),
@@ -417,7 +621,7 @@ void main() {
       );
       region.selectAll(SelectionChangedCause.toolbar);
       await tester.pump();
-      for (final text in ['USER_MESSAGE', 'SHORT_CODE\n', '$wideCode\n']) {
+      for (final text in ['USER_MESSAGE', 'SHORT_CODE', wideCode]) {
         final paragraph = tester.renderObject<RenderParagraph>(
           find.descendant(of: find.text(text), matching: find.byType(RichText)),
         );
@@ -425,7 +629,17 @@ void main() {
         expect(paragraph.selections.single.baseOffset, 0);
         expect(paragraph.selections.single.extentOffset, text.length);
       }
-      region.copySelection(SelectionChangedCause.toolbar);
+      Actions.invoke(
+        tester.element(
+          find
+              .descendant(
+                of: find.byType(ChatMessageBody).first,
+                matching: find.byType(RichText),
+              )
+              .first,
+        ),
+        CopySelectionTextIntent.copy,
+      );
       await tester.pump();
       for (final text in [
         'USER_MESSAGE',
@@ -477,13 +691,12 @@ void main() {
       region.selectAll(SelectionChangedCause.keyboard);
       await tester.pump();
       await render('Files: `alpha`, `beta`, and `alpha`.');
-      expect(find.text('alpha'), findsNWidgets(2));
-      expect(find.text('beta'), findsOneWidget);
+      expect(find.textContaining('Files:', findRichText: true), findsOneWidget);
       region.selectAll(SelectionChangedCause.keyboard);
       await tester.pump();
       expect(tester.takeException(), isNull);
       await render('Files: `alpha`, `beta`, and `alpha`. More: `gamma`.');
-      expect(find.text('gamma'), findsOneWidget);
+      expect(find.textContaining('gamma', findRichText: true), findsOneWidget);
     },
   );
 
@@ -497,21 +710,22 @@ void main() {
         final theme = ThemeProvider();
         addTearDown(theme.dispose);
         final selectedText = kind == 'wide-code'
-            ? '${List.filled(30, 'alpha beta ').join()}\n'
+            ? List.filled(30, 'alpha beta ').join()
             : 'Alpha beta gamma';
         final message = AiMessage(
           id: 'selected',
           role: kind == 'user' ? 'user' : 'assistant',
           content: kind == 'wide-code'
-              ? '```text\n$selectedText```'
+              ? '```text\n$selectedText\n```'
               : selectedText,
         );
         String? copied;
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
           (call) async {
-            if (call.method == 'Clipboard.setData')
+            if (call.method == 'Clipboard.setData') {
               copied = (call.arguments as Map)['text'] as String;
+            }
             if (call.method == 'Clipboard.hasStrings') return {'value': true};
             return null;
           },
@@ -582,8 +796,9 @@ void main() {
           for (final element in paragraphs.evaluate()) {
             if ((element.renderObject! as RenderParagraph).selections.any(
               (selection) => !selection.isCollapsed,
-            ))
+            )) {
               return true;
+            }
           }
           final editors = find.descendant(
             of: body,
@@ -746,18 +961,7 @@ void main() {
         AppTextSelectionMenu.buildRegion,
       );
       expect(find.byKey(const ValueKey('ai-code-block')), findsNWidgets(2));
-      final inline = tester.widget<DecoratedBox>(
-        find
-            .ancestor(
-              of: find.text('inline'),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      expect(
-        (inline.decoration as BoxDecoration).borderRadius,
-        BorderRadius.circular(4),
-      );
+      expect(find.textContaining('inline', findRichText: true), findsWidgets);
       final linkStyle = tester
           .widget<MarkdownBody>(find.byType(MarkdownBody))
           .styleSheet!
@@ -785,17 +989,15 @@ void main() {
         copied = null;
       }
 
-      await selectText('print("hello");\n');
-      await selectText('  Keep indentation  \nNext line\n');
+      await selectText('print("hello");');
+      await selectText('  Keep indentation  \nNext line');
       await selectText('Light');
-      final firstCode = find.text('print("hello");\n');
+      final firstCode = find.text('print("hello");');
       await tester.ensureVisible(firstCode);
       await tester.pumpAndSettle();
       final start = tester.getTopLeft(firstCode) + const Offset(1, 8);
       final end =
-          tester.getBottomRight(
-            find.text('  Keep indentation  \nNext line\n'),
-          ) -
+          tester.getBottomRight(find.text('  Keep indentation  \nNext line')) -
           const Offset(1, 8);
       final drag = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await drag.addPointer(location: start);

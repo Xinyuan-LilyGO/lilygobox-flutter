@@ -3387,6 +3387,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiPermissionReviewNoAuthorization => '该操作没有有效的用户授权，未送审。';
 
   @override
+  String get aiPermissionReviewDelegationExpired =>
+      '委派授权已失效，操作未送审。请重新委派任务或重新授权。';
+
+  @override
   String get aiPermissionReviewEvidenceTooLarge => '操作详情超出审批大小限制，未送审。';
 
   @override

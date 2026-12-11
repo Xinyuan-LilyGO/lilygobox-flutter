@@ -822,9 +822,10 @@ String? _approvalErrorDetails(BuildContext context, String output) {
         },
         'protected_target' => l10n.aiPermissionReviewProtectedTarget,
         'missing_human_authorization' ||
-        'missing_delegated_authorization' ||
-        'delegated_authorization_expired' =>
+        'missing_delegated_authorization' =>
           l10n.aiPermissionReviewNoAuthorization,
+        'delegated_authorization_expired' =>
+          l10n.aiPermissionReviewDelegationExpired,
         'review_evidence_too_large' => l10n.aiPermissionReviewEvidenceTooLarge,
         'review_model_unavailable' => l10n.aiPermissionReviewModelUnavailable,
         'invalid_review_response' => switch (value['review_response_issue']) {

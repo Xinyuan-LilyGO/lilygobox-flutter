@@ -2940,6 +2940,10 @@ class AiAssistantProvider extends ChangeNotifier {
         key.isEmpty) {
       throw const AiConfigurationException(AiProblem.noService);
     }
+    if (hasImageHistory &&
+        service.imageInputFor(selected) == AiImageInput.unsupported) {
+      throw const AiConfigurationException(AiProblem.imageUnsupported);
+    }
     if (reasoningEffort != null &&
         !AiReasoningCapabilities.forModel(selected).levels
             .contains(reasoningEffort)) {
@@ -3107,8 +3111,8 @@ class AiAssistantProvider extends ChangeNotifier {
         attachments: List.unmodifiable(attachments),
       );
       if (sourceAgentId == null) {
+        // 普通新消息不撤销已委派任务；停止和清空仍会使授权失效。
         _latestHumanApprovalInput = input;
-        _approvalGeneration++;
       } else if (delegatedApproval case final delegated?) {
         _delegatedApprovals[input] = delegated;
       }
@@ -3894,6 +3898,13 @@ class AiAssistantProvider extends ChangeNotifier {
           _activeStatus = requestNumber > 1
               ? AiResponseStatus.awaitingReply
               : AiResponseStatus.connecting;
+          // 引导新段已记录初始等待，首次请求无需重复添加。
+          if (attempt == 0 &&
+              duration == null &&
+              _activeStatus == AiResponseStatus.awaitingReply &&
+              _activeProcessEvents.lastOrNull?.status == _activeStatus) {
+            return;
+          }
           _appendStatusEvent(
             _activeStatus,
             toolArguments: duration == null

@@ -272,6 +272,8 @@ void main() {
           {'review_response_issue': 'decision_format'},
           '自动审批模型返回的决定不符合预期格式。',
         ),
+        ('delegated_authorization_expired', {}, '委派授权已失效，操作未送审。请重新委派任务或重新授权。'),
+        ('missing_delegated_authorization', {}, '该操作没有有效的用户授权，未送审。'),
         ('invalid_review_response', {}, '未收到有效的自动审批决定。'),
         ('incomplete_review_response', {}, '自动审批模型未完整返回审批决定。'),
         (
@@ -392,7 +394,11 @@ void main() {
         processEvents: [running],
       );
       final internal = aiProcessEventSummary(context, running);
-      expect(aiMessageProcessSummary(context, reply), internal);
+      final summary = aiMessageProcessSummary(context, reply)!;
+      expect(summary.label, internal.label);
+      expect(summary.icon, internal.icon);
+      expect(summary.fill, internal.fill);
+      expect(summary.highlight, isFalse);
       expect(internal.label, 'Reading file · config.json');
       expect(internal.icon, Symbols.description_rounded);
       final done = aiMessageProcessSummary(

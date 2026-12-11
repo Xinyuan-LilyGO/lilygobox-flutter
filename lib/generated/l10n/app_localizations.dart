@@ -6360,6 +6360,12 @@ abstract class AppLocalizations {
   /// **'This operation has no current authorization from the user. The operation was not sent for review.'**
   String get aiPermissionReviewNoAuthorization;
 
+  /// No description provided for @aiPermissionReviewDelegationExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The delegated authorization is no longer valid. The operation was not sent for review. Please reassign the task or authorize it again.'**
+  String get aiPermissionReviewDelegationExpired;
+
   /// No description provided for @aiPermissionReviewEvidenceTooLarge.
   ///
   /// In en, this message translates to:

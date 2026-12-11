@@ -1407,6 +1407,7 @@
   "aiPermissionReviewNoReason": "自动审批模型拒绝了操作，但没有说明原因。",
   "aiPermissionReviewProtectedTarget": "目标受应用策略保护，操作未送审。",
   "aiPermissionReviewNoAuthorization": "该操作没有有效的用户授权，未送审。",
+  "aiPermissionReviewDelegationExpired": "委派授权已失效，操作未送审。请重新委派任务或重新授权。",
   "aiPermissionReviewEvidenceTooLarge": "操作详情超出审批大小限制，未送审。",
   "aiPermissionReviewModelUnavailable": "自动审批模型不可用，请检查服务配置和 API 密钥。",
   "aiPermissionReviewInvalidResponse": "未收到有效的自动审批决定。",
