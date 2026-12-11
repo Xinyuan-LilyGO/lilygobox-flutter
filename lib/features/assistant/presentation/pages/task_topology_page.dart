@@ -39,7 +39,7 @@ import '../../../speech/presentation/speech_chat_controls.dart';
 import '../../../speech/presentation/speech_labels.dart';
 import '../../../speech/presentation/speech_model_dialog.dart';
 import '../../../speech/state/speech_provider.dart';
-import '../../domain/models.dart' show AiResponseStatus;
+import '../../domain/models.dart' show AiModelSelection, AiResponseStatus;
 import '../../domain/roleplay_card.dart';
 import '../../domain/task_canvas_style.dart';
 import '../../state/agent_workspace_provider.dart';
@@ -3650,8 +3650,12 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         overview: overview,
       );
       final response = session.latestProcessMessage;
-      final liveCountdown = response?.status == AiResponseStatus.retrying ||
-          response?.processEvents.lastOrNull?.toolArguments?['headerWaitSeconds']
+      final liveCountdown =
+          response?.status == AiResponseStatus.retrying ||
+          response
+                  ?.processEvents
+                  .lastOrNull
+                  ?.toolArguments?['headerWaitSeconds']
               is int;
       return ListenableBuilder(
         key: ValueKey('topology-position-listener-$id'),
@@ -4653,10 +4657,11 @@ class _TaskNode extends StatelessWidget {
     final status = _taskStatus(context, session);
     final lampColor = _taskLampColor(context, theme, session);
     final response = session.latestProcessMessage;
-    final failed = status.icon == Symbols.error_outline_rounded ||
+    final failed =
+        status.icon == Symbols.error_outline_rounded ||
         (status.icon == Symbols.error_rounded && session.status == 'failed');
-    final statusColor = failed ||
-            (response != null && aiMessageShowsModelRetry(response))
+    final statusColor =
+        failed || (response != null && aiMessageShowsModelRetry(response))
         ? Theme.of(context).colorScheme.error
         : theme.textColorSecondary;
     final serviceName =
@@ -4780,10 +4785,7 @@ class _TaskNode extends StatelessWidget {
                           status.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: statusColor,
-                          ),
+                          style: TextStyle(fontSize: 11, color: statusColor),
                         ),
                       ),
                       AppTooltip(
@@ -4814,7 +4816,8 @@ class _TaskNode extends StatelessWidget {
                         onChooseOpening: onChooseOpening!,
                         triggerBuilder: (context, toggle) => _bindingRow(
                           key: ValueKey('topology-roleplay-${session.id}'),
-                          tooltip: '${l10n.aiRoleplayCardSettings} · ${card.name}',
+                          tooltip:
+                              '${l10n.aiRoleplayCardSettings} · ${card.name}',
                           leading: RoleplayAvatar(
                             card: card,
                             theme: theme,
@@ -4827,7 +4830,8 @@ class _TaskNode extends StatelessWidget {
                     else
                       _bindingRow(
                         key: ValueKey('topology-roleplay-${session.id}'),
-                        tooltip: '${l10n.aiRoleplayCardSettings} · ${card.name}',
+                        tooltip:
+                            '${l10n.aiRoleplayCardSettings} · ${card.name}',
                         leading: RoleplayAvatar(
                           card: card,
                           theme: theme,
@@ -4900,9 +4904,9 @@ class _TaskNode extends StatelessWidget {
                           hardwareOwnersFor: workspaces == null
                               ? null
                               : (kind) => workspaces!.speechHardwareOwners(
-                                    kind,
-                                    excludeSessionId: session.id,
-                                  ),
+                                  kind,
+                                  excludeSessionId: session.id,
+                                ),
                           onTakeOverHardware: workspaces == null
                               ? null
                               : (kind, deviceId) =>
@@ -5000,9 +5004,9 @@ class _TaskNode extends StatelessWidget {
                           hardwareOwnersFor: workspaces == null
                               ? null
                               : (kind) => workspaces!.speechHardwareOwners(
-                                    kind,
-                                    excludeSessionId: session.id,
-                                  ),
+                                  kind,
+                                  excludeSessionId: session.id,
+                                ),
                           onTakeOverHardware: workspaces == null
                               ? null
                               : (kind, deviceId) =>
@@ -5337,7 +5341,10 @@ class _TopologyConversation extends StatelessWidget {
                   ? 80.0
                   : math.min(
                       444.0,
-                      math.max(0.0, width - menuGap - math.min(220.0, width / 3)),
+                      math.max(
+                        0.0,
+                        width - menuGap - math.min(220.0, width / 3),
+                      ),
                     );
               final remainingWidth =
                   width - (speech == null ? 0 : speechWidth + menuGap);
@@ -5393,8 +5400,8 @@ class _TopologyConversation extends StatelessWidget {
                               bindings: bindings,
                               onChanged: session.assistant.setSpeechBindings,
                               compact: compact,
-                              hardwareOwnersFor: (kind) => context
-                                  .select<
+                              hardwareOwnersFor: (kind) =>
+                                  context.select<
                                     AiWorkspaceProvider?,
                                     Map<
                                       String,
@@ -5456,8 +5463,7 @@ class _TopologyConversation extends StatelessWidget {
                 : '',
             onManageContext: () =>
                 showAgentContextStorage(context, theme, session.id),
-            onManageMemory: () =>
-                showAgentStorage(context, theme, session.id),
+            onManageMemory: () => showAgentStorage(context, theme, session.id),
           ),
         ),
       ],
@@ -5479,6 +5485,10 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
   bool _firstAutoName = true;
   late final TextEditingController _contextBudget;
   late final TextEditingController _contextPercent;
+  late final TextEditingController _compactionBudget;
+  late final TextEditingController _compactionPercent;
+  bool _invalidCompactionBudget = false;
+  bool _invalidCompactionPercent = false;
   bool _invalidBudget = false;
   bool _invalidPercent = false;
   final _scroll = ScrollController();
@@ -5492,8 +5502,18 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
   late final AiAssistantProvider _draft;
 
   bool get _requiresTask => widget.parent != null && _roleplay == null;
+  bool get _modelsReady {
+    if (_model.isEmpty || !_draft.creationModelsAvailable) return false;
+    final choice = (jsonDecode(_model) as List).cast<String>();
+    return choice.length == 2 &&
+        choice[0] == _draft.selectedService?.id &&
+        choice[1] == _draft.selectedModel;
+  }
+
   bool get _canCreate =>
-      !_working && (_firstAutoName || _title.text.trim().isNotEmpty);
+      !_working &&
+      _modelsReady &&
+      (_firstAutoName || _title.text.trim().isNotEmpty);
 
   @override
   void initState() {
@@ -5505,6 +5525,12 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     );
     _contextPercent = TextEditingController(
       text: inherited.contextCompactionPercent.toString(),
+    );
+    _compactionBudget = TextEditingController(
+      text: inherited.compactionModelContextWindowTokens.toString(),
+    );
+    _compactionPercent = TextEditingController(
+      text: inherited.compactionModelContextPercent.toString(),
     );
     _draft.addListener(_draftChanged);
   }
@@ -5521,6 +5547,8 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     _task.dispose();
     _contextBudget.dispose();
     _contextPercent.dispose();
+    _compactionBudget.dispose();
+    _compactionPercent.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -5529,11 +5557,25 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     if (!_canCreate) return;
     final budget = int.tryParse(_contextBudget.text.trim());
     final percent = int.tryParse(_contextPercent.text.trim());
+    final compactionBudget = int.tryParse(_compactionBudget.text.trim());
+    final compactionPercent = int.tryParse(_compactionPercent.text.trim());
     setState(() {
       _invalidBudget = budget == null || budget <= 0;
       _invalidPercent = percent == null || percent < 1 || percent > 100;
+      _invalidCompactionBudget =
+          !_draft.compactionFollowsChat &&
+          (compactionBudget == null || compactionBudget <= 0);
+      _invalidCompactionPercent =
+          !_draft.compactionFollowsChat &&
+          (compactionPercent == null ||
+              compactionPercent < 1 ||
+              compactionPercent > 100);
     });
-    if (_invalidBudget || _invalidPercent) return;
+    if (_invalidBudget ||
+        _invalidPercent ||
+        _invalidCompactionBudget ||
+        _invalidCompactionPercent)
+      return;
     final task = _task.text.trim();
     if (_requiresTask && task.isEmpty) {
       setState(() => _missing = true);
@@ -5562,6 +5604,19 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
               contextBudgetTokens: budget,
               contextCompactionPercent: percent,
               auxiliaryModels: _draft.auxiliaryModels,
+              approvalFollowsChat: _draft.approvalFollowsChat,
+              memoryFollowsChat: _draft.memoryFollowsChat,
+              compactionFollowsChat: _draft.compactionFollowsChat,
+              compactionModelContextWindowTokens:
+                  compactionBudget != null && compactionBudget > 0
+                  ? compactionBudget
+                  : _draft.compactionModelContextWindowTokens,
+              compactionModelContextPercent:
+                  compactionPercent != null &&
+                      compactionPercent >= 1 &&
+                      compactionPercent <= 100
+                  ? compactionPercent
+                  : _draft.compactionModelContextPercent,
               useMemory: _draft.useMemory,
               autoSaveMemory: _draft.autoSaveMemory,
               roleplay: _roleplay,
@@ -5580,6 +5635,19 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
               contextBudgetTokens: budget,
               contextCompactionPercent: percent,
               auxiliaryModels: _draft.auxiliaryModels,
+              approvalFollowsChat: _draft.approvalFollowsChat,
+              memoryFollowsChat: _draft.memoryFollowsChat,
+              compactionFollowsChat: _draft.compactionFollowsChat,
+              compactionModelContextWindowTokens:
+                  compactionBudget != null && compactionBudget > 0
+                  ? compactionBudget
+                  : _draft.compactionModelContextWindowTokens,
+              compactionModelContextPercent:
+                  compactionPercent != null &&
+                      compactionPercent >= 1 &&
+                      compactionPercent <= 100
+                  ? compactionPercent
+                  : _draft.compactionModelContextPercent,
               useMemory: _draft.useMemory,
               autoSaveMemory: _draft.autoSaveMemory,
               roleplay: _roleplay,
@@ -5759,6 +5827,56 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     ),
   );
 
+  Widget _followField(
+    AppTheme theme,
+    String title,
+    String key,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) => SettingsField(
+    theme: theme,
+    title: title,
+    description: context.l10n.aiAuxiliaryFollowMain,
+    trailing: Semantics(
+      label: context.l10n.aiAuxiliaryFollowMain,
+      child: CompactSettingSwitch(
+        controlKey: ValueKey(key),
+        theme: theme,
+        surface: AppDialogStyle.backgroundColor(theme),
+        value: value,
+        onChanged: _working ? null : onChanged,
+      ),
+    ),
+  );
+
+  Widget _auxiliaryField(
+    AppTheme theme,
+    String title,
+    String key,
+    AiModelSelection? selection,
+    ValueChanged<AiModelSelection> onSelected,
+  ) => SettingsField(
+    theme: theme,
+    title: title,
+    description: selection == null
+        ? context.l10n.aiAuxiliarySelectRequired
+        : '',
+    trailing: Flexible(
+      child: IgnorePointer(
+        ignoring: _working,
+        child: ModelSelector(
+          key: ValueKey(key),
+          theme: theme,
+          assistant: _draft,
+          auxiliarySelection: selection,
+          auxiliaryFollowsChat: false,
+          fieldSurfaceColor: AppDialogStyle.backgroundColor(theme),
+          onAuxiliarySelected: onSelected,
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>().themeData;
@@ -5774,7 +5892,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
       constraints: const BoxConstraints(maxWidth: 540),
       contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
       content: SizedBox(
-        width: 492,
+        width: 540,
         child: ScrollbarTheme(
           data: ScrollbarTheme.of(context)
               .copyWith(crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset),
@@ -5881,6 +5999,24 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                _followField(
+                  theme,
+                  l10n.aiPermissionApprovalModel,
+                  'topology-approval-follow-switch',
+                  _draft.approvalFollowsChat,
+                  (value) => setState(() => _draft.approvalFollowsChat = value),
+                ),
+                if (!_draft.approvalFollowsChat) ...[
+                  const SizedBox(height: 12),
+                  _auxiliaryField(
+                    theme,
+                    l10n.aiPermissionApprovalModel,
+                    'topology-approval-model',
+                    _draft.auxiliaryModels.approval,
+                    _draft.selectApprovalModel,
+                  ),
+                ],
+                const SizedBox(height: 16),
                 ..._roleplayFields(theme),
                 ..._speechFields(theme),
                 const SizedBox(height: 16),
@@ -5927,8 +6063,9 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                           surface: AppDialogStyle.backgroundColor(theme),
                           value: _draft.autoSaveMemory,
                           onChanged: _draft.useMemory
-                              ? (value) =>
-                                    setState(() => _draft.autoSaveMemory = value)
+                              ? (value) => setState(
+                                  () => _draft.autoSaveMemory = value,
+                                )
                               : null,
                         ),
                       ),
@@ -5936,33 +6073,30 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                _followField(
+                  theme,
+                  l10n.aiMemoryFollowChat,
+                  'topology-memory-follow-switch',
+                  _draft.memoryFollowsChat,
+                  (value) => setState(() => _draft.memoryFollowsChat = value),
+                ),
+                if (!_draft.memoryFollowsChat) ...[
+                  const SizedBox(height: 12),
+                  _auxiliaryField(
+                    theme,
+                    l10n.agentStorageMemoryModel,
+                    'topology-memory-model',
+                    _draft.auxiliaryModels.memory,
+                    _draft.selectMemoryModel,
+                  ),
+                ],
+                const SizedBox(height: 16),
                 SettingsField(
                   theme: theme,
-                  title: l10n.agentStorageMemoryModel,
-                  description: l10n.agentStorageMemoryModelHint,
-                  trailing: Flexible(
-                    child: IgnorePointer(
-                      ignoring: _working,
-                      child: ExcludeFocus(
-                        excluding: _working,
-                        child: ListenableBuilder(
-                          listenable: _draft,
-                          builder: (context, _) => ModelSelector(
-                            key: const ValueKey('topology-memory-model'),
-                            theme: theme,
-                            assistant: _draft,
-                            auxiliarySelection: _draft.auxiliaryModels.memory,
-                            fieldSurfaceColor: AppDialogStyle.backgroundColor(
-                              theme,
-                            ),
-                            onAuxiliarySelected: _draft.selectMemoryModel,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  title: l10n.agentStorageChatContextTitle,
+                  description: l10n.agentStorageChatContextDescription,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -6027,33 +6161,99 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   style: AppDialogStyle.descriptionStyle(theme),
                 ),
                 const SizedBox(height: 16),
-                SettingsField(
-                  theme: theme,
-                  title: l10n.agentStorageCompactionModel,
-                  description: l10n.agentStorageCompactionModelHint,
-                  trailing: Flexible(
-                    child: IgnorePointer(
-                      ignoring: _working,
-                      child: ExcludeFocus(
-                        excluding: _working,
-                        child: ListenableBuilder(
-                          listenable: _draft,
-                          builder: (context, _) => ModelSelector(
-                            key: const ValueKey('topology-compaction-model'),
-                            theme: theme,
-                            assistant: _draft,
-                            auxiliarySelection:
-                                _draft.auxiliaryModels.compaction,
-                            fieldSurfaceColor: AppDialogStyle.backgroundColor(
-                              theme,
+                _followField(
+                  theme,
+                  l10n.aiCompactionFollowChat,
+                  'topology-compaction-follow-switch',
+                  _draft.compactionFollowsChat,
+                  (value) =>
+                      setState(() => _draft.compactionFollowsChat = value),
+                ),
+                if (!_draft.compactionFollowsChat) ...[
+                  const SizedBox(height: 12),
+                  _auxiliaryField(
+                    theme,
+                    l10n.agentStorageCompactionModel,
+                    'topology-compaction-model',
+                    _draft.auxiliaryModels.compaction,
+                    _draft.selectCompactionModel,
+                  ),
+                  const SizedBox(height: 16),
+                  SettingsField(
+                    theme: theme,
+                    title: l10n.agentStorageCompactionContextTitle,
+                    description: l10n.agentStorageCompactionContextDescription,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SettingsField(
+                          theme: theme,
+                          title: l10n.agentStorageCompactionSize,
+                          description: '',
+                          child: SettingControlledTextField(
+                            key: const ValueKey(
+                              'topology-compaction-context-budget',
                             ),
-                            onAuxiliarySelected: _draft.selectCompactionModel,
+                            theme: theme,
+                            controller: _compactionBudget,
+                            enabled: !_working,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            suffixIcon: _contextUnit(theme, 'token'),
+                            onChanged: (_) => setState(
+                              () => _invalidCompactionBudget = false,
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SettingsField(
+                          theme: theme,
+                          title: l10n.agentStorageCompactionPercent,
+                          description: '',
+                          child: SettingControlledTextField(
+                            key: const ValueKey(
+                              'topology-compaction-context-percent',
+                            ),
+                            theme: theme,
+                            controller: _compactionPercent,
+                            enabled: !_working,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            suffixIcon: _contextUnit(theme, '%'),
+                            onChanged: (_) => setState(
+                              () => _invalidCompactionPercent = false,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                  if (_invalidCompactionBudget)
+                    Text(
+                      l10n.agentStorageContextInvalid,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.materialColors.error,
+                      ),
+                    ),
+                  if (_invalidCompactionPercent)
+                    Text(
+                      l10n.agentStorageContextPercentInvalid,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.materialColors.error,
+                      ),
+                    ),
+                ],
                 if (_invalidBudget) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -6104,7 +6304,15 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   maxLines: 8,
                   enabled: !_working,
                 ),
-                if (_missing || _error != null) ...[
+                if (!_modelsReady) ...[
+                const SizedBox(height: 12),
+                Text(
+                  l10n.aiTopologyModelsRequired,
+                  key: const ValueKey('topology-models-required'),
+                  style: AppDialogStyle.descriptionStyle(theme),
+                ),
+              ],
+              if (_missing || _error != null) ...[
                   const SizedBox(height: 12),
                   Text(
                     _missing

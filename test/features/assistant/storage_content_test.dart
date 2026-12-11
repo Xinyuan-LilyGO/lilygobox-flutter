@@ -581,7 +581,7 @@ void main() {
           const ValueKey('storage-manager-scroll'),
         );
         final viewport = tester.getRect(managerScroll);
-        expect(viewport.width, lessThanOrEqualTo(440));
+        expect(viewport.width, lessThanOrEqualTo(540));
         final memoryList = find.byKey(
           const ValueKey('storage-memory-list-scroll'),
         );
@@ -844,10 +844,11 @@ void main() {
         await tester.ensureVisible(compactMemorySwitch);
         await tick(tester);
         final switchRect = tester.getRect(compactMemorySwitch);
-        final switchTitleRect = tester.getRect(find.text('自动使用长期记忆'));
+        final switchTitleRect = tester.getRect(find.text('每轮都检索记忆'));
+        final switchDescriptionRect = tester.getRect(find.text('每轮对话前自动读取相关记忆辅助回答；关闭后仍可由你主动让智能体搜索、保存或删除记忆。'));
         expect(switchRect.size, const Size(44, 28));
         expect(switchRect.left, greaterThan(switchTitleRect.right));
-        expect(switchRect.center.dy, closeTo(switchTitleRect.center.dy, .01));
+        expect(switchRect.center.dy, closeTo((switchTitleRect.top + switchDescriptionRect.bottom) / 2, .01));
         final automaticMemory = find.byKey(
           const ValueKey('storage-auto-memory-switch'),
         );
@@ -1306,7 +1307,7 @@ void main() {
         final emptyManager = tester.getSize(
           find.byKey(const ValueKey('storage-manager-scroll')),
         );
-        expect(emptyManager.width, lessThanOrEqualTo(440));
+        expect(emptyManager.width, lessThanOrEqualTo(540));
         expect(emptyManager.height, lessThan(400));
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('关闭'));

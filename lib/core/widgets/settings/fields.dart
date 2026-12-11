@@ -89,6 +89,7 @@ class SettingControlledTextField extends StatelessWidget {
     this.borderRadius,
     this.maxLength,
     this.inputFormatters,
+    this.hasError = false,
   });
 
   final AppTheme theme;
@@ -109,6 +110,7 @@ class SettingControlledTextField extends StatelessWidget {
   final BorderRadius? borderRadius;
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
+  final bool hasError;
 
   @override
   Widget build(BuildContext context) {
@@ -157,6 +159,14 @@ class SettingControlledTextField extends StatelessWidget {
                 ? null
                 : const BoxConstraints(minWidth: 32),
             counterText: maxLength == null ? null : '',
+            enabledBorder: hasError
+                ? OutlineInputBorder(
+                    borderRadius: borderRadius ?? BorderRadius.circular(4),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  )
+                : null,
           ),
     );
     return EmptyLineSelection(

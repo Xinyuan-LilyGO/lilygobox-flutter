@@ -263,9 +263,8 @@ void main() {
 
   test('the master switch reads files outside folder grants', () async {
     allowAllPermissions();
-    final file = await File('${root.path}/read.txt').writeAsString(
-      'read fixture',
-    );
+    final file = await File('${root.path}/read.txt')
+        .writeAsString('read fixture');
     toolName = 'read_file';
     arguments = {'path': file.path};
     await scope.provider
@@ -345,6 +344,7 @@ void main() {
         models: [model],
         apiKey: 'review-key',
       );
+      scope.provider.approvalFollowsChat = false;
       scope.provider.selectApprovalModel((
         serviceId: serviceId,
         model: model,
@@ -509,6 +509,7 @@ void main() {
         models: ['review-model'],
         apiKey: 'review-key',
       );
+      scope.provider.approvalFollowsChat = false;
       scope.provider.selectApprovalModel((
         serviceId: serviceId,
         model: 'review-model',
@@ -652,6 +653,7 @@ void main() {
 
   test('unavailable approval model does not cause a manual prompt', () async {
     final path = await prepareRead();
+    scope.provider.approvalFollowsChat = false;
     scope.provider.selectApprovalModel((
       serviceId: 'unavailable-service',
       model: 'review-model',
@@ -670,6 +672,17 @@ void main() {
       null,
     ]);
     expect(recordedOperation().events[1].model, 'review-model');
+  });
+
+  test('independent approval without a model fails closed', () async {
+    final path = await prepareRead();
+    scope.provider.approvalFollowsChat = false;
+    await scope.provider
+        .sendMessage('Read `$path`')
+        .timeout(const Duration(seconds: 5));
+    expect(requests, hasLength(2));
+    expect(awaiting.isCompleted, isFalse);
+    expect(toolFailure()['reason_code'], 'review_model_unavailable');
   });
 
   test('automatic review service errors omit the response body', () async {
@@ -718,30 +731,9 @@ void main() {
     },
   );
 
-  test('steering waits for an in-flight automatic approval and operation', () async {
-    useAutomaticApproval();
-    final started = Completer<void>();
-    final reply = Completer<String>();
-    reviewReply = () {
-      started.complete();
-      return reply.future;
-    };
-    final path = arguments['path'] as String;
-    final send = scope.provider.sendMessage('Write the requested file');
-    await started.future.timeout(const Duration(seconds: 5));
-    await scope.provider.sendMessage('Then summarize the result');
-    await scope.provider.steerPendingMessage(scope.provider.pendingGuidance.single.id);
-    expect(await File(path).exists(), isFalse);
-    expect(scope.provider.pendingTurnSteerId, isNotNull);
-    reply.complete('APPROVE');
-    await send.timeout(const Duration(seconds: 5));
-    expect(await File(path).readAsString(), 'approved');
-    expect(scope.provider.pendingGuidance, isEmpty);
-    expect(requests.last['messages'].toString(), contains('Then summarize the result'));
-  });
-
-  for (final stop in [false, true]) {
-    test('steering preserves ${stop ? 'stop' : 'permission change'} cancellation', () async {
+  test(
+    'steering waits for an in-flight automatic approval and operation',
+    () async {
       useAutomaticApproval();
       final started = Completer<void>();
       final reply = Completer<String>();
@@ -752,17 +744,51 @@ void main() {
       final path = arguments['path'] as String;
       final send = scope.provider.sendMessage('Write the requested file');
       await started.future.timeout(const Duration(seconds: 5));
-      await scope.provider.sendMessage('Then summarize');
-      await scope.provider.steerPendingMessage(scope.provider.pendingGuidance.single.id);
-      if (stop) {
-        scope.provider.stopGeneration();
-      } else {
-        scope.provider.setPermissions(AiPermissions());
-      }
+      await scope.provider.sendMessage('Then summarize the result');
+      await scope.provider.steerPendingMessage(
+        scope.provider.pendingGuidance.single.id,
+      );
+      expect(await File(path).exists(), isFalse);
+      expect(scope.provider.pendingTurnSteerId, isNotNull);
       reply.complete('APPROVE');
       await send.timeout(const Duration(seconds: 5));
-      expect(await File(path).exists(), isFalse);
-    });
+      expect(await File(path).readAsString(), 'approved');
+      expect(scope.provider.pendingGuidance, isEmpty);
+      expect(
+        requests.last['messages'].toString(),
+        contains('Then summarize the result'),
+      );
+    },
+  );
+
+  for (final stop in [false, true]) {
+    test(
+      'steering preserves ${stop ? 'stop' : 'permission change'} cancellation',
+      () async {
+        useAutomaticApproval();
+        final started = Completer<void>();
+        final reply = Completer<String>();
+        reviewReply = () {
+          started.complete();
+          return reply.future;
+        };
+        final path = arguments['path'] as String;
+        final send = scope.provider.sendMessage('Write the requested file');
+        await started.future.timeout(const Duration(seconds: 5));
+        await scope.provider.sendMessage('Then summarize');
+        await scope.provider.steerPendingMessage(
+          scope.provider.pendingGuidance.single.id,
+        );
+        if (stop) {
+          scope.provider.stopGeneration();
+        } else {
+          scope.provider.setPermissions(AiPermissions());
+        }
+        reply.complete('APPROVE');
+        await send.timeout(const Duration(seconds: 5));
+        expect(await File(path).exists(), isFalse);
+      },
+    );
   }
 
   test('steering does not revive revoked delegated authorization', () async {
@@ -787,7 +813,9 @@ void main() {
     );
     await started.future.timeout(const Duration(seconds: 5));
     await scope.provider.sendMessage('Then summarize');
-    await scope.provider.steerPendingMessage(scope.provider.pendingGuidance.single.id);
+    await scope.provider.steerPendingMessage(
+      scope.provider.pendingGuidance.single.id,
+    );
     authorized = false;
     reply.complete('APPROVE');
     await send.timeout(const Duration(seconds: 5));
@@ -914,23 +942,20 @@ void main() {
     ]);
   });
 
-  test(
-    'automatic mode exempts whitelisted settings tools even when reviewer would deny',
-    () async {
-      useAutomaticApproval();
-      toolName = 'set_theme';
-      arguments = {'theme': 'light'};
-      reviewReply = () async => 'DENY';
-      await scope.provider.sendMessage('Light theme');
-      expect(awaiting.isCompleted, isFalse);
-      expect(requests, hasLength(2));
-      expect(recordedOperation().events.map((event) => event.status), [
-        AiResponseStatus.preparingTools,
-        AiResponseStatus.executingTools,
-        null,
-      ]);
-    },
-  );
+  test('automatic mode exempts whitelisted settings tools even when reviewer would deny', () async {
+    useAutomaticApproval();
+    toolName = 'set_theme';
+    arguments = {'theme': 'light'};
+    reviewReply = () async => 'DENY';
+    await scope.provider.sendMessage('Light theme');
+    expect(awaiting.isCompleted, isFalse);
+    expect(requests, hasLength(2));
+    expect(recordedOperation().events.map((event) => event.status), [
+      AiResponseStatus.preparingTools,
+      AiResponseStatus.executingTools,
+      null,
+    ]);
+  });
 
   test(
     'one-time approval does not grant later calls the same permission',
@@ -1299,46 +1324,50 @@ void main() {
     );
   });
 
-  test('automatic mode exempts workspace read_file and list_directory', () async {
-    useAutomaticApproval();
-    final workspaceDir = Directory.current.path;
-    final pubspec = File('$workspaceDir${Platform.pathSeparator}pubspec.yaml');
-    toolName = 'read_file';
-    arguments = {'path': pubspec.path};
-    await scope.provider.sendMessage('Inspect project dependencies');
-    expect(requests, hasLength(2));
-    expect(
-      scope.provider.messages.last.processingSteps.single.succeeded,
-      isTrue,
-    );
-  });
+  test(
+    'automatic mode exempts workspace read_file and list_directory',
+    () async {
+      useAutomaticApproval();
+      final workspaceDir = Directory.current.path;
+      final pubspec = File(
+        '$workspaceDir${Platform.pathSeparator}pubspec.yaml',
+      );
+      toolName = 'read_file';
+      arguments = {'path': pubspec.path};
+      await scope.provider.sendMessage('Inspect project dependencies');
+      expect(requests, hasLength(2));
+      expect(
+        scope.provider.messages.last.processingSteps.single.succeeded,
+        isTrue,
+      );
+    },
+  );
 
-  test('automatic review receives recent prior user requests for follow-ups', () async {
-    useAutomaticApproval();
-    reviewReply = () async => 'ALLOW';
-    shouldUseTool = () => requests.length == 1 || requests.length == 4;
-    final target = File('${root.path}${Platform.pathSeparator}follow.txt');
-    await target.writeAsString('initial');
-    toolName = 'read_file';
-    arguments = {'path': target.path};
-    await scope.provider.sendMessage('Inspect ${target.path}');
+  test(
+    'automatic review receives recent prior user requests for follow-ups',
+    () async {
+      useAutomaticApproval();
+      reviewReply = () async => 'ALLOW';
+      shouldUseTool = () => requests.length == 1 || requests.length == 4;
+      final target = File('${root.path}${Platform.pathSeparator}follow.txt');
+      await target.writeAsString('initial');
+      toolName = 'read_file';
+      arguments = {'path': target.path};
+      await scope.provider.sendMessage('Inspect ${target.path}');
 
-    await scope.provider.sendMessage('Continue with that file');
-    final reviewRequests = requests
-        .where(
-          (r) => (r['messages'] as List).first['content']
-              .toString()
-              .startsWith('Review one proposed tool operation.'),
-        )
-        .toList();
-    final latestReview =
-        jsonDecode((reviewRequests.last['messages'] as List).last['content']
-                as String)
-            as Map<String, dynamic>;
-    expect(latestReview['request'], 'Continue with that file');
-    expect(
-      latestReview['recent_user_requests'],
-      ['Inspect ${target.path}'],
-    );
-  });
+      await scope.provider.sendMessage('Continue with that file');
+      final reviewRequests = requests
+          .where(
+            (r) => (r['messages'] as List).first['content']
+                .toString()
+                .startsWith('Review one proposed tool operation.'),
+          )
+          .toList();
+      final latestReview = jsonDecode(
+        (reviewRequests.last['messages'] as List).last['content'] as String,
+      ) as Map<String, dynamic>;
+      expect(latestReview['request'], 'Continue with that file');
+      expect(latestReview['recent_user_requests'], ['Inspect ${target.path}']);
+    },
+  );
 }

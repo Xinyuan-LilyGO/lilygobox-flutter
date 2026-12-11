@@ -340,6 +340,83 @@ void main() {
     expect(find.text('invalid body'), findsNothing);
   });
 
+  testWidgets('service fields explain errors after blur and clear them on correction', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1120, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await open(tester);
+    Finder error(String name) => find.byKey(ValueKey('ai-service-$name-error'));
+    for (final name in ['name', 'address', 'key', 'models']) {
+      expect(error(name), findsNothing);
+    }
+    await tester.tap(field('name'));
+    await tester.tap(field('address'));
+    await tester.pumpAndSettle();
+    expect(error('name'), findsOneWidget);
+    await tester.enterText(field('address'), 'not-a-url');
+    await tester.tap(field('key'));
+    await tester.pumpAndSettle();
+    expect(error('address'), findsOneWidget);
+    final address = tester.widget<TextField>(input('address'));
+    expect((address.decoration!.enabledBorder! as OutlineInputBorder).borderSide.color,
+        Theme.of(tester.element(input('address'))).colorScheme.error);
+    await tester.tap(field('address'));
+    await tester.pumpAndSettle();
+    final focusedAddress = tester.widget<TextField>(input('address'));
+    final focusedBorder = focusedAddress.decoration!.focusedBorder! as OutlineInputBorder;
+    expect(focusedBorder.borderSide.color, isNot(Theme.of(tester.element(input('address'))).colorScheme.error));
+    expect(error('address'), findsOneWidget);
+    await tester.enterText(field('address'), 'https://example.test/v1');
+    await tester.pumpAndSettle();
+    expect(error('address'), findsNothing);
+    await tester.enterText(field('name'), 'Gateway');
+    await tester.pumpAndSettle();
+    expect(error('name'), findsNothing);
+    await tester.ensureVisible(field('models'));
+    await tester.tap(field('models'));
+    await tester.pumpAndSettle();
+    expect(error('key'), findsOneWidget);
+    await tester.tap(field('name'));
+    await tester.pumpAndSettle();
+    expect(error('models'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('service save is enabled only for complete valid configuration', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1120, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await open(tester);
+    final confirm = find.byKey(const ValueKey('ai-confirm-service'));
+    bool enabled() => tester.widget<AppActionButton>(confirm).onPressed != null;
+    expect(enabled(), isFalse);
+    await tester.enterText(field('name'), 'Gateway');
+    await tester.enterText(field('address'), 'https://user@example.test/v1');
+    await tester.enterText(field('key'), 'key');
+    await tester.enterText(field('models'), ' , ， ');
+    await tester.pumpAndSettle();
+    expect(enabled(), isFalse);
+    await tester.enterText(field('models'), 'model-a');
+    await tester.pumpAndSettle();
+    expect(enabled(), isFalse);
+    await tester.enterText(field('address'), 'https://example.test/v1');
+    await tester.pumpAndSettle();
+    expect(enabled(), isTrue);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit service'));
+    await tester.pumpAndSettle();
+    expect(enabled(), isTrue);
+    await tester.enterText(field('address'), 'https://other.test/v1');
+    await tester.pumpAndSettle();
+    expect(enabled(), isFalse);
+    await tester.enterText(field('key'), 'replacement');
+    await tester.pumpAndSettle();
+    expect(enabled(), isTrue);
+  });
+
   testWidgets(
     'service only appears after explicit confirmation; editing retains key and deletion confirms',
     (tester) async {
@@ -362,12 +439,9 @@ void main() {
         tester.widget<TextField>(input('models')).controller!.text,
         isEmpty,
       );
-      final modelTitle = find.text('Model');
+      final modelTitle = find.text('Model (required)');
       final fetchButton = find.byKey(const ValueKey('ai-discover-models'));
-      expect(
-        tester.getCenter(fetchButton).dy,
-        closeTo(tester.getCenter(modelTitle).dy, .01),
-      );
+
       expect(
         tester.getRect(fetchButton).left,
         greaterThan(tester.getRect(modelTitle).right),
@@ -376,8 +450,8 @@ void main() {
         AppLocalizations.of(tester.element(fetchButton)).aiModelsHint,
       );
       expect(
-        tester.getRect(modelsHint).top,
-        closeTo(tester.getRect(fetchButton).bottom + 4, .01),
+        tester.getCenter(fetchButton).dy,
+        closeTo((tester.getRect(modelTitle).top + tester.getRect(modelsHint).bottom) / 2, .01),
       );
       await fill(tester);
       expect(scope.provider.services, isEmpty);
@@ -388,6 +462,7 @@ void main() {
       expect(scope.provider.services, isEmpty);
       await open(tester);
       await fill(tester);
+      await tester.pumpAndSettle();
       final confirm = find.byKey(const ValueKey('ai-confirm-service'));
       final saveGate = Completer<void>();
       preferencesStorage.writeGate = saveGate;
@@ -476,6 +551,7 @@ void main() {
       await tester.enterText(field('name'), 'Official DeepSeek');
       await tester.enterText(field('key'), 'deepseek-key');
       await tester.enterText(field('models'), 'deepseek-chat');
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ai-confirm-service')));
       await tester.pumpAndSettle();
 
@@ -856,16 +932,9 @@ void main() {
       await tester.enterText(field('name'), 'Test API');
       await tester.enterText(field('address'), 'https://example.test/v1');
       await tester.enterText(field('models'), 'model-a');
-      await tester.tap(find.byKey(const ValueKey('ai-confirm-service')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
+      final confirm = find.byKey(const ValueKey('ai-confirm-service'));
+      expect(tester.widget<AppActionButton>(confirm).onPressed, isNull);
       expect(scope.provider.services, isEmpty);
-      expect(
-        find.text(
-          'Enter an API key. A new key is required when changing the service provider or host.',
-        ),
-        findsOneWidget,
-      );
       await tester.enterText(field('key'), 'test-key');
       await tester.ensureVisible(
         find.byKey(const ValueKey('ai-discover-models')),
@@ -929,11 +998,11 @@ void main() {
           'models',
         ),
       ]) {
-        final titleText = tester.widget<Text>(find.text(title));
+        final titleText = tester.widget<Text>(find.text('$title (required)'));
         expect(titleText.style?.fontSize, 13);
         expect(titleText.style?.fontWeight, FontWeight.w500);
         expect(
-          tester.getTopLeft(find.text(title)).dy,
+          tester.getTopLeft(find.text('$title (required)')).dy,
           lessThan(tester.getTopLeft(find.text(description)).dy),
         );
         expect(

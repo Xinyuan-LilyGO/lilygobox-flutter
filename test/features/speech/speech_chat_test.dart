@@ -213,17 +213,12 @@ void main() {
       expect(parsed.speech, '简短口语回复。');
       expect(parsed.pendingSpeech, isFalse);
 
-      final streaming = parseSpeechReply(
-        'Main text\n\n<speech>正在生成口语',
-      );
+      final streaming = parseSpeechReply('Main text\n\n<speech>正在生成口语');
       expect(streaming.body, 'Main text');
       expect(streaming.speech, '正在生成口语');
       expect(streaming.pendingSpeech, isTrue);
 
-      expect(normalizeWakeWords([' 小爱 ', '小爱', '', 'Lily']), [
-        '小爱',
-        'Lily',
-      ]);
+      expect(normalizeWakeWords([' 小爱 ', '小爱', '', 'Lily']), ['小爱', 'Lily']);
       expect(matchSpeechWakeWord('今天天气', const []), (
         matched: true,
         command: '今天天气',
@@ -275,7 +270,8 @@ void main() {
         client: MockClient((request) async {
           requestCount++;
           final body = jsonDecode(request.body) as Map<String, Object?>;
-          final messages = (body['messages'] as List).cast<Map<String, Object?>>();
+          final messages = (body['messages'] as List)
+              .cast<Map<String, Object?>>();
           systemPrompt = messages
               .where((item) => item['role'] == 'system')
               .map((item) => item['content'])
@@ -286,8 +282,7 @@ void main() {
               'choices': [
                 {
                   'message': {
-                    'content':
-                        '**你好**，欢迎。\n\n```dart\nexample();\n```\n\n<speech>你好，欢迎。</speech>',
+                    'content': '**你好**，欢迎。\n\n```dart\nexample();\n```\n\n<speech>你好，欢迎。</speech>',
                     'reasoning_content': 'hidden reasoning',
                   },
                 },
@@ -418,8 +413,7 @@ void main() {
         tester.widget<MenuItemSurface>(finder).isSelected;
     Finder voiceTooltip(Finder menu, String message) =>
         find.ancestor(of: menu, matching: find.byTooltip(message));
-    const synthesisSubtitle =
-        'Speech synthesis · Chinese VITS · 5 voices';
+    const synthesisSubtitle = 'Speech synthesis · Chinese VITS · 5 voices';
     const recognitionSubtitle =
         'Speech recognition · Chinese–English Zipformer';
     void expectModelOption(SpeechModel model, String subtitle, double height) {
@@ -566,7 +560,9 @@ void main() {
       find.byKey(const ValueKey('speech-chat-recognition-settings')),
     );
     await tester.pumpAndSettle();
-    final continuousToggle = find.byKey(const ValueKey('speech-chat-continuous'));
+    final continuousToggle = find.byKey(
+      const ValueKey('speech-chat-continuous'),
+    );
     expect(tester.widget<Switch>(continuousToggle).value, isTrue);
     await tester.tap(continuousToggle);
     await tester.pumpAndSettle();
@@ -858,7 +854,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(panel, findsNothing);
     engine.continuousStarted = Completer<void>();
-    final enableContinuous = find.byKey(const ValueKey('speech-chat-continuous'));
+    final enableContinuous = find.byKey(
+      const ValueKey('speech-chat-continuous'),
+    );
     await tester.ensureVisible(enableContinuous);
     await tester.tap(enableContinuous);
     await tester.pumpAndSettle();
@@ -997,217 +995,315 @@ void main() {
     await tester.pumpAndSettle();
   }, variant: themes);
 
-  testWidgets('streaming speech plays before body completes and card sits above body', (
-    tester,
-  ) async {
-    final microphone = _Microphone();
-    final engine = _Engine();
-    final speaker = _Speaker();
-    final theme = ThemeProvider();
-    final language = LanguageProvider();
-    final split = SplitViewProvider();
-    final shell = AppShellProvider();
-    for (final notifier in [theme, language, split, shell]) {
-      addTearDown(notifier.dispose);
-    }
-
-    final firstChunk = Completer<void>();
-    final finishStream = Completer<void>();
-    final scope = (await tester.runAsync(() async {
-      final scope = await createAssistantTestScope(
-        theme: theme,
-        language: language,
-        shell: shell,
-        splitView: split,
-        client: MockClient.streaming((request, _) async {
-          if (request.url.path.endsWith('/chat/completions')) {
-            final controller = StreamController<List<int>>();
-            controller.add(
-              utf8.encode(
-                'data: {"choices":[{"delta":{"content":"<speech>先说这句。</speech>\\n"}}]}\n\n',
-              ),
-            );
-            unawaited(
-              firstChunk.future.then((_) async {
-                controller.add(
-                  utf8.encode(
-                    'data: {"choices":[{"delta":{"content":"这里是后续很长的正文内容。"}}]}\n\n',
-                  ),
-                );
-                await finishStream.future;
-                controller.add(utf8.encode('data: [DONE]\n\n'));
-                await controller.close();
-              }),
-            );
-            return http.StreamedResponse(
-              controller.stream,
-              200,
-              headers: {'content-type': 'text/event-stream; charset=utf-8'},
-            );
-          }
-          return http.StreamedResponse(const Stream.empty(), 404);
-        }),
+  testWidgets(
+    'recognition timeout row hides and retains input with aligned labels',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(700, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final theme = ThemeProvider();
+      addTearDown(theme.dispose);
+      const model = SpeechModel(
+        id: 'asr',
+        format: .bilingualZipformer,
+        name: 'ASR',
+        voiceCount: 0,
       );
-      addTearDown(scope.dispose);
-      await scope.provider.initialized;
-      await scope.provider.saveService(
-        name: 'Test',
-        protocol: .openAiChatCompletions,
-        baseUrl: 'https://example.test/v1',
-        models: ['test'],
-        apiKey: 'key',
-      );
-      return scope;
-    }))!;
-
-    final speech = (await tester.runAsync(() async {
-      final root = await Directory.systemTemp.createTemp('speech-stream-');
-      addTearDown(() => root.delete(recursive: true));
-      final provider = SpeechProvider(
-        store: SpeechModelStore(
-          directory: Directory(path.join(root.path, 'store')),
-        ),
-        engine: engine,
-        input: microphone,
-        output: speaker,
-      );
-      addTearDown(provider.dispose);
-      await provider.load();
-      final source = await speechArchiveFixture(
-        root,
-        SpeechModelFormat.chineseVits.name,
-        SpeechModelFormat.chineseVits,
-      );
-      expect(await provider.import(source), isNull);
-      final recognitionSource = await speechArchiveFixture(
-        root,
-        SpeechModelFormat.bilingualZipformer.name,
-        SpeechModelFormat.bilingualZipformer,
-      );
-      expect(await provider.import(recognitionSource), isNull);
-      return provider;
-    }))!;
-
-    final assistant = scope.provider.forkForWorkspace();
-    addTearDown(assistant.dispose);
-    final workspace = AiWorkspaceProvider(assistant);
-    addTearDown(workspace.dispose);
-    await tester.runAsync(() => workspace.initialized);
-    final tts = speech.library.models.singleWhere(
-      (model) => model.kind == .synthesis,
-    );
-    final asr = speech.library.models.singleWhere(
-      (model) => model.kind == .recognition,
-    );
-    assistant.setSpeechBindings(
-      emptySpeechBindings
-          .withVoice((modelId: tts.id, voice: 0))
-          .withSynthesisHardwareId('spk-1')
-          .withRecognition(asr.id)
-          .withRecognitionHardwareId('mic-1')
-          .withIdleTimeoutSeconds(0)
-          .withAutoPlay(true),
-    );
-    expect(assistant.speechContinuousPaused, isTrue);
-    assistant.setSpeechContinuousState(paused: false);
-
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider.value(value: theme),
-          ChangeNotifierProvider.value(value: language),
-          ChangeNotifierProvider.value(value: split),
-          ChangeNotifierProvider.value(value: shell),
-          ChangeNotifierProvider.value(value: assistant),
-          ChangeNotifierProvider.value(value: speech),
-        ],
-        child: MaterialApp(
+      int? savedTimeout;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(body: AssistantPage()),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  final result = await showSpeechRecognitionSettingsDialog(
+                    context,
+                    theme: theme.themeData,
+                    model: model,
+                    initialContinuous: true,
+                    initialWakeWords: const [],
+                    initialIdleTimeoutSeconds: 60,
+                  );
+                  savedTimeout = result?.idleTimeoutSeconds;
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('speech-idle-timeout-switch'));
+      final input = find.byKey(const ValueKey('speech-idle-timeout-input'));
+      final silence = find.byKey(const ValueKey('speech-send-silence-input'));
+      final minInput = find.byKey(const ValueKey('speech-min-trigger-input'));
+      final l = lookupAppLocalizations(const Locale('en'));
+      expect(input, findsOneWidget);
+      expect(
+        tester.getRect(find.text(l.speechIdleTimeoutDuration)).left,
+        closeTo(tester.getRect(find.text(l.speechSendSilence)).left, .01),
+      );
+      expect(
+        tester.getRect(find.text(l.speechSendSilence)).left,
+        closeTo(tester.getRect(find.text(l.speechMinTriggerLength)).left, .01),
+      );
+      expect(
+        tester.getRect(input).right,
+        closeTo(tester.getRect(silence).right, .01),
+      );
+      expect(
+        tester.getRect(silence).right,
+        closeTo(tester.getRect(minInput).right, .01),
+      );
+      await tester.enterText(input, '75');
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(find.text(l.speechIdleTimeoutDuration), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: input, matching: find.byType(EditableText)),
+            )
+            .controller
+            .text,
+        '75',
+      );
+      await tester.binding.setSurfaceSize(const Size(360, 600));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(input);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const ValueKey('speech-recognition-save')));
+      await tester.pumpAndSettle();
+      expect(savedTimeout, 75);
+    },
+  );
 
-    final sending = assistant.sendMessage('你好');
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    for (var i = 0;
+  testWidgets(
+    'streaming speech plays before body completes and card sits above body',
+    (tester) async {
+      final microphone = _Microphone();
+      final engine = _Engine();
+      final speaker = _Speaker();
+      final theme = ThemeProvider();
+      final language = LanguageProvider();
+      final split = SplitViewProvider();
+      final shell = AppShellProvider();
+      for (final notifier in [theme, language, split, shell]) {
+        addTearDown(notifier.dispose);
+      }
+
+      final firstChunk = Completer<void>();
+      final finishStream = Completer<void>();
+      final scope = (await tester.runAsync(() async {
+        final scope = await createAssistantTestScope(
+          theme: theme,
+          language: language,
+          shell: shell,
+          splitView: split,
+          client: MockClient.streaming((request, _) async {
+            if (request.url.path.endsWith('/chat/completions')) {
+              final controller = StreamController<List<int>>();
+              controller.add(
+                utf8.encode(
+                  'data: {"choices":[{"delta":{"content":"<speech>先说这句。</speech>\\n"}}]}\n\n',
+                ),
+              );
+              unawaited(
+                firstChunk.future.then((_) async {
+                  controller.add(
+                    utf8.encode(
+                      'data: {"choices":[{"delta":{"content":"这里是后续很长的正文内容。"}}]}\n\n',
+                    ),
+                  );
+                  await finishStream.future;
+                  controller.add(utf8.encode('data: [DONE]\n\n'));
+                  await controller.close();
+                }),
+              );
+              return http.StreamedResponse(
+                controller.stream,
+                200,
+                headers: {'content-type': 'text/event-stream; charset=utf-8'},
+              );
+            }
+            return http.StreamedResponse(const Stream.empty(), 404);
+          }),
+        );
+        addTearDown(scope.dispose);
+        await scope.provider.initialized;
+        await scope.provider.saveService(
+          name: 'Test',
+          protocol: .openAiChatCompletions,
+          baseUrl: 'https://example.test/v1',
+          models: ['test'],
+          apiKey: 'key',
+        );
+        return scope;
+      }))!;
+
+      final speech = (await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp('speech-stream-');
+        addTearDown(() => root.delete(recursive: true));
+        final provider = SpeechProvider(
+          store: SpeechModelStore(
+            directory: Directory(path.join(root.path, 'store')),
+          ),
+          engine: engine,
+          input: microphone,
+          output: speaker,
+        );
+        addTearDown(provider.dispose);
+        await provider.load();
+        final source = await speechArchiveFixture(
+          root,
+          SpeechModelFormat.chineseVits.name,
+          SpeechModelFormat.chineseVits,
+        );
+        expect(await provider.import(source), isNull);
+        final recognitionSource = await speechArchiveFixture(
+          root,
+          SpeechModelFormat.bilingualZipformer.name,
+          SpeechModelFormat.bilingualZipformer,
+        );
+        expect(await provider.import(recognitionSource), isNull);
+        return provider;
+      }))!;
+
+      final assistant = scope.provider.forkForWorkspace();
+      addTearDown(assistant.dispose);
+      final workspace = AiWorkspaceProvider(assistant);
+      addTearDown(workspace.dispose);
+      await tester.runAsync(() => workspace.initialized);
+      final tts = speech.library.models.singleWhere(
+        (model) => model.kind == .synthesis,
+      );
+      final asr = speech.library.models.singleWhere(
+        (model) => model.kind == .recognition,
+      );
+      assistant.setSpeechBindings(
+        emptySpeechBindings
+            .withVoice((modelId: tts.id, voice: 0))
+            .withSynthesisHardwareId('spk-1')
+            .withRecognition(asr.id)
+            .withRecognitionHardwareId('mic-1')
+            .withIdleTimeoutSeconds(0)
+            .withAutoPlay(true),
+      );
+      expect(assistant.speechContinuousPaused, isTrue);
+      assistant.setSpeechContinuousState(paused: false);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: theme),
+            ChangeNotifierProvider.value(value: language),
+            ChangeNotifierProvider.value(value: split),
+            ChangeNotifierProvider.value(value: shell),
+            ChangeNotifierProvider.value(value: assistant),
+            ChangeNotifierProvider.value(value: speech),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: AssistantPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sending = assistant.sendMessage('你好');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      for (
+        var i = 0;
         i < 100 &&
             (!speaker.started.isCompleted || !microphone.opened.isCompleted);
-        i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+
+      expect(assistant.busy, isTrue);
+      expect(assistant.speechVoice, isNotNull);
+      expect(assistant.speechAutoPlay, isTrue);
+      expect(speech.library.synthesisModel(assistant.speechVoice), isNotNull);
+      expect(
+        assistant.messages.last.content,
+        contains('<speech>先说这句。</speech>'),
       );
+      expect(find.text('先说这句。'), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('ai-voice-card-${assistant.messages.last.id}')),
+        findsOneWidget,
+      );
+      expect(speech.hasPlayback || engine.synthesisCalls == 1, isTrue);
+      expect(engine.synthesisCalls, 1);
+      expect(speaker.started.isCompleted, isTrue);
+      expect(speech.hasCapture, isTrue);
+      expect(
+        await assistant.workspaceToolHandler!('set_voice_listening_mode', {
+          'mode': 'paused',
+        }),
+        {'mode': 'paused'},
+      );
+      for (var attempt = 0; attempt < 100 && speech.hasCapture; attempt++) {
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      }
+      expect(speech.hasCapture, isFalse);
+      expect(speech.hasPlayback, isTrue);
+      expect(speaker.stopped.isCompleted, isFalse);
+      expect(engine.spoken, '先说这句。');
+
+      firstChunk.complete();
+      for (
+        var i = 0;
+        i < 50 && !assistant.messages.last.content.contains('这里是后续很长的正文内容');
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       await tester.pump();
-    }
+      final cardTop = tester
+          .getTopLeft(
+            find.byKey(ValueKey('ai-voice-card-${assistant.messages.last.id}')),
+          )
+          .dy;
+      final bodyTop = tester
+          .getTopLeft(
+            find
+                .byWidgetPredicate(
+                  (widget) =>
+                      widget.runtimeType.toString() == 'ChatMessageBody',
+                )
+                .last,
+          )
+          .dy;
+      expect(cardTop, lessThan(bodyTop));
 
-    expect(assistant.busy, isTrue);
-    expect(assistant.speechVoice, isNotNull);
-    expect(assistant.speechAutoPlay, isTrue);
-    expect(speech.library.synthesisModel(assistant.speechVoice), isNotNull);
-    expect(assistant.messages.last.content, contains('<speech>先说这句。</speech>'));
-    expect(find.text('先说这句。'), findsOneWidget);
-    expect(
-      find.byKey(ValueKey('ai-voice-card-${assistant.messages.last.id}')),
-      findsOneWidget,
-    );
-    expect(speech.hasPlayback || engine.synthesisCalls == 1, isTrue);
-    expect(engine.synthesisCalls, 1);
-    expect(speaker.started.isCompleted, isTrue);
-    expect(speech.hasCapture, isTrue);
-    expect(
-      await assistant.workspaceToolHandler!('set_voice_listening_mode', {
-        'mode': 'paused',
-      }),
-      {'mode': 'paused'},
-    );
-    for (var attempt = 0; attempt < 100 && speech.hasCapture; attempt++) {
-      await tester.pump();
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    }
-    expect(speech.hasCapture, isFalse);
-    expect(speech.hasPlayback, isTrue);
-    expect(speaker.stopped.isCompleted, isFalse);
-    expect(engine.spoken, '先说这句。');
-
-    firstChunk.complete();
-    for (var i = 0;
-        i < 50 &&
-            !assistant.messages.last.content.contains('这里是后续很长的正文内容');
-        i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    await tester.pump();
-    final cardTop = tester
-        .getTopLeft(
-          find.byKey(ValueKey('ai-voice-card-${assistant.messages.last.id}')),
-        )
-        .dy;
-    final bodyTop = tester
-        .getTopLeft(
-          find
-              .byWidgetPredicate(
-                (widget) => widget.runtimeType.toString() == 'ChatMessageBody',
-              )
-              .last,
-        )
-        .dy;
-    expect(cardTop, lessThan(bodyTop));
-
-    finishStream.complete();
-    for (var i = 0; i < 50 && assistant.busy; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect(assistant.busy, isFalse);
-  });
+      finishStream.complete();
+      for (var i = 0; i < 50 && assistant.busy; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(assistant.busy, isFalse);
+    },
+  );
 
   testWidgets(
     'hardware selector inside recognition and synthesis cards binds independently',
@@ -1282,86 +1378,79 @@ void main() {
     },
   );
 
-  test(
-    'multiple conversations with different hardware capture and play concurrently',
-    () async {
-      final root = await Directory.systemTemp.createTemp('speech_multi_test_');
-      addTearDown(() => root.delete(recursive: true));
-      final store = SpeechModelStore(directory: root);
-      final ttsArchive = await speechArchiveFixture(
-        root,
-        SpeechModelFormat.chineseVits.name,
-        SpeechModelFormat.chineseVits,
-      );
-      final asrArchive = await speechArchiveFixture(
-        root,
-        SpeechModelFormat.bilingualZipformer.name,
-        SpeechModelFormat.bilingualZipformer,
-      );
-      final speech = SpeechProvider(
-        store: store,
-        engine: _Engine(),
-        output: _Speaker(),
-        input: _Microphone(),
-      );
-      await speech.load();
-      expect(await speech.import(ttsArchive), isNull);
-      expect(await speech.import(asrArchive), isNull);
-      addTearDown(speech.dispose);
+  test('multiple conversations with different hardware capture and play concurrently', () async {
+    final root = await Directory.systemTemp.createTemp('speech_multi_test_');
+    addTearDown(() => root.delete(recursive: true));
+    final store = SpeechModelStore(directory: root);
+    final ttsArchive = await speechArchiveFixture(
+      root,
+      SpeechModelFormat.chineseVits.name,
+      SpeechModelFormat.chineseVits,
+    );
+    final asrArchive = await speechArchiveFixture(
+      root,
+      SpeechModelFormat.bilingualZipformer.name,
+      SpeechModelFormat.bilingualZipformer,
+    );
+    final speech = SpeechProvider(
+      store: store,
+      engine: _Engine(),
+      output: _Speaker(),
+      input: _Microphone(),
+    );
+    await speech.load();
+    expect(await speech.import(ttsArchive), isNull);
+    expect(await speech.import(asrArchive), isNull);
+    addTearDown(speech.dispose);
 
-      final tts = speech.library.models.firstWhere(
-        (m) => m.kind == .synthesis,
-      );
-      final asr = speech.library.models.firstWhere(
-        (m) => m.kind == .recognition,
-      );
-      final first = SpeechConversation(
-        agent: Object(),
-        recognitionHardwareId: 'mic-1',
-        synthesisHardwareId: 'spk-1',
-      );
-      final second = SpeechConversation(
-        agent: Object(),
-        recognitionHardwareId: 'mic-2',
-        synthesisHardwareId: 'spk-2',
-      );
+    final tts = speech.library.models.firstWhere((m) => m.kind == .synthesis);
+    final asr = speech.library.models.firstWhere((m) => m.kind == .recognition);
+    final first = SpeechConversation(
+      agent: Object(),
+      recognitionHardwareId: 'mic-1',
+      synthesisHardwareId: 'spk-1',
+    );
+    final second = SpeechConversation(
+      agent: Object(),
+      recognitionHardwareId: 'mic-2',
+      synthesisHardwareId: 'spk-2',
+    );
 
-      final listen1 = speech.startContinuousListening(
-        first,
-        modelId: asr.id,
-        onUtterance: (_) {},
-      );
-      final listen2 = speech.startContinuousListening(
-        second,
-        modelId: asr.id,
-        onUtterance: (_) {},
-      );
-      final play1 = speech.play(
-        first,
-        '第一路播报',
-        selection: (modelId: tts.id, voice: 0),
-        allowContinuousCapture: true,
-      );
-      final play2 = speech.play(
-        second,
-        '第二路播报',
-        selection: (modelId: tts.id, voice: 0),
-        allowContinuousCapture: true,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    final listen1 = speech.startContinuousListening(
+      first,
+      modelId: asr.id,
+      onUtterance: (_) {},
+    );
+    final listen2 = speech.startContinuousListening(
+      second,
+      modelId: asr.id,
+      onUtterance: (_) {},
+    );
+    final play1 = speech.play(
+      first,
+      '第一路播报',
+      selection: (modelId: tts.id, voice: 0),
+      allowContinuousCapture: true,
+    );
+    final play2 = speech.play(
+      second,
+      '第二路播报',
+      selection: (modelId: tts.id, voice: 0),
+      allowContinuousCapture: true,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      expect(speech.hasCaptureFor(first), isTrue);
-      expect(speech.hasCaptureFor(second), isTrue);
-      expect(speech.isPlaying(first), isTrue);
-      expect(speech.isPlaying(second), isTrue);
+    expect(speech.hasCaptureFor(first), isTrue);
+    expect(speech.hasCaptureFor(second), isTrue);
+    expect(speech.isPlaying(first), isTrue);
+    expect(speech.isPlaying(second), isTrue);
 
-      speech.stopConversation(first);
-      speech.stopConversation(second);
-      speech.stopPlayback(first);
-      speech.stopPlayback(second);
-      await Future.wait([listen1, listen2, play1, play2]);
-    },
-  );
+    speech.stopConversation(first);
+    speech.stopConversation(second);
+    speech.stopPlayback(first);
+    speech.stopPlayback(second);
+    await Future.wait([listen1, listen2, play1, play2]);
+  });
 
   testWidgets(
     'restoring open continuous speech with an offline device pauses and shows an error notice',

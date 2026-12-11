@@ -181,8 +181,11 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
       final background = _theme.selectControlColorForSurface(
         AppDialogStyle.backgroundColor(_theme),
       );
-      final fieldLabel = model?.name ??
-          (kind == .synthesis ? l10n.speechNoSynthesis : l10n.speechNoRecognition);
+      final fieldLabel =
+          model?.name ??
+          (kind == .synthesis
+              ? l10n.speechNoSynthesis
+              : l10n.speechNoRecognition);
       return AppTooltip(
         message: tooltip,
         child: Semantics(
@@ -800,13 +803,13 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
               DropdownMenuItem<String?>(
                 value: selectedId,
                 enabled: false,
-                child: Text(
-                  switch (widget.speech.knownHardwareName(selectedId!)) {
-                    final name? when name.isNotEmpty =>
-                      l10n.speechDisconnectedNamedDevice(name),
-                    _ => l10n.speechDisconnectedDevice,
-                  },
-                ),
+                child: Text(switch (widget.speech.knownHardwareName(
+                  selectedId!,
+                )) {
+                  final name? when name.isNotEmpty =>
+                    l10n.speechDisconnectedNamedDevice(name),
+                  _ => l10n.speechDisconnectedDevice,
+                }),
               ),
           ];
           return AppDialog(
@@ -1091,8 +1094,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
       initialIdleTimeoutSeconds: widget.bindings.idleTimeoutSeconds,
       initialSendSilenceSeconds: widget.bindings.sendSilenceSeconds,
       initialMinTriggerLength: widget.bindings.minTriggerLength,
-      initialInterruptStopsGeneration:
-          widget.bindings.interruptStopsGeneration,
+      initialInterruptStopsGeneration: widget.bindings.interruptStopsGeneration,
       initialMicGain: widget.bindings.micGain,
       initialIncludeWakeWordInCommand: widget.bindings.includeWakeWordInCommand,
     );
@@ -1179,273 +1181,285 @@ showSpeechSynthesisSettingsDialog(
   var fallbackReadBody = initialFallbackReadBody;
   final previewOwner = Object();
   return showDialog<
-    ({
-      int voice,
-      bool autoPlay,
-      double gain,
-      double speed,
-      bool fallbackReadBody,
-    })
-  >(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, update) => AppDialog(
-        theme: theme,
-        title: l10n.speechSynthesisSettings,
-        titleFontWeight: FontWeight.w500,
-        constraints: const BoxConstraints(maxWidth: 540),
-        contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
-        content: SizedBox(
-          width: 540,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [
-                SpeechModelInfo(
-                  key: const ValueKey('speech-agent-voice-model-info'),
-                  theme: theme,
-                  model: model,
-                ),
-                MergeSemantics(
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 4,
-                          children: [
-                            Text(
-                              l10n.speechAutoRead,
-                              style: AppDialogStyle.fieldTitleStyle(theme),
-                            ),
-                            Text(
-                              l10n.speechAutoReadDescription,
-                              style: AppDialogStyle.descriptionStyle(theme),
-                            ),
-                          ],
-                        ),
-                      ),
-                      CompactSettingSwitch(
-                        controlKey: const ValueKey('speech-chat-auto-read'),
-                        theme: theme,
-                        surface: AppDialogStyle.backgroundColor(theme),
-                        value: autoPlay,
-                        onChanged: (value) => update(() => autoPlay = value),
-                      ),
-                    ],
-                  ),
-                ),
-                MergeSemantics(
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 4,
-                          children: [
-                            Text(
-                              l10n.speechFallbackReadBody,
-                              style: AppDialogStyle.fieldTitleStyle(theme),
-                            ),
-                            Text(
-                              l10n.speechFallbackReadBodyDescription,
-                              style: AppDialogStyle.descriptionStyle(theme),
-                            ),
-                          ],
-                        ),
-                      ),
-                      CompactSettingSwitch(
-                        controlKey: const ValueKey('speech-fallback-read-body'),
-                        theme: theme,
-                        surface: AppDialogStyle.backgroundColor(theme),
-                        value: fallbackReadBody,
-                        onChanged: (value) =>
-                            update(() => fallbackReadBody = value),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
+        ({
+          int voice,
+          bool autoPlay,
+          double gain,
+          double speed,
+          bool fallbackReadBody,
+        })
+      >(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) => AppDialog(
+            theme: theme,
+            title: l10n.speechSynthesisSettings,
+            titleFontWeight: FontWeight.w500,
+            constraints: const BoxConstraints(maxWidth: 540),
+            contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
+            content: SizedBox(
+              width: 540,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 6,
+                  spacing: 16,
                   children: [
-                    Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 4,
-                            children: [
-                              Text(
-                                l10n.speechSynthesisSpeed,
-                                style: AppDialogStyle.fieldTitleStyle(theme),
-                              ),
-                              Text(
-                                l10n.speechSynthesisSpeedDescription,
-                                style: AppDialogStyle.descriptionStyle(theme),
-                              ),
-                            ],
+                    SpeechModelInfo(
+                      key: const ValueKey('speech-agent-voice-model-info'),
+                      theme: theme,
+                      model: model,
+                    ),
+                    MergeSemantics(
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 4,
+                              children: [
+                                Text(
+                                  l10n.speechAutoRead,
+                                  style: AppDialogStyle.fieldTitleStyle(theme),
+                                ),
+                                Text(
+                                  l10n.speechAutoReadDescription,
+                                  style: AppDialogStyle.descriptionStyle(theme),
+                                ),
+                              ],
+                            ),
                           ),
+                          CompactSettingSwitch(
+                            controlKey: const ValueKey('speech-chat-auto-read'),
+                            theme: theme,
+                            surface: AppDialogStyle.backgroundColor(theme),
+                            value: autoPlay,
+                            onChanged: (value) =>
+                                update(() => autoPlay = value),
+                          ),
+                        ],
+                      ),
+                    ),
+                    MergeSemantics(
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 4,
+                              children: [
+                                Text(
+                                  l10n.speechFallbackReadBody,
+                                  style: AppDialogStyle.fieldTitleStyle(theme),
+                                ),
+                                Text(
+                                  l10n.speechFallbackReadBodyDescription,
+                                  style: AppDialogStyle.descriptionStyle(theme),
+                                ),
+                              ],
+                            ),
+                          ),
+                          CompactSettingSwitch(
+                            controlKey: const ValueKey(
+                              'speech-fallback-read-body',
+                            ),
+                            theme: theme,
+                            surface: AppDialogStyle.backgroundColor(theme),
+                            value: fallbackReadBody,
+                            onChanged: (value) =>
+                                update(() => fallbackReadBody = value),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 6,
+                      children: [
+                        Row(
+                          spacing: 8,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 4,
+                                children: [
+                                  Text(
+                                    l10n.speechSynthesisSpeed,
+                                    style: AppDialogStyle.fieldTitleStyle(
+                                      theme,
+                                    ),
+                                  ),
+                                  Text(
+                                    l10n.speechSynthesisSpeedDescription,
+                                    style: AppDialogStyle.descriptionStyle(
+                                      theme,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '${speed.toStringAsFixed(2)}x',
+                              style: AppDialogStyle.fieldTitleStyle(theme),
+                            ),
+                          ],
                         ),
-                        Text(
-                          '${speed.toStringAsFixed(2)}x',
-                          style: AppDialogStyle.fieldTitleStyle(theme),
+                        AppCapsuleSlider(
+                          key: const ValueKey('speech-synthesis-speed-slider'),
+                          theme: theme,
+                          value: ((speed - 0.5) / 1.5).clamp(0.0, 1.0),
+                          icon: Symbols.speed_rounded,
+                          label: l10n.speechSynthesisSpeed,
+                          semanticFormatter: (normalized) {
+                            final value = clampSpeechSynthesisSpeed(
+                              ((0.5 + normalized * 1.5) * 20).round() / 20,
+                            );
+                            return '${value.toStringAsFixed(2)}x';
+                          },
+                          onChanged: (normalized) => update(
+                            () => speed = clampSpeechSynthesisSpeed(
+                              ((0.5 + normalized * 1.5) * 20).round() / 20,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    AppCapsuleSlider(
-                      key: const ValueKey('speech-synthesis-speed-slider'),
-                      theme: theme,
-                      value: ((speed - 0.5) / 1.5).clamp(0.0, 1.0),
-                      icon: Symbols.speed_rounded,
-                      label: l10n.speechSynthesisSpeed,
-                      semanticFormatter: (normalized) {
-                        final value = clampSpeechSynthesisSpeed(
-                          ((0.5 + normalized * 1.5) * 20).round() / 20,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final scale =
+                            MediaQuery.textScalerOf(context).scale(13) / 13;
+                        final selectWidth = 220 * scale;
+                        const spacing = 8.0;
+                        final previewWidth = speech != null ? 72 * scale : 0.0;
+                        final inline =
+                            constraints.maxWidth >=
+                            selectWidth +
+                                (speech != null ? spacing + previewWidth : 0) +
+                                spacing +
+                                180 * scale;
+                        final select = Semantics(
+                          label: l10n.speechAgentVoiceLabel,
+                          child: SpeechVoiceSelect(
+                            key: const ValueKey('speech-agent-voice'),
+                            theme: theme,
+                            model: model,
+                            voice: voice,
+                            onChanged: (value) {
+                              if (value != null && value != voice) {
+                                speech?.stopPlayback(previewOwner);
+                                update(() => voice = value);
+                              }
+                            },
+                          ),
                         );
-                        return '${value.toStringAsFixed(2)}x';
+                        final preview = speech == null
+                            ? null
+                            : ListenableBuilder(
+                                listenable: speech,
+                                builder: (context, _) {
+                                  final playing = speech.isPlaying(
+                                    previewOwner,
+                                  );
+                                  return AppActionButton.dialog(
+                                    key: const ValueKey(
+                                      'speech-agent-voice-preview',
+                                    ),
+                                    theme: theme,
+                                    label: playing
+                                        ? l10n.speechStopPlayback
+                                        : l10n.speechPreview,
+                                    onPressed: playing
+                                        ? () =>
+                                              speech.stopPlayback(previewOwner)
+                                        : speech.busy || speech.hasCapture
+                                        ? null
+                                        : () => unawaited(() async {
+                                            final error = await speech.play(
+                                              previewOwner,
+                                              speechPreviewTextFor(
+                                                l10n,
+                                                model.format,
+                                              ),
+                                              selection: (
+                                                modelId: model.id,
+                                                voice: voice,
+                                              ),
+                                              gain: gain,
+                                              speed: speed,
+                                            );
+                                            if (error != null &&
+                                                context.mounted) {
+                                              showAppNotice(
+                                                ScaffoldMessenger.of(context),
+                                                speechErrorLabel(l10n, error),
+                                              );
+                                            }
+                                          }()),
+                                  );
+                                },
+                              );
+                        final voiceControls = preview == null
+                            ? select
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: spacing,
+                                children: [
+                                  if (inline)
+                                    SizedBox(width: selectWidth, child: select)
+                                  else
+                                    Expanded(child: select),
+                                  preview,
+                                ],
+                              );
+                        final field = SettingsField(
+                          theme: theme,
+                          title: l10n.speechAgentVoiceLabel,
+                          description: l10n.speechAgentVoiceDescription,
+                          child: inline ? null : voiceControls,
+                        );
+                        return inline
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: spacing,
+                                children: [
+                                  Expanded(child: field),
+                                  voiceControls,
+                                ],
+                              )
+                            : field;
                       },
-                      onChanged: (normalized) => update(
-                        () => speed = clampSpeechSynthesisSpeed(
-                          ((0.5 + normalized * 1.5) * 20).round() / 20,
-                        ),
-                      ),
                     ),
                   ],
                 ),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scale =
-                        MediaQuery.textScalerOf(context).scale(13) / 13;
-                    final selectWidth = 220 * scale;
-                    const spacing = 8.0;
-                    final previewWidth = speech != null ? 72 * scale : 0.0;
-                    final inline =
-                        constraints.maxWidth >=
-                        selectWidth +
-                            (speech != null ? spacing + previewWidth : 0) +
-                            spacing +
-                            180 * scale;
-                    final select = Semantics(
-                      label: l10n.speechAgentVoiceLabel,
-                      child: SpeechVoiceSelect(
-                        key: const ValueKey('speech-agent-voice'),
-                        theme: theme,
-                        model: model,
-                        voice: voice,
-                        onChanged: (value) {
-                          if (value != null && value != voice) {
-                            speech?.stopPlayback(previewOwner);
-                            update(() => voice = value);
-                          }
-                        },
-                      ),
-                    );
-                    final preview = speech == null
-                        ? null
-                        : ListenableBuilder(
-                            listenable: speech,
-                            builder: (context, _) {
-                              final playing = speech.isPlaying(previewOwner);
-                              return AppActionButton.dialog(
-                                key: const ValueKey(
-                                  'speech-agent-voice-preview',
-                                ),
-                                theme: theme,
-                                label: playing
-                                    ? l10n.speechStopPlayback
-                                    : l10n.speechPreview,
-                                onPressed: playing
-                                    ? () => speech.stopPlayback(previewOwner)
-                                    : speech.busy || speech.hasCapture
-                                    ? null
-                                    : () => unawaited(() async {
-                                        final error = await speech.play(
-                                          previewOwner,
-                                          speechPreviewTextFor(
-                                            l10n,
-                                            model.format,
-                                          ),
-                                          selection: (
-                                            modelId: model.id,
-                                            voice: voice,
-                                          ),
-                                          gain: gain,
-                                          speed: speed,
-                                        );
-                                        if (error != null && context.mounted) {
-                                          showAppNotice(
-                                            ScaffoldMessenger.of(context),
-                                            speechErrorLabel(l10n, error),
-                                          );
-                                        }
-                                      }()),
-                              );
-                            },
-                          );
-                    final voiceControls = preview == null
-                        ? select
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: spacing,
-                            children: [
-                              if (inline)
-                                SizedBox(width: selectWidth, child: select)
-                              else
-                                Expanded(child: select),
-                              preview,
-                            ],
-                          );
-                    final field = SettingsField(
-                      theme: theme,
-                      title: l10n.speechAgentVoiceLabel,
-                      description: l10n.speechAgentVoiceDescription,
-                      child: inline ? null : voiceControls,
-                    );
-                    return inline
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: spacing,
-                            children: [
-                              Expanded(child: field),
-                              voiceControls,
-                            ],
-                          )
-                        : field;
-                  },
-                ),
-              ],
+              ),
             ),
+            actions: [
+              AppActionButton.dialog(
+                theme: theme,
+                label: l10n.settingsCancel,
+                onPressed: () => Navigator.pop(context),
+              ),
+              AppActionButton.dialog(
+                key: const ValueKey('speech-agent-save'),
+                theme: theme,
+                label: l10n.speechSave,
+                primary: true,
+                onPressed: () => Navigator.pop(context, (
+                  voice: voice,
+                  autoPlay: autoPlay,
+                  gain: gain,
+                  speed: speed,
+                  fallbackReadBody: fallbackReadBody,
+                )),
+              ),
+            ],
           ),
         ),
-        actions: [
-          AppActionButton.dialog(
-            theme: theme,
-            label: l10n.settingsCancel,
-            onPressed: () => Navigator.pop(context),
-          ),
-          AppActionButton.dialog(
-            key: const ValueKey('speech-agent-save'),
-            theme: theme,
-            label: l10n.speechSave,
-            primary: true,
-            onPressed: () => Navigator.pop(context, (
-              voice: voice,
-              autoPlay: autoPlay,
-              gain: gain,
-              speed: speed,
-              fallbackReadBody: fallbackReadBody,
-            )),
-          ),
-        ],
-      ),
-    ),
-  ).whenComplete(() => speech?.stopPlayback(previewOwner));
+      )
+      .whenComplete(() => speech?.stopPlayback(previewOwner));
 }
 
 Future<
@@ -1474,33 +1488,35 @@ showSpeechRecognitionSettingsDialog(
   bool initialInterruptStopsGeneration = true,
   double initialMicGain = defaultSpeechMicGain,
   bool initialIncludeWakeWordInCommand = true,
-}) => showDialog<
-    ({
-      bool continuous,
-      bool voiceInterrupt,
-      List<String> wakeWords,
-      int idleTimeoutSeconds,
-      double sendSilenceSeconds,
-      int minTriggerLength,
-      bool interruptStopsGeneration,
-      double micGain,
-      bool includeWakeWordInCommand,
-    })>(
-  context: context,
-  builder: (_) => _RecognitionSettingsDialog(
-    theme: theme,
-    model: model,
-    initialContinuous: initialContinuous,
-    initialVoiceInterrupt: initialVoiceInterrupt,
-    initialWakeWords: initialWakeWords,
-    initialIdleTimeoutSeconds: initialIdleTimeoutSeconds,
-    initialSendSilenceSeconds: initialSendSilenceSeconds,
-    initialMinTriggerLength: initialMinTriggerLength,
-    initialInterruptStopsGeneration: initialInterruptStopsGeneration,
-    initialMicGain: initialMicGain,
-    initialIncludeWakeWordInCommand: initialIncludeWakeWordInCommand,
-  ),
-);
+}) =>
+    showDialog<
+      ({
+        bool continuous,
+        bool voiceInterrupt,
+        List<String> wakeWords,
+        int idleTimeoutSeconds,
+        double sendSilenceSeconds,
+        int minTriggerLength,
+        bool interruptStopsGeneration,
+        double micGain,
+        bool includeWakeWordInCommand,
+      })
+    >(
+      context: context,
+      builder: (_) => _RecognitionSettingsDialog(
+        theme: theme,
+        model: model,
+        initialContinuous: initialContinuous,
+        initialVoiceInterrupt: initialVoiceInterrupt,
+        initialWakeWords: initialWakeWords,
+        initialIdleTimeoutSeconds: initialIdleTimeoutSeconds,
+        initialSendSilenceSeconds: initialSendSilenceSeconds,
+        initialMinTriggerLength: initialMinTriggerLength,
+        initialInterruptStopsGeneration: initialInterruptStopsGeneration,
+        initialMicGain: initialMicGain,
+        initialIncludeWakeWordInCommand: initialIncludeWakeWordInCommand,
+      ),
+    );
 
 class _RecognitionSettingsDialog extends StatefulWidget {
   const _RecognitionSettingsDialog({
@@ -1785,27 +1801,40 @@ class _RecognitionSettingsDialogState
                               ],
                             ),
                           ),
-                          IgnorePointer(
-                            ignoring: !_continuous || !_idleTimeoutEnabled,
-                            child: AnimatedOpacity(
-                              opacity: _continuous && _idleTimeoutEnabled
-                                  ? 1
-                                  : 0.65,
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 160),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: SizedBox(
-                                  width: 120,
+                          if (_continuous && _idleTimeoutEnabled)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 12,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    spacing: 4,
+                                    children: [
+                                      Text(
+                                        l10n.speechIdleTimeoutDuration,
+                                        style: AppDialogStyle.fieldTitleStyle(
+                                          theme,
+                                        ),
+                                      ),
+                                      Text(
+                                        l10n.speechIdleTimeoutDurationDescription,
+                                        style: AppDialogStyle.descriptionStyle(
+                                          theme,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 112,
                                   child: SettingControlledTextField(
                                     key: const ValueKey(
                                       'speech-idle-timeout-input',
                                     ),
                                     theme: theme,
                                     controller: _timeoutController,
-                                    enabled:
-                                        _continuous && _idleTimeoutEnabled,
                                     keyboardType: TextInputType.number,
                                     inputFormatters: [
                                       FilteringTextInputFormatter.digitsOnly,
@@ -1828,9 +1857,8 @@ class _RecognitionSettingsDialogState
                                     ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ),
                         ],
                       ),
                       Row(

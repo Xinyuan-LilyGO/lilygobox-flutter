@@ -4,8 +4,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
@@ -94,15 +94,17 @@ void main() {
         findsOneWidget,
       );
       final selector = find.byKey(const ValueKey('ai-approval-model-select'));
+      final follow = find.byKey(const ValueKey('ai-approval-follow-switch'));
+      expect(selector, findsNothing);
+      expect(scope.provider.approvalFollowsChat, isTrue);
+      await tester.tap(follow);
+      await tester.pumpAndSettle();
+      expect(scope.provider.approvalFollowsChat, isFalse);
       final label = find.text('Automatic approval model');
-      expect(
-        tester.getRect(label).right,
-        lessThan(tester.getRect(selector).left),
-      );
-      expect(
-        tester.getCenter(selector).dy,
-        closeTo(tester.getCenter(label).dy, 1),
-      );
+      expect(tester.getRect(selector).left, greaterThanOrEqualTo(tester.getRect(label).right));
+      expect(tester.getCenter(selector).dy, closeTo(tester.getCenter(label).dy, 1));
+      expect(tester.getRect(find.text(l10n.aiAuxiliarySelectRequired)).top,
+          greaterThanOrEqualTo(tester.getRect(selector).bottom));
       Finder selectorLabel(String value) =>
           find.descendant(of: selector, matching: find.text(value));
       expect(selectorLabel(l10n.aiSelectModel), findsOneWidget);
@@ -111,7 +113,7 @@ void main() {
       expect(find.text(l10n.aiNoServices), findsOneWidget);
       final inherit = find.byKey(const ValueKey('ai-model-inherit'));
       expect(inherit, findsNothing);
-      await tester.tap(label);
+      await tester.tap(selector);
       await tester.pumpAndSettle();
 
       final service = (await tester.runAsync(
@@ -124,7 +126,7 @@ void main() {
         ),
       ))!;
       await tester.pumpAndSettle();
-      expect(selectorLabel('chat-model'), findsOneWidget);
+      expect(selectorLabel(l10n.aiSelectModel), findsOneWidget);
       expect(scope.provider.auxiliaryModels.approval, isNull);
       expect(find.text(l10n.aiAddModelService), findsNothing);
       await tester.tap(selector);
@@ -133,7 +135,7 @@ void main() {
       expect(search, findsOneWidget);
       expect(inherit, findsNothing);
       final chatModel = find.byKey(ValueKey('ai-model-$service-chat-model'));
-      expect(tester.widget<MenuItemSurface>(chatModel).isSelected, isTrue);
+      expect(tester.widget<MenuItemSurface>(chatModel).isSelected, isFalse);
       expect(find.text(l10n.aiAddModelService), findsNothing);
       expect(find.text('Fixture'), findsOneWidget);
       await tester.enterText(search, 'review');
@@ -165,7 +167,7 @@ void main() {
       expect(scope.provider.reasoningEffort, isNull);
       expect(scope.provider.permissions.mode, AiApprovalMode.automatic);
 
-      await tester.tap(label);
+      await tester.tap(selector);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ai-model-menu-surface')), findsNothing);
       expect(selector, findsOneWidget);
@@ -189,34 +191,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectorLabel('chat-model'), findsOneWidget);
 
+      await tester.tap(follow);
+      await tester.pumpAndSettle();
+      expect(selector, findsNothing);
+      expect(scope.provider.auxiliaryModels.approval?.model, 'chat-model');
+      await tester.tap(follow);
+      await tester.pumpAndSettle();
+      expect(selectorLabel('chat-model'), findsOneWidget);
       scope.provider.selectApprovalModel(null);
       await tester.pumpAndSettle();
-      final selectedLabel = selectorLabel(
-        'review-gpt-6.1-sol · ${l10n.aiReasoningLow}',
-      );
-      expect(selectedLabel, findsOneWidget);
-      final paragraph = tester.renderObject<RenderParagraph>(selectedLabel);
-      expect(paragraph.didExceedMaxLines, isFalse);
-      expect(
-        tester.getRect(label).right,
-        lessThan(tester.getRect(selector).left),
-      );
-      await tester.tap(selector);
-      await tester.pumpAndSettle();
-      expect(slider, findsOneWidget);
-      expect(scope.provider.auxiliaryModels.approval, isNull);
-      final inheritedTrack = tester.getRect(slider);
-      await tester.tapAt(
-        Offset(inheritedTrack.right - 2, inheritedTrack.center.dy),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        scope.provider.auxiliaryModels.approval?.reasoningEffort,
-        AiReasoningEffort.ultra,
-      );
-      expect(scope.provider.reasoningEffort, AiReasoningEffort.low);
-      await tester.tap(label);
-      await tester.pumpAndSettle();
+      expect(selectorLabel(l10n.aiSelectModel), findsOneWidget);
       final back = find.byKey(const ValueKey('ai-permissions-back'));
       await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();

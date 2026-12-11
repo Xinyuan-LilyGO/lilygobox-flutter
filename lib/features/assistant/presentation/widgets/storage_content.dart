@@ -838,32 +838,21 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         _scopeField(workspaces, forContext: true),
         if (selected != null) ...[
           const SizedBox(height: 16),
+          SettingsField(
+            theme: theme,
+            title: l.agentStorageChatContextTitle,
+            description: l.agentStorageChatContextDescription,
+          ),
+          const SizedBox(height: 16),
           Text(
-            l.agentStorageChatContextTitle,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: theme.textColorPrimary,
-            ),
+            l.agentStorageTokens(selected.assistant.estimatedContextTokens),
+            key: const ValueKey('storage-current-context-tokens'),
+            style: AppDialogStyle.fieldTitleStyle(theme),
           ),
           const SizedBox(height: 4),
           Text(
-            l.agentStorageChatContextDescription,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.4,
-              color: theme.textColorTertiary,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SettingsField(
-            theme: theme,
-            title: l.agentStorageContextUsage,
-            description: l.agentStorageContextUsageHint,
-            trailing: Text(
-              l.agentStorageTokens(selected.assistant.estimatedContextTokens),
-              style: TextStyle(fontSize: 12, color: theme.textColorSecondary),
-            ),
+            l.agentStorageContextUsageHint,
+            style: AppDialogStyle.descriptionStyle(theme),
           ),
           const SizedBox(height: 16),
           Row(
@@ -1001,157 +990,185 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
             ),
           ),
           const SizedBox(height: 16),
-          SettingsField(
-            theme: theme,
-            title: l.agentStorageCompactionModel,
-            description: l.agentStorageCompactionModelHint,
-            trailing: Flexible(
-              child: ListenableBuilder(
-                listenable: selected.assistant,
-                builder: (context, _) {
-                  final assistant = selected.assistant;
-                  return ModelSelector(
-                    key: ValueKey('storage-compaction-model-${selected.id}'),
+          ListenableBuilder(
+            listenable: selected.assistant,
+            builder: (context, _) {
+              final assistant = selected.assistant;
+              return Column(
+                children: [
+                  SettingsField(
                     theme: theme,
-                    assistant: assistant,
-                    auxiliarySelection: assistant.auxiliaryModels.compaction,
-                    fieldSurfaceColor: AppDialogStyle.backgroundColor(theme),
-                    onAuxiliarySelected: assistant.selectCompactionModel,
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l.agentStorageCompactionContextTitle,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: theme.textColorPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l.agentStorageCompactionContextDescription,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.4,
-              color: theme.textColorTertiary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: SettingsField(
-                  theme: theme,
-                  title: l.agentStorageCompactionSize,
-                  description: '',
-                  child: Focus(
-                    onFocusChange: (focused) {
-                      if (!focused &&
-                          _compactionBudget.text !=
-                              _savedCompactionBudget.toString()) {
-                        _saveCompactionBudget(selected);
-                      }
-                    },
-                    child: SettingControlledTextField(
-                      key: const ValueKey('storage-compaction-budget'),
+                    title: l.aiCompactionFollowChat,
+                    description: l.aiAuxiliaryFollowMainHelp,
+                    trailing: _memorySwitch(
+                      key: const ValueKey('storage-compaction-follow-switch'),
+                      label: l.aiAuxiliaryFollowMain,
+                      value: assistant.compactionFollowsChat,
+                      onChanged: (value) => setState(
+                        () => assistant.compactionFollowsChat = value,
+                      ),
+                    ),
+                  ),
+                  if (!assistant.compactionFollowsChat) ...[
+                    const SizedBox(height: 12),
+                    SettingsField(
                       theme: theme,
-                      controller: _compactionBudget,
-                      enabled: !controller.busy,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      suffixIcon: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            'token',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.textColorTertiary,
+                      title: l.agentStorageCompactionModel,
+                      description: assistant.auxiliaryModels.compaction == null
+                          ? l.aiAuxiliarySelectRequired
+                          : l.agentStorageCompactionModelHint,
+                      trailing: Flexible(
+                        child: ModelSelector(
+                          key: ValueKey(
+                            'storage-compaction-model-${selected.id}',
+                          ),
+                          theme: theme,
+                          assistant: assistant,
+                          auxiliarySelection:
+                              assistant.auxiliaryModels.compaction,
+                          auxiliaryFollowsChat: false,
+                          fieldSurfaceColor: AppDialogStyle.backgroundColor(
+                            theme,
+                          ),
+                          onAuxiliarySelected: assistant.selectCompactionModel,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+          if (!selected.assistant.compactionFollowsChat) ...[
+            const SizedBox(height: 16),
+            SettingsField(
+              theme: theme,
+              title: l.agentStorageCompactionContextTitle,
+              description: l.agentStorageCompactionContextDescription,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SettingsField(
+                    theme: theme,
+                    title: l.agentStorageCompactionSize,
+                    description: '',
+                    child: Focus(
+                      onFocusChange: (focused) {
+                        if (!focused &&
+                            _compactionBudget.text !=
+                                _savedCompactionBudget.toString()) {
+                          _saveCompactionBudget(selected);
+                        }
+                      },
+                      child: SettingControlledTextField(
+                        key: const ValueKey('storage-compaction-budget'),
+                        theme: theme,
+                        controller: _compactionBudget,
+                        enabled: !controller.busy,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        suffixIcon: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text(
+                              'token',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.textColorTertiary,
+                              ),
                             ),
                           ),
                         ),
+                        onSubmitted: (_) => _saveCompactionBudget(selected),
                       ),
-                      onSubmitted: (_) => _saveCompactionBudget(selected),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: SettingsField(
-                  theme: theme,
-                  title: l.agentStorageCompactionPercent,
-                  description: '',
-                  child: Focus(
-                    onFocusChange: (focused) {
-                      if (!focused &&
-                          _compactionPercent.text !=
-                              _savedCompactionPercent.toString()) {
-                        _saveCompactionPercent(selected);
-                      }
-                    },
-                    child: SettingControlledTextField(
-                      key: const ValueKey('storage-compaction-percent'),
-                      theme: theme,
-                      controller: _compactionPercent,
-                      enabled: !controller.busy,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      suffixIcon: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            '%',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.textColorTertiary,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SettingsField(
+                    theme: theme,
+                    title: l.agentStorageCompactionPercent,
+                    description: '',
+                    child: Focus(
+                      onFocusChange: (focused) {
+                        if (!focused &&
+                            _compactionPercent.text !=
+                                _savedCompactionPercent.toString()) {
+                          _saveCompactionPercent(selected);
+                        }
+                      },
+                      child: SettingControlledTextField(
+                        key: const ValueKey('storage-compaction-percent'),
+                        theme: theme,
+                        controller: _compactionPercent,
+                        enabled: !controller.busy,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        suffixIcon: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text(
+                              '%',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.textColorTertiary,
+                              ),
                             ),
                           ),
                         ),
+                        onSubmitted: (_) => _saveCompactionPercent(selected),
                       ),
-                      onSubmitted: (_) => _saveCompactionPercent(selected),
                     ),
                   ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l.agentStorageCompactionRequestBudget(
+                selected.assistant.compactionModelRequestBudget,
+              ),
+              style: TextStyle(fontSize: 12, color: theme.textColorSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l.agentStorageCompactionRequestBudgetHint,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.4,
+                color: theme.textColorTertiary,
+              ),
+            ),
+            if (_invalidCompactionBudget) ...[
+              const SizedBox(height: 4),
+              Text(
+                l.agentStorageContextInvalid,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.materialColors.error,
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l.agentStorageCompactionRequestBudget(
-              selected.assistant.compactionModelRequestBudget,
-            ),
-            style: TextStyle(fontSize: 12, color: theme.textColorSecondary),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l.agentStorageCompactionRequestBudgetHint,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.4,
-              color: theme.textColorTertiary,
-            ),
-          ),
-          if (_invalidCompactionBudget) ...[
-            const SizedBox(height: 4),
-            Text(
-              l.agentStorageContextInvalid,
-              style: TextStyle(fontSize: 11, color: theme.materialColors.error),
-            ),
-          ],
-          if (_invalidCompactionPercent) ...[
-            const SizedBox(height: 4),
-            Text(
-              l.agentStorageContextPercentInvalid,
-              style: TextStyle(fontSize: 11, color: theme.materialColors.error),
-            ),
+            if (_invalidCompactionPercent) ...[
+              const SizedBox(height: 4),
+              Text(
+                l.agentStorageContextPercentInvalid,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.materialColors.error,
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
           Divider(height: 1, color: theme.dividerColor),
@@ -1599,7 +1616,9 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     final hasWorkflow = workspaces.sessions.isNotEmpty;
     if (widget._manager case final manager?) {
       return AppDialog(
-        constraints: const BoxConstraints(maxWidth: 440),
+        constraints: BoxConstraints(
+          maxWidth: manager == _StorageManager.backup ? 440 : 540,
+        ),
         theme: theme,
         title: switch (manager) {
           _StorageManager.memory => l.agentStorageMemories,
@@ -1608,13 +1627,16 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         },
         contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
         content: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: (MediaQuery.sizeOf(context).height *
-                    (manager == _StorageManager.context ? .72 : .65))
-                .clamp(160.0, manager == _StorageManager.context ? 720.0 : 640.0),
-          ),
+          constraints: manager == _StorageManager.backup
+              ? BoxConstraints(
+                  maxHeight: (MediaQuery.sizeOf(context).height * .65).clamp(
+                    160.0,
+                    640.0,
+                  ),
+                )
+              : const BoxConstraints(),
           child: SizedBox(
-            width: 440,
+            width: manager == _StorageManager.backup ? 440 : 540,
             child: SingleChildScrollView(
               key: const ValueKey('storage-manager-scroll'),
               padding: manager == _StorageManager.memory
@@ -1669,31 +1691,60 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            SettingsField(
-                              theme: theme,
-                              title: l.agentStorageMemoryModel,
-                              description: l.agentStorageMemoryModelHint,
-                              trailing: Flexible(
-                                child: ListenableBuilder(
-                                  listenable: selected.assistant,
-                                  builder: (context, _) {
-                                    final assistant = selected.assistant;
-                                    return ModelSelector(
-                                      key: ValueKey(
-                                        'storage-memory-model-${selected.id}',
-                                      ),
+                            ListenableBuilder(
+                              listenable: selected.assistant,
+                              builder: (context, _) {
+                                final assistant = selected.assistant;
+                                return Column(
+                                  children: [
+                                    SettingsField(
                                       theme: theme,
-                                      assistant: assistant,
-                                      auxiliarySelection:
-                                          assistant.auxiliaryModels.memory,
-                                      fieldSurfaceColor:
-                                          AppDialogStyle.backgroundColor(theme),
-                                      onAuxiliarySelected:
-                                          assistant.selectMemoryModel,
-                                    );
-                                  },
-                                ),
-                              ),
+                                      title: l.aiMemoryFollowChat,
+                                      description: l.aiAuxiliaryFollowMainHelp,
+                                      trailing: _memorySwitch(
+                                        key: const ValueKey(
+                                          'storage-memory-follow-switch',
+                                        ),
+                                        label: l.aiAuxiliaryFollowMain,
+                                        value: assistant.memoryFollowsChat,
+                                        onChanged: (value) =>
+                                            assistant.memoryFollowsChat = value,
+                                      ),
+                                    ),
+                                    if (!assistant.memoryFollowsChat) ...[
+                                      const SizedBox(height: 12),
+                                      SettingsField(
+                                        theme: theme,
+                                        title: l.agentStorageMemoryModel,
+                                        description:
+                                            assistant.auxiliaryModels.memory ==
+                                                null
+                                            ? l.aiAuxiliarySelectRequired
+                                            : l.agentStorageMemoryModelHint,
+                                        trailing: Flexible(
+                                          child: ModelSelector(
+                                            key: ValueKey(
+                                              'storage-memory-model-${selected.id}',
+                                            ),
+                                            theme: theme,
+                                            assistant: assistant,
+                                            auxiliarySelection: assistant
+                                                .auxiliaryModels
+                                                .memory,
+                                            auxiliaryFollowsChat: false,
+                                            fieldSurfaceColor:
+                                                AppDialogStyle.backgroundColor(
+                                                  theme,
+                                                ),
+                                            onAuxiliarySelected:
+                                                assistant.selectMemoryModel,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
                             ),
                           ],
                           const SizedBox(height: 16),

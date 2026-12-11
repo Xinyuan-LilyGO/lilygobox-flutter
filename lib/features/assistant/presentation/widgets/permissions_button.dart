@@ -27,7 +27,6 @@ import '../../../../core/widgets/settings/compact_switch.dart';
 import '../../../../core/widgets/settings/select.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../../generated/l10n/app_localizations.dart';
-import '../../../settings/presentation/widgets/content_layout.dart';
 import '../../domain/permissions.dart';
 import '../../state/provider.dart';
 import 'model_selector.dart';
@@ -530,14 +529,14 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     final theme = widget.theme;
     return Padding(
       padding: EdgeInsets.only(top: top),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MergeSemantics(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
+      child: MergeSemantics(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
                     title,
                     style: AppDialogStyle.fieldTitleStyle(theme).copyWith(
                       color: warning
@@ -545,31 +544,31 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                           : theme.textColorSecondary,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                CompactSettingSwitch(
-                  controlKey: ValueKey(key),
-                  theme: theme,
-                  surface: theme.popupSurfaceColor,
-                  activeTrackColor: activeTrackColor,
-                  value: value,
-                  onChanged: onChanged,
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.4,
+                      color: warning
+                          ? theme.permissionWarningColor
+                          : theme.textColorTertiary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.4,
-              color: warning
-                  ? theme.permissionWarningColor
-                  : theme.textColorTertiary,
+            const SizedBox(width: 8),
+            CompactSettingSwitch(
+              controlKey: ValueKey(key),
+              theme: theme,
+              surface: theme.popupSurfaceColor,
+              activeTrackColor: activeTrackColor,
+              value: value,
+              onChanged: onChanged,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -779,30 +778,53 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                 ),
                               ] else if (_page ==
                                   _PermissionsPage.automatic) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 16),
-                                  child: SettingsField(
-                                    theme: theme,
-                                    title: l10n.aiPermissionApprovalModel,
-                                    description:
-                                        l10n.aiPermissionApprovalModelHelp,
-                                    trailing: Flexible(
-                                      flex: 2,
-                                      child: ModelSelector(
-                                        key: const ValueKey(
-                                          'ai-approval-model-select',
-                                        ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      Expanded(child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(l10n.aiAuxiliaryFollowMain,
+                                            style: AppDialogStyle.fieldTitleStyle(theme)),
+                                          const SizedBox(height: 4),
+                                          Text(l10n.aiAuxiliaryFollowMainHelp,
+                                            style: AppDialogStyle.descriptionStyle(theme)),
+                                        ],
+                                      )),
+                                      const SizedBox(width: 8),
+                                      CompactSettingSwitch(
+                                        controlKey: const ValueKey('ai-approval-follow-switch'),
                                         theme: theme,
-                                        assistant: widget.assistant,
-                                        auxiliarySelection: approvalModel,
-                                        fieldSurfaceColor:
-                                            theme.popupSurfaceColor,
-                                        onAuxiliarySelected: widget
-                                            .assistant
-                                            .selectApprovalModel,
+                                        surface: theme.popupSurfaceColor,
+                                        value: widget.assistant.approvalFollowsChat,
+                                        onChanged: (value) => widget.assistant.approvalFollowsChat = value,
                                       ),
-                                    ),
-                                  ),
+                                    ]),
+                                    if (!widget.assistant.approvalFollowsChat) ...[
+                                      const SizedBox(height: 16),
+                                      Row(children: [
+                                        Expanded(child: Text(l10n.aiPermissionApprovalModel,
+                                          style: AppDialogStyle.fieldTitleStyle(theme))),
+                                        const SizedBox(width: 8),
+                                        Flexible(flex: 2, child: Align(
+                                          alignment: AlignmentDirectional.centerEnd,
+                                          child: ModelSelector(
+                                            key: const ValueKey('ai-approval-model-select'),
+                                            theme: theme,
+                                            assistant: widget.assistant,
+                                            auxiliarySelection: approvalModel,
+                                            auxiliaryFollowsChat: false,
+                                            fieldSurfaceColor: theme.popupSurfaceColor,
+                                            onAuxiliarySelected: widget.assistant.selectApprovalModel,
+                                          ),
+                                        )),
+                                      ]),
+                                      const SizedBox(height: 4),
+                                      Text(approvalModel == null ? l10n.aiAuxiliarySelectRequired : l10n.aiPermissionApprovalModelHelp,
+                                        style: AppDialogStyle.descriptionStyle(theme)),
+                                    ],
+                                  ],
                                 ),
                               ] else if (!permissions.allowAllPermissions) ...[
                                 for (final category

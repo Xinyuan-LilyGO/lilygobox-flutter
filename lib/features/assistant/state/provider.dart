@@ -76,6 +76,9 @@ class AiConversationFork {
     this.compactionModelContextWindowTokens,
     this.compactionModelContextPercent,
     this.auxiliaryModels,
+    this.approvalFollowsChat,
+    this.compactionFollowsChat,
+    this.memoryFollowsChat,
     this._roleplaySnapshot,
   );
   final String summary;
@@ -86,6 +89,9 @@ class AiConversationFork {
   final int compactionModelContextWindowTokens;
   final int compactionModelContextPercent;
   final AiAuxiliaryModels auxiliaryModels;
+  final bool approvalFollowsChat;
+  final bool compactionFollowsChat;
+  final bool memoryFollowsChat;
   final List<AiMessage> _messages;
   final List<Map<String, Object?>> _history;
   final Map<String, Object?>? _roleplaySnapshot;
@@ -214,6 +220,9 @@ class AiAssistantProvider extends ChangeNotifier {
       _workspaceSpeed = parent.processingSpeed {
     _permissions = parent.permissions;
     _auxiliaryModels = parent.auxiliaryModels;
+    _approvalFollowsChat = parent.approvalFollowsChat;
+    _compactionFollowsChat = parent.compactionFollowsChat;
+    _memoryFollowsChat = parent.memoryFollowsChat;
     _workspaceSelectionUnavailable = parent._workspaceSelectionUnavailable;
     _unavailableServiceId = parent._unavailableServiceId;
     _unavailableModel = parent._unavailableModel;
@@ -532,6 +541,9 @@ class AiAssistantProvider extends ChangeNotifier {
       compactionModelContextWindowTokens,
       compactionModelContextPercent,
       auxiliaryModels,
+      approvalFollowsChat,
+      compactionFollowsChat,
+      memoryFollowsChat,
       _snapshotRoleplay(),
     );
   }
@@ -552,6 +564,9 @@ class AiAssistantProvider extends ChangeNotifier {
     contextBudgetTokens = fork.contextBudgetTokens;
     contextCompactionPercent = fork.contextCompactionPercent;
     auxiliaryModels = fork.auxiliaryModels;
+    approvalFollowsChat = fork.approvalFollowsChat;
+    compactionFollowsChat = fork.compactionFollowsChat;
+    memoryFollowsChat = fork.memoryFollowsChat;
     compactionModelContextWindowTokens =
         fork.compactionModelContextWindowTokens;
     compactionModelContextPercent = fork.compactionModelContextPercent;
@@ -637,10 +652,40 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   int get compactionModelRequestBudget {
-    final window = compactionModelContextWindowTokens;
-    final percent = compactionModelContextPercent;
+    final window = compactionFollowsChat
+        ? contextBudgetTokens
+        : compactionModelContextWindowTokens;
+    final percent = compactionFollowsChat
+        ? contextCompactionPercent
+        : compactionModelContextPercent;
     final budget = (window ~/ 100) * percent + (window % 100) * percent ~/ 100;
     return math.max(1, budget);
+  }
+
+  bool _approvalFollowsChat = true;
+  bool get approvalFollowsChat => _approvalFollowsChat;
+  set approvalFollowsChat(bool value) {
+    if (_approvalFollowsChat == value) return;
+    _approvalFollowsChat = value;
+    _cancelApprovalReview();
+    _notify();
+  }
+
+  bool _compactionFollowsChat = true;
+  bool get compactionFollowsChat => _compactionFollowsChat;
+  set compactionFollowsChat(bool value) {
+    if (_compactionFollowsChat == value) return;
+    _compactionFollowsChat = value;
+    _notify();
+  }
+
+  bool _memoryFollowsChat = true;
+  bool get memoryFollowsChat => _memoryFollowsChat;
+  set memoryFollowsChat(bool value) {
+    if (_memoryFollowsChat == value) return;
+    _memoryFollowsChat = value;
+    _cancelMemoryConsolidation();
+    _notify();
   }
 
   AiAuxiliaryModels _auxiliaryModels = (
@@ -652,6 +697,7 @@ class AiAssistantProvider extends ChangeNotifier {
   set auxiliaryModels(AiAuxiliaryModels value) {
     if (_auxiliaryModels == value) return;
     if (_auxiliaryModels.approval != value.approval) _cancelApprovalReview();
+    if (_auxiliaryModels.memory != value.memory) _cancelMemoryConsolidation();
     _auxiliaryModels = value;
     _notify();
   }
@@ -840,12 +886,15 @@ class AiAssistantProvider extends ChangeNotifier {
     'contextCompactionPercent': contextCompactionPercent,
     'compactionModelContextWindowTokens': compactionModelContextWindowTokens,
     'compactionModelContextPercent': compactionModelContextPercent,
+    'approvalFollowsChat': approvalFollowsChat,
+    'compactionFollowsChat': compactionFollowsChat,
+    'memoryFollowsChat': memoryFollowsChat,
     if (auxiliaryModels.approval case final model?)
-      'approvalModel': _writeModelSelection(model),
+      'independentApprovalModel': _writeModelSelection(model),
     if (auxiliaryModels.compaction case final model?)
-      'compactionModel': _writeModelSelection(model),
+      'independentCompactionModel': _writeModelSelection(model),
     if (auxiliaryModels.memory case final model?)
-      'memoryModel': _writeModelSelection(model),
+      'independentMemoryModel': _writeModelSelection(model),
     'roleplay': ?_snapshotRoleplay(),
     if (_speechBindings.voice case (:final modelId, :final voice))
       'speechVoice': {'modelId': modelId, 'voice': voice},
@@ -944,10 +993,13 @@ class AiAssistantProvider extends ChangeNotifier {
         savedPercent is int && savedPercent >= 1 && savedPercent <= 100
         ? savedPercent
         : defaultContextCompactionPercent;
+    approvalFollowsChat = snapshot['approvalFollowsChat'] != false;
+    compactionFollowsChat = snapshot['compactionFollowsChat'] != false;
+    memoryFollowsChat = snapshot['memoryFollowsChat'] != false;
     auxiliaryModels = (
-      approval: _readModelSelection(snapshot['approvalModel']),
-      compaction: _readModelSelection(snapshot['compactionModel']),
-      memory: _readModelSelection(snapshot['memoryModel']),
+      approval: _readModelSelection(snapshot['independentApprovalModel']),
+      compaction: _readModelSelection(snapshot['independentCompactionModel']),
+      memory: _readModelSelection(snapshot['independentMemoryModel']),
     );
     final savedCompactionWindow =
         snapshot['compactionModelContextWindowTokens'];
@@ -1098,8 +1150,21 @@ class AiAssistantProvider extends ChangeNotifier {
         _error != null) {
       return;
     }
-    final request = _auxiliaryRequest(auxiliaryModels.memory);
-    if (request == null) return;
+    final request = _auxiliaryRequest(
+      auxiliaryModels.memory,
+      follow: memoryFollowsChat,
+    );
+    if (request == null) {
+      _memoryEvent(
+        'consolidate_memory',
+        {},
+        jsonEncode({'error_code': 'memory_model_unavailable'}),
+        succeeded: false,
+        messageId: targetMessage,
+        operationId: _newId(),
+      );
+      return;
+    }
     final (:configuration, :apiKey) = request;
     final start = _messages.lastIndexWhere((m) => m.role == 'user');
     if (start < 0) return;
@@ -1360,7 +1425,11 @@ class AiAssistantProvider extends ChangeNotifier {
     if (_disposed || _pendingSteerOrStop) {
       return Future.value(AiContextCompactionOutcome.cancelled);
     }
-    if (_auxiliaryRequest(auxiliaryModels.compaction) == null) {
+    if (_auxiliaryRequest(
+          auxiliaryModels.compaction,
+          follow: compactionFollowsChat,
+        ) ==
+        null) {
       return Future.value(AiContextCompactionOutcome.unavailableModel);
     }
     final pending = _pendingManualCompaction ??=
@@ -1399,9 +1468,11 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   ({AiServiceConfiguration configuration, String apiKey})? _auxiliaryRequest(
-    AiModelSelection? selection,
-  ) {
-    if (selection != null) {
+    AiModelSelection? selection, {
+    required bool follow,
+  }) {
+    if (!follow && selection == null) return null;
+    if (!follow && selection != null) {
       final service = _repository.find(selection.serviceId);
       final key = _repository.keyFor(selection.serviceId);
       if (service == null ||
@@ -1438,7 +1509,7 @@ class AiAssistantProvider extends ChangeNotifier {
       return Future.value(AiContextCompactionOutcome.insufficientHistory);
     }
     final selection = auxiliaryModels.compaction;
-    final request = _auxiliaryRequest(selection);
+    final request = _auxiliaryRequest(selection, follow: compactionFollowsChat);
     if (request == null) {
       return Future.value(AiContextCompactionOutcome.unavailableModel);
     }
@@ -2178,8 +2249,11 @@ class AiAssistantProvider extends ChangeNotifier {
       );
     }
     final chatConfiguration = _activeConfiguration ?? configuration;
-    final model = selection?.model ?? chatConfiguration.model;
-    final effort = selection == null
+    final followsChat = approvalFollowsChat;
+    final model = followsChat
+        ? chatConfiguration.model
+        : (selection?.model ?? '');
+    final effort = followsChat || selection == null
         ? chatConfiguration.effectiveReasoningEffort
         : AiReasoningCapabilities.forModel(model)
               .supportedEffort(auxiliaryModelEffort(selection));
@@ -2195,7 +2269,8 @@ class AiAssistantProvider extends ChangeNotifier {
             _disposed ||
             !authorizationIsCurrent() ||
             _permissions.mode != AiApprovalMode.automatic ||
-            selection != auxiliaryModels.approval)) {
+            selection != auxiliaryModels.approval ||
+            followsChat != approvalFollowsChat)) {
       failure = const _AutomaticApprovalFailure.cancelled();
     }
     _appendStatusEvent(
@@ -2304,7 +2379,7 @@ class AiAssistantProvider extends ChangeNotifier {
         'review_evidence_too_large',
       );
     }
-    final request = _auxiliaryRequest(selection);
+    final request = _auxiliaryRequest(selection, follow: approvalFollowsChat);
     if (request == null) {
       return const _AutomaticApprovalFailure.failed('review_model_unavailable');
     }
@@ -2623,6 +2698,21 @@ class AiAssistantProvider extends ChangeNotifier {
   bool hasServiceKey(String? id) =>
       _repository.find(id) != null &&
       _repository.keyFor(id)?.isNotEmpty == true;
+
+  bool isModelSelectionAvailable(String? serviceId, String? model) {
+    if (serviceId == null || model == null || model.isEmpty) return false;
+    final service = _repository.find(serviceId);
+    return service != null && service.models.contains(model) && hasServiceKey(serviceId);
+  }
+
+  bool get creationModelsAvailable {
+    if (!isModelSelectionAvailable(selectedService?.id, selectedModel)) return false;
+    bool valid(bool follows, AiModelSelection? selection) =>
+        follows || (selection != null && isModelSelectionAvailable(selection.serviceId, selection.model));
+    return valid(approvalFollowsChat, auxiliaryModels.approval) &&
+        valid(memoryFollowsChat, auxiliaryModels.memory) &&
+        valid(compactionFollowsChat, auxiliaryModels.compaction);
+  }
   bool get busy => _busy;
   bool get stopRequested => _stopRequested;
   bool get canContinue => !_busy && canSendMessage && _stoppedMessageId != null;
@@ -2960,6 +3050,7 @@ class AiAssistantProvider extends ChangeNotifier {
     String? sourceAgentKind,
     AiDelegatedApproval? delegatedApproval,
     bool steer = false,
+    bool resumePaused = false,
   }) async {
     if (!_busy && workspaceTurnAllowed?.call() == false) {
       _error = const AiConfigurationException(AiProblem.busy);
@@ -2997,7 +3088,9 @@ class AiAssistantProvider extends ChangeNotifier {
       return;
     }
     _error = null;
-    if (sourceAgentId == null) _manuallyPaused = false;
+    if (sourceAgentId == null || (resumePaused && !_busy)) {
+      _manuallyPaused = false;
+    }
     if (sourceAgentId != null && steer && _manuallyPaused) {
       throw StateError('User-paused agent requires explicit user resumption');
     }
@@ -3968,6 +4061,7 @@ class AiAssistantProvider extends ChangeNotifier {
           final checkedPermissions = _permissions;
           final automatic = checkedPermissions.mode == AiApprovalMode.automatic;
           final reviewSelection = auxiliaryModels.approval;
+          final reviewFollowsChat = approvalFollowsChat;
           final reviewInput = automatic ? _approvalInput : null;
           final delegation = reviewInput == null
               ? null
@@ -4200,6 +4294,7 @@ class AiAssistantProvider extends ChangeNotifier {
                     (automatic &&
                         (_permissions.mode != AiApprovalMode.automatic ||
                             auxiliaryModels.approval != reviewSelection ||
+                            approvalFollowsChat != reviewFollowsChat ||
                             !authorizationIsCurrent())),
               ),
             );
@@ -4723,6 +4818,7 @@ class AiAssistantProvider extends ChangeNotifier {
     required String content,
     AiDelegatedApproval? delegatedApproval,
     bool steer = false,
+    bool resumePaused = false,
   }) => sendMessage(
     content,
     sourceAgentId: sourceId,
@@ -4730,6 +4826,7 @@ class AiAssistantProvider extends ChangeNotifier {
     sourceAgentKind: sourceKind,
     delegatedApproval: delegatedApproval,
     steer: steer,
+    resumePaused: resumePaused,
   );
 
   Object _messageContent(String text, List<AiImageAttachment> attachments) {

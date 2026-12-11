@@ -249,7 +249,7 @@ void main() {
             await tester.pumpAndSettle();
             final master = find.byKey(const ValueKey('ai-permission-all'));
             expect(tester.widget<Switch>(master).activeTrackColor,
-                theme.themeData.permissionWarningColor);
+                theme.themeData.basePrimary);
             final otherControls = [
               for (final key in [
                 'execution',

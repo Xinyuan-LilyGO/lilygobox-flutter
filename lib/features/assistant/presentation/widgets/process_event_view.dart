@@ -1122,6 +1122,9 @@ String? _operationSummary(BuildContext context, AiProcessingStep action) {
   if (action.name == 'consolidate_memory') {
     try {
       final counts = jsonDecode(action.output);
+      if (counts is Map && counts['error_code'] == 'memory_model_unavailable') {
+        return l10n.aiAuxiliaryMemoryUnavailable;
+      }
       if (counts is Map &&
           counts['saved'] is int &&
           counts['duplicates'] is int) {

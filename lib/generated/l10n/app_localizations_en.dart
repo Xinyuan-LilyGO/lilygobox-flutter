@@ -14,6 +14,29 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get aiCompactionFollowChat =>
+      'Compaction model follows the current chat model';
+
+  @override
+  String get aiMemoryFollowChat =>
+      'Memory organization model follows the current chat model';
+
+  @override
+  String get aiAuxiliaryMemoryUnavailable =>
+      'The memory model is unavailable. Check its service or select a model again.';
+
+  @override
+  String get aiAuxiliaryFollowMain => 'Follow current chat model';
+
+  @override
+  String get aiAuxiliaryFollowMainHelp =>
+      'Use the current chat model and its reasoning effort when enabled.';
+
+  @override
+  String get aiAuxiliarySelectRequired =>
+      'Select a separate model before using this feature.';
+
+  @override
   String aiCompactionBatchEstimated(int current, int total) {
     return 'Compaction progress ($current/$total)';
   }
@@ -3915,8 +3938,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'Packages contain the selected conversations, context or long-term memory text, but no API keys. Keep them private.';
 
   @override
+  String aiServiceRequiredLabel(String label) {
+    return '$label (required)';
+  }
+
+  @override
+  String get aiServiceNameRequired => 'Enter a service name.';
+
+  @override
+  String get aiServiceAddressRequired => 'Enter an API address.';
+
+  @override
+  String get aiServiceAddressInvalidHint =>
+      'Enter a valid HTTP or HTTPS address, such as https://api.example.com/v1, without credentials, query parameters, or a fragment.';
+
+  @override
+  String get aiServiceKeyRequiredHint =>
+      'Enter an API key. A new key is required when changing the provider or address origin.';
+
+  @override
+  String get aiServiceModelsRequiredHint => 'Enter at least one model ID.';
+
+  @override
+  String get aiTopologyModelsRequired =>
+      'Select an execution model and an available model for each auxiliary feature that does not follow it.';
+
+  @override
   String agentStorageTokens(int count) {
-    return '$count tokens (estimated)';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Current context usage: about $countString tokens';
   }
 
   @override
@@ -4639,10 +4692,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatically pause listening (or return to standby with wake words) after silence.';
 
   @override
+  String get speechIdleTimeoutDuration => 'Idle timeout duration';
+
+  @override
+  String get speechIdleTimeoutDurationDescription =>
+      'Automatically pause after this period of silence.';
+
+  @override
   String get speechIdleTimeoutUnit => 'sec';
 
   @override
-  String get speechSendSilence => 'Auto-send pause (seconds)';
+  String get speechSendSilence => 'Auto-send pause';
 
   @override
   String get speechSendSilenceDescription =>

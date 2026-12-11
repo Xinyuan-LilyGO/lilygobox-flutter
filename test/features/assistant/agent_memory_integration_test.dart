@@ -1323,6 +1323,7 @@ void main() {
         model: 'gpt-6.1-sol',
         reasoningEffort: AiReasoningEffort.high,
       ));
+      assistant.compactionFollowsChat = false;
       assistant.selectCompactionModel((
         serviceId: compactionService,
         model: 'summary-gpt-6.1-sol',
@@ -1360,6 +1361,7 @@ void main() {
   test('missing dedicated compaction model does not send history to another provider', () async {
     final assistant = (await create('Missing dedicated compaction')).assistant;
     assistant.restoreWorkspaceConversation(compactionSnapshot());
+    assistant.compactionFollowsChat = false;
     assistant.selectCompactionModel((
       serviceId: 'removed',
       model: 'summarizer',
@@ -1482,12 +1484,12 @@ void main() {
       final workflow = package['workflow'] as Map;
       final record = (workflow['sessions'] as List).single as Map;
       final conversation = record['conversation'] as Map;
-      expect(conversation['approvalModel'], {
+      expect(conversation['independentApprovalModel'], {
         'serviceId': auxiliaryService,
         'model': approval.model,
         'effort': approval.reasoningEffort.name,
       });
-      expect(conversation['compactionModel'], {
+      expect(conversation['independentCompactionModel'], {
         'serviceId': auxiliaryService,
         'model': compaction.model,
         'effort': compaction.reasoningEffort.name,
@@ -1633,6 +1635,8 @@ void main() {
         {'role': 'user', 'content': 'CURRENT_REQUEST'},
       ],
     });
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null));
+    assistant.compactionFollowsChat = false;
     assistant.compactionModelContextWindowTokens = 8192;
     assistant.compactionModelContextPercent = 80;
     final first = assistant.compactContext();
@@ -1719,6 +1723,7 @@ void main() {
       reasoningEffort: AiReasoningEffort.low,
     );
     assistant.selectCompactionModel(selection);
+    assistant.compactionFollowsChat = false;
     assistant.compactionModelContextWindowTokens = 128000;
     assistant.compactionModelContextPercent = 75;
     expect(assistant.compactionModelRequestBudget, 96000);
@@ -1785,6 +1790,7 @@ void main() {
         model: 'gpt-6.1-sol',
         reasoningEffort: null,
       ));
+      assistant.compactionFollowsChat = false;
       assistant.compactionModelContextWindowTokens = window;
       requests.clear();
       expect(
@@ -1855,6 +1861,8 @@ void main() {
   test('failed pre-request summary does not send the reply request', () async {
     final assistant = (await create('Single attempt')).assistant;
     assistant.restoreWorkspaceConversation(compactionSnapshot(count: 16));
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null));
+    assistant.compactionFollowsChat = false;
     assistant.contextBudgetTokens = 100;
     assistant.useMemory = false;
     summary = '';
@@ -1926,6 +1934,7 @@ void main() {
           models: ['deepseek-flash'],
           apiKey: 'summary-key',
         );
+        assistant.compactionFollowsChat = false;
         assistant.selectCompactionModel((
           serviceId: summaryService,
           model: 'deepseek-flash',
@@ -2029,6 +2038,7 @@ void main() {
         models: ['summary-gpt-5.4'],
         apiKey: 'summary-key',
       );
+      assistant.compactionFollowsChat = false;
       assistant.selectCompactionModel((
         serviceId: compactionService,
         model: 'summary-gpt-5.4',
@@ -2082,6 +2092,8 @@ void main() {
     final assistant = (await create('Stopped pre-request compaction'))
         .assistant;
     assistant.restoreWorkspaceConversation(compactionSnapshot(count: 16));
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null));
+    assistant.compactionFollowsChat = false;
     assistant.contextBudgetTokens = 100;
     assistant.useMemory = false;
     summaryGate = Completer<void>();
@@ -2513,6 +2525,19 @@ void main() {
     );
   });
 
+  test('unselected independent memory model emits a failure without using chat model', () async {
+    final agent = await create('Memory model missing');
+    agent.assistant.memoryFollowsChat = false;
+    await agent.assistant.sendMessage('Remember a preference');
+    await agent.assistant.pendingMemoryConsolidation;
+    expect(consolidationRequests(), isEmpty);
+    final action = agent.assistant.messages.last.processEvents
+        .where((event) => event.action?.name == 'consolidate_memory')
+        .single.action!;
+    expect(action.succeeded, isFalse);
+    expect(action.output, contains('memory_model_unavailable'));
+  });
+
   test('custom memory model runs non-blocking in background and is inherited by child agents', () async {
     final memoryService = await scope.provider.saveService(
       name: 'Memory service',
@@ -2527,6 +2552,7 @@ void main() {
       reasoningEffort: AiReasoningEffort.low,
     );
     final agent = await create('Background memory agent');
+    agent.assistant.memoryFollowsChat = false;
     agent.assistant.selectMemoryModel(memorySelection);
     consolidation = '{"memories":["Prefers concise summaries"]}';
     consolidationGate = Completer<void>();

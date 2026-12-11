@@ -35,6 +35,7 @@ class ModelSelector extends StatefulWidget {
     this.selectedModel,
     this.onSelected,
     this.auxiliarySelection,
+    this.auxiliaryFollowsChat = true,
     this.onAuxiliarySelected,
     this.fieldSurfaceColor,
     this.wrapLabel = false,
@@ -48,6 +49,7 @@ class ModelSelector extends StatefulWidget {
   final String? selectedModel;
   final void Function(String serviceId, String model)? onSelected;
   final AiModelSelection? auxiliarySelection;
+  final bool auxiliaryFollowsChat;
   final ValueChanged<AiModelSelection>? onAuxiliarySelected;
   final Color? fieldSurfaceColor;
   final bool wrapLabel;
@@ -91,7 +93,8 @@ class _ModelSelectorState extends State<ModelSelector> {
 
   bool get _auxiliary => widget.onAuxiliarySelected != null;
   bool get _external => _auxiliary || widget.onSelected != null;
-  bool get _followsChatModel => _auxiliary && widget.auxiliarySelection == null;
+  bool get _followsChatModel =>
+      _auxiliary && widget.auxiliarySelection == null && widget.auxiliaryFollowsChat;
   String? get _selectedServiceId => _auxiliary && !_followsChatModel
       ? widget.auxiliarySelection?.serviceId
       : widget.onSelected != null

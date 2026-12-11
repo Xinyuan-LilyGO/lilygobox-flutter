@@ -1,4 +1,10 @@
 {
+  "aiCompactionFollowChat": "Compaction model follows the current chat model",
+  "aiMemoryFollowChat": "Memory organization model follows the current chat model",
+  "aiAuxiliaryMemoryUnavailable": "The memory model is unavailable. Check its service or select a model again.",
+  "aiAuxiliaryFollowMain": "Follow current chat model",
+  "aiAuxiliaryFollowMainHelp": "Use the current chat model and its reasoning effort when enabled.",
+  "aiAuxiliarySelectRequired": "Select a separate model before using this feature.",
   "aiCompactionBatchEstimated": "Compaction progress ({current}/{total})",
   "@aiCompactionBatchEstimated": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "agentStorageChatContextTitle": "Chat context",
@@ -1912,11 +1918,20 @@
   "agentStorageArchived": "Archived scope",
   "agentStorageFailure": "Operation failed. Check the file or storage permissions.",
   "agentStorageSensitiveHint": "Packages contain the selected conversations, context or long-term memory text, but no API keys. Keep them private.",
-  "agentStorageTokens": "{count} tokens (estimated)",
+  "aiServiceRequiredLabel": "{label} (required)",
+  "aiServiceNameRequired": "Enter a service name.",
+  "aiServiceAddressRequired": "Enter an API address.",
+  "aiServiceAddressInvalidHint": "Enter a valid HTTP or HTTPS address, such as https://api.example.com/v1, without credentials, query parameters, or a fragment.",
+  "aiServiceKeyRequiredHint": "Enter an API key. A new key is required when changing the provider or address origin.",
+  "aiServiceModelsRequiredHint": "Enter at least one model ID.",
+  "@aiServiceRequiredLabel": {"placeholders": {"label": {"type": "String"}}},
+  "aiTopologyModelsRequired": "Select an execution model and an available model for each auxiliary feature that does not follow it.",
+  "agentStorageTokens": "Current context usage: about {count} tokens",
   "@agentStorageTokens": {
     "placeholders": {
       "count": {
-        "type": "int"
+        "type": "int",
+        "format": "decimalPattern"
       }
     }
   },
@@ -2216,8 +2231,10 @@
   "speechVoiceInterruptDescription": "Keep listening with acoustic echo cancellation during playback so you can interrupt by speaking; turn off if speaker echo persists.",
   "speechIdleTimeout": "Idle timeout",
   "speechIdleTimeoutDescription": "Automatically pause listening (or return to standby with wake words) after silence.",
+  "speechIdleTimeoutDuration": "Idle timeout duration",
+  "speechIdleTimeoutDurationDescription": "Automatically pause after this period of silence.",
   "speechIdleTimeoutUnit": "sec",
-  "speechSendSilence": "Auto-send pause (seconds)",
+  "speechSendSilence": "Auto-send pause",
   "speechSendSilenceDescription": "Wait this long after you stop speaking before sending (0.5 – 10.0 sec).",
   "speechMinTriggerLength": "Minimum trigger characters",
   "speechMinTriggerLengthDescription": "Ignore shorter noise or fragments below this character count (1 – 10).",

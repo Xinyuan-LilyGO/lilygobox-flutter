@@ -457,35 +457,95 @@ void main() {
   test('rename tool changes only self or managed descendants', () async {
     final root = await workspaces.createPrimary(title: 'Root', task: 'Plan');
     final child = await workspaces.create(
-      title: 'Child', task: 'Windows release', parentId: root.id, startImmediately: false,
+      title: 'Child',
+      task: 'Windows release',
+      parentId: root.id,
+      startImmediately: false,
     );
     final leaf = await workspaces.create(
-      title: 'Leaf', task: 'Build', parentId: child.id, startImmediately: false,
+      title: 'Leaf',
+      task: 'Build',
+      parentId: child.id,
+      startImmediately: false,
     );
     final outside = await workspaces.create(
-      title: 'Outside', task: 'Other', startImmediately: false,
+      title: 'Outside',
+      task: 'Other',
+      startImmediately: false,
     );
     final rootTool = root.assistant.workspaceToolHandler!;
     final childTool = child.assistant.workspaceToolHandler!;
-    final self = await rootTool('rename_agent', {'title': '  Project assistant  ', 'expected_title': 'Root'});
+    final self = await rootTool('rename_agent', {
+      'title': '  Project assistant  ',
+      'expected_title': 'Root',
+    });
     expect(self['previous_title'], 'Root');
     expect(self['title'], 'Project assistant');
     expect(self['changed'], isTrue);
-    final same = await rootTool('rename_agent', {'title': 'Project assistant', 'expected_title': 'Project assistant'});
+    final same = await rootTool('rename_agent', {
+      'title': 'Project assistant',
+      'expected_title': 'Project assistant',
+    });
     expect(same['changed'], isFalse);
-    expect((await childTool('rename_agent', {'agent_id': leaf.id, 'title': 'Build assistant', 'expected_title': 'Leaf'}))['title'], 'Build assistant');
-    await expectLater(childTool('rename_agent', {'agent_id': root.id, 'title': 'No', 'expected_title': 'Project assistant'}), throwsStateError);
-    await expectLater(rootTool('rename_agent', {'agent_id': outside.id, 'title': 'No', 'expected_title': 'Outside'}), throwsStateError);
-    await expectLater(rootTool('rename_agent', {'agent_id': child.id, 'title': ' ', 'expected_title': 'Child'}), throwsFormatException);
-    await expectLater(rootTool('rename_agent', {'agent_id': child.id, 'title': 'x' * 201, 'expected_title': 'Child'}), throwsFormatException);
-    final conflict = await rootTool('rename_agent', {'agent_id': child.id, 'title': 'Generated', 'expected_title': 'Old'});
+    expect(
+      (await childTool('rename_agent', {
+        'agent_id': leaf.id,
+        'title': 'Build assistant',
+        'expected_title': 'Leaf',
+      }))['title'],
+      'Build assistant',
+    );
+    await expectLater(
+      childTool('rename_agent', {
+        'agent_id': root.id,
+        'title': 'No',
+        'expected_title': 'Project assistant',
+      }),
+      throwsStateError,
+    );
+    await expectLater(
+      rootTool('rename_agent', {
+        'agent_id': outside.id,
+        'title': 'No',
+        'expected_title': 'Outside',
+      }),
+      throwsStateError,
+    );
+    await expectLater(
+      rootTool('rename_agent', {
+        'agent_id': child.id,
+        'title': ' ',
+        'expected_title': 'Child',
+      }),
+      throwsFormatException,
+    );
+    await expectLater(
+      rootTool('rename_agent', {
+        'agent_id': child.id,
+        'title': 'x' * 201,
+        'expected_title': 'Child',
+      }),
+      throwsFormatException,
+    );
+    final conflict = await rootTool('rename_agent', {
+      'agent_id': child.id,
+      'title': 'Generated',
+      'expected_title': 'Old',
+    });
     expect(conflict['conflict'], isTrue);
     expect(conflict['changed'], isFalse);
     expect(child.title, 'Child');
     expect(child.parentId, root.id);
     expect(leaf.parentId, child.id);
     expect(child.task, 'Windows release');
-    expect((await rootTool('rename_agent', {'agent_id': leaf.id, 'title': 'Windows release assistant', 'expected_title': 'Build assistant'}))['changed'], isTrue);
+    expect(
+      (await rootTool('rename_agent', {
+        'agent_id': leaf.id,
+        'title': 'Windows release assistant',
+        'expected_title': 'Build assistant',
+      }))['changed'],
+      isTrue,
+    );
     await workspaces.flush();
     expect(workspaces.find(leaf.id)!.title, 'Windows release assistant');
   });
@@ -527,9 +587,22 @@ void main() {
       final history = await read('read_agent_history', {'agent_id': child.id});
       expect(history['task'], 'Private child task');
       expect(history['messages'], isEmpty);
-      expect((await read('read_agent_history', {'agent_id': grandchild.id}))['agent_id'], grandchild.id);
-      await expectLater(child.assistant.workspaceToolHandler!('read_agent_history', {'agent_id': parent.id}), throwsStateError);
-      await expectLater(read('read_agent_history', {'agent_id': outsider.id}), throwsStateError);
+      expect(
+        (await read('read_agent_history', {
+          'agent_id': grandchild.id,
+        }))['agent_id'],
+        grandchild.id,
+      );
+      await expectLater(
+        child.assistant.workspaceToolHandler!('read_agent_history', {
+          'agent_id': parent.id,
+        }),
+        throwsStateError,
+      );
+      await expectLater(
+        read('read_agent_history', {'agent_id': outsider.id}),
+        throwsStateError,
+      );
       expect(jsonEncode(context), isNot(contains(grandchild.id)));
       expect(jsonEncode(context), isNot(contains(outsider.id)));
       expect(
@@ -2305,13 +2378,17 @@ void main() {
     Future<void> waitForNaming(AiAgentWorkspace agent) async {
       final deadline = DateTime.now().add(const Duration(seconds: 2));
       while (!agent.assistant.messages.last.processingSteps.any(
-        (step) => step.name == 'first_auto_name',
-      ) && DateTime.now().isBefore(deadline)) {
+            (step) => step.name == 'first_auto_name',
+          ) &&
+          DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
-      expect(agent.assistant.messages.last.processingSteps.any(
-        (step) => step.name == 'first_auto_name',
-      ), isTrue);
+      expect(
+        agent.assistant.messages.last.processingSteps.any(
+          (step) => step.name == 'first_auto_name',
+        ),
+        isTrue,
+      );
     }
 
     for (final title in ['', 'Named agent']) {
@@ -2375,9 +2452,12 @@ void main() {
         task: 'Inspect configuration',
       );
       await finish(task.id);
-      expect(task.assistant.messages.last.processEvents.any(
-        (event) => event.toolName == 'first_auto_name',
-      ), isTrue);
+      expect(
+        task.assistant.messages.last.processEvents.any(
+          (event) => event.toolName == 'first_auto_name',
+        ),
+        isTrue,
+      );
       workspaces.rename(task.id, 'My edited name');
       namingGate!.complete();
       await finish(task.id);
@@ -2410,8 +2490,9 @@ void main() {
       expect(requests.last['model'], 'deepseek-flash');
       expect(requests.last['tools'] ?? [], isEmpty);
       final reply = task.assistant.messages.last;
-      final naming = reply.processEvents.where((event) =>
-        event.toolName == 'first_auto_name').toList();
+      final naming = reply.processEvents
+          .where((event) => event.toolName == 'first_auto_name')
+          .toList();
       expect(naming, hasLength(2));
       expect(naming.first.operationId, naming.last.operationId);
       expect(naming.last.action?.output, task.title);
@@ -2436,31 +2517,46 @@ void main() {
       expect(workspaces.find(task.id)!.title, 'Generated task name');
     });
 
-    test('names only the first dialogue, and can name after explicit clear', () async {
-      final agent = await workspaces.create(
-        title: '', task: 'Not sent yet', firstAutoName: true, startImmediately: false,
-      );
-      int namingRequests() => requests.where((request) =>
-          request['messages'].toString().contains('Generate a concise task title')).length;
-      expect(namingRequests(), 0);
-      await agent.assistant.sendMessage('First dialogue');
-      await Future<void>.delayed(Duration.zero);
-      expect(namingRequests(), 1);
-      await agent.assistant.sendMessage('Second dialogue');
-      expect(namingRequests(), 1);
-      agent.assistant.clearConversation();
-      await agent.assistant.sendMessage('First after clearing');
-      await Future<void>.delayed(Duration.zero);
-      expect(namingRequests(), 2);
-      workspaces.updateNaming(agent.id, firstAutoName: false, title: 'Manual');
-      agent.assistant.clearConversation();
-      await agent.assistant.sendMessage('Do not rename');
-      expect(namingRequests(), 2);
-      workspaces.updateNaming(agent.id, firstAutoName: true);
-      await agent.assistant.sendMessage('Do not rename an existing chat');
-      expect(namingRequests(), 2);
-      expect(agent.title, 'Manual');
-    });
+    test(
+      'names only the first dialogue, and can name after explicit clear',
+      () async {
+        final agent = await workspaces.create(
+          title: '',
+          task: 'Not sent yet',
+          firstAutoName: true,
+          startImmediately: false,
+        );
+        int namingRequests() => requests
+            .where(
+              (request) => request['messages'].toString().contains(
+                'Generate a concise task title',
+              ),
+            )
+            .length;
+        expect(namingRequests(), 0);
+        await agent.assistant.sendMessage('First dialogue');
+        await Future<void>.delayed(Duration.zero);
+        expect(namingRequests(), 1);
+        await agent.assistant.sendMessage('Second dialogue');
+        expect(namingRequests(), 1);
+        agent.assistant.clearConversation();
+        await agent.assistant.sendMessage('First after clearing');
+        await Future<void>.delayed(Duration.zero);
+        expect(namingRequests(), 2);
+        workspaces.updateNaming(
+          agent.id,
+          firstAutoName: false,
+          title: 'Manual',
+        );
+        agent.assistant.clearConversation();
+        await agent.assistant.sendMessage('Do not rename');
+        expect(namingRequests(), 2);
+        workspaces.updateNaming(agent.id, firstAutoName: true);
+        await agent.assistant.sendMessage('Do not rename an existing chat');
+        expect(namingRequests(), 2);
+        expect(agent.title, 'Manual');
+      },
+    );
 
     test('should keep task creation working when naming fails and preserve explicit names', () async {
       failNaming = true;
@@ -3165,6 +3261,52 @@ void main() {
         expect(scope.provider.selectedModel, 'gpt-6.1-sol');
       },
     );
+
+    test('resume starts an idle restored child after workspace restart', () async {
+      final root = await workspaces.create(
+        title: 'Root', task: 'Plan', startImmediately: false,
+      );
+      final child = await workspaces.create(
+        title: 'Child', task: 'Work', parentId: root.id, startImmediately: false,
+      );
+      child.assistant.stopGeneration();
+      await workspaces.flush();
+      workspaces.dispose();
+      workspaces = AiWorkspaceProvider(scope.provider);
+      await workspaces.initialized;
+      final restoredRoot = workspaces.find(root.id)!;
+      final restoredChild = workspaces.find(child.id)!;
+      expect(restoredChild.assistant.manuallyPaused, isFalse);
+      final result = await restoredRoot.assistant.workspaceToolHandler!(
+        'resume_agent', {'agent_id': child.id, 'message': 'Continue after restart'},
+      );
+      expect(result['resumed'], isTrue);
+      for (var i = 0; i < 100 && restoredChild.busy; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(restoredChild.assistant.messages.any(
+        (message) => message.content == 'Continue after restart',
+      ), isTrue);
+    });
+
+    test('managed agents can explicitly resume user-stopped descendants', () async {
+      final root = await workspaces.create(title: 'Root', task: 'Plan', startImmediately: false);
+      final child = await workspaces.create(title: 'Child', task: 'Work', parentId: root.id, startImmediately: false);
+      final leaf = await workspaces.create(title: 'Leaf', task: 'Work', parentId: child.id, startImmediately: false);
+      final outsider = await workspaces.create(title: 'Other', task: 'Other', startImmediately: false);
+      leaf.assistant.stopGeneration();
+      expect(leaf.assistant.manuallyPaused, isTrue);
+      await expectLater(outsider.assistant.workspaceToolHandler!('resume_agent', {'agent_id': leaf.id, 'message': 'Continue'}), throwsStateError);
+      final result = await root.assistant.workspaceToolHandler!('resume_agent', {'agent_id': leaf.id, 'message': 'Continue safely'});
+      expect(result['resumed'], isTrue);
+      for (var i = 0; i < 100 && leaf.busy; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(leaf.assistant.manuallyPaused, isFalse);
+      expect(leaf.assistant.messages.any((message) => message.content == 'Continue safely'), isTrue);
+      child.assistant.stopGeneration();
+      await expectLater(leaf.assistant.workspaceToolHandler!('resume_agent', {'agent_id': child.id, 'message': 'Continue'}), throwsStateError);
+    });
 
     for (final entry in ['canvas', 'chat', 'tool', 'all']) {
       test(

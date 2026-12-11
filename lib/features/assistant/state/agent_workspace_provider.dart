@@ -2170,6 +2170,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
     int? contextBudgetTokens,
     int? contextCompactionPercent,
     AiAuxiliaryModels? auxiliaryModels,
+    bool? approvalFollowsChat,
+    bool? compactionFollowsChat,
+    bool? memoryFollowsChat,
+    int? compactionModelContextWindowTokens,
+    int? compactionModelContextPercent,
     bool? useMemory,
     bool? autoSaveMemory,
     AiRoleplayBinding? roleplay,
@@ -2188,6 +2193,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
     contextBudgetTokens: contextBudgetTokens,
     contextCompactionPercent: contextCompactionPercent,
     auxiliaryModels: auxiliaryModels,
+    approvalFollowsChat: approvalFollowsChat,
+    compactionFollowsChat: compactionFollowsChat,
+    memoryFollowsChat: memoryFollowsChat,
+    compactionModelContextWindowTokens: compactionModelContextWindowTokens,
+    compactionModelContextPercent: compactionModelContextPercent,
     useMemory: useMemory,
     autoSaveMemory: autoSaveMemory,
     roleplay: roleplay,
@@ -2209,6 +2219,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
     int? contextBudgetTokens,
     int? contextCompactionPercent,
     AiAuxiliaryModels? auxiliaryModels,
+    bool? approvalFollowsChat,
+    bool? compactionFollowsChat,
+    bool? memoryFollowsChat,
+    int? compactionModelContextWindowTokens,
+    int? compactionModelContextPercent,
     bool? useMemory,
     bool? autoSaveMemory,
     AiRoleplayBinding? roleplay,
@@ -2231,6 +2246,21 @@ class AiWorkspaceProvider extends ChangeNotifier {
         1,
         100,
         'contextCompactionPercent',
+      );
+    }
+    if (compactionModelContextWindowTokens != null &&
+        compactionModelContextWindowTokens <= 0) {
+      throw RangeError.value(
+        compactionModelContextWindowTokens,
+        'compactionModelContextWindowTokens',
+      );
+    }
+    if (compactionModelContextPercent != null) {
+      RangeError.checkValueInInterval(
+        compactionModelContextPercent,
+        1,
+        100,
+        'compactionModelContextPercent',
       );
     }
     if (modelInitiated && permissions != null) {
@@ -2350,10 +2380,20 @@ class AiWorkspaceProvider extends ChangeNotifier {
     worker.contextCompactionPercent =
         contextCompactionPercent ?? template.contextCompactionPercent;
     worker.auxiliaryModels = auxiliaryModels ?? template.auxiliaryModels;
+    worker.approvalFollowsChat =
+        approvalFollowsChat ?? template.approvalFollowsChat;
+    worker.compactionFollowsChat =
+        compactionFollowsChat ?? template.compactionFollowsChat;
+    worker.memoryFollowsChat = memoryFollowsChat ?? template.memoryFollowsChat;
+    if (!worker.creationModelsAvailable) {
+      worker.dispose();
+      throw StateError('Agent execution and auxiliary models must be available');
+    }
     worker.compactionModelContextWindowTokens =
+        compactionModelContextWindowTokens ??
         template.compactionModelContextWindowTokens;
     worker.compactionModelContextPercent =
-        template.compactionModelContextPercent;
+        compactionModelContextPercent ?? template.compactionModelContextPercent;
     worker.useMemory = useMemory ?? template.useMemory;
     worker.autoSaveMemory = autoSaveMemory ?? template.autoSaveMemory;
     if (permissions != null) worker.setPermissions(permissions);
@@ -3457,6 +3497,57 @@ class AiWorkspaceProvider extends ChangeNotifier {
         }
         if (results.any((result) => result['configured'] == true)) _notify();
         return batch ? {'results': results} : results.single;
+      case 'resume_agent':
+        final target = checked(args['agent_id'] as String);
+        if (sourceId == null || !managed(target)) {
+          throw StateError('Only a managed child agent may be resumed');
+        }
+        if (target.closed) {
+          throw StateError('The target agent is closed');
+        }
+        if (target.assistant.busy) {
+          throw StateError('The target agent is busy');
+        }
+        if (!target.assistant.credentialLoaded) {
+          throw StateError('The target agent configuration is still loading');
+        }
+        if (!target.assistant.hasApiKey) {
+          throw StateError(
+            'The target agent model or service key is unavailable',
+          );
+        }
+        if (!target.assistant.canSendMessage) {
+          throw StateError(
+            'The target agent cannot send: configuration unavailable or stop in progress',
+          );
+        }
+        if (!target.assistant.canSendImageHistory) {
+          throw StateError(
+            'The target model cannot accept the existing image history',
+          );
+        }
+        final text = (args['message'] as String).trim();
+        if (text.isEmpty || text.length > 100000) {
+          throw const FormatException('A bounded message is required');
+        }
+        _recordTransfer(sourceId, target.id);
+        unawaited(
+          target.assistant
+              .receiveAgentMessage(
+                sourceId: sourceId,
+                sourceTitle: source?.title ?? 'main',
+                sourceKind: source?.kind.name,
+                content: text,
+                delegatedApproval: _delegateApproval(sourceId, target, text),
+                resumePaused: true,
+              )
+              .whenComplete(_notify),
+        );
+        return {
+          'resumed': true,
+          'reply_completed': false,
+          ...target.toToolResult(),
+        };
       case 'stop_agent':
         final target = checked(args['agent_id'] as String);
         if (!managed(target)) {
@@ -3867,6 +3958,17 @@ final _tools = [
       'wait_ms': {'type': 'integer', 'minimum': 0, 'maximum': 5000},
     },
     ['agent_ids'],
+  ),
+  _tool(
+    'resume_agent',
+    'Start or resume an idle managed agent with a new message. Main: any descendant; '
+        'child: direct children only. This does not approve previously denied operations '
+        'or restore cancelled tool calls. Collect the new result before claiming completion.',
+    {
+      'agent_id': {'type': 'string'},
+      'message': {'type': 'string'},
+    },
+    ['agent_id', 'message'],
   ),
   _tool(
     'stop_agent',

@@ -533,33 +533,69 @@ class SettingsField extends StatelessWidget {
     required this.description,
     this.child,
     this.trailing,
+    this.stackTrailingBelowWidth,
   });
   final AppTheme theme;
   final String title;
   final String description;
   final Widget? child;
   final Widget? trailing;
+
+  /// 空间不足时将非 Flexible 的右侧控件移到说明下方。
+  final double? stackTrailingBelowWidth;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final stacked = trailing != null &&
+          stackTrailingBelowWidth != null &&
+          constraints.maxWidth < stackTrailingBelowWidth!;
+      final text = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(title, style: AppDialogStyle.fieldTitleStyle(theme)),
-          ),
-          if (trailing case final action?) ...[
-            const SizedBox(width: 8),
-            action,
+          Text(title, style: AppDialogStyle.fieldTitleStyle(theme)),
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(description, style: AppDialogStyle.descriptionStyle(theme)),
           ],
         ],
-      ),
-      if (description.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        Text(description, style: AppDialogStyle.descriptionStyle(theme)),
-      ],
-      if (child case final control?) ...[const SizedBox(height: 8), control],
-    ],
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (stacked) ...[
+            text,
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: trailing),
+          ] else
+            Row(
+              children: [
+                Expanded(flex: 2, child: text),
+                if (trailing case final action?) ...[
+                  const SizedBox(width: 8),
+                  if (stackTrailingBelowWidth != null)
+                    Flexible(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: action,
+                      ),
+                    )
+                  else if (action is Flexible)
+                    Flexible(
+                      flex: action.flex,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: action.child,
+                      ),
+                    )
+                  else
+                    action,
+                ],
+              ],
+            ),
+          if (child case final control?) ...[const SizedBox(height: 8), control],
+        ],
+      );
+    },
   );
 }

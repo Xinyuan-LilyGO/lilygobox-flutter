@@ -355,6 +355,8 @@ String _systemPrompt(Map<String, Object?> request, AiApiProtocol protocol) =>
       AiApiProtocol.openAiResponses => request['instructions'] as String,
       AiApiProtocol.openAiChatCompletions =>
         ((request['messages'] as List).first as Map)['content'] as String,
+      AiApiProtocol.googleGemini =>
+        ((((request['systemInstruction'] as Map)['parts'] as List).first as Map)['text'] as String),
     };
 
 Map<String, Object?> _response(AiApiProtocol protocol) => switch (protocol) {
@@ -373,6 +375,18 @@ Map<String, Object?> _response(AiApiProtocol protocol) => switch (protocol) {
     'choices': [
       {
         'message': {'content': 'Reply'},
+      },
+    ],
+  },
+  AiApiProtocol.googleGemini => {
+    'candidates': [
+      {
+        'content': {
+          'parts': [
+            {'text': 'Reply'},
+          ],
+        },
+        'finishReason': 'STOP',
       },
     ],
   },

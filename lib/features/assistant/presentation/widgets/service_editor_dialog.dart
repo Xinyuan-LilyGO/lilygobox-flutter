@@ -16,6 +16,7 @@ import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/settings/fields.dart';
 import '../../../../core/widgets/settings/select.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
+import '../../data/model_service_repository.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
 import 'error_text.dart';
@@ -50,6 +51,64 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
   bool _working = false;
   bool _showApiKey = false;
   Object? _error;
+  final Set<String> _touched = {};
+
+  bool get _validAddress {
+    try {
+      ModelServiceRepository.validateAddress(_baseUrl);
+      return true;
+    } on AiConfigurationException {
+      return false;
+    }
+  }
+
+  bool get _hasModel => _models.text
+      .split(RegExp(r'[,，\n\r]+'))
+      .any((model) => model.trim().isNotEmpty);
+
+  bool _invalid(String key) => switch (key) {
+    'name' => _name.text.trim().isEmpty,
+    'address' => !_validAddress,
+    'key' => _key.text.trim().isEmpty && !_canReuseKey,
+    'models' => !_hasModel,
+    _ => false,
+  };
+
+  Widget _validated(String key, Widget child) {
+    final showError = _touched.contains(key) && _invalid(key);
+    final l = context.l10n;
+    final message = switch (key) {
+      'name' => l.aiServiceNameRequired,
+      'address' =>
+        _address.text.trim().isEmpty
+            ? l.aiServiceAddressRequired
+            : l.aiServiceAddressInvalidHint,
+      'key' => l.aiServiceKeyRequiredHint,
+      _ => l.aiServiceModelsRequiredHint,
+    };
+    return Focus(
+      onFocusChange: (focused) {
+        if (!focused && mounted) setState(() => _touched.add(key));
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          child,
+          if (showError) ...[
+            const SizedBox(height: 4),
+            Text(
+              message,
+              key: ValueKey('ai-service-$key-error'),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -64,6 +123,13 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     _serviceTiers.addAll(service?.serviceTiers ?? {});
     _capabilityAddress = _baseUrl;
     _address.addListener(_addressChanged);
+    _name.addListener(_formChanged);
+    _key.addListener(_formChanged);
+    _models.addListener(_formChanged);
+  }
+
+  void _formChanged() {
+    if (mounted) setState(() {});
   }
 
   void _addressChanged() {
@@ -77,6 +143,13 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
 
   String get _baseUrl => _preset.baseUrl ?? _address.text;
   AiApiProtocol get _apiProtocol => _preset.protocol ?? _protocol;
+
+  bool get _canSave {
+    if (_working || _name.text.trim().isEmpty) return false;
+    return _validAddress &&
+        _hasModel &&
+        (_key.text.trim().isNotEmpty || _canReuseKey);
+  }
 
   bool get _mustEnterKey => switch (widget.service) {
     final service? => widget.assistant.hasServiceKey(service.id),
@@ -103,6 +176,9 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
       _serviceTiers.clear();
       _capabilityAddress = _baseUrl;
       _error = null;
+      _touched.remove('address');
+      _touched.remove('key');
+      _touched.remove('models');
     });
   }
 
@@ -117,6 +193,7 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
   }
 
   Future<void> _save() async {
+    if (!_canSave) return;
     setState(() {
       _working = true;
       _error = null;
@@ -210,11 +287,14 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _fieldSection(
-                    l10n.aiServiceName,
+                    l10n.aiServiceRequiredLabel(l10n.aiServiceName),
                     l10n.aiServiceNameDescription,
                     Semantics(
                       label: l10n.aiServiceName,
-                      child: _field(_name, 'ai-service-name'),
+                      child: _validated(
+                        'name',
+                        _field(_name, 'ai-service-name', errorKey: 'name'),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -294,7 +374,7 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      l10n.aiBaseUrlLabel,
+                      l10n.aiServiceRequiredLabel(l10n.aiBaseUrlLabel),
                       style: AppDialogStyle.fieldTitleStyle(theme),
                     ),
                     const SizedBox(height: 5),
@@ -308,12 +388,19 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                     const SizedBox(height: 8),
                     Semantics(
                       label: l10n.aiBaseUrlLabel,
-                      child: _field(_address, 'ai-service-address'),
+                      child: _validated(
+                        'address',
+                        _field(
+                          _address,
+                          'ai-service-address',
+                          errorKey: 'address',
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 16),
                   ],
                   Text(
-                    l10n.aiApiKeyLabel,
+                    l10n.aiServiceRequiredLabel(l10n.aiApiKeyLabel),
                     style: AppDialogStyle.fieldTitleStyle(theme),
                   ),
                   const SizedBox(height: 4),
@@ -331,16 +418,34 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                   const SizedBox(height: 8),
                   Semantics(
                     label: l10n.aiApiKeyLabel,
-                    child: _field(_key, 'ai-service-key', secret: true),
+                    child: _validated(
+                      'key',
+                      _field(
+                        _key,
+                        'ai-service-key',
+                        secret: true,
+                        errorKey: 'key',
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Flexible(
-                        child: Text(
-                          l10n.aiModelLabel,
-                          style: AppDialogStyle.fieldTitleStyle(theme),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.aiServiceRequiredLabel(l10n.aiModelLabel),
+                              style: AppDialogStyle.fieldTitleStyle(theme),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              l10n.aiModelsHint,
+                              style: AppDialogStyle.descriptionStyle(theme),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -354,25 +459,21 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.aiModelsHint,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.4,
-                      color: theme.textColorTertiary,
-                    ),
-                  ),
                   const SizedBox(height: 8),
                   Semantics(
                     label: l10n.aiModelLabel,
-                    child: SettingControlledTextField(
-                      key: const ValueKey('ai-service-models'),
-                      theme: theme,
-                      controller: _models,
-                      enabled: !_working,
-                      minLines: 3,
-                      maxLines: 5,
+                    child: _validated(
+                      'models',
+                      SettingControlledTextField(
+                        hasError:
+                            _touched.contains('models') && _invalid('models'),
+                        key: const ValueKey('ai-service-models'),
+                        theme: theme,
+                        controller: _models,
+                        enabled: !_working,
+                        minLines: 3,
+                        maxLines: 5,
+                      ),
                     ),
                   ),
                   if (_error case final error?)
@@ -404,7 +505,7 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                 ? l10n.aiAddModelService
                 : l10n.aiSaveService,
             primary: true,
-            onPressed: _working ? null : _save,
+            onPressed: _canSave ? _save : null,
           ),
         ],
       ),
@@ -415,7 +516,9 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     TextEditingController controller,
     String key, {
     bool secret = false,
+    required String errorKey,
   }) => SettingControlledTextField(
+    hasError: _touched.contains(errorKey) && _invalid(errorKey),
     key: ValueKey(key),
     theme: widget.theme,
     controller: controller,

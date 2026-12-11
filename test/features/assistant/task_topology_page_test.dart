@@ -28,6 +28,7 @@ import 'package:lilygobox/core/widgets/app_tooltip.dart';
 import 'package:lilygobox/core/widgets/card_shadow.dart';
 import 'package:lilygobox/core/widgets/interaction_decoration.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
+import 'package:lilygobox/core/widgets/popup_menu_option.dart';
 import 'package:lilygobox/core/widgets/popup_menu_surface.dart';
 import 'package:lilygobox/core/widgets/popup_menu_transition.dart';
 import 'package:lilygobox/core/widgets/search_clear_button.dart';
@@ -500,7 +501,10 @@ void main() {
     expect(firstBounds.top - noCardBounds.bottom, closeTo(6, .01));
     expect(secondBounds.top - firstBounds.bottom, closeTo(6, .01));
     expect(firstBounds.left - popup.left, closeTo(8, .01));
-    expect(popup.right - firstBounds.right, closeTo(20, .01));
+    expect(
+      popup.right - firstBounds.right,
+      closeTo(popupMenuOptionsTrailingInset, .01),
+    );
     final selectedOption = tester.widget<MenuItemSurface>(noCard);
     expect(selectedOption.borderRadius, BorderRadius.circular(6));
     expect(selectedOption.selectedColor, theme.themeData.primaryTextHoverColor);
@@ -622,6 +626,24 @@ void main() {
       isTrue,
     );
   });
+
+  Future<void> chooseCreationModel(WidgetTester tester) async {
+    final selector = find.byKey(const ValueKey('topology-model-select'));
+    await tester.ensureVisible(selector);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    final group = find.byKey(const ValueKey('ai-reasoning-models'));
+    if (group.evaluate().isNotEmpty) {
+      await tester.tap(group);
+      await tester.pumpAndSettle();
+    }
+    final option = find.byKey(ValueKey('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol'));
+    await tester.ensureVisible(option);
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
 
   for (final child in [false, true]) {
     final kind = child ? 'child' : 'main';
@@ -856,6 +878,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('roleplay-import-confirm')));
       await tester.pumpAndSettle();
+      await chooseCreationModel(tester);
       await tester.tap(find.byKey(const ValueKey('topology-create-confirm')));
       await tick(tester);
       final created = workspaces.sessions.singleWhere((item) => item != source);
@@ -939,10 +962,14 @@ void main() {
   );
 
   for (final failed in [false, true]) {
-    testWidgets('task result lamp clears on opening (failed=$failed)', (tester) async {
+    testWidgets('task result lamp clears on opening (failed=$failed)', (
+      tester,
+    ) async {
       final session = (await tester.runAsync(
         () => workspaces.create(
-          title: 'Result lamp', task: 'Observe result', startImmediately: false,
+          title: 'Result lamp',
+          task: 'Observe result',
+          startImmediately: false,
         ),
       ))!;
       session.assistant.autoSaveMemory = false;
@@ -950,7 +977,9 @@ void main() {
       await tester.pumpAndSettle();
       final lamp = find.byKey(ValueKey('topology-status-lamp-${session.id}'));
       expect(lamp, findsNothing);
-      final input = failed ? 'Fixture terminal failure' : 'Fixture terminal success';
+      final input = failed
+          ? 'Fixture terminal failure'
+          : 'Fixture terminal success';
       final gate = requestGates[input] = Completer<void>();
       late Future<void> running;
       await tester.runAsync(() async {
@@ -958,16 +987,20 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       });
       await tester.pump();
-      Color? lampColor() => (tester.widget<DecoratedBox>(lamp).decoration as BoxDecoration).color;
+      Color? lampColor() =>
+          (tester.widget<DecoratedBox>(lamp).decoration as BoxDecoration).color;
       expect(lampColor(), theme.themeData.basePrimary);
       await tester.runAsync(() async {
         gate.complete();
         await running.timeout(const Duration(seconds: 5));
       });
       await tester.pumpAndSettle();
-      expect(lampColor(), failed
-          ? Theme.of(tester.element(lamp)).colorScheme.error
-          : theme.themeData.taskSuccessIndicatorColor);
+      expect(
+        lampColor(),
+        failed
+            ? Theme.of(tester.element(lamp)).colorScheme.error
+            : theme.themeData.taskSuccessIndicatorColor,
+      );
       await tester.tap(find.byKey(ValueKey('topology-open-${session.id}')));
       await tester.pumpAndSettle();
       expect(session.unreadTurnResult, isNull);
@@ -1000,13 +1033,15 @@ void main() {
     session.assistant.restoreWorkspaceConversation({
       'history': [],
       'messages': [
-        ConversationCodec.message(AiMessage(
-          id: 'failed',
-          role: 'assistant',
-          content: '',
-          status: AiResponseStatus.failed,
-          finishedAt: DateTime(2026),
-        )),
+        ConversationCodec.message(
+          AiMessage(
+            id: 'failed',
+            role: 'assistant',
+            content: '',
+            status: AiResponseStatus.failed,
+            finishedAt: DateTime(2026),
+          ),
+        ),
       ],
     });
     await tester.pumpWidget(app());
@@ -1052,6 +1087,14 @@ void main() {
         'useMemory': false,
         'autoSaveMemory': false,
       });
+      if (automatic) {
+        session.assistant.selectCompactionModel((
+          serviceId: session.assistant.selectedService!.id,
+          model: session.assistant.selectedModel!,
+          reasoningEffort: null,
+        ));
+        session.assistant.compactionFollowsChat = false;
+      }
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       final card = find.byKey(ValueKey('topology-node-${session.id}'));
@@ -2907,6 +2950,8 @@ void main() {
       final activeConversation = workspaces.activeConversationId;
       await tester.tap(roleRow);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('roleplay-menu-settings')));
+      await tester.pumpAndSettle();
       final settings = find.byType(RoleplayCardOptionsDialog);
       expect(settings, findsOneWidget);
       expect(
@@ -3210,8 +3255,8 @@ void main() {
       expect(tester.getSize(voice).width, 38);
       expect(tester.getRect(voice).right, lessThan(tester.getRect(menu).left));
       expect(
-        tester.getRect(recognition).left,
-        greaterThan(tester.getRect(voice).right),
+        tester.getRect(recognition).right,
+        lessThan(tester.getRect(voice).left),
       );
       expect(
         tester.getRect(recognition).right,
@@ -3503,8 +3548,10 @@ void main() {
         find.text('Long opening not shown in the import dialog.'),
         findsNothing,
       );
+      await tester.ensureVisible(profile);
       await tester.tap(profile);
       await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(profile).value, isFalse);
       await tester.ensureVisible(advanced);
       await tester.tap(advanced);
       await tester.pumpAndSettle();
@@ -7370,10 +7417,13 @@ void main() {
         'bring-front',
         'workflow',
         'storage',
-        'roleplay',
       ]) {
         expect(find.byKey(ValueKey('topology-context-$key')), findsOneWidget);
       }
+      expect(
+        find.byKey(const ValueKey('topology-context-roleplay')),
+        findsNothing,
+      );
       await openNodeSubmenu(tester, 'workflow');
       expect(
         find.byKey(const ValueKey('topology-context-create')),
@@ -7626,6 +7676,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(manage, findsNothing);
     expect(compact, findsNothing);
+    final currentTokens = tester.widget<Text>(
+      find.byKey(const ValueKey('storage-current-context-tokens')),
+    );
+    expect(currentTokens.style?.fontSize, 13);
+    expect(currentTokens.style?.fontWeight, FontWeight.w500);
+    expect(
+      currentTokens.data,
+      l10n.agentStorageTokens(agent.assistant.estimatedContextTokens),
+    );
+    expect(
+      l10n.agentStorageTokens(71556),
+      'Current context usage: about 71,556 tokens',
+    );
+    expect(
+      lookupAppLocalizations(const Locale('zh')).agentStorageTokens(71556),
+      '当前上下文用量：约 71,556 token',
+    );
+    final usageHint = find.text(l10n.agentStorageContextUsageHint);
+    expect(
+      tester.getRect(usageHint).top,
+      greaterThanOrEqualTo(
+        tester
+            .getRect(
+              find.byKey(const ValueKey('storage-current-context-tokens')),
+            )
+            .bottom,
+      ),
+    );
+    final follow = find.byKey(
+      const ValueKey('storage-compaction-follow-switch'),
+    );
+    expect(
+      find.byKey(ValueKey('storage-compaction-model-${agent.id}')),
+      findsNothing,
+    );
+    await tester.ensureVisible(follow);
+    await tester.tap(follow);
+    await tester.pumpAndSettle();
     expect(
       find.byKey(ValueKey('storage-compaction-model-${agent.id}')),
       findsOneWidget,
@@ -7633,29 +7721,42 @@ void main() {
     final managerScroll = find.byKey(const ValueKey('storage-manager-scroll'));
     expect(
       tester.getSize(managerScroll).height,
-      greaterThan(MediaQuery.sizeOf(tester.element(managerScroll)).height * .65),
+      greaterThan(
+        MediaQuery.sizeOf(tester.element(managerScroll)).height * .65,
+      ),
     );
-    final compactionBudget = find.byKey(const ValueKey('storage-compaction-budget'));
-    final compactionPercent = find.byKey(const ValueKey('storage-compaction-percent'));
+    final compactionBudget = find.byKey(
+      const ValueKey('storage-compaction-budget'),
+    );
+    final compactionPercent = find.byKey(
+      const ValueKey('storage-compaction-percent'),
+    );
     await tester.ensureVisible(compactionBudget);
     await tester.pumpAndSettle();
     expect(compactionBudget, findsOneWidget);
     expect(compactionPercent, findsOneWidget);
-    expect(find.textContaining('Context size × request budget percentage'), findsOneWidget);
+    expect(
+      find.textContaining('Context size × request budget percentage'),
+      findsOneWidget,
+    );
     expect(agent.assistant.compactionModelContextWindowTokens, 272000);
     expect(agent.assistant.compactionModelContextPercent, 90);
     await tester.enterText(compactionBudget, '128000');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(agent.assistant.compactionModelContextWindowTokens, 128000);
-    await tester.runAsync(() async { await workspaces.flush(); });
+    await tester.runAsync(() async {
+      await workspaces.flush();
+    });
     await tester.pumpAndSettle();
     await tester.enterText(compactionPercent, '75');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(agent.assistant.compactionModelContextPercent, 75);
     expect(agent.assistant.compactionModelRequestBudget, 96000);
-    await tester.runAsync(() async { await workspaces.flush(); });
+    await tester.runAsync(() async {
+      await workspaces.flush();
+    });
     await tester.pumpAndSettle();
     await tester.enterText(compactionBudget, '64000');
     await tester.tap(compactionPercent);
@@ -7664,6 +7765,11 @@ void main() {
     expect(agent.assistant.compactionModelRequestBudget, 48000);
     await tester.binding.setSurfaceSize(const Size(420, 620));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('storage-current-context-tokens')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     await tester.ensureVisible(compactionBudget);
     await tester.pumpAndSettle();
     expect(tester.getRect(managerScroll).bottom, lessThanOrEqualTo(620));
@@ -7722,6 +7828,19 @@ void main() {
         find.byKey(const ValueKey('storage-context-budget')),
         findsOneWidget,
       );
+      final followSwitch = find.byKey(
+        const ValueKey('storage-compaction-follow-switch'),
+      );
+      await tester.ensureVisible(followSwitch);
+      await tester.tap(followSwitch);
+      await tester.pumpAndSettle();
+      expect(child.assistant.auxiliaryModels.compaction, isNull);
+      child.assistant.selectCompactionModel((
+        serviceId: child.assistant.selectedService!.id,
+        model: child.assistant.selectedModel!,
+        reasoningEffort: child.assistant.reasoningEffort,
+      ));
+      await tester.pumpAndSettle();
       final compactionSelector = find.byKey(
         ValueKey('storage-compaction-model-${child.id}'),
       );
@@ -7761,7 +7880,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(child.assistant.auxiliaryModels.compaction, isNull);
+      expect(child.assistant.auxiliaryModels.compaction?.model, chatModel);
       await tester.tap(compactionSelector);
       await tester.pumpAndSettle();
       final models = find.byKey(const ValueKey('ai-reasoning-models'));
@@ -8614,6 +8733,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
     await tick(tester);
+    await chooseCreationModel(tester);
     await tester.enterText(
       find.byKey(const ValueKey('topology-task-input')),
       'Create the first primary card.',
@@ -8639,6 +8759,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
     await tick(tester);
+    await chooseCreationModel(tester);
     await tester.enterText(
       find.byKey(const ValueKey('topology-task-input')),
       'Create the replacement primary card.',
@@ -8646,17 +8767,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('topology-create-confirm')));
     await tick(tester);
     final replacement = workspaces.sessions.single;
+    final origin = workspaces.canvasOrigin;
     await tester.tap(find.byKey(const ValueKey('topology-back')));
     await tester.pumpAndSettle();
 
     final position = tester.widget<Positioned>(
       find.byKey(ValueKey('topology-position-${replacement.id}')),
     );
-    final cardCenter = Offset(
-      position.left! + position.width! / 2,
-      position.top! + position.height! / 2,
+    expect(workspaces.canvasOrigin, origin);
+    final stored = workspaces.canvasPositions[replacement.id]!;
+    expect(position.left, stored[0]);
+    expect(position.top, stored[1]);
+    expect(
+      Rect.fromLTWH(
+        position.left!,
+        position.top!,
+        position.width!,
+        position.height!,
+      ).contains(workspaces.canvasOrigin),
+      isTrue,
     );
-    expect(cardCenter, workspaces.canvasOrigin);
     expect(tester.takeException(), isNull);
     await finish(tester);
   });
@@ -9603,7 +9733,9 @@ void main() {
       expect(workspaces.sessions, isEmpty);
       await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
       await tick(tester);
-      final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+      final autoNaming = find.byKey(
+        const ValueKey('topology-create-first-auto-name'),
+      );
       expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
       await tester.ensureVisible(autoNaming);
       await tester.tap(autoNaming);
@@ -9698,6 +9830,172 @@ void main() {
   );
 
   testWidgets(
+    'creation auxiliary follow switches and independent budgets persist for primary and child',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1180, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      scope.provider.compactionModelContextWindowTokens = 180000;
+      scope.provider.compactionModelContextPercent = 85;
+      await tester.pumpWidget(app());
+      await tick(tester);
+      await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
+      await tick(tester);
+
+      Finder key(String name) => find.byKey(ValueKey(name));
+      Finder input(String name) =>
+          find.descendant(of: key(name), matching: find.byType(TextField));
+      Future<void> toggle(String name) async {
+        await tester.ensureVisible(key(name));
+        await tester.tap(key(name));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> edit(String name, String value) async {
+        await tester.ensureVisible(key(name));
+        await tester.enterText(input(name), value);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> selectExecutionModel() async {
+        await tester.ensureVisible(key('topology-model-select'));
+        await tester.tap(key('topology-model-select'));
+        await tester.pumpAndSettle();
+        final option = key('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol');
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+
+      expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNull);
+      await selectExecutionModel();
+      expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNotNull);
+      for (final name in ['approval', 'memory', 'compaction']) {
+        expect(key('topology-$name-model'), findsNothing);
+        await toggle('topology-$name-follow-switch');
+        expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNull);
+        expect(key('topology-$name-model'), findsOneWidget);
+        await tester.ensureVisible(key('topology-$name-model'));
+        await tester.tap(key('topology-$name-model'));
+        await tester.pumpAndSettle();
+        final option = key(
+          'ai-model-${scope.provider.services.first.id}-deepseek-flash',
+        );
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester
+            .widget<TextField>(input('topology-compaction-context-budget'))
+            .controller!
+            .text,
+        '180000',
+      );
+      expect(
+        tester
+            .widget<TextField>(input('topology-compaction-context-percent'))
+            .controller!
+            .text,
+        '85',
+      );
+      await edit('topology-compaction-context-budget', '64000');
+      await edit('topology-compaction-context-percent', '73');
+      await toggle('topology-compaction-follow-switch');
+      expect(key('topology-compaction-model'), findsNothing);
+      expect(key('topology-compaction-context-budget'), findsNothing);
+      await toggle('topology-compaction-follow-switch');
+      expect(
+        tester
+            .widget<TextField>(input('topology-compaction-context-budget'))
+            .controller!
+            .text,
+        '64000',
+      );
+      expect(
+        tester
+            .widget<TextField>(input('topology-compaction-context-percent'))
+            .controller!
+            .text,
+        '73',
+      );
+      await edit('topology-compaction-context-percent', '101');
+      await tester.tap(key('topology-create-confirm'));
+      await tick(tester);
+      expect(workspaces.sessions, isEmpty);
+      await edit('topology-compaction-context-percent', '73');
+      await tester.tap(key('topology-create-confirm'));
+      await tick(tester);
+      final root = workspaces.sessions.single;
+      expect(root.assistant.approvalFollowsChat, isFalse);
+      expect(root.assistant.memoryFollowsChat, isFalse);
+      expect(root.assistant.compactionFollowsChat, isFalse);
+      expect(root.assistant.auxiliaryModels.approval?.model, 'deepseek-flash');
+      expect(root.assistant.auxiliaryModels.memory?.model, 'deepseek-flash');
+      expect(
+        root.assistant.auxiliaryModels.compaction?.model,
+        'deepseek-flash',
+      );
+      expect(root.assistant.compactionModelContextWindowTokens, 64000);
+      expect(root.assistant.compactionModelContextPercent, 73);
+      expect(scope.provider.compactionModelContextWindowTokens, 180000);
+      await tester.tap(key('topology-back'));
+      await tick(tester);
+      await tester.tap(key('topology-node-${root.id}'));
+      await tester.tap(key('topology-new-child'));
+      await tick(tester);
+      expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNull);
+      await selectExecutionModel();
+      for (final name in ['approval', 'memory', 'compaction']) {
+        expect(key('topology-$name-model'), findsOneWidget);
+        expect(
+          tester.widget<Switch>(key('topology-$name-follow-switch')).value,
+          isFalse,
+        );
+      }
+      expect(
+        tester
+            .widget<TextField>(input('topology-compaction-context-budget'))
+            .controller!
+            .text,
+        '64000',
+      );
+      expect(
+        tester
+            .widget<TextField>(input('topology-compaction-context-percent'))
+            .controller!
+            .text,
+        '73',
+      );
+      await edit('topology-compaction-context-budget', '32000');
+      await edit('topology-compaction-context-percent', '65');
+      await tester.ensureVisible(key('topology-task-input'));
+      await tester.enterText(key('topology-task-input'), 'Child test task');
+      await tester.tap(key('topology-create-confirm'));
+      await tick(tester);
+      final child = workspaces.sessions.last;
+      expect(child.parentId, root.id);
+      expect(child.assistant.approvalFollowsChat, isFalse);
+      expect(child.assistant.memoryFollowsChat, isFalse);
+      expect(child.assistant.compactionFollowsChat, isFalse);
+      expect(child.assistant.auxiliaryModels.approval?.model, 'deepseek-flash');
+      expect(child.assistant.auxiliaryModels.memory?.model, 'deepseek-flash');
+      expect(
+        child.assistant.auxiliaryModels.compaction?.model,
+        'deepseek-flash',
+      );
+      expect(child.assistant.compactionModelContextWindowTokens, 32000);
+      expect(child.assistant.compactionModelContextPercent, 65);
+      expect(root.assistant.compactionModelContextWindowTokens, 64000);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'creation context settings remain usable in a compact dialog and cancel independently',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(420, 620));
@@ -9744,6 +10042,7 @@ void main() {
       await tick(tester);
       await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
       await tick(tester);
+      await chooseCreationModel(tester);
       Finder input(String key) => find.descendant(
         of: find.byKey(ValueKey(key)),
         matching: find.byType(TextField),
@@ -9784,6 +10083,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('topology-node-${root.id}')));
       await tester.tap(find.byKey(const ValueKey('topology-new-child')));
       await tick(tester);
+      await chooseCreationModel(tester);
       expect(
         tester
             .widget<TextField>(input('topology-context-budget'))
@@ -9841,6 +10141,7 @@ void main() {
       );
       expect(find.text(l10n.aiRoleplayOptionalTask), findsOneWidget);
       expect(find.text(l10n.aiRoleplayOptionalTaskHelp), findsOneWidget);
+      await chooseCreationModel(tester);
       await tester.tap(find.byKey(const ValueKey('topology-create-confirm')));
       for (
         var attempt = 0;
@@ -9871,6 +10172,7 @@ void main() {
     await tick(tester);
     await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
     await tick(tester);
+    await chooseCreationModel(tester);
     final l10n = AppLocalizations.of(
       tester.element(find.byType(TaskTopologyPage)),
     );
@@ -9883,6 +10185,7 @@ void main() {
     bool canCreate() =>
         tester.widget<AppActionButton>(confirm).onPressed != null;
     expect(titleInput, findsNothing);
+    await tester.ensureVisible(autoNaming);
     await tester.tap(autoNaming);
     await tester.pumpAndSettle();
     expect(find.text(l10n.aiWorkspaceTaskTitle), findsOneWidget);
@@ -9894,6 +10197,7 @@ void main() {
     await tester.enterText(titleInput, 'Manual name');
     await tester.pump();
     expect(canCreate(), isTrue);
+    await tester.ensureVisible(autoNaming);
     await tester.tap(autoNaming);
     await tester.pumpAndSettle();
     expect(titleInput, findsNothing);
@@ -9969,8 +10273,13 @@ void main() {
           const ValueKey('ai-permissions-button'),
         );
         final l10n = AppLocalizations.of(tester.element(modelButton));
-        final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
-        expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
+        final autoNaming = find.byKey(
+          const ValueKey('topology-create-first-auto-name'),
+        );
+        expect(
+          find.byKey(const ValueKey('topology-title-input')),
+          findsNothing,
+        );
         await tester.ensureVisible(autoNaming);
         await tester.tap(autoNaming);
         await tester.pumpAndSettle();
@@ -9995,12 +10304,12 @@ void main() {
                 .first,
           );
           expect(control.left, greaterThan(heading.right));
-          expect(control.center.dy, closeTo(heading.center.dy, .01));
+          final help = tester.getRect(find.text(description));
+          final textBounds = heading.expandToInclude(help);
+          expect(control.center.dy, closeTo(textBounds.center.dy, .01));
           expect(control.right, closeTo(formRight, .01));
-          expect(
-            tester.getTopLeft(find.text(description)).dy,
-            greaterThan(control.bottom),
-          );
+          expect(help.top, greaterThan(heading.bottom));
+          expect(help.right, lessThan(control.left));
         }
         final modelSurface = tester.widget<MenuItemSurface>(modelButton);
         final permissionSurface = tester.widget<MenuItemSurface>(
@@ -10028,10 +10337,7 @@ void main() {
           tester.getSize(permissionButton).height,
         );
         expect(tester.getSize(modelButton).width, lessThan(300));
-        expect(
-          tester.widget<AnimatedRotation>(modelArrowFinder).turns,
-          -.25,
-        );
+        expect(tester.widget<AnimatedRotation>(modelArrowFinder).turns, -.25);
         expect(
           tester
               .widget<AnimatedRotation>(
@@ -10075,10 +10381,7 @@ void main() {
         expect(modelMenu.right, lessThan(windowSize.width));
         expect(modelMenu.left, lessThanOrEqualTo(modelBounds.left + .01));
         expect(modelMenu.top, closeTo(modelBounds.bottom + 8, .01));
-        expect(
-          tester.widget<AnimatedRotation>(modelArrowFinder).turns,
-          0,
-        );
+        expect(tester.widget<AnimatedRotation>(modelArrowFinder).turns, 0);
         await capture(
           'lilygobox-create-model-${type.name}-${narrow ? 'narrow' : 'wide'}',
         );
@@ -10097,15 +10400,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(scope.provider.selectedModel, originalModel);
-        await tester.ensureVisible(find.byKey(const ValueKey('topology-title-input')));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('topology-title-input')),
+        );
         await tester.tap(find.byKey(const ValueKey('topology-title-input')));
         await tester.pumpAndSettle();
         await tester.drag(
-        find.byType(SingleChildScrollView).last,
-        const Offset(0, 400),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('topology-model-select')));
+          find.byType(SingleChildScrollView).last,
+          const Offset(0, 400),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('topology-model-select')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('ai-model-inherit')), findsNothing);
         if (find
@@ -10131,7 +10436,9 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.ensureVisible(find.byKey(const ValueKey('topology-title-input')));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('topology-title-input')),
+        );
         await tester.tap(find.byKey(const ValueKey('topology-title-input')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('ai-permissions-button')));
@@ -10240,7 +10547,9 @@ void main() {
       final original = scope.provider.reasoningEffort;
       await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
       await tick(tester);
-      final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+      final autoNaming = find.byKey(
+        const ValueKey('topology-create-first-auto-name'),
+      );
       expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
       await tester.ensureVisible(autoNaming);
       await tester.tap(autoNaming);
@@ -10252,7 +10561,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('topology-model-select')));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(ValueKey('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol')),
+        find.byKey(
+          ValueKey('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ai-reasoning-panel')), findsOneWidget);
@@ -10382,9 +10693,13 @@ void main() {
       );
       // 未显式选择时，提交仍使用父智能体模型。
       expect(tester.widget<MenuItemSurface>(inheritedRow).isSelected, isFalse);
-      await tester.tap(modelSelector);
+      await tester.tap(inheritedRow);
       await tester.pumpAndSettle();
-      final autoNaming = find.byKey(const ValueKey('topology-create-first-auto-name'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      final autoNaming = find.byKey(
+        const ValueKey('topology-create-first-auto-name'),
+      );
       expect(find.byKey(const ValueKey('topology-title-input')), findsNothing);
       await tester.ensureVisible(autoNaming);
       await tester.tap(autoNaming);

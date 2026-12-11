@@ -14,6 +14,24 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get aiCompactionFollowChat => '压缩上下文模型跟随当前聊天模型';
+
+  @override
+  String get aiMemoryFollowChat => '整理记忆模型跟随当前聊天模型';
+
+  @override
+  String get aiAuxiliaryMemoryUnavailable => '记忆整理模型不可用，请检查模型服务或重新选择模型。';
+
+  @override
+  String get aiAuxiliaryFollowMain => '跟随当前聊天模型';
+
+  @override
+  String get aiAuxiliaryFollowMainHelp => '开启后使用当前聊天模型及其思考强度。';
+
+  @override
+  String get aiAuxiliarySelectRequired => '请选择独立模型后使用。';
+
+  @override
   String aiCompactionBatchEstimated(int current, int total) {
     return '压缩进度 ($current/$total)';
   }
@@ -3631,8 +3649,36 @@ class AppLocalizationsZh extends AppLocalizations {
       '数据包包含所选聊天记录、上下文或长期记忆原文，不包含 API 密钥。请妥善保管。';
 
   @override
+  String aiServiceRequiredLabel(String label) {
+    return '$label（必填）';
+  }
+
+  @override
+  String get aiServiceNameRequired => '请填写服务名称。';
+
+  @override
+  String get aiServiceAddressRequired => '请填写 API 地址。';
+
+  @override
+  String get aiServiceAddressInvalidHint =>
+      '请输入有效的 HTTP 或 HTTPS 地址，例如 https://api.example.com/v1；不能包含账号密码、查询参数或 # 片段。';
+
+  @override
+  String get aiServiceKeyRequiredHint => '请填写 API 密钥；更换服务商或地址来源后需要新密钥。';
+
+  @override
+  String get aiServiceModelsRequiredHint => '请至少填写一个模型 ID。';
+
+  @override
+  String get aiTopologyModelsRequired => '请选择执行模型，并为所有未跟随聊天模型的辅助功能选择可用模型。';
+
+  @override
   String agentStorageTokens(int count) {
-    return '$count token（估算）';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '当前上下文用量：约 $countString token';
   }
 
   @override
@@ -4308,10 +4354,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechIdleTimeoutDescription => '无唤醒词时超时将自动暂停监听；有唤醒词时将退回待命。';
 
   @override
+  String get speechIdleTimeoutDuration => '空闲超时时间';
+
+  @override
+  String get speechIdleTimeoutDurationDescription => '静默达到此时长后触发自动暂停。';
+
+  @override
   String get speechIdleTimeoutUnit => '秒';
 
   @override
-  String get speechSendSilence => '停顿自动发送时长（秒）';
+  String get speechSendSilence => '停顿自动发送时长';
 
   @override
   String get speechSendSilenceDescription =>

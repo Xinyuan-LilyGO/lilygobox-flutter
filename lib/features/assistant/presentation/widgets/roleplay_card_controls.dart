@@ -909,7 +909,6 @@ class _RoleplayCardDialogContent extends StatelessWidget {
   }) {
     return MergeSemantics(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Opacity(

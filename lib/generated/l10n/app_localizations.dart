@@ -102,6 +102,42 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @aiCompactionFollowChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Compaction model follows the current chat model'**
+  String get aiCompactionFollowChat;
+
+  /// No description provided for @aiMemoryFollowChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory organization model follows the current chat model'**
+  String get aiMemoryFollowChat;
+
+  /// No description provided for @aiAuxiliaryMemoryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The memory model is unavailable. Check its service or select a model again.'**
+  String get aiAuxiliaryMemoryUnavailable;
+
+  /// No description provided for @aiAuxiliaryFollowMain.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow current chat model'**
+  String get aiAuxiliaryFollowMain;
+
+  /// No description provided for @aiAuxiliaryFollowMainHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the current chat model and its reasoning effort when enabled.'**
+  String get aiAuxiliaryFollowMainHelp;
+
+  /// No description provided for @aiAuxiliarySelectRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a separate model before using this feature.'**
+  String get aiAuxiliarySelectRequired;
+
   /// No description provided for @aiCompactionBatchEstimated.
   ///
   /// In en, this message translates to:
@@ -6786,10 +6822,52 @@ abstract class AppLocalizations {
   /// **'Packages contain the selected conversations, context or long-term memory text, but no API keys. Keep them private.'**
   String get agentStorageSensitiveHint;
 
+  /// No description provided for @aiServiceRequiredLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} (required)'**
+  String aiServiceRequiredLabel(String label);
+
+  /// No description provided for @aiServiceNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a service name.'**
+  String get aiServiceNameRequired;
+
+  /// No description provided for @aiServiceAddressRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an API address.'**
+  String get aiServiceAddressRequired;
+
+  /// No description provided for @aiServiceAddressInvalidHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid HTTP or HTTPS address, such as https://api.example.com/v1, without credentials, query parameters, or a fragment.'**
+  String get aiServiceAddressInvalidHint;
+
+  /// No description provided for @aiServiceKeyRequiredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an API key. A new key is required when changing the provider or address origin.'**
+  String get aiServiceKeyRequiredHint;
+
+  /// No description provided for @aiServiceModelsRequiredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter at least one model ID.'**
+  String get aiServiceModelsRequiredHint;
+
+  /// No description provided for @aiTopologyModelsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an execution model and an available model for each auxiliary feature that does not follow it.'**
+  String get aiTopologyModelsRequired;
+
   /// No description provided for @agentStorageTokens.
   ///
   /// In en, this message translates to:
-  /// **'{count} tokens (estimated)'**
+  /// **'Current context usage: about {count} tokens'**
   String agentStorageTokens(int count);
 
   /// No description provided for @agentStorageExportTab.
@@ -8008,6 +8086,18 @@ abstract class AppLocalizations {
   /// **'Automatically pause listening (or return to standby with wake words) after silence.'**
   String get speechIdleTimeoutDescription;
 
+  /// No description provided for @speechIdleTimeoutDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle timeout duration'**
+  String get speechIdleTimeoutDuration;
+
+  /// No description provided for @speechIdleTimeoutDurationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically pause after this period of silence.'**
+  String get speechIdleTimeoutDurationDescription;
+
   /// No description provided for @speechIdleTimeoutUnit.
   ///
   /// In en, this message translates to:
@@ -8017,7 +8107,7 @@ abstract class AppLocalizations {
   /// No description provided for @speechSendSilence.
   ///
   /// In en, this message translates to:
-  /// **'Auto-send pause (seconds)'**
+  /// **'Auto-send pause'**
   String get speechSendSilence;
 
   /// No description provided for @speechSendSilenceDescription.
