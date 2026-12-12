@@ -19,6 +19,7 @@ class AppDialog extends StatelessWidget {
     required this.actions,
     this.constraints,
     this.contentPadding,
+    this.borderRadius = AppDialogStyle.borderRadius,
     this.titleLeading,
     this.titleTrailing,
     this.titleFontSize = 18,
@@ -35,6 +36,7 @@ class AppDialog extends StatelessWidget {
   final List<Widget> actions;
   final BoxConstraints? constraints;
   final EdgeInsetsGeometry? contentPadding;
+  final BorderRadius borderRadius;
   final double titleFontSize;
   final FontWeight titleFontWeight;
 
@@ -49,9 +51,7 @@ class AppDialog extends StatelessWidget {
       constraints: constraints,
       backgroundColor: AppDialogStyle.backgroundColor(theme),
       surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: AppDialogStyle.borderRadius,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: borderRadius),
       title: Row(
         children: [
           if (titleLeading case final leading?) ...[

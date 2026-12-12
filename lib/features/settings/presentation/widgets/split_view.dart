@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../../../../app/navigation/provider.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/storage/preferences.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
@@ -252,6 +253,7 @@ class _SettingsSplitViewState extends State<SettingsSplitView> {
                 Expanded(
                   child: MenuItemSurface(
                     key: const ValueKey('settings-profile'),
+                    borderRadius: AppCornerRadius.sidebarNavigation,
                     theme: theme,
                     isSelected: _profile && !mobile,
                     backgroundColor: colors.sidebar,
@@ -440,7 +442,7 @@ class _SettingsSplitViewState extends State<SettingsSplitView> {
     onPressed: onPressed,
     backgroundColor: colors.sidebar,
     hoverColor: colors.hover,
-    borderRadius: BorderRadius.circular(7),
+    borderRadius: AppCornerRadius.sidebarNavigation,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: Row(

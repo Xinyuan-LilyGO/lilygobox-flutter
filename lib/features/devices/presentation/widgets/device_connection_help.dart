@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
@@ -149,7 +150,7 @@ class _ConnectionHelpPanel extends StatelessWidget {
                       child: Material(
                         key: const ValueKey('device-help-panel'),
                         color: theme.primary,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: AppCornerRadius.largeCard,
                         clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: [

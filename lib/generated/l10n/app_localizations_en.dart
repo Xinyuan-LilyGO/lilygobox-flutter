@@ -4031,6 +4031,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentStorageIncludeChildren => 'Include child agents';
 
   @override
+  String get agentStorageIncludeChildrenDescription =>
+      'When enabled, the full data package also includes all descendants of the selected agent.';
+
+  @override
   String get agentStorageChooseAgent => 'Choose an agent to export';
 
   @override

@@ -3737,6 +3737,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentStorageIncludeChildren => '同时包含下级智能体';
 
   @override
+  String get agentStorageIncludeChildrenDescription =>
+      '开启后，导出的完整数据包也会包含该智能体所有层级的下级智能体。';
+
+  @override
   String get agentStorageChooseAgent => '请选择要导出的智能体';
 
   @override

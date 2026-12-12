@@ -6972,6 +6972,12 @@ abstract class AppLocalizations {
   /// **'Include child agents'**
   String get agentStorageIncludeChildren;
 
+  /// No description provided for @agentStorageIncludeChildrenDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'When enabled, the full data package also includes all descendants of the selected agent.'**
+  String get agentStorageIncludeChildrenDescription;
+
   /// No description provided for @agentStorageChooseAgent.
   ///
   /// In en, this message translates to:

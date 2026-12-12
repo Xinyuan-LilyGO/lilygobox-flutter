@@ -20,6 +20,7 @@ import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
+import 'package:lilygobox/core/widgets/popup_menu_surface.dart';
 import 'package:lilygobox/core/widgets/settings/select.dart';
 import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
@@ -409,6 +410,55 @@ void main() {
     await tester.tap(find.text('Edit service'));
     await tester.pumpAndSettle();
     expect(enabled(), isTrue);
+    for (final name in ['name', 'address', 'key', 'models']) {
+      final decoration = tester.widget<TextField>(input(name)).decoration!;
+      final radius = name == 'models'
+          ? tester.getSize(input('name')).height / 2
+          : 999.0;
+      for (final border in [
+        decoration.border,
+        decoration.enabledBorder,
+        decoration.disabledBorder,
+        decoration.focusedBorder,
+      ]) {
+        final shape = (border as OutlineInputBorder).borderRadius;
+        if (name == 'models') {
+          // The editor can round its laid-out line to a whole logical pixel.
+          expect(shape.topLeft.x, closeTo(radius, .5));
+        } else {
+          expect(shape, BorderRadius.circular(radius));
+        }
+      }
+    }
+    for (final name in ['preset', 'protocol']) {
+      final trigger = find.byKey(ValueKey('ai-service-$name'));
+      final surface = tester.widget<MenuItemSurface>(
+        find.descendant(of: trigger, matching: find.byType(MenuItemSurface)),
+      );
+      expect(
+        surface.borderRadius,
+        BorderRadius.circular(tester.getSize(trigger).height / 2),
+      );
+    }
+    await tester.tap(find.byKey(const ValueKey('ai-service-protocol')));
+    await tester.pumpAndSettle();
+    final popup = find.byType(PopupMenuSurface);
+    final options = tester.widgetList<MenuItemSurface>(
+      find.descendant(of: popup, matching: find.byType(MenuItemSurface)),
+    );
+    expect(options, hasLength(3));
+    for (final option in options) {
+      expect(
+        option.borderRadius,
+        BorderRadius.circular(tester.getSize(find.byWidget(option)).height / 2),
+      );
+    }
+    expect(
+      tester.widget<PopupMenuSurface>(popup).borderRadius,
+      BorderRadius.circular(options.first.borderRadius.topLeft.x + 5),
+    );
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     await tester.enterText(field('address'), 'https://other.test/v1');
     await tester.pumpAndSettle();
     expect(enabled(), isFalse);

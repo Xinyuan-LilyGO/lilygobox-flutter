@@ -11,6 +11,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -110,7 +111,7 @@ class _AssistantPermissionsButtonState
         child: MenuItemSurface(
           key: const ValueKey('ai-permissions-button'),
           theme: theme,
-          borderRadius: BorderRadius.circular(field ? 4 : 8),
+          borderRadius: AppCornerRadius.full,
           backgroundColor: fieldColor,
           surfaceColor: fieldColor,
           onPressed: () =>
@@ -219,6 +220,7 @@ class _AssistantPermissionsButtonState
               child: PopupMenuSurface(
                 key: const ValueKey('ai-permissions-menu-surface'),
                 theme: widget.theme,
+                borderRadius: AppCornerRadius.settingsPanel,
                 padding: EdgeInsets.zero,
                 child: _PermissionsPanel(
                   initialPage: initialPage,
@@ -411,6 +413,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
     title: title,
     description: description,
     uniformHeight: true,
+    borderRadius: AppCornerRadius.settingsPanel,
     selected: selected,
     onPressed: onPressed,
     next: next,
@@ -659,7 +662,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
             key: ValueKey(_page),
             padding: _subpage
                 ? const EdgeInsets.fromLTRB(8, 8, 4, 12)
-                : const EdgeInsets.all(8),
+                : const EdgeInsets.all(popupMenuOptionPanelInset),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

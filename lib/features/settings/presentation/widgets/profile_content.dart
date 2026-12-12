@@ -203,6 +203,5 @@ class _ProfileContentState extends State<ProfileContent> {
           primary: primary,
           fontSize: 13,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          borderRadius: BorderRadius.circular(8),
         );
 }

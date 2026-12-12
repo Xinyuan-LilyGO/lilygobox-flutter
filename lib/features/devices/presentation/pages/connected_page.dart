@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -413,7 +414,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                               color: session.firmwareRelease == null
                                   ? checkBackground
                                   : const Color(0xFFE8F1FF),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: AppCornerRadius.full,
                             ),
                             child: Text(
                               session.firmwareTaskActive
@@ -449,7 +450,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                               height: 28,
                               child: MenuItemSurface(
                                 theme: theme,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: AppCornerRadius.actionButton,
                                 backgroundColor: session.firmwareRelease == null
                                     ? checkBackground
                                     : const Color(0xFF4B9AF5),
@@ -604,6 +605,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       );
       final connection = _card(
         theme,
+        radius: AppCornerRadius.mediumCard,
         onTap: onConnection,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
@@ -613,7 +615,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
               height: 34,
               decoration: BoxDecoration(
                 color: theme.secondary.withValues(alpha: .65),
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: AppCornerRadius.full,
               ),
               child: Icon(
                 Symbols.link,
@@ -729,6 +731,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                 child: MenuItemSurface(
                   key: const ValueKey('device-name-edit'),
                   theme: theme,
+                  borderRadius: AppCornerRadius.actionButton,
                   backgroundColor: theme.primary,
                   hoverColor: theme.hoverColorForBackground(theme.primary),
                   onPressed: onEdit,
@@ -1132,7 +1135,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
       color: theme.secondary,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: AppCornerRadius.settingsPanel,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1210,6 +1213,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                           child: MenuItemSurface(
                             key: const ValueKey('device-battery-capacity-edit'),
                             theme: theme,
+                            borderRadius: AppCornerRadius.actionButton,
                             backgroundColor: theme.primary,
                             hoverColor: theme.hoverColorForBackground(
                               theme.primary,
@@ -1485,7 +1489,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                   height: 34,
                   decoration: BoxDecoration(
                     color: theme.secondary.withValues(alpha: .65),
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: AppCornerRadius.full,
                   ),
                   child: Icon(
                     Symbols.link,
@@ -1511,6 +1515,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       );
       final credentials = _card(
         theme,
+        radius: AppCornerRadius.settingsPanel,
         color: Color.alphaBlend(
           theme.textColorPrimary.withValues(alpha: .05),
           theme.primary,
@@ -1583,7 +1588,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: theme.primary,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: AppCornerRadius.full,
             ),
             child: Icon(icon, fill: 0, size: 26, color: theme.basePrimary),
           ),
@@ -1603,6 +1608,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     double? width,
     VoidCallback? onTap,
     Color? color,
+    BorderRadius radius = AppCornerRadius.largeCard,
     EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(20, 18, 20, 20),
   }) {
     // 未连接时保留最近数据，内容淡化程度与设备概览的禁用卡片一致。
@@ -1620,7 +1626,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       width: width,
       decoration: BoxDecoration(
         color: color ?? theme.primary,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: radius,
       ),
       padding: padding,
       child: child,
@@ -1628,7 +1634,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     if (onTap == null) {
       return CardShadow(
         theme: theme,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: radius,
         child: content,
       );
     }
@@ -1636,7 +1642,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     return TiltCard(
       child: CardShadow(
         theme: theme,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: radius,
         child: SizedBox(
           width: width,
           child: MenuItemSurface(
@@ -1644,7 +1650,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
             onPressed: onTap,
             backgroundColor: color ?? theme.primary,
             hoverColor: color ?? theme.primary,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: radius,
             child: Padding(padding: padding, child: child),
           ),
         ),

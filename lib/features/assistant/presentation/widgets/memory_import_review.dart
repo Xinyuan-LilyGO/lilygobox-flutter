@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
@@ -71,7 +72,7 @@ class _ReviewState extends State<_Review> {
                   key: ValueKey('memory-review-card-$i'),
                   decoration: BoxDecoration(
                     color: theme.primary,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppCornerRadius.mediumCard,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(12),

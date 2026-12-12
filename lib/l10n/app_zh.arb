@@ -1535,6 +1535,7 @@
   "agentStorageWorkflowPackageHint": "导出整个工作流的智能体及其模型选择、审批设置、聊天记录、上下文、长期记忆和附件，以及连接和画布布局。",
   "agentStorageBackupPackageHint": "包含智能体工作流和回收站中的聊天记录、附件及记忆。",
   "agentStorageIncludeChildren": "同时包含下级智能体",
+  "agentStorageIncludeChildrenDescription": "开启后，导出的完整数据包也会包含该智能体所有层级的下级智能体。",
   "agentStorageChooseAgent": "请选择要导出的智能体",
   "agentStorageNoExportAgents": "暂无可导出的智能体",
   "agentStorageNoManagedAgents": "暂无可管理的智能体",

@@ -5,6 +5,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
 import '../widgets/menu_item_surface.dart';
@@ -105,7 +106,7 @@ class _ExclusiveSecondaryTapRecognizer extends TapGestureRecognizer {
 /// 右键菜单构建器
 class RightClickMenuBuilder {
   static const _defaultWidth = 150.0;
-  static const _menuPadding = 5.0;
+  static const _menuPadding = AppCornerRadius.contextMenuPanelInset;
   static const _itemPadding = 6.0;
   static const _iconSize = 16.0;
   static const _iconGap = 4.0;
@@ -163,15 +164,13 @@ class RightClickMenuBuilder {
     ),
   );
 
-  static const _panelStyle = MenuStyle(
+  static final _panelStyle = MenuStyle(
     backgroundColor: WidgetStatePropertyAll(Colors.transparent),
     elevation: WidgetStatePropertyAll(0),
     shadowColor: WidgetStatePropertyAll(Colors.black),
     surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
     shape: WidgetStatePropertyAll(
-      RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(8)),
-      ),
+      RoundedRectangleBorder(borderRadius: AppCornerRadius.contextMenuPanel),
     ),
     padding: WidgetStatePropertyAll(EdgeInsets.zero),
   );
@@ -197,7 +196,7 @@ class RightClickMenuBuilder {
     // 高度与下方菜单项、间距和分隔线保持一致，向上展开时留出 8 像素间隙。
     double heightFor(List<RightClickMenuItem> items) =>
         _menuPadding * 2 +
-        items.length * 28 +
+        items.length * AppCornerRadius.contextMenuRowHeight +
         items
             .take(items.isNotEmpty ? items.length - 1 : 0)
             .fold<double>(
@@ -415,7 +414,7 @@ class RightClickMenuBuilder {
     Color? selectedColor,
     Color? selectedForegroundColor,
     Color? hoverColor,
-    BorderRadius borderRadius = const BorderRadius.all(Radius.circular(8)),
+    BorderRadius? borderRadius,
   }) => MouseRegion(
     // 覆盖菜单留白处，避免穿透后沿用底层输入框的文字光标。
     cursor: SystemMouseCursors.basic,
@@ -426,7 +425,8 @@ class RightClickMenuBuilder {
         theme: theme,
         shadows: shadows,
         backgroundColor: surfaceColor,
-        borderRadius: borderRadius,
+        padding: const EdgeInsets.all(_menuPadding),
+        borderRadius: borderRadius ?? AppCornerRadius.contextMenuPanel,
         child: Padding(
           padding: EdgeInsetsDirectional.only(end: trailingInset),
           child: Column(
@@ -537,6 +537,8 @@ class RightClickMenuBuilder {
     Color? selectedColor,
     Color? selectedForegroundColor,
     Color? hoverColor,
+    BorderRadius? borderRadius,
+    double height = AppCornerRadius.contextMenuRowHeight,
   }) {
     return MenuItemSurface(
       key: item.key,
@@ -554,10 +556,10 @@ class RightClickMenuBuilder {
           : theme.textColorTertiary,
       hoverForegroundColor: theme.materialColors.onPrimary,
       onPressed: item.isEnabled ? item.onTap : null,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: borderRadius ?? capsuleRadiusForHeight(height),
       child: Container(
         width: menuWidth,
-        height: 28,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: _itemPadding),
         child: Row(
           children: [
@@ -627,7 +629,7 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
     );
     return SizedBox(
       width: widget.rowWidth,
-      height: 28,
+      height: AppCornerRadius.contextMenuRowHeight,
       child: SubmenuButton(
         hoverOpenDelay: const Duration(milliseconds: 120),
         onOpen: () => setState(() => _open = true),
@@ -670,7 +672,9 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
                 : Colors.transparent,
           ),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+            RoundedRectangleBorder(
+              borderRadius: AppCornerRadius.contextMenuRow,
+            ),
           ),
         ),
         leadingIcon: item.icon == null

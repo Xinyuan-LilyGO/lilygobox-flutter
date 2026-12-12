@@ -236,7 +236,6 @@ class _AccountSignInDialogState extends State<_AccountSignInDialog>
     settingBackground: !primary,
     fontSize: 12,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    borderRadius: BorderRadius.circular(8),
   );
 }
 

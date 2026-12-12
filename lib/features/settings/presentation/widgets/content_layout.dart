@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -210,16 +211,18 @@ class SettingsPanel extends StatelessWidget {
     required this.theme,
     required this.child,
     this.padding = EdgeInsets.zero,
+    this.borderRadius = AppCornerRadius.settingsPanel,
   });
   final AppTheme theme;
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final BorderRadius borderRadius;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: theme.primary,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: borderRadius,
     ),
     child: Padding(padding: padding, child: child),
   );

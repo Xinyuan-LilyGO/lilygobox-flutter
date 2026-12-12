@@ -448,6 +448,9 @@ bool TrayIcon::EnsureMenu() {
         &flutter::StandardMethodCodec::GetInstance());
     menu_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
       if (call.method_name() == "ready") {
+        if (const auto* radius = std::get_if<double>(call.arguments())) {
+          menu_corner_radius_ = static_cast<float>(std::clamp(*radius, 0.0, 37.5));
+        }
         menu_ready_ = true;
         result->Success();
         if (menu_requested_) {
@@ -614,9 +617,10 @@ bool TrayIcon::ContainsCardPoint(POINT point) const {
   const float x = point.x / scale_ - kShadowPadding;
   const float y = point.y / scale_ - kShadowPadding;
   if (x < 0 || y < 0 || x >= 150 || y >= 75) return false;
-  const float dx = x - std::clamp(x, 8.0f, 142.0f);
-  const float dy = y - std::clamp(y, 8.0f, 67.0f);
-  return dx * dx + dy * dy <= 64;
+  const float radius = menu_corner_radius_;
+  const float dx = x - std::clamp(x, radius, 150.0f - radius);
+  const float dy = y - std::clamp(y, radius, 75.0f - radius);
+  return dx * dx + dy * dy <= radius * radius;
 }
 
 void TrayIcon::StartMouseWatch() {

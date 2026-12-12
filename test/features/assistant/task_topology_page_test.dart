@@ -1176,6 +1176,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('正在加载智能体…'), findsNothing);
         expect(emptyCard, outcome == 'empty' ? findsOneWidget : findsNothing);
+        if (outcome == 'empty') {
+          expect(
+            tester.widget<MenuItemSurface>(emptyCard).borderRadius,
+            const BorderRadius.all(Radius.circular(22)),
+          );
+        }
         expect(
           find.text('未能读取已保存的智能体。'),
           outcome == 'invalid' ? findsOneWidget : findsNothing,

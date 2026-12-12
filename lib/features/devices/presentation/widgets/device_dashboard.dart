@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_capsule_slider.dart';
@@ -126,7 +127,7 @@ class DeviceDashboard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
           decoration: BoxDecoration(
             color: theme.primary,
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: AppCornerRadius.full,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -279,7 +280,7 @@ class DeviceDashboard extends StatelessWidget {
     );
     // 设备信息和电池详情属于只读信息，离线时仍可打开查看。
     if (!enabled && !allowNavigationWhenDisabled) onTap = null;
-    final radius = BorderRadius.circular(20);
+    const radius = AppCornerRadius.largeCard;
     // 特色卡片可能与全局主题明暗相反，点击波纹按实际底色选择对比色。
     final feedback =
         feedbackColor ??
@@ -461,7 +462,7 @@ class DeviceDashboard extends StatelessWidget {
     height: 34,
     decoration: BoxDecoration(
       color: accent ? tint : theme.secondary.withValues(alpha: .65),
-      borderRadius: BorderRadius.circular(11),
+      borderRadius: AppCornerRadius.full,
     ),
     child: Icon(
       icon,
@@ -636,7 +637,7 @@ class DeviceDashboard extends StatelessWidget {
             ? onTap
             : null,
         backgroundColor: theme.secondary.withValues(alpha: .65),
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: AppCornerRadius.actionButton,
         child: SizedBox(
           width: 34,
           height: 34,
@@ -709,7 +710,7 @@ class DeviceDashboard extends StatelessWidget {
               theme.secondary.withValues(alpha: .6),
               theme.primary,
             ),
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: AppCornerRadius.settingsPanel,
           ),
           child: Row(
             children: [
@@ -729,7 +730,7 @@ class DeviceDashboard extends StatelessWidget {
                     ),
                     hoverColor: theme.secondaryTextHoverColor,
                     selectedColor: theme.basePrimary,
-                    borderRadius: BorderRadius.circular(7),
+                    borderRadius: AppCornerRadius.actionButton,
                     child: Semantics(
                       selected: rotation == angle,
                       button: true,
@@ -853,7 +854,7 @@ class DeviceDashboard extends StatelessWidget {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: AppCornerRadius.settingsPanel,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -886,7 +887,7 @@ class DeviceDashboard extends StatelessWidget {
                           backgroundColor: background,
                           hoverColor: theme.secondaryTextHoverColor,
                           selectedColor: theme.basePrimary,
-                          borderRadius: BorderRadius.circular(7),
+                          borderRadius: AppCornerRadius.actionButton,
                           child: Semantics(
                             selected: enabled && lockTimeoutSeconds == seconds,
                             button: true,

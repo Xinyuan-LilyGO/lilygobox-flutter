@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
@@ -149,7 +150,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
         key: const ValueKey('ai-code-block'),
         decoration: BoxDecoration(
           color: surfaceColor,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppCornerRadius.chatCodePanel,
         ),
         child: Padding(
           padding: const EdgeInsets.only(top: 12),

@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import '../../../../app/navigation/provider.dart';
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -81,7 +82,6 @@ const _topologyHeaderTitlePadding = EdgeInsets.symmetric(
   horizontal: 12,
   vertical: 8,
 );
-const _topologyHeaderTitleRadius = BorderRadius.all(Radius.circular(10));
 const _sceneSize = Size(1060, 700);
 
 class TaskTopologyPage extends StatefulWidget {
@@ -3942,9 +3942,11 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                       child: Material(
                         key: const ValueKey('topology-view-toolbar'),
                         color: theme.primary,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: AppCornerRadius.canvasViewToolbar,
                         child: Padding(
-                          padding: const EdgeInsets.all(5),
+                          padding: const EdgeInsets.all(
+                            AppCornerRadius.canvasViewToolbarInset,
+                          ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -4071,7 +4073,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         key: const ValueKey('topology-canvas-title'),
         decoration: BoxDecoration(
           color: theme.primary,
-          borderRadius: _topologyHeaderTitleRadius,
+          borderRadius: AppCornerRadius.full,
         ),
         child: Padding(
           padding: _topologyHeaderTitlePadding,
@@ -4119,7 +4121,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             ? theme.textColorSecondary
             : theme.textColorTertiary,
         hoverForegroundColor: theme.materialColors.onPrimary,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
@@ -4145,11 +4147,11 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     );
     final toolbarSurface = CardShadow(
       theme: theme,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: AppCornerRadius.full,
       child: Material(
         key: const ValueKey('topology-action-toolbar'),
         color: theme.primary,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Wrap(
@@ -4235,9 +4237,9 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         selectedColor: theme.secondaryTextSelectedColor,
         foregroundColor: theme.textColorSecondary,
         hoverForegroundColor: theme.materialColors.onPrimary,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: AppCornerRadius.canvasViewControl,
         child: SizedBox.square(
-          dimension: 24,
+          dimension: AppCornerRadius.canvasViewControlHeight,
           child: Center(child: Icon(icon, size: 17, fill: iconFill)),
         ),
       ),
@@ -4358,7 +4360,7 @@ class _CanvasZoomPercentageState extends State<_CanvasZoomPercentage> {
       label: context.l10n.agentTopologyZoomPercentage,
       child: SizedBox(
         width: 58,
-        height: 24,
+        height: AppCornerRadius.canvasViewControlHeight,
         child: Focus(
           onKeyEvent: (_, event) {
             if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -4371,7 +4373,7 @@ class _CanvasZoomPercentageState extends State<_CanvasZoomPercentage> {
             key: const ValueKey('topology-zoom-field-frame'),
             palette: widget.theme,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: AppCornerRadius.canvasViewControl,
               border: Border.all(
                 color: _focus.hasFocus
                     ? widget.theme.basePrimary
@@ -4497,7 +4499,7 @@ class _TaskTitleScrollState extends State<_TaskTitleScroll> {
           backgroundColor: hoverColor.withValues(alpha: 0),
           surfaceColor: theme.primary,
           hoverColor: hoverColor,
-          borderRadius: _topologyHeaderTitleRadius,
+          borderRadius: AppCornerRadius.full,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: LayoutBuilder(
@@ -4616,7 +4618,7 @@ class _TaskNode extends StatelessWidget {
         key: key,
         theme: theme,
         onPressed: onPressed,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppCornerRadius.actionButton,
         backgroundColor: theme
             .buttonColorsForSurface(theme.primary)
             .hover
@@ -4685,17 +4687,17 @@ class _TaskNode extends StatelessWidget {
             : const Duration(milliseconds: 180),
         curve: Curves.easeOut,
         foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppCornerRadius.mediumCard,
           border: Border.all(
             color: selected ? theme.basePrimary : Colors.transparent,
           ),
         ),
         child: CardShadow(
           theme: theme,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppCornerRadius.mediumCard,
           child: Material(
             color: theme.primary,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppCornerRadius.mediumCard,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
               child: Column(
@@ -5137,13 +5139,13 @@ class _CreatePrimaryTile extends StatelessWidget {
     child: TiltCard(
       child: CardShadow(
         theme: theme,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: AppCornerRadius.mediumCard,
         child: MenuItemSurface(
           key: const ValueKey('topology-empty-create'),
           theme: theme,
           backgroundColor: theme.primary,
           hoverColor: theme.primary,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: AppCornerRadius.mediumCard,
           onPressed: onPressed,
           child: Padding(
             padding: const EdgeInsets.all(12),

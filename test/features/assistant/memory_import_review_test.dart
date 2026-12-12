@@ -97,6 +97,13 @@ void main() {
           );
           expect(tester.takeException(), isNull);
           expect(find.textContaining('SHA-256'), findsNothing);
+          final card = tester.widget<DecoratedBox>(
+            find.byKey(const ValueKey('memory-review-card-0')),
+          );
+          expect(
+            (card.decoration as BoxDecoration).borderRadius,
+            const BorderRadius.all(Radius.circular(22)),
+          );
           final list = find.byKey(const ValueKey('memory-review-list'));
           final dialog = find.byType(AppDialog);
           final cancel = find.byKey(const ValueKey('memory-review-cancel'));

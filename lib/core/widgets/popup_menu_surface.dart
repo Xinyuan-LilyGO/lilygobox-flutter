@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
 
@@ -20,7 +21,7 @@ class PopupMenuSurface extends StatelessWidget {
     required this.theme,
     required this.child,
     this.padding = const EdgeInsets.all(5),
-    this.borderRadius = const BorderRadius.all(Radius.circular(8)),
+    this.borderRadius = AppCornerRadius.compactControl,
     this.backgroundColor,
     this.shadows,
   });

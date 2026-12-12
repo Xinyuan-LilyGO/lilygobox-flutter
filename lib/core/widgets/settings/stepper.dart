@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/language_provider.dart';
+import '../../theme/app_corner_radius.dart';
 import '../../theme/definition.dart';
 import '../app_tooltip.dart';
 import '../menu_item_surface.dart';
@@ -85,7 +86,7 @@ class _SettingStepperButton extends StatelessWidget {
         onPressed: onPressed,
         backgroundColor: Colors.transparent,
         hoverColor: theme.secondaryTextHoverColor,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: AppCornerRadius.formControl,
         child: SizedBox(
           width: 32.0,
           height: 32.0,

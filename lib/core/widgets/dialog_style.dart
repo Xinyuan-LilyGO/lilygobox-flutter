@@ -4,12 +4,13 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
 
 /// 弹窗和嵌入式提示共用的视觉规格，以编辑服务提示框为基准。
 abstract final class AppDialogStyle {
-  static const borderRadius = BorderRadius.all(Radius.circular(12));
+  static const borderRadius = AppCornerRadius.standardDialog;
   static const contentPadding = EdgeInsets.all(24);
   static const actionFontSize = 12.0;
 

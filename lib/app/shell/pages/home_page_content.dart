@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/context_menu/text_selection_menu.dart';
 import '../../../core/l10n/language_provider.dart';
+import '../../../core/theme/app_corner_radius.dart';
 import '../../../core/theme/provider.dart';
 import '../../../core/widgets/action_button.dart';
 import '../../../core/widgets/app_notice.dart';
@@ -316,11 +317,11 @@ class _HomePageContentState extends State<HomePageContent> {
                                       vertical: 8,
                                     ),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(999),
+                                      borderRadius: AppCornerRadius.full,
                                       borderSide: BorderSide.none,
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(999),
+                                      borderRadius: AppCornerRadius.full,
                                       borderSide: BorderSide(
                                         color: theme.basePrimary,
                                       ),
@@ -444,16 +445,16 @@ class _HomePageContentState extends State<HomePageContent> {
                           label: l10n.addDevice,
                           child: SizedBox(
                             key: const ValueKey('home-add-device'),
-                            width: 48,
-                            height: 48,
+                            width: 40,
+                            height: 40,
                             child: AppActionButton(
                               theme: theme,
                               label: '',
                               icon: Symbols.add_rounded,
-                              iconSize: 26,
+                              iconSize: 24,
                               primary: true,
                               padding: EdgeInsets.zero,
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: AppCornerRadius.actionButton,
                               onPressed: _addDevice,
                             ),
                           ),

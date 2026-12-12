@@ -17,6 +17,7 @@ import '../../../../core/clipboard/image_clipboard.dart';
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_notice.dart';
@@ -48,6 +49,13 @@ class ChatComposer extends StatelessWidget {
   static const _sendGap = 6.0;
   static const _sendButtonSize = 30.0;
   static const _labelPreviewWidth = 96.0;
+  static const _framePadding = EdgeInsets.all(4);
+  // Keep the editor and frame corners aligned without using the live height.
+  static const _frameReferenceHeight = 56.0;
+  static final _outerRadius = capsuleRadiusForHeight(_frameReferenceHeight);
+  static final _inputRadius = capsuleRadiusForHeight(
+    _frameReferenceHeight - _framePadding.vertical,
+  );
 
   const ChatComposer({
     super.key,
@@ -415,7 +423,7 @@ class ChatComposer extends StatelessWidget {
           onDropImages: (dropped) =>
               onAttachmentsChanged([...attachments, ...dropped]),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            padding: _framePadding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -436,7 +444,7 @@ class ChatComposer extends StatelessWidget {
                             : const Duration(milliseconds: 180),
                         curve: Curves.easeOut,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(17),
+                          borderRadius: _inputRadius,
                           border: Border.all(
                             color: focusNode.hasFocus
                                 ? theme.basePrimary
@@ -444,7 +452,7 @@ class ChatComposer extends StatelessWidget {
                           ),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(17),
+                          borderRadius: _inputRadius,
                           child: ColoredBox(
                             key: const ValueKey('ai-composer-input-background'),
                             color: theme.primary,
@@ -918,11 +926,12 @@ class _ComposerMetricState extends State<_ComposerMetric> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final ratio = widget.ratio;
-    final percentText = switch (ratio) {
+    final tenthsOfPercent = ratio == null ? null : (ratio * 1000).round();
+    final percentText = switch (tenthsOfPercent) {
       null => '—',
-      > 0 && < 0.01 => '<1%',
-      > 0.99 && < 1 => '>99%',
-      _ => '${(ratio * 100).round()}%',
+      0 when ratio! > 0 => '<0.1%',
+      1000 when ratio! < 1 => '>99.9%',
+      _ => '${(tenthsOfPercent / 10).toStringAsFixed(1)}%',
     };
     final reading = ratio == null
         ? context.l10n.aiCacheNotReported
@@ -971,6 +980,7 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                   key: ValueKey('${widget.key}-details'),
                   theme: theme,
                   padding: EdgeInsets.zero,
+                  borderRadius: AppCornerRadius.settingsPanel,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: opensAbove ? above : below,
@@ -1011,7 +1021,7 @@ class _ComposerMetricState extends State<_ComposerMetric> {
             backgroundColor: theme.secondaryTextHoverColor.withValues(alpha: 0),
             surfaceColor: theme.secondary,
             hoverColor: theme.secondaryTextHoverColor,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppCornerRadius.actionButton,
             onPressed: () =>
                 controller.isOpen ? controller.close() : controller.open(),
             child: Padding(
@@ -1169,6 +1179,7 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                   key: ValueKey('${widget.key}-details'),
                   theme: theme,
                   padding: EdgeInsets.zero,
+                  borderRadius: AppCornerRadius.settingsPanel,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: opensAbove ? above : below,
@@ -1261,7 +1272,7 @@ class _MemoryMetricState extends State<_MemoryMetric> {
             backgroundColor: theme.secondaryTextHoverColor.withValues(alpha: 0),
             surfaceColor: theme.secondary,
             hoverColor: theme.secondaryTextHoverColor,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppCornerRadius.actionButton,
             onPressed: () =>
                 controller.isOpen ? controller.close() : controller.open(),
             child: Padding(
@@ -1367,7 +1378,7 @@ class _MetricDetailsFrame extends StatelessWidget {
       ),
       const SizedBox(height: 7),
       ClipRRect(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: AppCornerRadius.linearProgress,
         child: Stack(
           children: [
             LinearProgressIndicator(
@@ -1679,6 +1690,9 @@ class _QueuedMessage extends StatefulWidget {
 }
 
 class _QueuedMessageState extends State<_QueuedMessage> {
+  static const _actionSize = 25.0;
+  static const _padding = EdgeInsets.fromLTRB(10, 6, 5, 6);
+  static const _messageStyle = TextStyle(fontSize: 13);
   Widget _button(
     String action,
     String label,
@@ -1697,7 +1711,7 @@ class _QueuedMessageState extends State<_QueuedMessage> {
           theme: theme,
           isFocused: true,
           icon: icon,
-          size: 25,
+          size: _actionSize,
           iconSize: 15,
           backgroundColor: Colors.transparent,
           surfaceColor: background,
@@ -1715,15 +1729,28 @@ class _QueuedMessageState extends State<_QueuedMessage> {
     final waitingToSteer = assistant.pendingTurnSteerId == message.id;
     final theme = widget.theme;
     final l10n = context.l10n;
+    final lineMetrics = TextPainter(
+      text: TextSpan(
+        style: DefaultTextStyle.of(context).style.merge(_messageStyle),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    final radius = capsuleRadiusForHeight(
+      math.max(_actionSize, lineMetrics.preferredLineHeight) + _padding.vertical,
+    );
+    lineMetrics.dispose();
     return Padding(
       padding: EdgeInsets.zero,
       child: DecoratedBox(
+        key: ValueKey('ai-queued-message-surface-${message.id}'),
         decoration: BoxDecoration(
           color: theme.assistantQueueSurfaceColor,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: radius,
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 5, 6),
+          padding: _padding,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1744,7 +1771,7 @@ class _QueuedMessageState extends State<_QueuedMessage> {
                               bytes: attachment.bytes,
                               theme: theme,
                               child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: AppCornerRadius.chatThumbnail,
                                 child: Image.memory(
                                   attachment.bytes,
                                   width: 64,
@@ -1765,10 +1792,7 @@ class _QueuedMessageState extends State<_QueuedMessage> {
                         message.content,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: theme.textColorPrimary,
-                          fontSize: 13,
-                        ),
+                        style: _messageStyle.copyWith(color: theme.textColorPrimary),
                       ),
                     if (waitingToSteer)
                       Semantics(
@@ -1940,7 +1964,7 @@ class _AttachmentThumbnailState extends State<_AttachmentThumbnail> {
             bytes: widget.attachment.bytes,
             theme: widget.theme,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: AppCornerRadius.chatThumbnail,
               child: Image.memory(
                 widget.attachment.bytes,
                 width: widget.size,
@@ -2073,7 +2097,7 @@ class _ComposerDropTargetState extends State<_ComposerDropTarget> {
           theme.primary.withValues(alpha: .42),
           theme.secondary,
         ),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: ChatComposer._outerRadius,
         border: _draggingOver ? Border.all(color: theme.basePrimary) : null,
         boxShadow: PopupMenuSurface.shadowsFor(theme),
       ),

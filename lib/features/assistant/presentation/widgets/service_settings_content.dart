@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_notice.dart';
@@ -389,7 +390,6 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
           iconSpacing: 6,
           fontSize: 12,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          borderRadius: BorderRadius.circular(8),
           onPressed: busy ? null : () => _delete(assistant, [service]),
         ),
       ],
@@ -398,7 +398,7 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
     return Material(
       key: ValueKey('ai-service-card-${service.id}'),
       color: theme.primary,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppCornerRadius.settingsPanel,
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

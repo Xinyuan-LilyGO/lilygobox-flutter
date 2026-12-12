@@ -782,7 +782,11 @@ void main() {
       (message) => message.role == 'assistant',
     );
     final voiceCard = find.byKey(ValueKey('ai-voice-card-${reply.id}'));
-    expect(voiceCard, findsOneWidget);
+    final voiceDecoration = tester.widget<DecoratedBox>(voiceCard).decoration;
+    expect(
+      (voiceDecoration as BoxDecoration).borderRadius,
+      const BorderRadius.all(Radius.circular(16)),
+    );
     expect(find.textContaining('<speech>'), findsNothing);
     String? copiedText;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

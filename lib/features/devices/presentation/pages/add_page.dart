@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/navigation/provider.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -787,15 +788,15 @@ class _AddDevicePageState extends State<AddDevicePage> {
       suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         borderSide: BorderSide(color: theme.basePrimary),
       ),
     );
@@ -978,15 +979,15 @@ class _AddDevicePageState extends State<AddDevicePage> {
                 vertical: 10,
               ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: AppCornerRadius.full,
                 borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: AppCornerRadius.full,
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: AppCornerRadius.full,
                 borderSide: BorderSide(color: theme.basePrimary),
               ),
             ),
@@ -1128,7 +1129,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
       child: MenuItemSurface(
         theme: theme,
         onPressed: onPressed,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppCornerRadius.actionButton,
         child: SizedBox(
           width: 24,
           height: 24,
@@ -1208,7 +1209,7 @@ class _AddDevicePageState extends State<AddDevicePage> {
         backgroundColor: theme.primary,
         // 列表位于二级背景上，悬停仍需与列表外的灰色区域区分。
         hoverColor: theme.secondaryTextHoverColor,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppCornerRadius.settingsPanel,
         isSelected: selected,
         disableWhenSelected: false,
         onPressed: onPressed,

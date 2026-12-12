@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 
@@ -31,12 +32,15 @@ class DeviceDetailNavigation extends StatelessWidget {
       l10n.deviceInfoTab,
     ];
     const icons = [Symbols.tune, Symbols.link, Symbols.info];
+    const inset = 6.0;
+    final height = 40 + MediaQuery.textScalerOf(context).scale(13);
+    final radius = capsuleRadiusForHeight(height);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 400),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: theme.primary,
-          borderRadius: BorderRadius.circular(40),
+          borderRadius: AppCornerRadius.outsetUniformRadius(radius, inset),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: .09),
@@ -46,9 +50,9 @@ class DeviceDetailNavigation extends StatelessWidget {
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(inset),
           child: SizedBox(
-            height: 40 + MediaQuery.textScalerOf(context).scale(13),
+            height: height,
             child: Stack(
               children: [
                 Positioned.fill(
@@ -64,7 +68,7 @@ class DeviceDetailNavigation extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: theme.basePrimary.withValues(alpha: .14),
-                          borderRadius: BorderRadius.circular(32),
+                          borderRadius: radius,
                         ),
                       ),
                     ),
@@ -87,7 +91,7 @@ class DeviceDetailNavigation extends StatelessWidget {
                             hoverColor: theme.basePrimary.withValues(
                               alpha: .08,
                             ),
-                            borderRadius: BorderRadius.circular(32),
+                            borderRadius: radius,
                             onPressed: () {
                               if (selected != tab) onSelected(tab);
                             },

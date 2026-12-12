@@ -9,6 +9,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/context_menu/right_click_menu.dart';
+import '../../core/theme/app_corner_radius.dart';
 import '../../core/theme/material_palette.dart';
 import '../../core/theme/provider.dart';
 import '../../core/widgets/menu_item_surface.dart';
@@ -23,7 +24,7 @@ class TrayMenuApp extends StatefulWidget {
   static const shadowPadding = 16.0;
   static final cardBounds = RRect.fromRectAndRadius(
     const Rect.fromLTWH(shadowPadding, shadowPadding, 150, 75),
-    const Radius.circular(8),
+    AppCornerRadius.contextMenuPanel.topLeft,
   );
 
   @override
@@ -103,7 +104,12 @@ class _TrayMenuAppState extends State<TrayMenuApp>
         });
       }
     });
-    unawaited(TrayMenuApp.channel.invokeMethod<void>('ready'));
+    unawaited(
+      TrayMenuApp.channel.invokeMethod<void>(
+        'ready',
+        TrayMenuApp.cardBounds.tlRadiusX,
+      ),
+    );
   }
 
   Future<void> _activate(String action) async {

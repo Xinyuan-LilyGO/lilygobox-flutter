@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
@@ -81,7 +82,7 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
           _menu.close();
           widget.onPressed();
         },
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: AppCornerRadius.largeCard,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
           child: Column(
@@ -195,7 +196,7 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
       child: TiltCard(
         child: CardShadow(
           theme: theme,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: AppCornerRadius.largeCard,
           child: card,
         ),
       ),

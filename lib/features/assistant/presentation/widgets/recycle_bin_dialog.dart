@@ -6,6 +6,7 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -563,7 +564,7 @@ class _RecycleBinState extends State<_RecycleBin> {
                                       : Colors.transparent,
                                   width: 1,
                                 ),
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: AppCornerRadius.mediumCard,
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(

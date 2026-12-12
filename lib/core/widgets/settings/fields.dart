@@ -8,11 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../context_menu/text_selection_menu.dart';
+import '../../theme/app_corner_radius.dart';
 import '../../theme/definition.dart';
 import '../../theme/material_palette.dart';
 import '../app_scroll_behavior.dart';
 import '../dialog_style.dart';
 import '../empty_line_selection.dart';
+
+const _formContentPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
 
 class SettingTextField extends StatelessWidget {
   const SettingTextField({
@@ -108,12 +111,34 @@ class SettingControlledTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final Widget? prefixIcon;
   final BorderRadius? borderRadius;
+
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
   final bool hasError;
 
   @override
   Widget build(BuildContext context) {
+    final textStyle = TextStyle(
+      color: theme.textColorPrimary,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    );
+    var radius = borderRadius;
+    if (radius == null && maxLines > 1) {
+      final metrics = TextPainter(
+        text: TextSpan(
+          style: DefaultTextStyle.of(context).style.merge(textStyle),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      );
+      radius = capsuleRadiusForHeight(
+        metrics.preferredLineHeight +
+            (contentPadding ?? _formContentPadding).vertical,
+      );
+      metrics.dispose();
+    }
     Widget field(ScrollController? scroll) => TextField(
       scrollController: scroll,
       contextMenuBuilder: AppTextSelectionMenu.build,
@@ -134,11 +159,7 @@ class SettingControlledTextField extends StatelessWidget {
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       cursorColor: theme.dividerColorNormal,
-      style: TextStyle(
-        color: theme.textColorPrimary,
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-      ),
+      style: textStyle,
       decoration:
           _inputDecoration(
             context,
@@ -147,7 +168,7 @@ class SettingControlledTextField extends StatelessWidget {
                 ? _multilinePadding(contentPadding)
                 : contentPadding,
             disableHover: true,
-            borderRadius: borderRadius,
+            borderRadius: radius,
           ).copyWith(
             hintText: hintText,
             prefixIcon: prefixIcon,
@@ -161,7 +182,7 @@ class SettingControlledTextField extends StatelessWidget {
             counterText: maxLength == null ? null : '',
             enabledBorder: hasError
                 ? OutlineInputBorder(
-                    borderRadius: borderRadius ?? BorderRadius.circular(4),
+                    borderRadius: radius ?? AppCornerRadius.singleLineField,
                     borderSide: BorderSide(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -178,7 +199,7 @@ class SettingControlledTextField extends StatelessWidget {
 
   EdgeInsetsGeometry _multilinePadding(EdgeInsetsGeometry? padding) {
     final resolved =
-        (padding ?? const EdgeInsets.symmetric(horizontal: 6, vertical: 8))
+        (padding ?? _formContentPadding)
             .resolve(TextDirection.ltr);
     return resolved.copyWith(right: resolved.right + 14);
   }
@@ -232,26 +253,24 @@ InputDecoration _inputDecoration(
     filled: true,
     hoverColor: disableHover ? Colors.transparent : null,
     fillColor: theme.selectControlColorForSurface(surface),
-    contentPadding:
-        contentPadding ??
-        const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
+    contentPadding: contentPadding ?? _formContentPadding,
     // 明确禁用边框，避免保存期间回退为 Material 默认下划线。
     border: OutlineInputBorder(
-      borderRadius: borderRadius ?? BorderRadius.circular(4.0),
+      borderRadius: borderRadius ?? AppCornerRadius.singleLineField,
       borderSide: BorderSide.none,
     ),
     disabledBorder: OutlineInputBorder(
-      borderRadius: borderRadius ?? BorderRadius.circular(4.0),
+      borderRadius: borderRadius ?? AppCornerRadius.singleLineField,
       borderSide: BorderSide.none,
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: borderRadius ?? BorderRadius.circular(4.0),
+      borderRadius: borderRadius ?? AppCornerRadius.singleLineField,
       borderSide: disableHover
           ? BorderSide.none
           : BorderSide(color: theme.dividerColor),
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: borderRadius ?? BorderRadius.circular(4.0),
+      borderRadius: borderRadius ?? AppCornerRadius.singleLineField,
       borderSide: BorderSide(
         color: disableHover ? theme.basePrimary : theme.dividerColorNormal,
       ),

@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/language_provider.dart';
+import '../../../core/theme/app_corner_radius.dart';
 import '../../../core/theme/definition.dart';
 import '../../../core/theme/material_palette.dart';
 import '../../../core/widgets/action_button.dart';
@@ -202,7 +203,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
             foregroundColor: disabled
                 ? _theme.textColorTertiary
                 : _theme.textColorSecondary,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: AppCornerRadius.full,
             onPressed: toggle,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
@@ -258,7 +259,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
           backgroundColor: hover.withValues(alpha: 0),
           surfaceColor: _theme.primary,
           hoverColor: hover,
-          borderRadius: BorderRadius.circular(10),
+      borderRadius: AppCornerRadius.full,
           onPressed: toggle,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -366,6 +367,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
             child: PopupMenuSurface(
               key: const ValueKey('speech-chat-panel'),
               theme: _theme,
+              borderRadius: AppCornerRadius.settingsPanel,
               padding: EdgeInsets.zero,
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: height),
@@ -455,7 +457,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                 key: ValueKey((model?.id, query)),
                 primary: false,
                 padding: EdgeInsetsDirectional.fromSTEB(
-                  model == null ? 8 : 12,
+                  model == null ? popupMenuOptionPanelInset : 12,
                   0,
                   popupMenuOptionsTrailingInset,
                   8,
@@ -502,6 +504,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
               ? l10n.speechNoSynthesisSummary
               : l10n.speechNoRecognitionSummary,
           uniformHeight: true,
+          borderRadius: AppCornerRadius.settingsPanel,
           selected: bound == null,
           onPressed: () => _select(kind, null),
         ),
@@ -544,6 +547,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
       title: model.name,
       description: description,
       uniformHeight: true,
+      borderRadius: AppCornerRadius.settingsPanel,
       selected: selected,
       next: true,
       onPressed: () => _select(model.kind, model),
@@ -2104,7 +2108,7 @@ Widget _wakeWordChip(
   return DecoratedBox(
     decoration: BoxDecoration(
       color: chipColor,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: AppCornerRadius.full,
     ),
     child: Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 4, 4),

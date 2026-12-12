@@ -8,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../context_menu/right_click_menu.dart';
 import '../l10n/language_provider.dart';
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 
 class DesktopCardViewCache {
@@ -237,7 +238,7 @@ class DesktopSelectableCard extends StatelessWidget {
           : const Duration(milliseconds: 167),
       curve: Curves.fastOutSlowIn,
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppCornerRadius.settingsPanel,
         border: Border.all(
           color: selected
               ? theme.basePrimary

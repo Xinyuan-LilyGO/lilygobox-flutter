@@ -236,7 +236,7 @@ void main() {
                 message: const AiMessage(
                   id: 'inline-layout',
                   role: 'assistant',
-                  content: '1. **`[DONE]` 修复**\n   历史提交 `72c600f` 后继续。',
+                  content: '1. **`[DONE]` 修复**\n   历史提交 `72c600f` 后继续。\n\n[`linked-code`](https://example.test)',
                 ),
                 theme: theme.themeData,
                 useParentSelectionArea: parentSelection,
@@ -253,6 +253,16 @@ void main() {
       );
       expect(
         (box.decoration as BoxDecoration).borderRadius,
+        BorderRadius.circular(8),
+      );
+      final linkCode = tester.widget<DecoratedBox>(
+        find.ancestor(
+          of: find.text('linked-code'),
+          matching: find.byType(DecoratedBox),
+        ).first,
+      );
+      expect(
+        (linkCode.decoration as BoxDecoration).borderRadius,
         BorderRadius.circular(4),
       );
       final paragraph = tester
@@ -1148,7 +1158,14 @@ void main() {
             .contextMenuBuilder,
         AppTextSelectionMenu.buildRegion,
       );
-      expect(find.byKey(const ValueKey('ai-code-block')), findsNWidgets(2));
+      final panels = find.byKey(const ValueKey('ai-code-block'));
+      expect(panels, findsNWidgets(2));
+      for (final panel in tester.widgetList<DecoratedBox>(panels)) {
+        expect(
+          (panel.decoration as BoxDecoration).borderRadius,
+          BorderRadius.circular(16),
+        );
+      }
       expect(find.textContaining('inline', findRichText: true), findsWidgets);
       final linkStyle = tester
           .widget<MarkdownBody>(find.bySubtype<MarkdownBody>())

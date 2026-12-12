@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
+import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/firmware_update_service.dart';
 import '../../state/firmware_update_controller.dart';
@@ -215,14 +216,12 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
               },
       );
     }
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      title: Text(
-        _error == null
-            ? context.l10n.otaDeviceTitle
-            : context.l10n.otaCheckFailed,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-      ),
+    return AppDialog(
+      theme: widget.theme,
+      titleFontWeight: FontWeight.w600,
+      title: _error == null
+          ? context.l10n.otaDeviceTitle
+          : context.l10n.otaCheckFailed,
       content: SizedBox(
         width: 438,
         child: Semantics(
@@ -275,7 +274,6 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
     onPressed: action,
     fontSize: 12,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-    borderRadius: BorderRadius.circular(8),
   );
 
   Future<void> _retryUpdate(FirmwareUpdateController controller) async {
@@ -352,15 +350,11 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
             unawaited(controller.cancel());
           }
         },
-        child: AlertDialog(
+        child: AppDialog(
           contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          title: Text(
-            context.l10n.otaDeviceTitle,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-          ),
+          theme: theme,
+          titleFontWeight: FontWeight.w600,
+          title: context.l10n.otaDeviceTitle,
           content: SizedBox(
             width: 390,
             child: SingleChildScrollView(
@@ -533,7 +527,6 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
       onPressed: action,
       fontSize: 12,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      borderRadius: BorderRadius.circular(8),
     ),
   );
 }

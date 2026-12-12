@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../context_menu/text_selection_menu.dart';
+import '../../theme/app_corner_radius.dart';
 import '../../theme/definition.dart';
 import '../../theme/material_palette.dart';
 import '../search_clear_button.dart';
@@ -78,15 +79,15 @@ class SettingSearchField extends StatelessWidget {
             ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
         borderSide: BorderSide(color: theme.basePrimary),
       ),
     ),

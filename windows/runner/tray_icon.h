@@ -68,6 +68,7 @@ class TrayIcon {
   int fade_duration_ms_ = 150;
   POINT menu_position_{};
   float scale_ = 1.0f;
+  float menu_corner_radius_ = 0.0f;
   flutter::DartProject project_;
   flutter::EncodableMap appearance_;
   std::unique_ptr<flutter::FlutterViewController> menu_controller_;

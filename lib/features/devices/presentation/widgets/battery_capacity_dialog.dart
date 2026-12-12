@@ -9,6 +9,7 @@ import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
+import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/settings/fields.dart';
 
 class BatteryCapacityDialog extends StatefulWidget {
@@ -73,14 +74,9 @@ class _BatteryCapacityDialogState extends State<BatteryCapacityDialog> {
     );
     return PopScope(
       canPop: !_saving,
-      child: AlertDialog(
-        backgroundColor: theme.materialColors.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text(
-          l10n.deviceBatteryCapacity,
-          style: TextStyle(fontSize: 18, color: theme.textColorPrimary),
-        ),
+      child: AppDialog(
+        theme: theme,
+        title: l10n.deviceBatteryCapacity,
         content: SizedBox(
           width: 320,
           child: Column(

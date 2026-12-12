@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../context_menu/right_click_menu.dart';
+import '../../theme/app_corner_radius.dart';
 import '../../theme/definition.dart';
 import '../../theme/material_palette.dart';
 import '../app_scroll_behavior.dart';
@@ -103,7 +104,7 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
       (item) => item.value == widget.value,
       orElse: () => widget.items.first,
     );
-    final optionHeight = 32.0;
+    const optionHeight = AppCornerRadius.selectTriggerHeight;
 
     final surfaceColor = widget.surfaceColor ?? widget.theme.secondary;
     final controlBackground = widget.theme.selectControlColorForSurface(
@@ -115,10 +116,10 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
       backgroundColor: controlBackground,
       surfaceColor: controlBackground,
       hoverColor: widget.theme.hoverColorForBackground(controlBackground),
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: AppCornerRadius.selectTrigger,
       child: Container(
         height: optionHeight,
-        padding: const EdgeInsets.only(left: 10.0, right: 6.0),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
             Expanded(child: _selectItemText(selectedItem.child)),
@@ -225,7 +226,8 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
         );
         final above = (origin.dy - gap).clamp(inset, bottomEdge);
         final available = bottomEdge - below;
-        final naturalHeight = 6.0 + widget.items.length * _optionExtent;
+        final naturalHeight =
+            2 * _panelInset - _optionGap + widget.items.length * _optionExtent;
         final desired = math.min(naturalHeight, PopupMenuSurface.listMaxHeight);
         final opensUp = desired > available && above - inset > available;
         final height = math.min(desired, opensUp ? above - inset : available);
@@ -285,7 +287,9 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
   }
 }
 
-const _optionExtent = 32.0;
+const _optionGap = 4.0;
+const _panelInset = AppCornerRadius.selectPanelInset;
+const _optionExtent = AppCornerRadius.selectRowHeight + _optionGap;
 
 class _SettingSelectDropdown<T> extends StatefulWidget {
   const _SettingSelectDropdown({
@@ -315,7 +319,8 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
     initialScrollOffset:
         (widget.items.indexWhere((item) => item.value == widget.value) *
                     _optionExtent +
-                19 -
+                _panelInset +
+                AppCornerRadius.selectRowHeight / 2 -
                 widget.height / 2)
             .clamp(0.0, widget.maxOffset),
   );
@@ -334,13 +339,18 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
       behavior: const AppScrollBehavior(scrollbars: false),
       child: ListView.builder(
         controller: _scroll,
-        padding: EdgeInsets.fromLTRB(5, 5, overflows ? 18 : 5, 1),
+        padding: EdgeInsets.fromLTRB(
+          _panelInset,
+          _panelInset,
+          overflows ? 18 : _panelInset,
+          _panelInset - _optionGap,
+        ),
         itemExtent: _optionExtent,
         itemCount: widget.items.length,
         itemBuilder: (context, index) {
           final item = widget.items[index];
           return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(bottom: _optionGap),
             child: RightClickMenuBuilder.buildMenuItem(
               theme: theme,
               menuWidth: double.infinity,
@@ -350,6 +360,8 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
                   ? Colors.black
                   : null,
               hoverColor: theme.basePrimary,
+              borderRadius: AppCornerRadius.selectRow,
+              height: AppCornerRadius.selectRowHeight,
               item: RightClickMenuItem(
                 label: '',
                 labelWidget: item.child,
@@ -365,7 +377,7 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
     return PopupMenuSurface(
       theme: theme,
       padding: EdgeInsets.zero,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: AppCornerRadius.selectPanel,
       child: overflows
           ? Scrollbar(controller: _scroll, interactive: true, child: list)
           : list,

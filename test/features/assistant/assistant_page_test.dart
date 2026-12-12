@@ -793,7 +793,9 @@ void main() {
     unawaited(scope.provider.sendMessage('Start'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     for (var i = 0; i < 9; i++) {
-      await scope.provider.sendMessage('Queued item $i');
+      await scope.provider.sendMessage(
+        i == 1 ? 'First line\nSecond line' : 'Queued item $i',
+      );
     }
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
@@ -809,6 +811,20 @@ void main() {
       ScrollbarTheme.of(tester.element(conversation)).crossAxisMargin,
       AppScrollBehavior.scrollbarEdgeInset,
     );
+    Finder surfaceAt(int index) => find.byKey(
+      ValueKey(
+        'ai-queued-message-surface-${scope.provider.pendingGuidance[index].id}',
+      ),
+    );
+    BorderRadiusGeometry? radiusOf(Finder surface) =>
+        (tester.widget<DecoratedBox>(surface).decoration as BoxDecoration)
+            .borderRadius;
+    final singleLine = surfaceAt(0);
+    final multiLine = surfaceAt(1);
+    final singleHeight = tester.getSize(singleLine).height;
+    expect(tester.getSize(multiLine).height, greaterThan(singleHeight));
+    expect(radiusOf(singleLine), BorderRadius.circular(singleHeight / 2));
+    expect(radiusOf(multiLine), radiusOf(singleLine));
     final headingRect = tester.getRect(heading);
     final firstItem = find.byKey(
       ValueKey(scope.provider.pendingGuidance.first.id),
@@ -2399,6 +2415,23 @@ void main() {
   ) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
+    final outer = find.byKey(const ValueKey('ai-composer-context-layer'));
+    final initialHeight = tester.getSize(outer).height;
+    BorderRadiusGeometry? outerRadius() =>
+        (tester.widget<DecoratedBox>(outer).decoration as BoxDecoration)
+            .borderRadius;
+    final inner = find.byKey(const ValueKey('ai-composer-input-layer'));
+    void expectMatchingCorners() {
+      expect(outerRadius(), BorderRadius.circular(28));
+      final border = tester.widget<AnimatedContainer>(inner).decoration
+          as BoxDecoration;
+      final clip = tester.widget<ClipRRect>(
+        find.descendant(of: inner, matching: find.byType(ClipRRect)),
+      );
+      expect(border.borderRadius, BorderRadius.circular(23));
+      expect(clip.borderRadius, border.borderRadius);
+    }
+    expectMatchingCorners();
     final bytes = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
     );
@@ -2422,6 +2455,8 @@ void main() {
       find.byKey(const ValueKey('ai-queue-attachments-divider')),
       findsNothing,
     );
+    expect(tester.getSize(outer).height, greaterThan(initialHeight));
+    expectMatchingCorners();
     final list = find.byKey(const ValueKey('ai-attachments-scroll'));
     final bar = find.byKey(const ValueKey('ai-attachments-scrollbar'));
     final controller = tester.widget<SingleChildScrollView>(list).controller!;
@@ -2429,6 +2464,11 @@ void main() {
     expect(controller.position.maxScrollExtent, greaterThan(0));
     expect(tester.widget<Scrollbar>(bar).thumbVisibility, isNull);
     final thumbnails = find.descendant(of: list, matching: find.byType(Image));
+    final clips = find.descendant(of: list, matching: find.byType(ClipRRect));
+    expect(tester.widgetList<ClipRRect>(clips), isNotEmpty);
+    for (final clip in tester.widgetList<ClipRRect>(clips)) {
+      expect(clip.borderRadius, BorderRadius.circular(12));
+    }
     final firstRect = tester.getRect(thumbnails.first);
     expect(firstRect.width, lessThan(100));
     final row = thumbnails
@@ -2939,43 +2979,93 @@ void main() {
     },
   );
 
-  testWidgets('user bubble radius follows rendered line count', (tester) async {
-    await tester.runAsync(() => scope.provider.initialized);
-    addTearDown(() => tester.view.resetPhysicalSize());
-    addTearDown(() => tester.view.resetDevicePixelRatio());
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1600, 1000);
-    const longLine = '这是一条长度超过滚动视口预判阈值但在宽窗口中仍然可以完整显示在一行里的用户消息测试文字';
-    final messages = [
-      AiMessage(id: 'line', role: 'user', content: longLine),
-      AiMessage(id: 'multiline', role: 'user', content: 'first line\nsecond line'),
-      AiMessage(id: 'image', role: 'user', content: 'image caption', attachments: [
-        AiImageAttachment(name: 'image.png', bytes: base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='), mimeType: 'image/png'),
-      ]),
-    ];
-    scope.provider.restoreWorkspaceConversation({
-      'messages': messages.map(ConversationCodec.message).toList(),
-      'history': <Map<String, Object?>>[],
-    });
-    await tester.pumpWidget(app());
-    await tester.pumpAndSettle();
-    BorderRadiusGeometry? radiusFor(String text) {
-      final ancestors = find.ancestor(of: find.text(text), matching: find.byType(DecoratedBox));
-      for (final element in ancestors.evaluate()) {
-        final decoration = (element.widget as DecoratedBox).decoration;
-        if (decoration is BoxDecoration && decoration.color == theme.themeData.primary) {
-          return decoration.borderRadius;
-        }
-      }
-      return null;
-    }
-    expect(radiusFor(longLine), BorderRadius.circular(999));
-    expect(radiusFor('first line\nsecond line'), BorderRadius.circular(10));
-    expect(radiusFor('image caption'), BorderRadius.circular(10));
-    tester.view.physicalSize = const Size(500, 1000);
-    await tester.pumpAndSettle();
-    expect(radiusFor(longLine), BorderRadius.circular(10));
-  });
+  testWidgets(
+    'user bubbles keep the single-line capsule radius as they grow',
+    (tester) async {
+      await tester.runAsync(() => scope.provider.initialized);
+      addTearDown(() => tester.view.resetPhysicalSize());
+      addTearDown(() => tester.view.resetDevicePixelRatio());
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1600, 1000);
+      const longLine = '这是一条长度超过滚动视口预判阈值但在宽窗口中仍然可以完整显示在一行里的用户消息测试文字';
+      final messages = [
+        AiMessage(id: 'short', role: 'user', content: 'Short message'),
+        AiMessage(id: 'line', role: 'user', content: longLine),
+        AiMessage(id: 'multiline', role: 'user', content: 'first line\nsecond line'),
+        AiMessage(
+          id: 'image',
+          role: 'user',
+          content: 'image caption',
+          attachments: [
+            AiImageAttachment(
+              name: 'image.png',
+              bytes: base64Decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+              ),
+              mimeType: 'image/png',
+            ),
+          ],
+        ),
+      ];
+      scope.provider.restoreWorkspaceConversation({
+        'messages': messages.map(ConversationCodec.message).toList(),
+        'history': <Map<String, Object?>>[],
+      });
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      Finder bubbleFor(String text) => find.ancestor(
+        of: find.text(text),
+        matching: find.byWidgetPredicate((widget) {
+          if (widget is! DecoratedBox) return false;
+          final decoration = widget.decoration;
+          return decoration is BoxDecoration &&
+              decoration.color == theme.themeData.primary;
+        }),
+      );
+      BorderRadiusGeometry? radiusFor(String text) =>
+          (tester.widget<DecoratedBox>(bubbleFor(text)).decoration as BoxDecoration)
+              .borderRadius;
+
+      final oneLineHeight = tester.getSize(bubbleFor('Short message')).height;
+      final capsuleRadius = BorderRadius.circular(oneLineHeight / 2);
+      expect(tester.getSize(bubbleFor(longLine)).height, oneLineHeight);
+      expect(radiusFor('Short message'), capsuleRadius);
+      expect(radiusFor(longLine), capsuleRadius);
+      expect(radiusFor('first line\nsecond line'), capsuleRadius);
+      expect(radiusFor('image caption'), capsuleRadius);
+      final thumbnail = find.ancestor(
+        of: find.descendant(
+          of: bubbleFor('image caption'),
+          matching: find.byType(Image),
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is ClipRRect &&
+              widget.child is ColoredBox &&
+              (widget.child as ColoredBox).child is Image,
+        ),
+      );
+      expect(
+        tester.widget<ClipRRect>(thumbnail).borderRadius,
+        BorderRadius.circular(12),
+      );
+
+      tester.view.physicalSize = const Size(500, 1000);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(bubbleFor(longLine)).height, greaterThan(oneLineHeight));
+      expect(radiusFor(longLine), capsuleRadius);
+
+      tester.view.physicalSize = const Size(1600, 1000);
+      await tester.pumpWidget(app(scale: 1.5));
+      await tester.pumpAndSettle();
+      final scaledHeight = tester.getSize(bubbleFor('Short message')).height;
+      final scaledRadius = BorderRadius.circular(scaledHeight / 2);
+      expect(scaledHeight, greaterThan(oneLineHeight));
+      expect(radiusFor('Short message'), scaledRadius);
+      expect(radiusFor('first line\nsecond line'), scaledRadius);
+      expect(radiusFor('image caption'), scaledRadius);
+    },
+  );
 
   testWidgets('select all copies a capped windowed user bubble in full', (
     tester,

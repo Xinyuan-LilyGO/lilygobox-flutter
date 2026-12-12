@@ -1952,6 +1952,7 @@
   "agentStorageWorkflowPackageHint": "Export all agents with their model selections, approval settings, chats, context, long-term memories, attachments, connections, and canvas layout.",
   "agentStorageBackupPackageHint": "Includes the workflow and the conversations, attachments and memories in the recycle bin.",
   "agentStorageIncludeChildren": "Include child agents",
+  "agentStorageIncludeChildrenDescription": "When enabled, the full data package also includes all descendants of the selected agent.",
   "agentStorageChooseAgent": "Choose an agent to export",
   "agentStorageNoExportAgents": "No agents available to export",
   "agentStorageNoManagedAgents": "No agents available to manage",

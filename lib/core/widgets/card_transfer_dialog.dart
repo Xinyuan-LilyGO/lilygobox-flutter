@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/language_provider.dart';
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import 'action_button.dart';
 import 'app_scroll_behavior.dart';
@@ -163,7 +164,7 @@ class _CardTransferDialogState<Item> extends State<CardTransferDialog<Item>> {
     final theme = widget.theme;
     final id = widget.idOf(item);
     final selected = _selection.selected.contains(id);
-    final radius = BorderRadius.circular(12);
+    const radius = AppCornerRadius.settingsPanel;
     return DesktopCardSelectionMenu(
       key: ValueKey('${widget.keyPrefix}-card-$id'),
       id: id,

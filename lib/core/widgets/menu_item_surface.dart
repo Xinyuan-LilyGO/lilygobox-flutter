@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
 import 'interaction_decoration.dart';
@@ -29,7 +30,7 @@ class MenuItemSurface extends StatefulWidget {
     this.foregroundColor,
     this.hoverForegroundColor,
     this.border,
-    this.borderRadius = const BorderRadius.all(Radius.circular(8)),
+    this.borderRadius = AppCornerRadius.compactControl,
   });
 
   /// 设置输入控件的配色与边框；交互和颜色过渡仍由同一组件处理。
@@ -48,7 +49,7 @@ class MenuItemSurface extends StatefulWidget {
     border: showBorder
         ? Border.all(color: theme.dividerColor.withValues(alpha: 0.28))
         : null,
-    borderRadius: BorderRadius.circular(4),
+    borderRadius: AppCornerRadius.actionButton,
     child: child,
   );
 

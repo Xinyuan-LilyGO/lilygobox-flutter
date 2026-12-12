@@ -154,6 +154,97 @@ void main() {
     },
   );
 
+  testWidgets('export descendants uses a centered setting switch', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    final language = LanguageProvider();
+    final shell = AppShellProvider();
+    final split = SplitViewProvider();
+    final storage = AgentStorage(path: ':memory:');
+    late AssistantTestScope scope;
+    late AiWorkspaceProvider workspaces;
+    late String owner;
+    await tester.runAsync(() async {
+      scope = await createAssistantTestScope(
+        theme: theme,
+        language: language,
+        shell: shell,
+        splitView: split,
+        storage: storage,
+      );
+      await scope.provider.initialized;
+      workspaces = AiWorkspaceProvider(scope.provider);
+      await workspaces.initialized;
+      await scope.provider.saveService(
+        name: 'Local model',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['test-model'],
+        apiKey: 'test-key',
+      );
+      owner = (await workspaces.create(
+        title: 'Export parent',
+        task: 'Test export',
+        kind: AiWorkspaceKind.primary,
+        startImmediately: false,
+      )).id;
+      await workspaces.create(
+        title: 'Export child',
+        task: 'Test export',
+        parentId: owner,
+        startImmediately: false,
+      );
+    });
+    addTearDown(() async {
+      workspaces.dispose();
+      scope.dispose();
+      split.dispose();
+      shell.dispose();
+      language.dispose();
+      theme.dispose();
+      await storage.close();
+    });
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: workspaces,
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: const [Locale('zh'), Locale('en')],
+          localizationsDelegates: appLocalizationDelegates,
+          home: Scaffold(
+            body: AgentStorageContent(theme: theme.themeData, owner: owner),
+          ),
+        ),
+      ),
+    );
+    await tick(tester);
+    final manage = find.text('管理').at(2);
+    await tester.ensureVisible(manage);
+    await tester.tap(manage);
+    await tester.pumpAndSettle();
+    final target = find.byKey(const ValueKey('storage-export-target'));
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('智能体').last);
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('storage-include-children-switch'));
+    await tester.ensureVisible(toggle);
+    final title = find.text('同时包含下级智能体');
+    final description = find.text('开启后，导出的完整数据包也会包含该智能体所有层级的下级智能体。');
+    expect(title, findsOneWidget);
+    expect(description, findsOneWidget);
+    final top = tester.getTopLeft(title).dy;
+    final bottom = tester.getBottomLeft(description).dy;
+    expect(tester.getCenter(toggle).dy, closeTo((top + bottom) / 2, .1));
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final type in ThemeType.values) {
     for (final scale in [1.0, 1.5]) {
       testWidgets('storage memory editor fits ${type.name} at $scale', (
@@ -1121,10 +1212,8 @@ void main() {
           await tick(tester);
         }
 
-        Finder includeCheckbox() => find.descendant(
-          of: includeChildren,
-          matching: find.byType(Checkbox),
-        );
+        Finder includeSwitch() =>
+            find.descendant(of: includeChildren, matching: find.byType(Switch));
         await chooseOwner('Example agent');
         expect(includeChildren, findsNothing);
         late String leafId;
@@ -1155,27 +1244,27 @@ void main() {
         });
         await tick(tester);
         expect(includeChildren, findsOneWidget);
-        expect(tester.widget<Checkbox>(includeCheckbox()).value, isFalse);
-        await tester.ensureVisible(includeCheckbox());
-        await tester.tap(includeCheckbox());
+        expect(tester.widget<Switch>(includeSwitch()).value, isFalse);
+        await tester.ensureVisible(includeSwitch());
+        await tester.tap(includeSwitch());
         await tick(tester);
-        expect(tester.widget<Checkbox>(includeCheckbox()).value, isTrue);
+        expect(tester.widget<Switch>(includeSwitch()).value, isTrue);
         await chooseOwner('Leaf export agent');
         expect(workspaces.find(recycledChildId), isNull);
         expect(workspaces.childrenOf(leafId), isEmpty);
         expect(includeChildren, findsNothing);
         await chooseOwner('Example agent');
         expect(includeChildren, findsOneWidget);
-        expect(tester.widget<Checkbox>(includeCheckbox()).value, isFalse);
-        await tester.ensureVisible(includeCheckbox());
-        await tester.tap(includeCheckbox());
+        expect(tester.widget<Switch>(includeSwitch()).value, isFalse);
+        await tester.ensureVisible(includeSwitch());
+        await tester.tap(includeSwitch());
         await tick(tester);
-        expect(tester.widget<Checkbox>(includeCheckbox()).value, isTrue);
+        expect(tester.widget<Switch>(includeSwitch()).value, isTrue);
         await choosePackage('聊天记录与上下文包');
         expect(includeChildren, findsNothing);
         await choosePackage('完整数据包');
         expect(includeChildren, findsOneWidget);
-        expect(tester.widget<Checkbox>(includeCheckbox()).value, isFalse);
+        expect(tester.widget<Switch>(includeSwitch()).value, isFalse);
         await tester.runAsync(() async {
           final image =
               await (boundary.currentContext!.findRenderObject()

@@ -13,6 +13,7 @@ import '../../../../core/app_info/app_update_provider.dart';
 import '../../../../core/app_info/app_update_service.dart';
 import '../../../../core/app_info/package_info_provider.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_tooltip.dart';
@@ -381,7 +382,6 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 },
           fontSize: 12,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          borderRadius: BorderRadius.circular(8),
         ),
         if (_failure != null)
           AppActionButton(
@@ -394,7 +394,6 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             onPressed: _installing ? null : _retry,
             fontSize: 12,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            borderRadius: BorderRadius.circular(8),
           ),
         if (_update != null && _failure == null && !_checking && !_downloading)
           AppActionButton(
@@ -413,7 +412,6 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 : _install,
             fontSize: 12,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            borderRadius: BorderRadius.circular(8),
           ),
       ],
     );
@@ -518,7 +516,7 @@ class _UpdateStatusButton extends StatelessWidget {
                     theme.secondary.withValues(alpha: .6),
                     theme.primary,
                   ),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppCornerRadius.full,
           ),
           child: Text(
             available

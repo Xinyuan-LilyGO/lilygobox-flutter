@@ -12,6 +12,8 @@ import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
+import 'package:lilygobox/core/theme/app_corner_radius.dart';
+import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/core/widgets/popup_menu_surface.dart';
 import 'package:lilygobox/features/assistant/data/context_compaction.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
@@ -22,6 +24,20 @@ import 'package:material_ui/material_ui.dart';
 import 'assistant_test_scope.dart';
 
 void main() {
+  void expectMetricPill(WidgetTester tester, Finder metric) {
+    final surface = tester.widget<MenuItemSurface>(
+      find.descendant(of: metric, matching: find.byType(MenuItemSurface)),
+    );
+    expect(surface.borderRadius, AppCornerRadius.full);
+  }
+
+  void expectDetailsRadius(WidgetTester tester) {
+    final surface = tester.widget<PopupMenuSurface>(
+      find.byType(PopupMenuSurface),
+    );
+    expect(surface.borderRadius, const BorderRadius.all(Radius.circular(16)));
+  }
+
   testWidgets('memory metric respects follow and independent model settings', (
     tester,
   ) async {
@@ -82,12 +98,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final memory = find.byKey(const ValueKey('ai-memory-metric'));
+    expectMetricPill(tester, memory);
     Future<void> open() async {
-      await tester.tap(find.byKey(const ValueKey('ai-memory-metric')));
+      await tester.tap(memory);
       await tester.pumpAndSettle();
     }
 
     await open();
+    expectDetailsRadius(tester);
     expect(find.text('跟随当前模型'), findsOneWidget);
     expect(find.text('deepseek-flash'), findsNothing);
     await open();
@@ -182,6 +201,7 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     for (final control in [cache, metric]) {
+      expectMetricPill(tester, control);
       final hover = theme.themeData.secondaryTextHoverColor;
       final background = find
           .descendant(of: control, matching: find.byType(DecoratedBox))
@@ -241,6 +261,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('缓存使用详情'), findsOneWidget);
     expect(find.text('当前对话尚未收到此模型的缓存用量统计。'), findsOneWidget);
+    expectDetailsRadius(tester);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.textContaining('缓存使用详情'), findsNothing);
@@ -279,6 +300,7 @@ void main() {
       );
       expect(boxes.map((box) => box.top).toSet(), hasLength(1));
     }
+    expectDetailsRadius(tester);
     final details = tester.getRect(find.byType(PopupMenuSurface));
     final lastRowBottom = tester.getBottomLeft(find.text('上次压缩')).dy;
     expect(details.bottom - lastRowBottom, inInclusiveRange(8, 16));
@@ -388,7 +410,7 @@ void main() {
     final metric = find.byKey(const ValueKey('ai-cache-usage-metric'));
     expect(metric, findsOneWidget);
     final label = find.descendant(of: metric, matching: find.text('缓存命中'));
-    final value = find.descendant(of: metric, matching: find.text('<1%'));
+    final value = find.descendant(of: metric, matching: find.text('0.4%'));
     expect(tester.getTopRight(label).dx, lessThan(tester.getTopLeft(value).dx));
     final ring = find.descendant(
       of: metric,
@@ -400,6 +422,7 @@ void main() {
     expect(find.textContaining('缓存使用详情'), findsOneWidget);
     expect(find.text('缓存输入 token'), findsOneWidget);
     expect(find.text('7 token'), findsOneWidget);
+    expectDetailsRadius(tester);
     final details = tester.getRect(find.byType(PopupMenuSurface));
     final lastRowBottom = tester.getBottomLeft(find.text('输出 token')).dy;
     expect(details.bottom - lastRowBottom, inInclusiveRange(8, 16));
@@ -409,10 +432,19 @@ void main() {
     await tester.runAsync(() => scope.provider.sendMessage('Uncached request'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: metric, matching: find.text('0%')),
+      find.descendant(of: metric, matching: find.text('0.0%')),
       findsOneWidget,
     );
     expect(tester.widget<CircularProgressIndicator>(ring).value, 0);
+    for (final (tokens, reading) in [(1999, '>99.9%'), (2000, '100.0%')]) {
+      cachedTokens = tokens;
+      await tester.runAsync(() => scope.provider.sendMessage('Cache $tokens'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: metric, matching: find.text(reading)),
+        findsOneWidget,
+      );
+    }
     cachedTokens = null;
     await tester.runAsync(
       () => scope.provider.sendMessage('Missing cached tokens'),

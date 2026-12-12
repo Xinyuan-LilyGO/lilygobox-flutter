@@ -18,6 +18,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_notice.dart';
@@ -41,6 +42,8 @@ import 'code_block.dart';
 import 'task_navigation_scope.dart';
 
 class ChatMessageBody extends StatefulWidget {
+  static const textStyle = TextStyle(fontSize: 14, height: 1.5);
+
   const ChatMessageBody({
     super.key,
     required this.message,
@@ -138,10 +141,8 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
   Widget _buildContent(BuildContext context) {
     Theme.of(context);
     MediaQuery.textScalerOf(context);
-    final text = TextStyle(
+    final text = ChatMessageBody.textStyle.copyWith(
       color: theme.textColorPrimary,
-      fontSize: 14,
-      height: 1.5,
     );
     if (message.role == 'user') {
       if (widget.useParentSelectionArea) {
@@ -1193,7 +1194,7 @@ class _SpeechReplyCardState extends State<SpeechReplyCard> {
           key: ValueKey('ai-voice-card-${message.id}'),
           decoration: BoxDecoration(
             color: theme.primary,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppCornerRadius.settingsPanel,
             border: Border.all(
               color: (playing ? theme.basePrimary : theme.dividerColor)
                   .withValues(alpha: playing ? 0.65 : 0.45),
@@ -1360,26 +1361,46 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
     TextStyle? parentStyle,
   ) {
     if (insideBlock) return null;
-    final chip = DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.primary,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-        child: Text(
-          element.textContent,
-          style: (parentStyle ?? const TextStyle())
-              .merge(preferredStyle)
-              .copyWith(
-                fontFamily: 'monospace',
-                color: theme.textColorPrimary,
-                fontSize: 13,
-                height: 1.5,
-                backgroundColor: Colors.transparent,
-              ),
-        ),
-      ),
+    // The Markdown stylesheet reserves underlining for link labels.
+    final isLinkLabel =
+        parentStyle?.decoration?.contains(TextDecoration.underline) ?? false;
+    final style = (parentStyle ?? const TextStyle())
+        .merge(preferredStyle)
+        .copyWith(
+          fontFamily: 'monospace',
+          color: theme.textColorPrimary,
+          fontSize: 13,
+          height: 1.5,
+          backgroundColor: Colors.transparent,
+        );
+    const padding = EdgeInsets.symmetric(horizontal: 4, vertical: 1);
+    final chip = Builder(
+      builder: (context) {
+        var radius = AppCornerRadius.formControl;
+        if (!isLinkLabel) {
+          // Measure in the chip context so WidgetSpan scaling isn't counted twice.
+          final metrics = TextPainter(
+            text: TextSpan(
+              text: 'M',
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+          )..layout();
+          radius = AppCornerRadius.chatInlineCodeForLineHeight(
+            metrics.height + padding.vertical,
+          );
+          metrics.dispose();
+        }
+        return DecoratedBox(
+          decoration: BoxDecoration(color: theme.primary, borderRadius: radius),
+          child: Padding(
+            padding: padding,
+            child: Text(element.textContent, style: style),
+          ),
+        );
+      },
     );
     // 表格单元格已有 Wrap。让圆角代码直接参与单元格换行，避免多行
     // WidgetSpan 在合并后的段落中盖住其后的文字。

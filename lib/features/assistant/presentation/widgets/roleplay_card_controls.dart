@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -138,7 +139,7 @@ class _RoleplayMenuButtonState extends State<RoleplayMenuButton> {
             backgroundColor: hoverColor.withValues(alpha: 0),
             surfaceColor: theme.primary,
             hoverColor: hoverColor,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppCornerRadius.full,
             onPressed: toggle,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -537,6 +538,7 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
     return buildPopupMenuOption(
       key: ValueKey('roleplay-template-option-$index'),
       theme: theme,
+      borderRadius: AppCornerRadius.settingsPanel,
       leading: card == null
           ? const SizedBox.square(
               dimension: 28,
@@ -591,7 +593,7 @@ class RoleplayFieldButton extends StatelessWidget {
       foregroundColor: onPressed == null
           ? theme.textColorTertiary
           : theme.textColorSecondary,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: AppCornerRadius.full,
       onPressed: onPressed,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
@@ -642,6 +644,7 @@ class _RoleplayMenuPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuSurface(
     theme: theme,
+    borderRadius: AppCornerRadius.settingsPanel,
     padding: EdgeInsets.zero,
     child: SizedBox(
       width: width,

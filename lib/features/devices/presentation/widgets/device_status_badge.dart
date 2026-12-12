@@ -2,6 +2,7 @@
  * @Description: 主页与设备概览共用连接状态徽标及悬停说明。
  */
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 
@@ -47,7 +48,7 @@ class DeviceStatusBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: theme.secondary,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppCornerRadius.full,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

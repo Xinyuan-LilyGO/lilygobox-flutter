@@ -535,6 +535,16 @@ void main() {
       final confirm = find.byKey(const ValueKey('speech-package-confirm'));
       Finder exportCard(SpeechModel model) =>
           find.byKey(ValueKey('speech-package-card-${model.id}'));
+      final selectionCard = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: exportCard(model),
+          matching: find.byType(AnimatedContainer),
+        ).first,
+      );
+      expect(
+        (selectionCard.decoration as BoxDecoration).borderRadius,
+        const BorderRadius.all(Radius.circular(16)),
+      );
       expect(
         find.descendant(
           of: exportCard(model),

@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/context_menu/right_click_menu.dart';
 import '../../../core/l10n/language_provider.dart';
+import '../../../core/theme/app_corner_radius.dart';
 import '../../../core/theme/provider.dart';
 import '../../../core/widgets/menu_item_surface.dart';
 import '../../../core/widgets/popup_menu_transition.dart';
@@ -175,6 +176,7 @@ class _SidebarAccountButtonState extends State<SidebarAccountButton>
         child: MenuItemSurface(
           key: const ValueKey('account-menu-trigger'),
           theme: theme,
+          borderRadius: AppCornerRadius.sidebarNavigation,
           onPressed: () {
             if (_animation.status.isForwardOrCompleted) {
               _menuController.close();

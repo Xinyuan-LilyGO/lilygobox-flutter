@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/app_corner_radius.dart';
 import '../../theme/definition.dart';
 
 BoxDecoration settingsControlDecoration(
@@ -15,7 +16,7 @@ BoxDecoration settingsControlDecoration(
     color:
         color ??
         (opaque ? theme.primary : theme.primary.withValues(alpha: 0.74)),
-    borderRadius: BorderRadius.circular(4.0),
+    borderRadius: AppCornerRadius.formControl,
     border: Border.all(color: theme.dividerColor),
   );
 }

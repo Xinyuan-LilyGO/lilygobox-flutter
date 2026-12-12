@@ -12,6 +12,7 @@ import '../core/app_info/app_update_service.dart';
 import '../core/app_info/package_info_provider.dart';
 import '../core/l10n/delegates.dart';
 import '../core/l10n/language_provider.dart';
+import '../core/theme/app_corner_radius.dart';
 import '../core/theme/material_palette.dart';
 import '../core/theme/provider.dart';
 import '../core/widgets/app_scroll_behavior.dart';
@@ -44,6 +45,9 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
     for (final type in ThemeType.values)
       type: ThemeData(
         useMaterial3: true,
+        progressIndicatorTheme: const ProgressIndicatorThemeData(
+          borderRadius: AppCornerRadius.linearProgress,
+        ),
         scrollbarTheme: const ScrollbarThemeData(
           crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
           mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,

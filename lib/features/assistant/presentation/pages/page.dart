@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/navigation/provider.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_notice.dart';
@@ -1938,10 +1939,13 @@ class _MessageViewState extends State<_MessageView> {
       AiResponseStatus.stopped => true,
       _ => false,
     };
-    final verticalPadding = isUser
-        ? (message.attachments.isNotEmpty ? 12.0 : 10.0)
-        : (message.attachments.isNotEmpty ? 12.0 : 10.0);
-    final horizontalPadding = isUser ? 12.0 : (message.attachments.isNotEmpty ? 12.0 : 14.0);
+    const singleLineVerticalPadding = 10.0;
+    final verticalPadding = message.attachments.isNotEmpty
+        ? 12.0
+        : singleLineVerticalPadding;
+    final horizontalPadding = isUser || message.attachments.isNotEmpty
+        ? 12.0
+        : 14.0;
     final bubbleContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1961,7 +1965,7 @@ class _MessageViewState extends State<_MessageView> {
                   bytes: attachment.bytes,
                   theme: widget.theme,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppCornerRadius.chatThumbnail,
                     child: ColoredBox(
                       color: widget.theme.secondary,
                       child: Image.memory(
@@ -1991,10 +1995,29 @@ class _MessageViewState extends State<_MessageView> {
     final needsBubbleViewport = isUser &&
         (message.attachments.isNotEmpty || message.toolName == 'agent_message' ||
             (message.content.length + 1) * MediaQuery.textScalerOf(context).scale(14) * 1.5 > _maxUserBubbleHeight);
-    Widget buildBubble({bool isSingleLine = false}) => DecoratedBox(
+    var bubbleRadius = const BorderRadius.all(Radius.circular(10));
+    if (isUser) {
+      // Measure a reference line, not the message or its attachments, so
+      // wrapping and added content cannot change the corner radius.
+      final painter = TextPainter(
+        text: TextSpan(
+          style: DefaultTextStyle.of(context).style.merge(
+            ChatMessageBody.textStyle,
+          ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      );
+      bubbleRadius = capsuleRadiusForHeight(
+        painter.preferredLineHeight + 2 * singleLineVerticalPadding,
+      );
+      painter.dispose();
+    }
+    final bubble = DecoratedBox(
       decoration: BoxDecoration(
         color: isUser ? widget.theme.primary : Colors.transparent,
-        borderRadius: BorderRadius.circular(isSingleLine ? 999 : 10),
+        borderRadius: bubbleRadius,
       ),
       child: needsBubbleViewport
           ? Padding(
@@ -2053,41 +2076,7 @@ class _MessageViewState extends State<_MessageView> {
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child:
-            isUser &&
-                message.attachments.isEmpty &&
-                message.toolName != 'agent_message'
-            ? LayoutBuilder(
-                builder: (context, constraints) {
-                  var isSingleLine = false;
-                  if (!message.content.contains('\n')) {
-                    final painter =
-                        TextPainter(
-                          text: TextSpan(
-                            text: message.content,
-                            style: DefaultTextStyle.of(context).style.merge(
-                              TextStyle(
-                                color: widget.theme.textColorPrimary,
-                                fontSize: 14,
-                                height: 1.5,
-                              ),
-                            ),
-                          ),
-                          textDirection: Directionality.of(context),
-                          maxLines: 2,
-                          textScaler: MediaQuery.textScalerOf(context),
-                          locale: Localizations.maybeLocaleOf(context),
-                        )..layout(
-                          maxWidth: (constraints.maxWidth - horizontalPadding * 2)
-                              .clamp(0.0, double.infinity),
-                        );
-                    isSingleLine = painter.computeLineMetrics().length <= 1;
-                    painter.dispose();
-                  }
-                  return buildBubble(isSingleLine: isSingleLine);
-                },
-              )
-            : buildBubble(),
+        child: bubble,
       ),
     );
     final content = Semantics(

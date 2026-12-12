@@ -10,6 +10,12 @@ import 'menu_item_surface.dart';
 
 const popupMenuOptionSpacing = 6.0;
 const popupMenuOptionsTrailingInset = 18.0;
+const popupMenuOptionPanelInset = 8.0;
+const _optionPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 6);
+const _optionLineGap = 4.0;
+
+StrutStyle _optionStrut(TextStyle style) =>
+    StrutStyle.fromTextStyle(style, height: 1.4, forceStrutHeight: true);
 
 Widget buildPopupMenuOption({
   required Key key,
@@ -22,6 +28,7 @@ Widget buildPopupMenuOption({
   Color? backgroundColor,
   bool next = false,
   bool uniformHeight = false,
+  BorderRadius borderRadius = const BorderRadius.all(Radius.circular(6)),
 }) => MenuItemSurface(
   key: key,
   theme: theme,
@@ -36,7 +43,7 @@ Widget buildPopupMenuOption({
             : theme.materialColors.onPrimary
       : theme.textColorSecondary,
   hoverForegroundColor: theme.materialColors.onPrimary,
-  borderRadius: BorderRadius.circular(6),
+  borderRadius: borderRadius,
   onPressed: onPressed,
   child: Builder(
     builder: (context) {
@@ -57,14 +64,10 @@ Widget buildPopupMenuOption({
         color: Color.lerp(theme.textColorTertiary, highlighted, progress),
       );
       StrutStyle? strut(TextStyle style) => uniformHeight
-          ? StrutStyle.fromTextStyle(
-              DefaultTextStyle.of(context).style.merge(style),
-              height: 1.4,
-              forceStrutHeight: true,
-            )
+          ? _optionStrut(DefaultTextStyle.of(context).style.merge(style))
           : null;
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: _optionPadding,
         child: Row(
           children: [
             leading,
@@ -81,7 +84,7 @@ Widget buildPopupMenuOption({
                     style: titleStyle,
                     strutStyle: strut(titleStyle),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: _optionLineGap),
                   Text(
                     description,
                     maxLines: 1,

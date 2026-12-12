@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 
@@ -50,6 +51,7 @@ class ThemePicker extends StatelessWidget {
               key: ValueKey('theme-choice-${preview.type.name}'),
               theme: theme,
               isSelected: selected,
+              borderRadius: AppCornerRadius.settingsPanel,
               onPressed: () => onChanged(preview.type),
               border: Border.all(
                 color: selected

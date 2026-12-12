@@ -8,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_capsule_slider.dart';
@@ -390,14 +391,18 @@ class _ModelSelectorState extends State<ModelSelector> {
     );
   }
 
-  Widget _reasoningContent() {
+  static const _reasoningPanelInset = 10.0;
+  static const _reasoningHeaderFontSize = 13.0;
+  static const _reasoningHeaderLineHeight = 1.2;
+  static const _reasoningHeaderVerticalPadding = 6.0;
+
+  Widget _reasoningContent(double headerHeight, BorderRadius headerRadius) {
     final theme = widget.theme;
     final l10n = context.l10n;
     final options = _effortOptions;
     final index = _effortIndex.clamp(0, options.length - 1);
-    return Padding(
+    return SizedBox(
       key: const ValueKey('ai-reasoning-panel'),
-      padding: const EdgeInsetsDirectional.only(end: 6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -406,9 +411,11 @@ class _ModelSelectorState extends State<ModelSelector> {
             key: const ValueKey('ai-reasoning-models'),
             theme: theme,
             backgroundColor: theme.popupSurfaceColor,
+            borderRadius: headerRadius,
             onPressed: _showModels,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Container(
+              height: headerHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Row(
                 children: [
                   IconTheme.merge(
@@ -422,7 +429,8 @@ class _ModelSelectorState extends State<ModelSelector> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: _reasoningHeaderFontSize,
+                        height: _reasoningHeaderLineHeight,
                         color: theme.textColorPrimary,
                       ),
                     ),
@@ -520,20 +528,24 @@ class _ModelSelectorState extends State<ModelSelector> {
     );
   }
 
+  static const _modelListInset = 10.0;
+  static const _modelFontSize = 13.0;
+  static const _modelLineHeight = 1.5;
+  static const _modelRowPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 4);
+
+  double _modelRowHeight(BuildContext context) => math.max(
+    28.0,
+    (MediaQuery.textScalerOf(context).scale(_modelFontSize) * _modelLineHeight +
+            _modelRowPadding.vertical)
+        .ceilToDouble(),
+  );
+
   Widget _menuContent(double menuWidth) {
     final l10n = context.l10n;
     final theme = widget.theme;
     final assistant = widget.assistant;
     final hoverForeground = theme.materialColors.onPrimary;
-    const modelFontSize = 13.0;
-    const modelLineHeight = 1.5;
-    const rowPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 4);
-    final rowHeight = math.max(
-      28.0,
-      (MediaQuery.textScalerOf(context).scale(modelFontSize) * modelLineHeight +
-              rowPadding.vertical)
-          .ceilToDouble(),
-    );
+    final rowHeight = _modelRowHeight(context);
     final headingHeight =
         (MediaQuery.textScalerOf(context).scale(11.0) * 1.3).ceilToDouble() +
         16.0;
@@ -769,14 +781,14 @@ class _ModelSelectorState extends State<ModelSelector> {
                                     onPressed: _canSelect
                                         ? () => _select(service, model)
                                         : null,
-                                    borderRadius: BorderRadius.circular(4),
+                                    borderRadius: AppCornerRadius.full,
                                     child: SizedBox(
                                       key: _isSelectedModel(service, model)
                                           ? _selectedModelKey
                                           : null,
                                       height: rowHeight,
                                       child: Padding(
-                                        padding: rowPadding,
+                                        padding: _modelRowPadding,
                                         child: Row(
                                           children: [
                                             ModelBrandIcon(
@@ -790,8 +802,8 @@ class _ModelSelectorState extends State<ModelSelector> {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
-                                                  fontSize: modelFontSize,
-                                                  height: modelLineHeight,
+                                                  fontSize: _modelFontSize,
+                                                  height: _modelLineHeight,
                                                 ),
                                               ),
                                             ),
@@ -872,6 +884,17 @@ class _ModelSelectorState extends State<ModelSelector> {
     final label = unavailable
         ? l10n.aiAuxiliaryModelUnavailable(selectedModel)
         : ModelSelector.labelFor(l10n, selectedModel, effort);
+    final showsReasoning =
+        _reasoningModel != null && _reasoningModel == selectedModel;
+    final headerHeight =
+        math.max(
+          16.0,
+          (MediaQuery.textScalerOf(context).scale(_reasoningHeaderFontSize) *
+                  _reasoningHeaderLineHeight)
+              .ceilToDouble(),
+        ) +
+        2 * _reasoningHeaderVerticalPadding;
+    final headerRadius = capsuleRadiusForHeight(headerHeight);
     final available = MediaQuery.sizeOf(context);
     const edgeGap = 16.0;
     final menuWidth = (available.width - edgeGap * 4).clamp(0.0, 280.0);
@@ -949,7 +972,10 @@ class _ModelSelectorState extends State<ModelSelector> {
               child: _dismissRegion(
                 PopupMenuSurface(
                   theme: theme,
-                  padding: const EdgeInsets.fromLTRB(10, 10, 4, 8),
+                  borderRadius: AppCornerRadius.settingsPanel,
+                  padding: showsReasoning
+                      ? const EdgeInsets.all(_reasoningPanelInset)
+                      : const EdgeInsets.fromLTRB(_modelListInset, _modelListInset, 4, 8),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: widget.fieldSurfaceColor == null
@@ -970,10 +996,8 @@ class _ModelSelectorState extends State<ModelSelector> {
                         child: SingleChildScrollView(
                           primary: false,
                           child: PopupMenuPageTransition(
-                            child:
-                                _reasoningModel != null &&
-                                    _reasoningModel == _selectedModel
-                                ? _reasoningContent()
+                            child: showsReasoning
+                                ? _reasoningContent(headerHeight, headerRadius)
                                 : KeyedSubtree(
                                     key: const ValueKey('ai-model-list-panel'),
                                     child: _menuContent(menuWidth),
@@ -992,9 +1016,7 @@ class _ModelSelectorState extends State<ModelSelector> {
       builder: (context, controller, _) {
         final trigger = MenuItemSurface(
           key: const ValueKey('ai-model-selector'),
-          borderRadius: BorderRadius.circular(
-            widget.fieldSurfaceColor == null ? 8 : 4,
-          ),
+          borderRadius: AppCornerRadius.full,
           theme: theme,
           surfaceColor: widget.fieldSurfaceColor == null
               ? theme.primary

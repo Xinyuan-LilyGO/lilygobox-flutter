@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_corner_radius.dart';
 import '../../../core/theme/provider.dart';
 import '../../../core/widgets/menu_item_surface.dart';
 
@@ -46,6 +47,7 @@ class SidebarNavigationItem extends StatelessWidget {
             child: MenuItemSurface(
               theme: theme,
               isSelected: isSelected,
+              borderRadius: AppCornerRadius.sidebarNavigation,
               disableWhenSelected: disableWhenSelected,
               onPressed: onPressed,
               child: SizedBox(

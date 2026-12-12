@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
 import 'dialog_style.dart';
@@ -38,7 +39,7 @@ class AppActionButton extends StatelessWidget {
                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
                : const EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
        borderRadius =
-           borderRadius ?? const BorderRadius.all(Radius.circular(8));
+           borderRadius ?? AppCornerRadius.actionButton;
 
   /// 标准提示框操作使用统一的 12px 字号，其他交互沿用公共按钮。
   factory AppActionButton.dialog({
@@ -48,6 +49,7 @@ class AppActionButton extends StatelessWidget {
     required VoidCallback? onPressed,
     bool primary = false,
     bool destructive = false,
+    BorderRadius? borderRadius,
   }) => AppActionButton(
     key: key,
     theme: theme,
@@ -56,6 +58,7 @@ class AppActionButton extends StatelessWidget {
     primary: primary,
     destructive: destructive,
     fontSize: AppDialogStyle.actionFontSize,
+    borderRadius: borderRadius,
   );
 
   /// 设置页普通操作统一沿用恢复默认设置按钮的配色和交互。

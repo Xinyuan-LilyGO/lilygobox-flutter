@@ -11,6 +11,7 @@ import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/files/zstd_file.dart';
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -603,51 +604,41 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         ],
         if (_canIncludeChildren(workspaces)) ...[
           const SizedBox(height: 12),
-          _exportOption(
+          MergeSemantics(
             key: const ValueKey('storage-include-children'),
-            label: l.agentStorageIncludeChildren,
-            value: _includeChildren,
-            onChanged: controller.busy
-                ? null
-                : (value) => setState(() => _includeChildren = value ?? false),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        l.agentStorageIncludeChildren,
+                        style: AppDialogStyle.fieldTitleStyle(theme),
+                      ),
+                      Text(
+                        l.agentStorageIncludeChildrenDescription,
+                        style: AppDialogStyle.descriptionStyle(theme),
+                      ),
+                    ],
+                  ),
+                ),
+                CompactSettingSwitch(
+                  controlKey: const ValueKey('storage-include-children-switch'),
+                  theme: theme,
+                  surface: AppDialogStyle.backgroundColor(theme),
+                  value: _includeChildren,
+                  onChanged: controller.busy
+                      ? null
+                      : (value) => setState(() => _includeChildren = value),
+                ),
+              ],
+            ),
           ),
         ],
       ],
-    );
-  }
-
-  Widget _exportOption({
-    Key? key,
-    required String label,
-    required bool value,
-    required ValueChanged<bool?>? onChanged,
-  }) {
-    final theme = widget.theme;
-    return MergeSemantics(
-      child: Padding(
-        key: key,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 12, color: theme.textColorPrimary),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Checkbox(
-              value: value,
-              onChanged: onChanged,
-              activeColor: theme.basePrimary,
-              checkColor: theme.materialColors.onPrimary,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1502,7 +1493,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
             animationDuration: const Duration(milliseconds: 167),
             color: theme.secondary,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: AppCornerRadius.mediumCard,
               side: BorderSide(
                 color: selected ? theme.basePrimary : Colors.transparent,
                 width: 1,
@@ -2083,7 +2074,7 @@ class _StorageOverview extends StatelessWidget {
         Semantics(
           label: categories.map((c) => '${c.$1}: ${_size(c.$2)}').join(', '),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: AppCornerRadius.full,
             child: SizedBox(
               height: 16,
               width: double.infinity,
