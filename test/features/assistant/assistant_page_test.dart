@@ -3706,7 +3706,8 @@ void main() {
   testWidgets(
     'workflow card model menus configure primary and child agents independently',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      const desktop = Size(1600, 1000);
+      await tester.binding.setSurfaceSize(desktop);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.runAsync(() => scope.provider.initialized);
       final service = await scope.provider.saveService(
@@ -3755,6 +3756,10 @@ void main() {
         matching: find.byKey(const ValueKey('ai-model-selector')),
       );
 
+      Rect dialogTextRect(String text) => tester.getRect(
+        find.descendant(of: dialog, matching: find.text(text)),
+      );
+
       Future<void> tap(Finder target) async {
         await tester.tap(target);
         await tester.pumpAndSettle();
@@ -3773,6 +3778,37 @@ void main() {
         await tester.pumpAndSettle();
         await tap(find.text(l10n.aiTopologyModel));
         expect(dialog, findsOneWidget);
+        final surface = tester.getRect(
+          find.descendant(of: dialog, matching: find.byType(Material)).first,
+        );
+        final title = dialogTextRect(l10n.aiTopologyModel);
+        final name = dialogTextRect(agent.title);
+        final help = dialogTextRect(l10n.aiTopologyModelHelp);
+        final id = dialogTextRect(l10n.aiAgentIdValue(agent.id));
+        final modelLabel = dialogTextRect(l10n.aiSelectModel);
+        final labels = modelLabel.expandToInclude(help);
+        final button = tester.getRect(trigger);
+        expect(surface.width, 540);
+        expect(name.left - surface.left, closeTo(24, .01));
+        expect(help.left, closeTo(name.left, .01));
+        expect(surface.right - button.right, closeTo(24, .01));
+        expect(title.bottom, lessThan(name.top));
+        expect(name.bottom, lessThan(id.top));
+        expect(id.left, closeTo(name.left, .01));
+        expect(id.bottom, lessThan(modelLabel.top));
+        expect(id.bottom, lessThan(button.top));
+        expect(modelLabel.bottom, lessThan(help.top));
+        expect(labels.right, lessThan(button.left));
+        expect(button.center.dy, closeTo(labels.center.dy, .01));
+
+        await tester.binding.setSurfaceSize(const Size(390, 720));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(trigger).top,
+          greaterThan(dialogTextRect(l10n.aiTopologyModelHelp).bottom),
+        );
+        await tester.binding.setSurfaceSize(desktop);
+        await tester.pumpAndSettle();
         expect(
           tester.widget<ModelSelector>(selector).assistant,
           same(agent.assistant),

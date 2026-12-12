@@ -54,7 +54,7 @@ void main() {
     testWidgets(
       compact
           ? 'small recycle dialog supports batch selection at 1.5 text scale'
-          : 'many recycled cards scroll without moving search or close',
+          : 'recycle settings, search and cards share one scroll area',
       (tester) async {
         tester.view.physicalSize = compact
             ? const Size(420, 620)
@@ -154,16 +154,18 @@ void main() {
           theme.themeData.materialColors.surfaceContainerHigh,
         );
         final list = find.byKey(const ValueKey('recycle-agent-list-scroll'));
-        final settings = find.byKey(
-          const ValueKey('recycle-agent-settings-scroll'),
+        final scrollable = find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
         );
-        ScrollPosition positionOf(Finder surface) => tester
-            .state<ScrollableState>(
-              find
-                  .descendant(of: surface, matching: find.byType(Scrollable))
-                  .first,
-            )
-            .position;
+        expect(scrollable, findsOneWidget);
+        final position = tester.state<ScrollableState>(scrollable).position;
+        final title = find.text('Recycle bin').first;
+        final titleRect = tester.getRect(title);
         final search = find.byType(SettingSearchField);
         final close = find.text('Close');
         final dialogSurface = find
@@ -176,55 +178,65 @@ void main() {
         final searchRect = tester.getRect(search);
         final closeRect = tester.getRect(close);
         final listSize = tester.getSize(list);
-        if (!compact) expect(listSize.height, closeTo(270, .01));
         expect(dialogSize.height, lessThan(compact ? 620 : 800));
         expect(tester.widget<ScrollView>(list).primary, isFalse);
-        expect(listSize.height, greaterThan(100));
-        expect(
-          tester.getRect(settings).bottom,
-          lessThanOrEqualTo(searchRect.top),
-        );
-        expect(searchRect.bottom, lessThan(tester.getRect(list).top));
+        expect(tester.getRect(list).top, greaterThan(titleRect.bottom));
         expect(tester.getRect(list).bottom, lessThan(closeRect.top));
-        for (final surface in [settings, list]) {
-          expect(
-            find.descendant(of: surface, matching: find.byType(Scrollbar)),
-            findsOneWidget,
-          );
-        }
+        expect(
+          find.descendant(of: list, matching: find.byType(Scrollbar)),
+          findsOneWidget,
+        );
+        expect(position.maxScrollExtent, greaterThan(0));
         if (!compact) {
-          expect(positionOf(settings).maxScrollExtent, 0);
-          // System insets can constrain the dialog on an otherwise tall screen.
+          // 即使窗口很高，系统输入区也可能把弹窗压到只剩一张卡片的高度。
+          addTearDown(tester.view.resetViewInsets);
           tester.view.viewInsets = const FakeViewPadding(bottom: 540);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(close.hitTestable(), findsOneWidget);
-          expect(positionOf(settings).maxScrollExtent, greaterThan(0));
-          expect(positionOf(list).maxScrollExtent, greaterThan(0));
-          expect(
-            tester.getRect(settings).bottom,
-            lessThanOrEqualTo(tester.getRect(list).top),
-          );
           final shortSearch = tester.getRect(search);
           final shortClose = tester.getRect(close);
+          final shortTitle = tester.getRect(title);
+          final shortBody = tester.getRect(list);
+          expect(shortBody.height, lessThan(listSize.height));
           await tester.drag(list, const Offset(0, -90));
           await tester.pumpAndSettle();
-          expect(positionOf(list).pixels, greaterThan(0));
-          expect(positionOf(settings).pixels, 0);
-          expect(tester.getRect(search), shortSearch);
+          expect(position.pixels, greaterThan(0));
+          expect(
+            tester.getRect(search).top,
+            closeTo(shortSearch.top - position.pixels, .01),
+          );
+          final first = workspace.recycledAgents.first;
+          final firstCard = find.byKey(
+            ValueKey('recycle-agent-card-${first.id}'),
+          );
+          position.jumpTo(0);
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            firstCard,
+            60,
+            scrollable: scrollable,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getTopLeft(firstCard).dy,
+            closeTo(tester.getBottomLeft(search).dy + 8, .01),
+          );
+          expect(search.hitTestable(), findsOneWidget);
+          expect(
+            tester.getTopLeft(search).dy,
+            closeTo(tester.getTopLeft(list).dy + 4, .01),
+          );
+          expect(tester.getRect(title), shortTitle);
           expect(tester.getRect(close), shortClose);
-          positionOf(list).jumpTo(0);
+          position.jumpTo(0);
           tester.view.resetViewInsets();
           await tester.pumpAndSettle();
         } else {
-          final initialList = tester.getRect(list);
           await tester.ensureVisible(find.byType(SettingSelect<int>));
           await tester.pumpAndSettle();
           expect(find.byType(SettingSelect<int>).hitTestable(), findsOneWidget);
-          expect(tester.getRect(list), initialList);
-          expect(positionOf(list).pixels, 0);
         }
-        final settingsOffset = positionOf(settings).pixels;
         final last = workspace.recycledAgents.last;
         final lastCard = find.byKey(ValueKey('recycle-agent-card-${last.id}'));
         final confirmation = find.byKey(
@@ -233,9 +245,6 @@ void main() {
         final cancelRestore = find.byKey(
           const ValueKey('cancel-recycle-restore'),
         );
-        final scrollable = find
-            .descendant(of: list, matching: find.byType(Scrollable))
-            .first;
         final lastTitle = find.text(last.title);
         await tester.scrollUntilVisible(lastTitle, 220, scrollable: scrollable);
         await tester.pumpAndSettle();
@@ -281,10 +290,21 @@ void main() {
         );
         expect(tester.getSize(list), listSize);
         expect(tester.getSize(dialogSurface), dialogSize);
-        expect(tester.getRect(search), searchRect);
-        expect(positionOf(settings).pixels, settingsOffset);
+        expect(search.hitTestable(), findsOneWidget);
+        expect(
+          tester.getTopLeft(search).dy,
+          closeTo(tester.getTopLeft(list).dy + 4, .01),
+        );
+        expect(tester.getRect(title), titleRect);
         expect(tester.getRect(close), closeRect);
         expect(tester.takeException(), isNull);
+        final beforeFocus = position.pixels;
+        await tester.tap(search);
+        await tester.pumpAndSettle();
+        expect(position.pixels, closeTo(beforeFocus, .01));
+        expect(lastTitle.hitTestable(), findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
         final ordered = workspace.recycledAgents.toList();
         final bin = tester.element(find.byType(AppDialog));
         final region = tester.widget<DesktopCardSelectionRegion>(
@@ -292,9 +312,14 @@ void main() {
         );
         Future<void> tapCard(int index) async {
           final title = find.text(ordered[index].title);
-          tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+          // 搜索栏吸顶后始终可见，显式回到列表起点再向下定位。
+          position.jumpTo(0);
           await tester.pumpAndSettle();
-          await tester.scrollUntilVisible(title, 120, scrollable: scrollable);
+          while (title.evaluate().isEmpty && position.extentAfter > 0) {
+            position.pointerScroll(position.viewportDimension / 2);
+            await tester.pumpAndSettle();
+          }
+          await tester.ensureVisible(title);
           await tester.pumpAndSettle();
           await tester.tap(title);
           await tester.pumpAndSettle();
@@ -405,10 +430,8 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.pumpAndSettle();
         expect(region.selection.selected, hasLength(12));
-        if (compact) {
-          await tester.ensureVisible(search);
-          await tester.pumpAndSettle();
-        }
+        await tester.ensureVisible(search);
+        await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), 'Recycled agent');
         await tester.pumpAndSettle();
         expect(region.selection.selected, hasLength(12));
@@ -435,12 +458,10 @@ void main() {
         await tapCard(1);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
         expect(region.selection.selected, {ordered[0].id, ordered[1].id});
-        if (compact) {
-          await tester.ensureVisible(
-            find.byKey(const ValueKey('recycle-restore-selected')),
-          );
-          await tester.pumpAndSettle();
-        }
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('recycle-restore-selected')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('recycle-restore-selected')),
         );
@@ -475,12 +496,10 @@ void main() {
         await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await tapCard(3);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        if (compact) {
-          await tester.ensureVisible(
-            find.byKey(const ValueKey('recycle-delete-selected')),
-          );
-          await tester.pumpAndSettle();
-        }
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('recycle-delete-selected')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('recycle-delete-selected')));
         await tester.pumpAndSettle();
         expect(region.selection.selected, {ordered[2].id, ordered[3].id});
@@ -558,7 +577,11 @@ void main() {
         await tester.pumpAndSettle();
         final entry = workspace.recycledAgents.first;
         final entryTitle = find.text(entry.title);
-        await tester.scrollUntilVisible(entryTitle, 120, scrollable: scrollable);
+        await tester.scrollUntilVisible(
+          entryTitle,
+          120,
+          scrollable: scrollable,
+        );
         await tester.pumpAndSettle();
         await tester.tap(entryTitle, buttons: kSecondaryMouseButton);
         await tester.pumpAndSettle();

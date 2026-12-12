@@ -10,9 +10,9 @@ import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
+import 'package:lilygobox/core/theme/app_corner_radius.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
-import 'package:lilygobox/core/theme/app_corner_radius.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/core/widgets/popup_menu_surface.dart';
 import 'package:lilygobox/features/assistant/data/context_compaction.dart';
@@ -100,6 +100,10 @@ void main() {
     await tester.pumpAndSettle();
     final memory = find.byKey(const ValueKey('ai-memory-metric'));
     expectMetricPill(tester, memory);
+    expect(
+      find.descendant(of: memory, matching: find.byTooltip('左键查看详情，右键管理记忆')),
+      findsOneWidget,
+    );
     Future<void> open() async {
       await tester.tap(memory);
       await tester.pumpAndSettle();
@@ -189,6 +193,14 @@ void main() {
     final metric = find.byKey(const ValueKey('ai-context-usage-metric'));
     final cache = find.byKey(const ValueKey('ai-cache-usage-metric'));
     final speed = find.byKey(const ValueKey('ai-output-speed-metric'));
+    expect(
+      find.descendant(of: metric, matching: find.byTooltip('左键查看详情，右键更多操作')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cache, matching: find.byTooltip('点击查看详情')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: speed, matching: find.text('流式输出速度')),
       findsOneWidget,
@@ -423,6 +435,10 @@ void main() {
     expect(metric, findsOneWidget);
     final label = find.descendant(of: metric, matching: find.text('缓存命中'));
     final value = find.descendant(of: metric, matching: find.text('0.4%'));
+    expect(
+      find.descendant(of: metric, matching: find.byTooltip('点击查看详情')),
+      findsOneWidget,
+    );
     expect(tester.getTopRight(label).dx, lessThan(tester.getTopLeft(value).dx));
     final ring = find.descendant(
       of: metric,

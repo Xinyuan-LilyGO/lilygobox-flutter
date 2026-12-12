@@ -84,8 +84,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aiAverageOutputSpeedHint =>
-      'During streaming, ~ marks an estimate from received reply text. After completion, the speed uses reported output tokens. A dash means there is not enough data.';
+  String get aiAverageOutputSpeedHint => '~ means estimated; — means no data.';
 
   @override
   String get githubSignInDialogDescription =>
@@ -3629,6 +3628,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiContextUsed => 'Context used';
 
   @override
+  String get aiMetricDetailsHint => 'Click for details';
+
+  @override
+  String get aiMetricMoreActionsHint =>
+      'Left-click for details, right-click for more options';
+
+  @override
+  String get aiMemoryMetricHint =>
+      'Left-click for details, right-click to manage memory';
+
+  @override
   String get aiCacheUsageDetails => 'Cache usage details';
 
   @override
@@ -3916,9 +3926,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentMemoryReview => 'Review memories';
-
-  @override
-  String get agentStorageMore => 'Load more';
 
   @override
   String get agentStorageEditMemory => 'Edit';

@@ -229,7 +229,9 @@ void main() {
     await tester.tap(find.text('智能体').last);
     await tester.pumpAndSettle();
 
-    final toggle = find.byKey(const ValueKey('storage-include-children-switch'));
+    final toggle = find.byKey(
+      const ValueKey('storage-include-children-switch'),
+    );
     await tester.ensureVisible(toggle);
     final title = find.text('同时包含下级智能体');
     final description = find.text('开启后，导出的完整数据包也会包含该智能体所有层级的下级智能体。');
@@ -525,11 +527,11 @@ void main() {
         expect(find.text('回收站'), findsWidgets);
         expect(find.textContaining(recycledId), findsOneWidget);
         expect(find.text('还原'), findsOneWidget);
-        final recycledCard = tester.widget<AnimatedContainer>(
-          find.byKey(ValueKey('recycle-agent-card-$recycledId')),
-        );
+        final card = find.byKey(ValueKey('recycle-agent-card-$recycledId'));
+        final recycledCard = tester.widget<AnimatedContainer>(card);
+        final cardRect = tester.getRect(card);
         expect(
-          tester.getRect(find.byWidget(recycledCard)).right,
+          cardRect.right,
           closeTo(tester.getRect(find.byType(TextField)).right, .01),
         );
         expect(
@@ -540,7 +542,12 @@ void main() {
           const ValueKey('recycle-agent-list-scroll'),
         );
         expect(recycleList, findsOneWidget);
-        expect(tester.getSize(recycleList).height, lessThanOrEqualTo(300));
+        final recycleBody = tester.getRect(recycleList);
+        expect(
+          recycleBody.top,
+          lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+        );
+        expect(recycleBody.bottom, greaterThanOrEqualTo(cardRect.bottom));
         expect(tester.widget<ScrollView>(recycleList).primary, isFalse);
         expect(tester.takeException(), isNull);
         await tester.runAsync(() async {
@@ -577,7 +584,9 @@ void main() {
               .color,
           isNot(palette.materialColors.onError),
         );
-        expect(tester.getSize(recycleList).width, lessThanOrEqualTo(440));
+        final emptyBody = tester.getSize(recycleList);
+        expect(emptyBody.width, recycleBody.width);
+        expect(emptyBody.height, lessThan(recycleBody.height));
         await tester.tap(find.text('关闭'));
         await tick(tester);
         if (type == ThemeType.dark && scale == 1.0) {
@@ -667,17 +676,19 @@ void main() {
           managerOwnerSelect.surfaceColor,
           theme.themeData.materialColors.surfaceContainerHigh,
         );
-        // Dialog controls leave a gutter; only one scrollbar owns this viewport.
-        final managerScroll = find.byKey(
-          const ValueKey('storage-manager-scroll'),
-        );
-        final viewport = tester.getRect(managerScroll);
-        expect(viewport.width, lessThanOrEqualTo(540));
         final memoryList = find.byKey(
           const ValueKey('storage-memory-list-scroll'),
         );
-        expect(memoryList, findsOneWidget);
-        expect(tester.getSize(memoryList).height, lessThanOrEqualTo(240));
+        final viewport = tester.getRect(memoryList);
+        expect(viewport.width, lessThanOrEqualTo(540));
+        expect(recycleBody.width, viewport.width);
+        final memoryViewport = find.descendant(
+          of: memoryList,
+          matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        );
+        expect(memoryViewport, findsOneWidget);
         expect(tester.widget<ScrollView>(memoryList).primary, isFalse);
 
         final editableOwners = tester
@@ -711,7 +722,11 @@ void main() {
         tester.view.physicalSize = const Size(420, 620);
         await tick(tester);
         final longPreview = find.text(longMemory);
-        await tester.ensureVisible(longPreview);
+        await tester.scrollUntilVisible(
+          longPreview,
+          120,
+          scrollable: memoryViewport,
+        );
         await tick(tester);
         expect(tester.widget<Text>(longPreview).maxLines, 2);
         final memoryCard = find.byKey(
@@ -737,30 +752,43 @@ void main() {
         );
         expect(
           tester.getRect(memoryCard).right,
-          closeTo(tester.getRect(managerScroll).right - 40, .01),
+          closeTo(tester.getRect(memoryList).right - 24, .01),
         );
         double scrollbarStart(Finder viewport) {
-          final paint = find.descendant(
-            of: viewport,
-            matching: find.byWidgetPredicate((widget) => widget is CustomPaint &&
-                widget.foregroundPainter is ScrollbarPainter),
-          ).first;
-          final painter = tester.widget<CustomPaint>(paint).foregroundPainter!
-              as ScrollbarPainter;
+          final paint = find
+              .descendant(
+                of: viewport,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is CustomPaint &&
+                      widget.foregroundPainter is ScrollbarPainter,
+                ),
+              )
+              .first;
+          final painter =
+              tester.widget<CustomPaint>(paint).foregroundPainter!
+                  as ScrollbarPainter;
           expect(painter.thickness, 8);
           expect(painter.crossAxisMargin, 6);
           expect(painter.mainAxisMargin, 6);
-          return tester.getRect(paint).right - painter.crossAxisMargin - painter.thickness;
+          return tester.getRect(paint).right -
+              painter.crossAxisMargin -
+              painter.thickness;
         }
-        expect(tester.getRect(memoryCard).right, lessThan(scrollbarStart(memoryList)));
-        expect(tester.getRect(memoryList).right, lessThan(scrollbarStart(managerScroll)));
+
+        expect(
+          tester.getRect(memoryCard).right,
+          lessThan(scrollbarStart(memoryList)),
+        );
+
         String? copiedId;
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(SystemChannels.platform, (
           call,
         ) async {
-          if (call.method == 'Clipboard.setData')
+          if (call.method == 'Clipboard.setData') {
             copiedId = (call.arguments as Map)['text'] as String;
+          }
           return null;
         });
         addTearDown(
@@ -936,10 +964,18 @@ void main() {
         await tick(tester);
         final switchRect = tester.getRect(compactMemorySwitch);
         final switchTitleRect = tester.getRect(find.text('每轮都检索记忆'));
-        final switchDescriptionRect = tester.getRect(find.text('每轮对话前自动读取相关记忆辅助回答；关闭后仍可由你主动让智能体搜索、保存或删除记忆。'));
+        final switchDescriptionRect = tester.getRect(
+          find.text('每轮对话前自动读取相关记忆辅助回答；关闭后仍可由你主动让智能体搜索、保存或删除记忆。'),
+        );
         expect(switchRect.size, const Size(44, 28));
         expect(switchRect.left, greaterThan(switchTitleRect.right));
-        expect(switchRect.center.dy, closeTo((switchTitleRect.top + switchDescriptionRect.bottom) / 2, .01));
+        expect(
+          switchRect.center.dy,
+          closeTo(
+            (switchTitleRect.top + switchDescriptionRect.bottom) / 2,
+            .01,
+          ),
+        );
         final automaticMemory = find.byKey(
           const ValueKey('storage-auto-memory-switch'),
         );
@@ -1031,7 +1067,11 @@ void main() {
         expect(find.text('Updated durable preference.'), findsNothing);
         await tester.tap(find.text('管理').at(1));
         await tick(tester);
-        expect(find.text('当前上下文'), findsOneWidget);
+        expect(find.text('聊天上下文'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('storage-current-context-tokens')),
+          findsOneWidget,
+        );
         final compactButton = find.text('立即压缩');
         await tester.ensureVisible(compactButton);
         await tester.tap(compactButton);
@@ -1393,9 +1433,7 @@ void main() {
               .map((item) => item.value),
           [''],
         );
-        final emptyManager = tester.getSize(
-          find.byKey(const ValueKey('storage-manager-scroll')),
-        );
+        final emptyManager = tester.getSize(memoryList);
         expect(emptyManager.width, lessThanOrEqualTo(540));
         expect(emptyManager.height, lessThan(400));
         expect(tester.takeException(), isNull);

@@ -1946,37 +1946,54 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       return AppDialog(
         theme: theme,
         title: l10n.aiTopologyModel,
-        constraints: const BoxConstraints(maxWidth: 440),
-        content: ListenableBuilder(
-          listenable: workspaces,
-          builder: (context, _) {
-            if (workspaces.find(session.id) != session || session.closed) {
-              return Text(l10n.aiTopologyClosed);
-            }
-            if (session.busy) return Text(l10n.aiServiceBusy);
-            return SingleChildScrollView(
-              primary: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    session.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppDialogStyle.fieldTitleStyle(theme),
-                  ),
-                  const SizedBox(height: 8),
-                  ModelSelector(
-                    key: const ValueKey('topology-agent-model-select'),
-                    theme: theme,
-                    assistant: session.assistant,
-                    fieldSurfaceColor: AppDialogStyle.backgroundColor(theme),
-                  ),
-                ],
-              ),
-            );
-          },
+        titleFontWeight: FontWeight.w500,
+        constraints: const BoxConstraints(maxWidth: 540),
+        contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
+        content: SizedBox(
+          width: 540,
+          child: SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: ListenableBuilder(
+              listenable: workspaces,
+              builder: (context, _) {
+                if (workspaces.find(session.id) != session || session.closed) {
+                  return Text(l10n.aiTopologyClosed);
+                }
+                if (session.busy) return Text(l10n.aiServiceBusy);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      session.title,
+                      style: AppDialogStyle.fieldTitleStyle(theme),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.aiAgentIdValue(session.id),
+                      style: AppDialogStyle.descriptionStyle(theme),
+                    ),
+                    const SizedBox(height: 16),
+                    SettingsField(
+                      theme: theme,
+                      title: l10n.aiSelectModel,
+                      description: l10n.aiTopologyModelHelp,
+                      stackTrailingBelowWidth: MediaQuery.textScalerOf(context)
+                          .scale(360),
+                      trailing: ModelSelector(
+                        key: const ValueKey('topology-agent-model-select'),
+                        theme: theme,
+                        assistant: session.assistant,
+                        fieldSurfaceColor: AppDialogStyle.backgroundColor(
+                          theme,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
         actions: [
           AppActionButton.dialog(
@@ -6512,14 +6529,14 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   enabled: !_working,
                 ),
                 if (!_modelsReady) ...[
-                const SizedBox(height: 12),
-                Text(
-                  l10n.aiTopologyModelsRequired,
-                  key: const ValueKey('topology-models-required'),
-                  style: AppDialogStyle.descriptionStyle(theme),
-                ),
-              ],
-              if (_missing || _error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.aiTopologyModelsRequired,
+                    key: const ValueKey('topology-models-required'),
+                    style: AppDialogStyle.descriptionStyle(theme),
+                  ),
+                ],
+                if (_missing || _error != null) ...[
                   const SizedBox(height: 12),
                   Text(
                     _missing

@@ -78,8 +78,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aiAverageOutputSpeedHint =>
-      '输出中的 ~ 表示根据已收到的回复正文估算。完成后按服务端返回的输出 token 统计；数据不足时显示—。';
+  String get aiAverageOutputSpeedHint => '~ 表示估算，— 表示暂无数据';
 
   @override
   String get githubSignInDialogDescription =>
@@ -3363,6 +3362,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiContextUsed => '上下文已用';
 
   @override
+  String get aiMetricDetailsHint => '点击查看详情';
+
+  @override
+  String get aiMetricMoreActionsHint => '左键查看详情，右键更多操作';
+
+  @override
+  String get aiMemoryMetricHint => '左键查看详情，右键管理记忆';
+
+  @override
   String get aiCacheUsageDetails => '缓存使用详情';
 
   @override
@@ -3629,9 +3637,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentMemoryReview => '检查记忆条目';
-
-  @override
-  String get agentStorageMore => '加载更多';
 
   @override
   String get agentStorageEditMemory => '编辑';

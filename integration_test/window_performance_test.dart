@@ -7,6 +7,7 @@ import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/app/tray/menu_app.dart';
 import 'package:lilygobox/app/widgets/title_bar.dart';
 import 'package:lilygobox/core/theme/provider.dart';
+import 'package:lilygobox/core/widgets/desktop_card_selection.dart';
 import 'package:lilygobox/core/window/provider.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/recycle_bin_dialog.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/storage_content.dart';
@@ -189,11 +190,7 @@ void main() {
         'maximized': nativeWindow.isMaximized,
       };
 
-      Future<void> scrollSurface(
-        Finder surface,
-        String label, {
-        bool outermost = false,
-      }) async {
+      Future<void> scrollSurface(Finder surface, String label) async {
         final scrollables = find
             .descendant(of: surface, matching: find.byType(Scrollable))
             .evaluate()
@@ -205,17 +202,15 @@ void main() {
                   scrollable.position.hasContentDimensions;
             })
             .toList();
-        if (!outermost) {
-          scrollables.sort((first, second) {
-            final firstState =
-                (first as StatefulElement).state as ScrollableState;
-            final secondState =
-                (second as StatefulElement).state as ScrollableState;
-            return secondState.position.maxScrollExtent.compareTo(
-              firstState.position.maxScrollExtent,
-            );
-          });
-        }
+        scrollables.sort((first, second) {
+          final firstState =
+              (first as StatefulElement).state as ScrollableState;
+          final secondState =
+              (second as StatefulElement).state as ScrollableState;
+          return secondState.position.maxScrollExtent.compareTo(
+            firstState.position.maxScrollExtent,
+          );
+        });
         final viewport = scrollables.firstOrNull;
         final state = viewport == null
             ? null
@@ -229,50 +224,7 @@ void main() {
             final target = find.byElementPredicate(
               (element) => element == viewport,
             );
-            var point = tester.getCenter(target);
-            if (outermost) {
-              final bounds = tester
-                  .getRect(target)
-                  .intersect(
-                    Offset.zero &
-                        (tester.view.physicalSize /
-                            tester.view.devicePixelRatio),
-                  );
-              final nestedBounds = [
-                for (final element in scrollables)
-                  if (element != viewport)
-                    tester.getRect(
-                      find.byElementPredicate(
-                        (candidate) => candidate == element,
-                      ),
-                    ),
-              ];
-              final outerRenderObject = viewport!.findRenderObject();
-              final candidates = [
-                for (final vertical in [.05, .15, .3, .5, .7, .85, .95])
-                  for (final horizontal in [.5, .05, .95])
-                    Offset(
-                      bounds.left + bounds.width * horizontal,
-                      bounds.top + bounds.height * vertical,
-                    ),
-              ];
-              final exclusivePoint = candidates.where((candidate) {
-                if (nestedBounds.any((rect) => rect.contains(candidate))) {
-                  return false;
-                }
-                return tester
-                    .hitTestOnBinding(candidate)
-                    .path
-                    .any((entry) => identical(entry.target, outerRenderObject));
-              }).firstOrNull;
-              expect(
-                exclusivePoint,
-                isNotNull,
-                reason:
-                    '$label needs a visible point outside nested scrollables',
-              );
-              point = exclusivePoint!;
-            }
+            final point = tester.getCenter(target);
             for (var index = 0; index < 10; index++) {
               await tester.sendEventToBinding(
                 PointerScrollEvent(
@@ -426,34 +378,27 @@ void main() {
           const ValueKey('storage-memory-list-scroll'),
         );
         expect(memoryList, findsOneWidget);
-        final itemCount = tester
-            .widget<ListView>(memoryList)
-            .childrenDelegate
-            .estimatedChildCount!;
-        final expectedLoadedCount = ownerMemoryCount.clamp(0, 50);
-        final hasMore = ownerMemoryCount > expectedLoadedCount;
-        expect(
-          itemCount,
-          ownerMemoryCount == 0 ? 1 : expectedLoadedCount + (hasMore ? 1 : 0),
-        );
+        final loadedRows = tester
+            .widget<DesktopCardSelectionRegion>(
+              find.ancestor(
+                of: memoryList,
+                matching: find.byType(DesktopCardSelectionRegion),
+              ),
+            )
+            .ids
+            .length;
+        expect(loadedRows, ownerMemoryCount.clamp(0, 50));
         binding.reportData!['memory_${sizeLabel}_data'] = {
           'owner': memoryOwner,
           'owner_total_rows': ownerMemoryCount,
-          'loaded_rows': ownerMemoryCount == 0
-              ? 0
-              : itemCount - (hasMore ? 1 : 0),
+          'loaded_rows': loadedRows,
           'known_first_memory_loaded': firstMemoryId != null,
           'memory_payload_exercised': ownerMemoryCount > 0,
-          'has_more': hasMore,
+          'has_more': ownerMemoryCount > loadedRows,
         };
         await tester.ensureVisible(memoryList);
         await frames(6);
         await scrollSurface(memoryList, 'memory_${sizeLabel}_list');
-        await scrollSurface(
-          find.byKey(const ValueKey('storage-manager-scroll')),
-          'memory_${sizeLabel}_dialog',
-          outermost: true,
-        );
         Navigator.of(context, rootNavigator: true).pop();
         await activeDialog;
         activeDialog = null;

@@ -213,7 +213,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiAverageOutputSpeedHint.
   ///
   /// In en, this message translates to:
-  /// **'During streaming, ~ marks an estimate from received reply text. After completion, the speed uses reported output tokens. A dash means there is not enough data.'**
+  /// **'~ means estimated; — means no data.'**
   String get aiAverageOutputSpeedHint;
 
   /// No description provided for @githubSignInDialogDescription.
@@ -6312,6 +6312,24 @@ abstract class AppLocalizations {
   /// **'Context used'**
   String get aiContextUsed;
 
+  /// No description provided for @aiMetricDetailsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click for details'**
+  String get aiMetricDetailsHint;
+
+  /// No description provided for @aiMetricMoreActionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Left-click for details, right-click for more options'**
+  String get aiMetricMoreActionsHint;
+
+  /// No description provided for @aiMemoryMetricHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Left-click for details, right-click to manage memory'**
+  String get aiMemoryMetricHint;
+
   /// No description provided for @aiCacheUsageDetails.
   ///
   /// In en, this message translates to:
@@ -6791,12 +6809,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Review memories'**
   String get agentMemoryReview;
-
-  /// No description provided for @agentStorageMore.
-  ///
-  /// In en, this message translates to:
-  /// **'Load more'**
-  String get agentStorageMore;
 
   /// No description provided for @agentStorageEditMemory.
   ///

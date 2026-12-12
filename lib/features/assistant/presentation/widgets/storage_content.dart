@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -40,6 +41,7 @@ import 'agent_transfer_progress_dialog.dart';
 import 'memory_import_review.dart';
 import 'model_selector.dart';
 import 'recycle_bin_dialog.dart';
+import 'storage_pinned_toolbar.dart';
 import 'usage_chart_colors.dart';
 
 enum _StorageManager { memory, context, backup }
@@ -70,6 +72,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
   late final AgentStorageController controller;
   final search = TextEditingController();
   final _memorySelection = DesktopCardSelection();
+  final _memoryScroll = ScrollController();
   final _memoryListFocus = FocusNode(debugLabel: 'memory card selection');
   String? _memorySelectionOwner;
   List<Map<String, Object?>>? _memorySource;
@@ -108,6 +111,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       return;
     }
     if (widget._manager == _StorageManager.memory) {
+      _memoryScroll.addListener(_prefetchMemories);
       _refreshMemories();
       return;
     }
@@ -171,6 +175,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     controller.removeListener(_changed);
     controller.dispose();
     search.dispose();
+    _memoryScroll.dispose();
     _memoryListFocus.dispose();
     _contextBudget.dispose();
     _contextPercent.dispose();
@@ -181,6 +186,18 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
 
   Future<void> _refreshMemories({String query = ''}) =>
       controller.refresh(query: query);
+
+  void _prefetchMemories() {
+    // 仅监听记忆列表本身。距末尾约两三张卡片时预取一页，失败后由用户重试。
+    if (!controller.hasMore ||
+        controller.appendingMemories ||
+        controller.busy ||
+        controller.memoryReadError != null ||
+        _memoryScroll.position.extentAfter > 200) {
+      return;
+    }
+    unawaited(controller.loadMore());
+  }
 
   Future<void> _run(Future<void> Function() work) async {
     if (controller.busy) return;
@@ -1233,7 +1250,11 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     });
   }
 
-  Widget _memoryCards(AiWorkspaceProvider workspaces) {
+  Widget _memoryCards(
+    AiWorkspaceProvider workspaces, {
+    required Widget controls,
+    required Object? failure,
+  }) {
     final theme = widget.theme;
     final l = context.l10n;
     if (!identical(_memorySource, controller.memories)) {
@@ -1242,6 +1263,11 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       _memoryViews.clear();
     }
     final ids = _memoryIds;
+    final memories = controller.memories;
+    final loading =
+        controller.replacingMemories || controller.appendingMemories;
+    final readFailed = controller.memoryReadError != null;
+    final showStatus = memories.isEmpty || loading || readFailed;
     if (_memorySelectionOwner != controller.owner) {
       _memorySelectionOwner = controller.owner;
       _memorySelection.clear();
@@ -1261,213 +1287,214 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       enabled: enabled,
       onChanged: () => setState(() {}),
       onDelete: enabled ? () => _deleteSelectedMemories() : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final searchField = DesktopCardSelectionTarget(
-                  child: Semantics(
-                    label: l.agentStorageSearch,
-                    child: SettingSearchField(
-                      key: const ValueKey('storage-memory-search'),
-                      theme: theme,
-                      controller: search,
-                      enabled: !controller.busy,
-                      onClear: () {
-                        search.clear();
-                        _refreshMemories();
-                      },
-                      hintText: l.agentStorageSearch,
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (value) {
-                        _refreshMemories(query: value);
-                      },
-                    ),
-                  ),
-                );
-                final addButton = AppActionButton(
-                  theme: theme,
-                  label: l.agentStorageAdd,
-                  icon: Symbols.add_rounded,
-                  iconSize: 16,
-                  iconSpacing: 6,
-                  fontSize: 12,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 7,
-                  ),
-                  onPressed: canAdd ? () => _edit() : null,
-                );
-                final deleteButton = _memorySelection.selected.isEmpty
-                    ? null
-                    : AppActionButton(
-                        key: const ValueKey('storage-memory-delete-selected'),
+      child: ScrollbarTheme(
+        data: ScrollbarTheme.of(context).copyWith(
+          crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+          mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+        ),
+        child: CustomScrollView(
+          key: const ValueKey('storage-memory-list-scroll'),
+          controller: _memoryScroll,
+          primary: false,
+          shrinkWrap: true,
+          semanticChildCount: memories.length + (showStatus ? 1 : 0),
+          slivers: [
+            SliverToBoxAdapter(child: controls),
+            StoragePinnedToolbar(
+              theme: theme,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final searchField = DesktopCardSelectionTarget(
+                    child: Semantics(
+                      label: l.agentStorageSearch,
+                      child: SettingSearchField(
+                        key: const ValueKey('storage-memory-search'),
                         theme: theme,
-                        label: l.agentStorageDeleteSelected(
-                          _memorySelection.selected.length,
-                        ),
-                        destructive: true,
-                        fontSize: 12,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 7,
-                        ),
-                        onPressed: enabled
-                            ? () => _deleteSelectedMemories()
-                            : null,
-                      );
-                final actions = DesktopCardSelectionTarget(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.end,
-                    children: [addButton, ?deleteButton],
-                  ),
-                );
-                double labelWidth(String label, FontWeight weight) {
-                  final painter = TextPainter(
-                    text: TextSpan(
-                      text: label,
-                      style: DefaultTextStyle.of(context).style
-                          .copyWith(fontSize: 12, fontWeight: weight),
+                        controller: search,
+                        enabled: !controller.busy,
+                        onClear: () {
+                          search.clear();
+                          _refreshMemories();
+                        },
+                        hintText: l.agentStorageSearch,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (value) {
+                          _refreshMemories(query: value);
+                        },
+                      ),
                     ),
-                    textDirection: Directionality.of(context),
-                    textScaler: MediaQuery.textScalerOf(context),
-                  )..layout();
-                  final width = painter.width;
-                  painter.dispose();
-                  return width;
-                }
-
-                final actionsWidth =
-                    labelWidth(l.agentStorageAdd, FontWeight.w400) +
-                    16 +
-                    6 +
-                    16 +
-                    (deleteButton == null
-                        ? 0
-                        : 8 +
-                              16 +
-                              labelWidth(
-                                l.agentStorageDeleteSelected(
-                                  _memorySelection.selected.length,
-                                ),
-                                FontWeight.w600,
-                              ));
-                // 为搜索框保留可用宽度；当操作按钮的
-                // 本地化文字和字体无法同排容纳时，将按钮移到下方。
-                if (actionsWidth + 8 + 140 > constraints.maxWidth) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [searchField, const SizedBox(height: 8), actions],
                   );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: searchField),
-                    const SizedBox(width: 8),
-                    actions,
-                  ],
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: (MediaQuery.sizeOf(context).height * .24).clamp(
-                100.0,
-                240.0,
+                  final addButton = AppActionButton(
+                    theme: theme,
+                    label: l.agentStorageAdd,
+                    icon: Symbols.add_rounded,
+                    iconSize: 16,
+                    iconSpacing: 6,
+                    fontSize: 12,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 7,
+                    ),
+                    onPressed: canAdd ? () => _edit() : null,
+                  );
+                  final deleteButton = _memorySelection.selected.isEmpty
+                      ? null
+                      : AppActionButton(
+                          key: const ValueKey('storage-memory-delete-selected'),
+                          theme: theme,
+                          label: l.agentStorageDeleteSelected(
+                            _memorySelection.selected.length,
+                          ),
+                          destructive: true,
+                          fontSize: 12,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 7,
+                          ),
+                          onPressed: enabled
+                              ? () => _deleteSelectedMemories()
+                              : null,
+                        );
+                  final actions = DesktopCardSelectionTarget(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.end,
+                      children: [addButton, ?deleteButton],
+                    ),
+                  );
+                  double labelWidth(String label, FontWeight weight) {
+                    final painter = TextPainter(
+                      text: TextSpan(
+                        text: label,
+                        style: DefaultTextStyle.of(context).style
+                            .copyWith(fontSize: 12, fontWeight: weight),
+                      ),
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                    )..layout();
+                    final width = painter.width;
+                    painter.dispose();
+                    return width;
+                  }
+
+                  final actionsWidth =
+                      labelWidth(l.agentStorageAdd, FontWeight.w400) +
+                      16 +
+                      6 +
+                      16 +
+                      (deleteButton == null
+                          ? 0
+                          : 8 +
+                                16 +
+                                labelWidth(
+                                  l.agentStorageDeleteSelected(
+                                    _memorySelection.selected.length,
+                                  ),
+                                  FontWeight.w600,
+                                ));
+                  // 为搜索框保留可用宽度；当操作按钮的
+                  // 本地化文字和字体无法同排容纳时，将按钮移到下方。
+                  if (actionsWidth + 8 + 140 > constraints.maxWidth) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchField,
+                        const SizedBox(height: 8),
+                        actions,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: searchField),
+                      const SizedBox(width: 8),
+                      actions,
+                    ],
+                  );
+                },
               ),
             ),
-            child: Padding(
-              // The dialog can also scroll on short windows. Give its outer
-              // scrollbar a separate lane from the memory-list scrollbar.
-              padding: const EdgeInsetsDirectional.only(end: 20),
-              child: ScrollbarTheme(
-                data: ScrollbarTheme.of(context).copyWith(
-                  crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                  mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                ),
-                child: SuperListView.builder(
-                  key: const ValueKey('storage-memory-list-scroll'),
-                  primary: false,
-                  shrinkWrap: true,
-                  padding: const EdgeInsetsDirectional.only(start: 24, end: 20),
-                  itemCount:
-                      controller.replacingMemories ||
-                          controller.memories.isEmpty
-                      ? 1
-                      : controller.memories.length +
-                            (controller.hasMore ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (controller.replacingMemories ||
-                        (controller.appendingMemories &&
-                            index == controller.memories.length)) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Row(
-                            children: [
-                              _activityIndicator,
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  l.agentStorageMemoriesLoading,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: theme.textColorSecondary,
-                                  ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              sliver: SuperSliverList.builder(
+                itemCount: memories.length + (showStatus ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (index == memories.length && loading) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Row(
+                          children: [
+                            _activityIndicator,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                l.agentStorageMemoriesLoading,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.textColorSecondary,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      );
-                    }
-                    if (controller.memories.isEmpty) {
-                      if (controller.error != null) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          l.agentStorageEmpty,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.textColorSecondary,
-                          ),
-                        ),
-                      );
-                    }
-                    if (index == controller.memories.length) {
-                      return _button(
-                        l.agentStorageMore,
-                        Symbols.expand_more,
-                        controller.loadMore,
-                      );
-                    }
-                    final memory = controller.memories[index];
-                    final id = memory['id'] as String;
-                    final selected = _memorySelection.selected.contains(id);
-                    if (_memoryViews.lookup(id, selected) case final view?) {
-                      return view;
-                    }
-                    return _memoryViews.store(
-                      id,
-                      selected,
-                      _memoryCard(memory, ids, enabled),
+                      ),
                     );
-                  },
-                ),
+                  }
+                  if (index == memories.length && readFailed) {
+                    return DesktopCardSelectionTarget(
+                      child: AppActionButton(
+                        key: const ValueKey('storage-memory-retry'),
+                        theme: theme,
+                        label: l.retry,
+                        icon: Symbols.refresh_rounded,
+                        onPressed: controller.busy
+                            ? null
+                            : controller.retryMemoryRead,
+                      ),
+                    );
+                  }
+                  if (memories.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        l.agentStorageEmpty,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.textColorSecondary,
+                        ),
+                      ),
+                    );
+                  }
+                  final memory = memories[index];
+                  final id = memory['id'] as String;
+                  final selected = _memorySelection.selected.contains(id);
+                  if (_memoryViews.lookup(id, selected) case final view?) {
+                    return view;
+                  }
+                  return _memoryViews.store(
+                    id,
+                    selected,
+                    _memoryCard(memory, ids, enabled),
+                  );
+                },
               ),
             ),
-          ),
-        ],
+            if (failure != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                  child: SelectableText(
+                    '${l.agentStorageFailure}\n$failure',
+                    contextMenuBuilder: AppTextSelectionMenu.build,
+                    style: TextStyle(color: theme.textColorPrimary),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1607,6 +1634,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     final selected = workspaces.find(controller.owner);
     final hasWorkflow = workspaces.sessions.isNotEmpty;
     if (widget._manager case final manager?) {
+      final failure = controller.error ?? controller.memoryReadError;
       return AppDialog(
         constraints: BoxConstraints(
           maxWidth: manager == _StorageManager.backup ? 440 : 540,
@@ -1629,23 +1657,16 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
               : const BoxConstraints(),
           child: SizedBox(
             width: manager == _StorageManager.backup ? 440 : 540,
-            child: SingleChildScrollView(
-              key: const ValueKey('storage-manager-scroll'),
-              padding: manager == _StorageManager.memory
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (manager == _StorageManager.memory) ...[
-                    Padding(
+            child: manager == _StorageManager.memory
+                ? _memoryCards(
+                    workspaces,
+                    controls: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _scopeField(workspaces, forMemory: true),
-                          if (selected != null &&
-                              manager == _StorageManager.memory) ...[
+                          if (selected != null) ...[
                             const SizedBox(height: 16),
                             SettingsField(
                               theme: theme,
@@ -1739,67 +1760,71 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                               },
                             ),
                           ],
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
                         ],
                       ),
                     ),
-                    _memoryCards(workspaces),
-                  ] else if (manager == _StorageManager.context)
-                    _contextControls(workspaces, selected)
-                  else ...[
-                    Row(
+                    failure: failure,
+                  )
+                : SingleChildScrollView(
+                    key: const ValueKey('storage-manager-scroll'),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: AppActionButton.dialog(
-                            theme: theme,
-                            label: l.agentStorageExportTab,
-                            primary: !_importMode,
-                            onPressed: controller.busy
-                                ? null
-                                : () => setState(() => _importMode = false),
+                        if (manager == _StorageManager.context)
+                          _contextControls(workspaces, selected)
+                        else ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: AppActionButton.dialog(
+                                  theme: theme,
+                                  label: l.agentStorageExportTab,
+                                  primary: !_importMode,
+                                  onPressed: controller.busy
+                                      ? null
+                                      : () =>
+                                            setState(() => _importMode = false),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: AppActionButton.dialog(
+                                  theme: theme,
+                                  label: l.agentStorageImportTab,
+                                  primary: _importMode,
+                                  onPressed: controller.busy
+                                      ? null
+                                      : () =>
+                                            setState(() => _importMode = true),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: AppActionButton.dialog(
-                            theme: theme,
-                            label: l.agentStorageImportTab,
-                            primary: _importMode,
-                            onPressed: controller.busy
-                                ? null
-                                : () => setState(() => _importMode = true),
+                          const SizedBox(height: 20),
+                          if (_importMode) ...[
+                            SettingsField(
+                              theme: theme,
+                              title: l.agentStorageImportFile,
+                              description: l.agentStorageImportAutoHint,
+                              child: const SizedBox.shrink(),
+                            ),
+                          ] else ...[
+                            _exportFields(workspaces),
+                          ],
+                        ],
+                        if (failure != null) ...[
+                          const SizedBox(height: 12),
+                          SelectableText(
+                            '${l.agentStorageFailure}\n$failure',
+                            contextMenuBuilder: AppTextSelectionMenu.build,
+                            style: TextStyle(color: theme.textColorPrimary),
                           ),
-                        ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    if (_importMode) ...[
-                      SettingsField(
-                        theme: theme,
-                        title: l.agentStorageImportFile,
-                        description: l.agentStorageImportAutoHint,
-                        child: const SizedBox.shrink(),
-                      ),
-                    ] else ...[
-                      _exportFields(workspaces),
-                    ],
-                  ],
-                  if (controller.error != null) ...[
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: manager == _StorageManager.memory
-                          ? const EdgeInsets.symmetric(horizontal: 24)
-                          : EdgeInsets.zero,
-                      child: SelectableText(
-                        '${l.agentStorageFailure}\n${controller.error}',
-                        contextMenuBuilder: AppTextSelectionMenu.build,
-                        style: TextStyle(color: theme.textColorPrimary),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                  ),
           ),
         ),
         actions: [

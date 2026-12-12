@@ -953,9 +953,14 @@ class _ComposerMetricState extends State<_ComposerMetric> {
       1000 when ratio! < 1 => '>99.9%',
       _ => '${(tenthsOfPercent / 10).toStringAsFixed(1)}%',
     };
-    final reading = ratio == null
-        ? context.l10n.aiCacheNotReported
-        : percentText;
+    final l10n = context.l10n;
+    final reading = ratio == null ? l10n.aiCacheNotReported : percentText;
+    final menuItems = widget.contextMenuItems;
+    final tooltip =
+        widget.busyHint ??
+        (menuItems == null
+            ? l10n.aiMetricDetailsHint
+            : l10n.aiMetricMoreActionsHint);
     final busy = widget.busyHint != null;
     final semanticLabel = busy ? widget.label : '${widget.label}: $reading';
     final detailsAnchor = RawMenuAnchor(
@@ -1030,7 +1035,7 @@ class _ComposerMetricState extends State<_ComposerMetric> {
         );
       },
       builder: (context, controller, _) => AppTooltip(
-        message: widget.busyHint ?? semanticLabel,
+        message: tooltip,
         child: Semantics(
           label: semanticLabel,
           hint: widget.busyHint,
@@ -1093,7 +1098,6 @@ class _ComposerMetricState extends State<_ComposerMetric> {
       explicitChildNodes: true,
       child: detailsAnchor,
     );
-    final menuItems = widget.contextMenuItems;
     if (menuItems == null) return trigger;
     return RightClickMenuBuilder.buildMenuAnchor(
       context: context,
@@ -1284,7 +1288,7 @@ class _MemoryMetricState extends State<_MemoryMetric> {
         );
       },
       builder: (context, controller, _) => AppTooltip(
-        message: semanticLabel,
+        message: l10n.aiMemoryMetricHint,
         child: Semantics(
           label: semanticLabel,
           button: true,

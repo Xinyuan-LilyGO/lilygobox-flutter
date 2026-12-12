@@ -90,6 +90,7 @@ class AgentStorageController extends ChangeNotifier {
   int _readGeneration = 0;
   bool replacingMemories = false;
   bool appendingMemories = false;
+  Object? memoryReadError;
   int? _speechBytes;
   int? get speechBytes => _speechBytes;
 
@@ -118,6 +119,9 @@ class AgentStorageController extends ChangeNotifier {
 
   Future<void> loadMore() => _readMemories(_query, append: true);
 
+  // 重试已提交的查询，不使用搜索框里尚未提交的新文字。
+  Future<void> retryMemoryRead() => _readMemories(_query, append: hasMore);
+
   Future<void> _readMemories(String query, {bool append = false}) async {
     if (_disposed ||
         (append && (!hasMore || replacingMemories || appendingMemories))) {
@@ -130,8 +134,9 @@ class AgentStorageController extends ChangeNotifier {
     if (!append) {
       memories = const [];
       hasMore = false;
+      error = null;
     }
-    error = null;
+    memoryReadError = null;
     notifyListeners();
     try {
       await workspaces.initialized;
@@ -155,7 +160,9 @@ class AgentStorageController extends ChangeNotifier {
       memories = [...memories, ...rows.take(50)];
       hasMore = rows.length > 50;
     } catch (failure) {
-      if (!_disposed && generation == _readGeneration) error = failure;
+      if (!_disposed && generation == _readGeneration) {
+        memoryReadError = failure;
+      }
     } finally {
       if (!_disposed && generation == _readGeneration) {
         replacingMemories = false;

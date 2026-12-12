@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,7 +8,6 @@ import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
-import 'package:lilygobox/core/widgets/action_button.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
 import 'package:lilygobox/core/widgets/desktop_card_selection.dart';
 import 'package:lilygobox/core/widgets/settings/search_field.dart';
@@ -19,6 +20,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'assistant_test_scope.dart';
+
+class _ObservedMemoryStorage extends AgentStorage {
+  _ObservedMemoryStorage() : super(path: ':memory:');
+
+  final reads = <(int, int?)>[];
+  final secondPage = Completer<void>();
+
+  @override
+  Future<List<Map<String, Object?>>> memories(
+    String owner, {
+    String query = '',
+    int? limit,
+    int offset = 0,
+  }) async {
+    reads.add((offset, limit));
+    if (offset == 50) await secondPage.future;
+    return super.memories(owner, query: query, limit: limit, offset: offset);
+  }
+}
 
 class _ObservedRecycledAgent extends AiRecycledAgent {
   _ObservedRecycledAgent({required super.record, required super.deletedAt});
@@ -130,7 +150,7 @@ void main() {
     },
   );
 
-  testWidgets('10000 paged memories build only nearby cards during long jumps', (
+  testWidgets('10000 paged memories auto-load and stay lazy on long jumps', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 1000);
@@ -141,7 +161,7 @@ void main() {
     final language = LanguageProvider();
     final shell = AppShellProvider();
     final split = SplitViewProvider();
-    final storage = AgentStorage(path: ':memory:');
+    final storage = _ObservedMemoryStorage();
     late AssistantTestScope scope;
     late AiWorkspaceProvider workspace;
     late String owner;
@@ -211,14 +231,35 @@ void main() {
         ),
       ),
     );
+    final region = find.byType(DesktopCardSelectionRegion);
+    DesktopCardSelectionRegion memoryRegion() =>
+        tester.widget<DesktopCardSelectionRegion>(region);
+
+    // 工作区初始化和内存数据库读取都在真实事件循环中执行，单独泵帧不足以推进请求。
+    Future<void> pumpMemoryRead() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    Future<void> waitForMemories(int count) async {
+      for (var attempt = 0; attempt < 100; attempt++) {
+        await pumpMemoryRead();
+        if (memoryRegion().ids.length >= count) break;
+      }
+      expect(memoryRegion().ids, hasLength(count));
+    }
+
     final builtIds = trackBuiltCards();
     await tester.tap(find.text('Open memories'));
-    for (var attempt = 0; attempt < 10; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await waitForMemories(50);
+    await tester.pumpAndSettle();
+    final list = find.byKey(const ValueKey('storage-memory-list-scroll'));
+    // 每页只展示 50 条，多读一条用于判断是否还有下一页，不在视口外留按钮占位。
+    expect(storage.reads, [(0, 51)]);
+    expect(tester.widget<ScrollView>(list).semanticChildCount, 50);
+    expect(find.text('Load more'), findsNothing);
     final cards = find.byWidgetPredicate(
       (widget) =>
           widget is ListTile &&
@@ -228,14 +269,7 @@ void main() {
           ),
     );
     expect(cards.evaluate().length, inInclusiveRange(2, 20));
-    expect(
-      tester
-          .widget<DesktopCardSelectionRegion>(
-            find.byType(DesktopCardSelectionRegion),
-          )
-          .ids,
-      hasLength(50),
-    );
+    expect(builtIds.length, lessThan(30));
     final before = {
       for (final element in cards.evaluate())
         element.widget.key: element.widget,
@@ -253,67 +287,63 @@ void main() {
       ),
       isNotEmpty,
     );
-    final list = find.byKey(const ValueKey('storage-memory-list-scroll'));
+    final selected = memoryRegion().selection.selected.single;
     final scrollable = find.descendant(
       of: list,
-      matching: find.byType(Scrollable),
-    );
-    final more = find.byWidgetPredicate(
-      (widget) => widget is Text && widget.data == 'Load more',
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
     );
     final position = tester.state<ScrollableState>(scrollable).position;
-    for (var attempt = 0; attempt < 4 && more.evaluate().isEmpty; attempt++) {
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pumpAndSettle();
-    }
-    await tester.ensureVisible(more);
-    await tester.pumpAndSettle();
-    expect(more.hitTestable(), findsOneWidget);
-    final loadMore = tester
-        .widget<AppActionButton>(
-          find.widgetWithText(AppActionButton, 'Load more'),
-        )
-        .onPressed!;
-    await tester.tap(more);
-    for (var attempt = 0; attempt < 10; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(cards.evaluate().length, lessThan(20));
-    expect(
-      tester
-          .widget<DesktopCardSelectionRegion>(
-            find.byType(DesktopCardSelectionRegion),
-          )
-          .ids,
-      hasLength(100),
+    await tester.ensureVisible(list);
+    // 首次远跳会校正未测量的卡片高度，再按校正后的范围定位到预取区外。
+    position.jumpTo(position.maxScrollExtent - 500);
+    await tester.pump();
+    position.jumpTo(position.maxScrollExtent - 360);
+    await pumpMemoryRead();
+    expect(position.extentAfter, greaterThan(200));
+    expect(storage.reads, [(0, 51)]);
+
+    // 用滚轮跨过预取阈值，尚未触底就应发起第二页请求。
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(list),
+        scrollDelta: Offset(0, position.extentAfter - 150),
+      ),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    await pumpMemoryRead();
+    expect(position.extentAfter, inExclusiveRange(0, 200));
+    expect(storage.reads, [(0, 51), (50, 51)]);
+
+    // 暂不返回第二页，反复在底部滚动也不能重复请求或清空选区。
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    expect(find.text('Load more'), findsNothing);
+    position.jumpTo(position.maxScrollExtent - 20);
+    await pumpMemoryRead();
+    expect(storage.reads, [(0, 51), (50, 51)]);
+    expect(memoryRegion().ids, hasLength(50));
+    expect(memoryRegion().selection.selected, {selected});
+    storage.secondPage.complete();
+    await waitForMemories(100);
+    expect(cards.evaluate().length, lessThan(20));
+    expect(memoryRegion().selection.selected, {selected});
     position.jumpTo(0);
     await tester.pumpAndSettle();
-    await checkJumps(tester, position, builtIds);
-    final region = find.byType(DesktopCardSelectionRegion);
+    expect(tester.widget<ListTile>(find.byKey(targetKey)).selected, isTrue);
+
     for (var loaded = 150; loaded <= 10000; loaded += 50) {
-      loadMore();
-      for (var attempt = 0; attempt < 100; attempt++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 5)),
-        );
-        await tester.pump(const Duration(milliseconds: 16));
-        if (tester.widget<DesktopCardSelectionRegion>(region).ids.length ==
-            loaded) {
-          break;
-        }
-      }
-      expect(
-        tester.widget<DesktopCardSelectionRegion>(region).ids,
-        hasLength(loaded),
-      );
+      builtIds.clear();
+      position.jumpTo(position.maxScrollExtent);
+      await waitForMemories(loaded);
+      expect(builtIds.length, lessThan(30));
     }
     await checkJumps(tester, position, builtIds);
+    expect(memoryRegion().selection.selected, {selected});
     await dragScrollbar(tester, list, position, builtIds);
-    final ids = tester.widget<DesktopCardSelectionRegion>(region).ids;
+    final ids = memoryRegion().ids;
     expect(ids.toSet(), hasLength(10000));
     final last = find.byKey(ValueKey('storage-memory-card-${ids.last}'));
     for (var attempt = 0; attempt < 4; attempt++) {
@@ -325,7 +355,12 @@ void main() {
       }
       if (last.hitTestable().evaluate().isNotEmpty) break;
     }
+    await pumpMemoryRead();
     expect(last.hitTestable(), findsOneWidget);
+    expect(find.text('Load more'), findsNothing);
+    expect(storage.reads, [
+      for (var offset = 0; offset < 10000; offset += 50) (offset, 51),
+    ]);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -453,11 +488,10 @@ void main() {
           final list = find.byKey(const ValueKey('recycle-agent-list-scroll'));
           await tester.ensureVisible(list);
           await tester.pumpAndSettle();
-          final scrollable = find.descendant(
-            of: list,
-            matching: find.byType(Scrollable),
-          );
-          final position = tester.state<ScrollableState>(scrollable).position;
+          final position = Scrollable.of(
+            tester.element(find.byType(SettingSearchField)),
+            axis: Axis.vertical,
+          ).position;
           if (count == 10000) {
             await checkJumps(tester, position, builtIds);
             await dragScrollbar(tester, list, position, builtIds);

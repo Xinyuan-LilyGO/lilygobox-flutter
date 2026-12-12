@@ -18,6 +18,7 @@ import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/settings/search_field.dart';
 import '../../../../core/widgets/settings/select.dart';
 import '../../state/agent_workspace_provider.dart';
+import 'storage_pinned_toolbar.dart';
 
 Future<void> showAgentRecycleBin(BuildContext context, AppTheme theme) async {
   final workspace = context.read<AiWorkspaceProvider>();
@@ -232,64 +233,40 @@ class _RecycleBinState extends State<_RecycleBin> {
       _cardViews.clear();
     }
     final viewport = MediaQuery.sizeOf(context);
-    const dialogWidth = 440.0;
+    const dialogWidth = 540.0;
     const contentInset = EdgeInsets.symmetric(horizontal: 24);
     final compactHeader =
-        viewport.width < dialogWidth + 80 ||
-        MediaQuery.textScalerOf(context).scale(14) > 16;
+        viewport.width < 520 || MediaQuery.textScalerOf(context).scale(14) > 16;
 
-    Widget fitContent(
-      List<Widget> settings, {
-      required Widget searchRow,
-      required Widget list,
-      Widget? footer,
-    }) => LayoutBuilder(
-      builder: (context, constraints) {
-        // Keep the list independent even when the dialog is shorter than the
-        // window (e.g. while resizing or when an on-screen keyboard is open).
-        final listHeight = (viewport.height * .30)
-            .clamp(100.0, 300.0)
-            .clamp(0.0, constraints.maxHeight * .48);
-        final pinSearch =
-            constraints.maxHeight >=
-            MediaQuery.textScalerOf(context).scale(160);
-        final searchBar = Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-          child: searchRow,
-        );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                key: const ValueKey('recycle-agent-settings-scroll'),
-                primary: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: contentInset,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [...settings, ?footer],
-                      ),
-                    ),
-                    if (!pinSearch) searchBar,
-                  ],
-                ),
-              ),
+    // 搜索和选区操作共用吸顶栏，高度跟随控件实际尺寸。
+    Widget buildContent({
+      required List<Widget> controls,
+      required Widget toolbar,
+      required Widget empty,
+      required Widget cards,
+    }) => CustomScrollView(
+      key: const ValueKey('recycle-agent-list-scroll'),
+      primary: false,
+      shrinkWrap: true,
+      semanticChildCount: entries.length,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: contentInset,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: controls,
             ),
-            if (pinSearch) searchBar,
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: listHeight),
-              child: list,
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+        StoragePinnedToolbar(theme: theme, child: toolbar),
+        if (entries.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(padding: contentInset, child: empty),
+          )
+        else
+          SliverPadding(padding: contentInset, sliver: cards),
+      ],
     );
 
     final searchField = DesktopCardSelectionTarget(
@@ -366,7 +343,7 @@ class _RecycleBinState extends State<_RecycleBin> {
       onChanged: () => setState(() {}),
       onDelete: disabled ? null : () => delete(workspace, selection.selected),
       child: AppDialog(
-        constraints: BoxConstraints(maxWidth: dialogWidth),
+        constraints: const BoxConstraints(maxWidth: dialogWidth),
         theme: theme,
         title: l.agentRecycleBin,
         titleTrailing: compactHeader ? null : bulkActions,
@@ -375,18 +352,15 @@ class _RecycleBinState extends State<_RecycleBin> {
           constraints: BoxConstraints(
             minWidth: dialogWidth,
             maxWidth: dialogWidth,
-            maxHeight: (MediaQuery.sizeOf(context).height * .65).clamp(
-              180.0,
-              640.0,
-            ),
+            maxHeight: (viewport.height * .65).clamp(180.0, 640.0),
           ),
           child: ScrollbarTheme(
             data: ScrollbarTheme.of(context).copyWith(
               crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
               mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
             ),
-            child: fitContent(
-              [
+            child: buildContent(
+              controls: [
                 if (compactHeader) ...[
                   Align(
                     alignment: Alignment.centerRight,
@@ -457,8 +431,14 @@ class _RecycleBinState extends State<_RecycleBin> {
                           }
                         },
                 ),
+                if (error != null)
+                  Text(
+                    '$error',
+                    style: TextStyle(color: theme.textColorSecondary),
+                  ),
+                const SizedBox(height: 8),
               ],
-              searchRow: selection.selected.isEmpty
+              toolbar: selection.selected.isEmpty
                   ? searchField
                   : LayoutBuilder(
                       builder: (context, constraints) => Row(
@@ -478,29 +458,22 @@ class _RecycleBinState extends State<_RecycleBin> {
                         ],
                       ),
                     ),
-              list: SuperListView.builder(
-                key: const ValueKey('recycle-agent-list-scroll'),
-                primary: false,
-                shrinkWrap: true,
-                padding: contentInset,
-                itemCount: entries.isEmpty ? 1 : entries.length,
+              empty: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  l.agentRecycleEmpty,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: theme.textColorSecondary,
+                  ),
+                ),
+              ),
+              cards: SuperSliverList.builder(
+                delayPopulatingCacheArea: false,
+                itemCount: entries.length,
                 itemBuilder: (context, index) {
-                  if (entries.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text(
-                          l.agentRecycleEmpty,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.5,
-                            color: theme.textColorSecondary,
-                          ),
-                        ),
-                      ),
-                    );
-                  }
                   final entry = entries[index];
                   final selected = selection.selected.contains(entry.id);
                   if (_cardViews.lookup(entry.id, selected) case final view?) {
@@ -656,12 +629,6 @@ class _RecycleBinState extends State<_RecycleBin> {
                   return _cardViews.store(entry.id, selected, card);
                 },
               ),
-              footer: error != null
-                  ? Text(
-                      '$error',
-                      style: TextStyle(color: theme.textColorSecondary),
-                    )
-                  : null,
             ),
           ),
         ),
