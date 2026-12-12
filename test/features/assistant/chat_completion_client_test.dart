@@ -282,7 +282,13 @@ void main() {
           }),
         );
         addTearDown(client.close);
-        for (final model in ['custom-gpt-6.1-sol-test', 'deepseek-flash']) {
+        for (final model in [
+          'custom-gpt-6.1-sol-test',
+          'group/gpt-6.2-sol',
+          'gpt-6.3-astra',
+          'deepseek-flash',
+          'deepseek-v4-flash-vision-exp',
+        ]) {
           await client.complete(
             configuration: AiServiceConfiguration(
               protocol: protocol,
@@ -297,13 +303,15 @@ void main() {
             tools: const [],
           );
           final expected =
-              model == 'deepseek-flash' ||
+              model.startsWith('deepseek-') ||
                   (speed == AiProcessingSpeed.ultrafast &&
-                      protocol != AiApiProtocol.openAiResponses)
+                      (protocol != AiApiProtocol.openAiResponses ||
+                          model == 'gpt-6.3-astra'))
               ? null
               : switch (speed) {
                   AiProcessingSpeed.standard => 'default',
-                  AiProcessingSpeed.fast => 'priority',
+                  AiProcessingSpeed.fast =>
+                    model == 'custom-gpt-6.1-sol-test' ? 'priority' : 'fast',
                   AiProcessingSpeed.ultrafast => 'ultrafast',
                 };
           expect(body!['service_tier'], expected);
@@ -370,6 +378,8 @@ void main() {
     for (final (model, effort, encodedEffort) in const [
       ('o3', null, null),
       ('o3', AiReasoningEffort.high, 'high'),
+      ('gpt-6.3-astra', AiReasoningEffort.max, 'max'),
+      ('gpt-6.3-astra', AiReasoningEffort.ultra, null),
       ('gpt-6.2-astra', AiReasoningEffort.high, 'high'),
       ('gpt-6.2-sol', AiReasoningEffort.none, null),
       ('gpt-6.2-sol', AiReasoningEffort.ultra, null),
@@ -1380,7 +1390,7 @@ void main() {
       {
         'thinkingConfig': {
           'includeThoughts': true,
-          'thinkingLevel': 'medium',
+          'thinkingLevel': 'MEDIUM',
         },
       },
     );
@@ -1393,12 +1403,99 @@ void main() {
       {
         'thinkingConfig': {
           'includeThoughts': true,
-          'thinkingLevel': 'xhigh',
+          'thinkingLevel': 'XHIGH',
         },
       },
     );
     expect(AiReasoningCapabilities.forModel('gemini-2.0-flash').levels, isEmpty);
   });
+
+  test(
+    'Gemini sends native thinking and speed fields for supported models',
+    () async {
+      late Map<String, dynamic> body;
+      final client = ChatCompletionClient(
+        client: MockClient((request) async {
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(request.url.path, contains(':streamGenerateContent'));
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'OK'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(client.close);
+      for (final (model, effort, speed, expectedSpeed, expectedConfig) in [
+        (
+          'gemini-4-neon',
+          AiReasoningEffort.xhigh,
+          AiProcessingSpeed.fast,
+          'priority',
+          {'includeThoughts': true, 'thinkingLevel': 'XHIGH'},
+        ),
+        (
+          'gemini-3.5-flash-lite',
+          AiReasoningEffort.minimal,
+          AiProcessingSpeed.standard,
+          'standard',
+          {'includeThoughts': true, 'thinkingLevel': 'MINIMAL'},
+        ),
+        (
+          'gemini-2.5-flash-lite',
+          AiReasoningEffort.none,
+          AiProcessingSpeed.fast,
+          'priority',
+          {'includeThoughts': false, 'thinkingBudget': 0},
+        ),
+        (
+          'gemini-4-carbon',
+          AiReasoningEffort.xhigh,
+          AiProcessingSpeed.ultrafast,
+          null,
+          null,
+        ),
+        (
+          'gemini-3.1-flash-lite-image',
+          AiReasoningEffort.high,
+          AiProcessingSpeed.fast,
+          null,
+          {'includeThoughts': true, 'thinkingLevel': 'HIGH'},
+        ),
+      ]) {
+        await client.complete(
+          configuration: AiServiceConfiguration(
+            protocol: AiApiProtocol.googleGemini,
+            baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+            model: model,
+            reasoningEffort: effort,
+            processingSpeed: speed,
+          ),
+          apiKey: 'gem-key',
+          messages: const [
+            {'role': 'user', 'content': 'Hi'},
+          ],
+          tools: const [],
+        );
+        expect(body.containsKey('service_tier'), isFalse, reason: model);
+        expect(body['serviceTier'], expectedSpeed, reason: model);
+        expect(
+          (body['generationConfig'] as Map?)?['thinkingConfig'],
+          expectedConfig,
+          reason: model,
+        );
+      }
+    },
+  );
 
   test('Gemini sanitizes tool schemas and ignores OpenAI Responses history items', () async {
     late Map<String, dynamic> body;

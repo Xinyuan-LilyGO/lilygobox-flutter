@@ -12,7 +12,7 @@ class ModelBrandIcon extends StatelessWidget {
 
   static final _deepSeek = RegExp(r'(?:^|[^a-z0-9])deepseek(?:$|[^a-z0-9])');
   static final _openAi = RegExp(
-    r'(?:^|[^a-z0-9])(?:openai|gpt-\d+|o[1-4])(?:$|[^a-z0-9])',
+    r'(?:^|[^a-z0-9])(?:openai|codex|gpt-\d+|o[1-4])(?:$|[^a-z0-9])',
   );
   static final _gemini = RegExp(r'(?:^|[^a-z0-9])gemini(?:$|[^a-z0-9])');
 

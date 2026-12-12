@@ -613,14 +613,26 @@ class _ModelSelectorState extends State<ModelSelector> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 0, 12, 8),
-          child: Text(
-            l10n.aiSelectModel,
-            key: const ValueKey('ai-model-menu-title'),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: theme.textColorPrimary,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.aiSelectModel,
+                  key: const ValueKey('ai-model-menu-title'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.textColorPrimary,
+                  ),
+                ),
+              ),
+              if (!_auxiliary &&
+                  AiReasoningCapabilities.forModel(assistant.selectedModel ?? '')
+                      .levels
+                      .isEmpty &&
+                  assistant.processingSpeeds.isNotEmpty)
+                _processingSpeedToggle(),
+            ],
           ),
         ),
         Padding(

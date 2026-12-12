@@ -3399,7 +3399,7 @@ void main() {
         name: 'Gateway',
         protocol: AiApiProtocol.openAiChatCompletions,
         baseUrl: 'https://example.test/v1',
-        models: ['custom-model', 'group/gpt-6.2-sol'],
+        models: ['custom-model', 'group/gpt-6.2-sol', 'codex-auto-review'],
         apiKey: 'second-key',
       );
       await tester.pumpWidget(app());
@@ -3443,6 +3443,7 @@ void main() {
         (first, 'deepseek-reasoner', deepSeekIcon, 16.0),
         (second, 'custom-model', defaultIcon, 16.0),
         (second, 'group/gpt-6.2-sol', openAiIcon, 14.0),
+        (second, 'codex-auto-review', openAiIcon, 14.0),
       ]) {
         final row = find.byKey(ValueKey('ai-model-$service-$model'));
         final icon = find.descendant(of: row, matching: brandIcon);
@@ -3777,6 +3778,53 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('GPT-6.2 Sol without catalog tiers shows all Responses speeds', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    const model = 'group/gpt-6.2-sol';
+    final service = await scope.provider.saveService(
+      name: 'Responses service',
+      protocol: AiApiProtocol.openAiResponses,
+      baseUrl: 'https://example.test/v1',
+      models: [model],
+      apiKey: 'key',
+    );
+    await scope.provider.selectModel(service, model);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-model-selector')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ai-processing-speed-toggle')),
+      findsOneWidget,
+    );
+    expect(scope.provider.processingSpeeds, AiProcessingSpeed.values);
+  });
+
+  testWidgets('speed control is available without a reasoning slider', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    const model = 'gpt-4o-mini';
+    final service = await scope.provider.saveService(
+      name: 'Fast service',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1',
+      models: [model],
+      apiKey: 'key',
+    );
+    await scope.provider.selectModel(service, model);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-model-selector')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-reasoning-slider')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ai-processing-speed-toggle')));
+    await tester.pumpAndSettle();
+    expect(scope.provider.processingSpeed, AiProcessingSpeed.fast);
+  });
 
   testWidgets(
     'reasoning opens first, fades to models and preserves concrete effort choices',

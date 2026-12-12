@@ -47,6 +47,11 @@ class AiReasoningCapabilities {
     ..._maxLevels,
     AiReasoningEffort.ultra,
   ]);
+  static const _gpt5Pro = AiReasoningCapabilities([
+    AiReasoningEffort.medium,
+    AiReasoningEffort.high,
+    AiReasoningEffort.xhigh,
+  ]);
   static const _gpt5 = AiReasoningCapabilities([
     AiReasoningEffort.minimal,
     ..._standard,
@@ -83,7 +88,9 @@ class AiReasoningCapabilities {
   ], geminiLevel: true);
   static const _models = <String, AiReasoningCapabilities>{
     'deepseek-flash': _deepSeek,
+    'deepseek-v4-flash': _deepSeek,
     'deepseek-v4-pro': _deepSeek,
+    'gpt-6.3-astra': _upToMax,
     'gpt-6.2-astra': _upToMax,
     'gpt-6.2-sol': _upToMax,
     'gpt-6-sol': _offToUltra,
@@ -94,6 +101,9 @@ class AiReasoningCapabilities {
     'gpt-6-astra': _upToMax,
     'gpt-6-luna': _offToMax,
     'gpt-5.6-luna': _offToMax,
+    'gpt-5.5-pro': _gpt5Pro,
+    'gpt-5.4-pro': _gpt5Pro,
+    'gpt-5.2-pro': _gpt5Pro,
     'gpt-5.5': AiReasoningCapabilities([..._standard, AiReasoningEffort.xhigh]),
     'o1': AiReasoningCapabilities(_standard),
     'o3': AiReasoningCapabilities(_standard),
@@ -120,6 +130,16 @@ class AiReasoningCapabilities {
     'gemini-3.8-flash': _gemini3Standard,
     'gemini-3.6-flash': _gemini3Minimal,
     'gemini-3.5-flash': _gemini3Minimal,
+    'gemini-3.1-flash-lite-image': AiReasoningCapabilities([
+      AiReasoningEffort.minimal,
+      AiReasoningEffort.high,
+    ], geminiLevel: true),
+    'gemini-nano-banana-3': AiReasoningCapabilities([
+      AiReasoningEffort.minimal,
+      AiReasoningEffort.medium,
+      AiReasoningEffort.high,
+    ], geminiLevel: true),
+    'gemini-robotics-er-2-preview': _gemini3Minimal,
     'gemini-3.1-flash-lite': _gemini3Minimal,
     'gemini-3.1-pro': _gemini3Standard,
     'gemini-3-flash': _gemini3Minimal,
@@ -180,10 +200,11 @@ class AiReasoningCapabilities {
         return {
           'thinkingConfig': {
             'includeThoughts': true,
-            'thinkingLevel': effort.name,
+            'thinkingLevel': effort.name.toUpperCase(),
           },
         };
       }
+      if (!geminiBudget) return const {};
       return {
         'thinkingConfig': {
           'includeThoughts': effort != AiReasoningEffort.none,
@@ -220,28 +241,99 @@ class AiReasoningCapabilities {
 /// 服务处理档位独立于思考强度；目录声明优先，缺失时采用已知模型能力。
 enum AiProcessingSpeed { standard, fast, ultrafast }
 
+// Published model tiers are fallbacks for catalogs that only advertise IDs.
+final _openAiModernFast = _modelTierPattern([
+  'gpt-6.3-astra',
+  'gpt-6.2-astra',
+  'gpt-6.2-sol',
+]);
+final _openAiLegacyFast = _modelTierPattern([
+  'gpt-6.1-sol',
+  'gpt-6-astra',
+  'gpt-6.1-terra',
+  'gpt-6-luna',
+  'gpt-6-sol',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-5.6-luna',
+]);
+// These base IDs have sibling variants with different support; only accept
+// the exact variant or a dated snapshot, not names such as gpt-5.4-nano.
+final _openAiLegacyFastSnapshots = _modelTierPattern([
+  'gpt-5.5',
+  'gpt-5.4',
+  'gpt-5.4-mini',
+  'gpt-5.2',
+  'gpt-5.1',
+  'gpt-4.1',
+  'gpt-4.1-mini',
+  'gpt-4o',
+  'gpt-4o-mini',
+], endPattern: r'(?:-\d{4}-\d{2}-\d{2})?$');
+final _openAiUltrafast = _modelTierPattern([
+  'gpt-6.2-astra',
+  'gpt-6.2-sol',
+  'gpt-6.1-sol',
+  'gpt-6-astra',
+]);
+final _noUltrafast = _modelTierPattern(['gpt-6.3-astra']);
+final _geminiPriority = _modelTierPattern([
+  'gemini-4-carbon',
+  'gemini-4-argon',
+  'gemini-4-neon',
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-pro-preview',
+  'gemini-3-flash-preview',
+  'gemini-2.5-flash-lite',
+]);
+
+RegExp _modelTierPattern(
+  List<String> ids, {
+  String endPattern = r'(?![a-z0-9])',
+}) => RegExp(
+  '(?:^|[^a-z0-9])(?:${ids.map(RegExp.escape).join('|')})$endPattern',
+  caseSensitive: false,
+);
+
+String? _fastTierForModel(
+  String model,
+  List<String>? serviceTiers,
+  bool gemini,
+) {
+  if (gemini) {
+    final available =
+        serviceTiers?.contains('priority') ??
+        (_geminiPriority.hasMatch(model) &&
+            !model.toLowerCase().contains('-image'));
+    return available ? 'priority' : null;
+  }
+  if (serviceTiers != null) {
+    if (serviceTiers.contains('fast')) return 'fast';
+    return serviceTiers.contains('priority') ? 'priority' : null;
+  }
+  if (_openAiModernFast.hasMatch(model)) return 'fast';
+  return _openAiLegacyFast.hasMatch(model) ||
+          _openAiLegacyFastSnapshots.hasMatch(model)
+      ? 'priority'
+      : null;
+}
+
 List<AiProcessingSpeed> processingSpeedsForModel(
   String model, {
   bool responses = true,
+  bool gemini = false,
   List<String>? serviceTiers,
 }) {
-  final id = model.toLowerCase();
-  // 显式服务档位声明优先；否则使用内置模型的默认档位。
-  final fast = serviceTiers != null
-      ? serviceTiers.any((tier) => tier == 'priority' || tier == 'fast')
-      : [
-          'gpt-6.1-sol',
-          'gpt-6-astra',
-          'gpt-6.1-terra',
-          'gpt-6-luna',
-          'gpt-5.6-sol',
-        ].any(id.contains);
-  // 标准 /models 列表可能只有 id；未声明档位不等于账号不支持。
+  final fast = _fastTierForModel(model, serviceTiers, gemini) != null;
   final ultra =
+      !gemini &&
       responses &&
-      (serviceTiers != null
-          ? serviceTiers.contains('ultrafast')
-          : ['gpt-6.1-sol', 'gpt-6-astra'].any(id.contains));
+      !_noUltrafast.hasMatch(model) &&
+      (serviceTiers?.contains('ultrafast') ?? _openAiUltrafast.hasMatch(model));
   if (!fast && !ultra) return const [];
   return [
     AiProcessingSpeed.standard,
@@ -254,18 +346,22 @@ Map<String, Object?> processingSpeedParameters(
   String model,
   AiProcessingSpeed speed, {
   bool responses = true,
+  bool gemini = false,
   List<String>? serviceTiers,
 }) {
   if (!processingSpeedsForModel(
     model,
     responses: responses,
+    gemini: gemini,
     serviceTiers: serviceTiers,
   ).contains(speed)) {
     return const {};
   }
-  return switch (speed) {
-    AiProcessingSpeed.standard => const {'service_tier': 'default'},
-    AiProcessingSpeed.fast => const {'service_tier': 'priority'},
-    AiProcessingSpeed.ultrafast => const {'service_tier': 'ultrafast'},
+  return {
+    (gemini ? 'serviceTier' : 'service_tier'): switch (speed) {
+      AiProcessingSpeed.standard => gemini ? 'standard' : 'default',
+      AiProcessingSpeed.fast => _fastTierForModel(model, serviceTiers, gemini)!,
+      AiProcessingSpeed.ultrafast => 'ultrafast',
+    },
   };
 }

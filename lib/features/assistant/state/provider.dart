@@ -2677,6 +2677,7 @@ class AiAssistantProvider extends ChangeNotifier {
   List<AiProcessingSpeed> get processingSpeeds => processingSpeedsForModel(
     selectedModel ?? '',
     responses: selectedService?.protocol == AiApiProtocol.openAiResponses,
+    gemini: selectedService?.protocol == AiApiProtocol.googleGemini,
     serviceTiers: selectedService?.serviceTiers[selectedModel],
   );
 
@@ -2987,6 +2988,7 @@ class AiAssistantProvider extends ChangeNotifier {
         !processingSpeedsForModel(
           selected,
           responses: service.protocol == AiApiProtocol.openAiResponses,
+          gemini: service.protocol == AiApiProtocol.googleGemini,
           serviceTiers: service.serviceTiers[selected],
         ).contains(processingSpeed)) {
       throw const FormatException(

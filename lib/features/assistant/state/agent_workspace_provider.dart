@@ -2387,7 +2387,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
     worker.memoryFollowsChat = memoryFollowsChat ?? template.memoryFollowsChat;
     if (!worker.creationModelsAvailable) {
       worker.dispose();
-      throw StateError('Agent execution and auxiliary models must be available');
+      throw StateError(
+        'Agent execution and auxiliary models must be available',
+      );
     }
     worker.compactionModelContextWindowTokens =
         compactionModelContextWindowTokens ??
@@ -3208,6 +3210,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
                           model,
                           responses:
                               service.protocol == AiApiProtocol.openAiResponses,
+                          gemini:
+                              service.protocol == AiApiProtocol.googleGemini,
                           serviceTiers: service.serviceTiers[model],
                         ))
                           speed.name,

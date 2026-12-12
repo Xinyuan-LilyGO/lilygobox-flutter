@@ -929,7 +929,10 @@ class ChatCompletionClient {
             if (id.trim().isNotEmpty && item['service_tiers'] is List)
               id.trim(): [
                 for (final tier in item['service_tiers'] as List)
-                  if (tier is Map && tier['id'] is String) tier['id'] as String,
+                  if (tier is String)
+                    tier
+                  else if (tier is Map && tier['id'] is String)
+                    tier['id'] as String,
               ],
       },
       imageInputs: {
@@ -1333,6 +1336,13 @@ class ChatCompletionClient {
           ],
         },
       'contents': contents,
+      ...processingSpeedParameters(
+        configuration.model,
+        configuration.processingSpeed,
+        responses: false,
+        gemini: true,
+        serviceTiers: configuration.serviceTiers,
+      ),
       if (tools.isNotEmpty)
         'tools': [
           {

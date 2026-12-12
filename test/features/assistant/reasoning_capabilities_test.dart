@@ -5,6 +5,7 @@ void main() {
   test('models default to the second slider position including off', () {
     for (final model in [
       'gpt-6.1-sol',
+      'gpt-6.3-astra',
       'gpt-6.2-astra',
       'gpt-6.2-sol',
       'gpt-6-astra',
@@ -20,7 +21,12 @@ void main() {
         reason: model,
       );
     }
-    for (final model in ['deepseek-flash', 'deepseek-v4-pro']) {
+    for (final model in [
+      'deepseek-flash',
+      'deepseek-v4-pro',
+      'deepseek-v4-flash',
+      'deepseek-v4-flash-vision-exp',
+    ]) {
       final capabilities = AiReasoningCapabilities.forModel(model);
       expect(capabilities.initialEffort, AiReasoningEffort.low, reason: model);
       expect(capabilities.levels, [
@@ -150,6 +156,55 @@ void main() {
       }
     }
   });
+  test('catalog tier names are respected and newer models do not inherit incompatible tiers', () {
+    const standard = AiProcessingSpeed.standard;
+    const fast = AiProcessingSpeed.fast;
+    const ultra = AiProcessingSpeed.ultrafast;
+    expect(processingSpeedsForModel('GROUP/GPT-6.2-SOL-2026-11-19'), [
+      standard,
+      fast,
+      ultra,
+    ]);
+    expect(processingSpeedsForModel('gpt-6.2-astra', responses: false), [
+      standard,
+      fast,
+    ]);
+    expect(processingSpeedsForModel('gpt-6.2-sol', serviceTiers: []), isEmpty);
+    expect(
+      processingSpeedsForModel(
+        'gpt-6.3-astra',
+        serviceTiers: ['fast', 'ultrafast'],
+      ),
+      [standard, fast],
+    );
+    expect(
+      processingSpeedParameters(
+        'gpt-6.2-sol',
+        fast,
+        serviceTiers: ['priority'],
+      ),
+      {'service_tier': 'priority'},
+    );
+    expect(
+      processingSpeedParameters('gateway-model', fast, serviceTiers: ['fast']),
+      {'service_tier': 'fast'},
+    );
+    expect(processingSpeedsForModel('gpt-6.2-solver'), isEmpty);
+    expect(processingSpeedsForModel('gemini-4-hydrogen'), isEmpty);
+    expect(processingSpeedsForModel('gemini-4-hydrogen', gemini: true), [
+      standard,
+      fast,
+    ]);
+    expect(
+      processingSpeedsForModel(
+        'gemini-4-hydrogen',
+        gemini: true,
+        serviceTiers: ['ultrafast'],
+      ),
+      isEmpty,
+    );
+  });
+
   test('longest continuous identifier wins over the generic GPT-5 rule', () {
     expect(
       AiReasoningCapabilities.forModel('custom-gpt-5.6-sol-test').levels.last,

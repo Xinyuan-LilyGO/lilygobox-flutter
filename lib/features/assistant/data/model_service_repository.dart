@@ -67,6 +67,7 @@ class ModelServiceRepository extends ChangeNotifier {
     return processingSpeedsForModel(
           model,
           responses: find(id)?.protocol == AiApiProtocol.openAiResponses,
+          gemini: find(id)?.protocol == AiApiProtocol.googleGemini,
           serviceTiers: find(id)?.serviceTiers[model],
         ).where((s) => s.name == saved).firstOrNull ??
         AiProcessingSpeed.standard;
@@ -81,6 +82,7 @@ class ModelServiceRepository extends ChangeNotifier {
         !processingSpeedsForModel(
           model,
           responses: find(id)?.protocol == AiApiProtocol.openAiResponses,
+          gemini: find(id)?.protocol == AiApiProtocol.googleGemini,
           serviceTiers: find(id)?.serviceTiers[model],
         ).contains(speed)) {
       throw const AiConfigurationException(AiProblem.noService);
