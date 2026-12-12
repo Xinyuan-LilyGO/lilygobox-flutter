@@ -200,6 +200,12 @@ void main() {
     final surface = find.byKey(const ValueKey('ai-composer-context-layer'));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(speed));
+    await tester.pump();
+    expect(
+      tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.basic,
+    );
     for (final control in [cache, metric]) {
       expectMetricPill(tester, control);
       final hover = theme.themeData.secondaryTextHoverColor;
@@ -213,6 +219,12 @@ void main() {
         await mouse.moveTo(entering ? tester.getCenter(control) : Offset.zero);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 75));
+        if (entering) {
+          expect(
+            tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+            SystemMouseCursors.click,
+          );
+        }
         final midpoint = painted();
         expect(midpoint.a, closeTo(.5, .01));
         expect(midpoint.withValues(alpha: 1), hover);

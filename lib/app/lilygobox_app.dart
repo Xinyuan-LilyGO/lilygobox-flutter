@@ -57,7 +57,7 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
           decoration: BoxDecoration(
             color: MaterialPalette.create(type).noticeBackgroundColor
                 .withValues(alpha: .8),
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: AppCornerRadius.full,
           ),
         ),
         snackBarTheme: SnackBarThemeData(

@@ -11,10 +11,13 @@ class AiRecycledAgent {
        title = record['title'] as String,
        task = record['task'] as String,
        parentId = record['parentId'] as String?,
+       _isolated =
+           (record['conversation'] as Map?)?['@recycledConversation'] != null,
        _roleplayFingerprint = _readRoleplayFingerprint(record),
        _speechModelIds = _readSpeechModelIds(record['conversation']),
        _record = jsonEncode(record);
   final String _record;
+  final bool _isolated;
   Map<String, dynamic> get record =>
       jsonDecode(_record) as Map<String, dynamic>;
   final DateTime deletedAt;
@@ -128,6 +131,13 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       );
   int get recycleRetentionDays => _recycleRetentionDays;
   bool get recycleBusy => _recycleOperation;
+  bool get canRecycleUnavailable =>
+      !_disposed &&
+      !_restoreFailed &&
+      !_restoring &&
+      !_recycleOperation &&
+      _retryingAgents.isEmpty &&
+      main.storage != null;
   Future<void>? get pendingRecycleRestore => _recycleRestoreDone?.future;
   DateTime? recycleExpiry(AiRecycledAgent entry) => _recycleRetentionDays == 0
       ? null
@@ -158,10 +168,16 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
     _replaceRecycledAgents(restored);
   }
 
-  void _moveToRecycleBin(List<AiAgentWorkspace> removing, Set<String> ids) {
-    final graph = _snapshotGraph(_topologyAgents.keys.toSet());
+  List<AiRecycledAgent> _recycleEntries(Set<String> ids) {
+    final hasActive = ids.any(_topologyAgents.containsKey);
+    final graph = hasActive
+        ? _snapshotGraph(_topologyAgents.keys.toSet())
+        : null;
     final edgesById = <String, List<Map<String, dynamic>>>{};
-    for (final edge in graph.edges) {
+    final edges = graph == null
+        ? _unavailableLinks
+        : graph.edges.followedBy(_unavailableLinks);
+    for (final edge in edges) {
       for (final id in [edge.fromId, edge.toId]) {
         if (ids.contains(id)) {
           (edgesById[id] ??= []).add({
@@ -172,17 +188,130 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       }
     }
     final now = DateTime.now();
-    _replaceRecycledAgents([
-      for (final entry in _recycledAgents)
-        if (!ids.contains(entry.id)) entry,
-      for (final session in removing)
+    return [
+      for (final id in ids)
         AiRecycledAgent(
-          record: _snapshotSession(session, graph.parents[session.id]),
+          record: _unavailable.containsKey(id)
+              ? {
+                  ..._protectedRecord(_unavailable[id]!),
+                  'conversation': {'@recycledConversation': id},
+                }
+              : _snapshotSession(find(id)!, graph!.parents[id]),
           deletedAt: now,
-          position: canvasPositions[session.id]?.toList(),
-          connections: edgesById[session.id] ?? const [],
+          position: (_unavailablePositions[id] ?? canvasPositions[id])
+              ?.toList(),
+          connections: edgesById[id] ?? const [],
         ),
-    ]);
+    ];
+  }
+
+  /// 故障卡与正常卡混选时，先在同一事务中交接原文引用，再发布画布变化。
+  /// 尚未选中的下级跳过被移除的祖先，不能随损坏的会话一起进入回收站。
+  Future<void> recycleCanvasNodes(Set<String> ids) async {
+    _ensureWritable();
+    if (!canRecycleUnavailable) return;
+    final isolated = ids.where(_unavailable.containsKey).toSet();
+    if (isolated.isEmpty) {
+      removeMany(ids);
+      return;
+    }
+    final storage = main.storage;
+    if (storage == null) throw StateError('Storage unavailable');
+    final done = _canvasRecycleDone = Completer<void>();
+    _recycleOperation = true;
+    _recycleChanged();
+    final released = <String>[];
+    try {
+      await _lastSave;
+      if (_disposed) return;
+      final selected = ids
+          .where((id) => isolated.contains(id) || find(id) != null)
+          .toSet();
+      final active = selected.difference(isolated);
+      final entries = _recycleEntries(selected);
+      final remaining = <String, Map<String, Object?>>{};
+      for (final entry in _unavailable.entries) {
+        if (selected.contains(entry.key)) continue;
+        final record = _protectedRecord(entry.value);
+        var parent = record['parentId'] as String?;
+        if (!selected.contains(parent)) continue;
+        while (parent != null && selected.contains(parent)) {
+          parent =
+              _unavailable[parent]?['parentId'] as String? ??
+              find(parent)?.parentId;
+        }
+        if (parent != null && parent != 'main' && !_savedEndpoint(parent)) {
+          parent = null;
+        }
+        remaining[entry.key] = {
+          ...record,
+          'parentId': parent,
+          'kind': parent == null
+              ? AiWorkspaceKind.primary.name
+              : AiWorkspaceKind.permanent.name,
+        };
+        if (!_unavailable.containsKey(parent)) released.add(entry.key);
+      }
+      final parents = active.isEmpty
+          ? const <String, String?>{}
+          : _parentsAfterDeletion(active);
+      final workflow = _workflowForStorage(retainDirtyConversations: true);
+      final records = workflow['sessions'] as List<Map<String, Object?>>;
+      records.removeWhere((record) => selected.contains(record['id']));
+      for (final record in records) {
+        final id = record['id'] as String;
+        if (remaining[id] case final replacement?) {
+          record.addAll(replacement);
+        } else if (parents.containsKey(id) &&
+            record['parentId'] != parents[id]) {
+          record['parentId'] = parents[id];
+          record['kind'] = parents[id] == null
+              ? AiWorkspaceKind.primary.name
+              : AiWorkspaceKind.permanent.name;
+        }
+      }
+      (workflow['connections'] as List).removeWhere(
+        (edge) =>
+            selected.contains(edge['fromId']) ||
+            selected.contains(edge['toId']),
+      );
+      workflow['canvas'] = Map.of(_canvasForStorage)
+        ..removeWhere((id, _) => selected.contains(id));
+      if (selected.contains(_selectedId)) workflow['selectedId'] = null;
+      (workflow['recycleBin'] as List<Map<String, Object?>>).addAll(
+        entries.map((entry) => entry.toStorage()),
+      );
+      await storage.saveWorkflow(workflow);
+      if (_disposed) return;
+      _unavailable.addAll(remaining);
+      _unavailable.removeWhere((id, _) => isolated.contains(id));
+      _unavailablePositions.removeWhere((id, _) => isolated.contains(id));
+      _retryFailedAgents.removeAll(isolated);
+      canvasPositions = Map.of(canvasPositions)
+        ..removeWhere((id, _) => selected.contains(id));
+      // 提交期间若其他操作已回收同一张正常卡，保留更新的快照，不能重复登记。
+      _replaceRecycledAgents([
+        ..._recycledAgents,
+        for (final entry in entries)
+          if (entry._isolated || find(entry.id) != null) entry,
+      ]);
+      _removeActive(active);
+      _unavailableLinks.removeWhere(
+        (edge) =>
+            selected.contains(edge.fromId) || selected.contains(edge.toId),
+      );
+      // 回收站现在持有原文引用，旧的纯活动卡快照不再适用于这一版拓扑。
+      _invalidateRecycleHistory();
+      _saveSucceeded();
+    } finally {
+      _canvasRecycleDone = null;
+      _recycleOperation = false;
+      done.complete();
+      if (!_disposed) _notify();
+    }
+    for (final id in released) {
+      await retryUnavailableAgent(id);
+    }
   }
 
   List<AiRecycledAgent> _prepareRecycleImport(
@@ -194,6 +323,11 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
         AiRecycledAgent.fromJson(raw as Map),
     ];
     for (final entry in entries) {
+      if (entry._isolated) {
+        throw const FormatException(
+          'Local conversation references cannot be imported',
+        );
+      }
       if (mapping.containsKey(entry.id)) {
         throw const FormatException('Duplicate imported agent');
       }
@@ -240,6 +374,7 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
   }
 
   Future<void> _saveRecycleState({Set<String> purgeIds = const {}}) async {
+    _ensureWritable();
     _saveTimer?.cancel();
     _saveTimer = null;
     await _lastSave;
@@ -256,8 +391,11 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
           'owners': purgeIds.toList(),
         });
       }
+      _saveSucceeded();
     } catch (_) {
       _dirtyConversations.addAll(dirty);
+      // 回收操作取代了待执行的保存，回滚后仍须安排一次普通快照。
+      _scheduleSave();
       rethrow;
     }
   }
@@ -266,11 +404,14 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
 
   Future<void> restoreRecycledAgents(Iterable<String> ids) async {
     await initialized;
+    _ensureWritable();
     if (_disposed || _recycleOperation) return;
     final selected = ids.toSet();
     final pending = {
       for (final entry in _recycledAgents)
-        if (selected.contains(entry.id) && find(entry.id) == null)
+        if (selected.contains(entry.id) &&
+            find(entry.id) == null &&
+            !_unavailable.containsKey(entry.id))
           entry.id: entry,
     };
     if (pending.isEmpty) return;
@@ -278,6 +419,7 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
     _recycleOperation = true;
     _recycleChanged();
     final staged = <AiAgentWorkspace>[];
+    final isolated = <String, Map<String, Object?>>{};
     final snapshots = <Map<String, Object?>>[];
     final positions = <String, List<double>>{};
     var published = false;
@@ -293,6 +435,7 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
         }
         ordered.addAll(chain.reversed);
       }
+      final earlier = <String>{};
       final slice = Stopwatch()..start();
       for (final entry in ordered) {
         if (slice.elapsedMilliseconds >= 8) {
@@ -300,15 +443,34 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
           slice.reset();
         }
         if (_disposed) return;
-        final session = await _prepareRecycledAgent(entry);
-        staged.add(session);
-        if (_disposed) return;
-        snapshots.add(
-          _sessionForStorage(
-            session,
-            session.assistant.snapshotWorkspaceConversation(),
-          ),
-        );
+        if (entry._isolated) {
+          // 先原样交还会话引用，提交后按普通故障卡重读。仍不可读也能回到画布。
+          final parent = entry.parentId;
+          final linked =
+              parent != null &&
+              (parent == 'main' ||
+                  earlier.contains(parent) ||
+                  _savedEndpoint(parent));
+          isolated[entry.id] = {
+            ...entry.record,
+            'parentId': linked ? parent : null,
+            'kind': linked
+                ? AiWorkspaceKind.permanent.name
+                : AiWorkspaceKind.primary.name,
+            'conversation': {'@conversation': entry.id},
+          };
+        } else {
+          final session = await _prepareRecycledAgent(entry);
+          staged.add(session);
+          if (_disposed) return;
+          snapshots.add(
+            _sessionForStorage(
+              session,
+              session.assistant.snapshotWorkspaceConversation(),
+            ),
+          );
+        }
+        earlier.add(entry.id);
         if (entry.position case final position?) {
           positions[entry.id] = List.of(position);
         }
@@ -331,24 +493,27 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
         earlier.add(session.id);
       }
 
-      final earlier = <String>{};
+      earlier.clear();
       for (final (index, session) in staged.indexed) {
         restoreParent(session, earlier);
         snapshots[index]['parentId'] = session.parentId;
         snapshots[index]['kind'] = session.kind.name;
       }
+      earlier.addAll(isolated.keys);
+      final existingLinks = _unavailableLinks.map((edge) => edge.id).toSet();
       final edges = <String, AiTaskConnection>{};
       for (final entry in ordered) {
         for (final connection in entry.connections) {
           final from = connection['fromId'] as String;
           final to = connection['toId'] as String;
           if (from == to ||
-              !(earlier.contains(from) || _canLink(find(from))) ||
-              !(earlier.contains(to) || _canLink(find(to)))) {
+              !(earlier.contains(from) || _savedEndpoint(from)) ||
+              !(earlier.contains(to) || _savedEndpoint(to))) {
             continue;
           }
           final key = _connectionId(from, to);
           if (_supplementalConnections.containsKey(key) ||
+              existingLinks.contains(key) ||
               edges.containsKey(key)) {
             continue;
           }
@@ -364,13 +529,18 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       final dirty = Set<String>.of(_dirtyConversations);
       try {
         final workflow = _workflowForStorage(omitRecycled: earlier);
-        (workflow['sessions'] as List<Map<String, Object?>>).addAll(snapshots);
-        workflow['canvas'] = {...canvasPositions, ...positions};
+        (workflow['sessions'] as List<Map<String, Object?>>)
+          ..addAll(snapshots)
+          ..addAll(isolated.values);
+        workflow['canvas'] = {..._canvasForStorage, ...positions};
         (workflow['connections'] as List<Map<String, String>>).addAll([
           for (final edge in edges.values)
             {'fromId': edge.fromId, 'toId': edge.toId},
         ]);
-        normalizeWorkflowData(workflow);
+        // 未加载的沟通线仅供显示，不能让它改变活动卡的实际从属关系。
+        if (isolated.isEmpty && _unavailable.isEmpty) {
+          normalizeWorkflowData(workflow);
+        }
         await storage.saveWorkflow(workflow);
       } catch (_) {
         _dirtyConversations.addAll(dirty);
@@ -385,8 +555,20 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
         _dirtyConversations.remove(session.id);
       }
       published = true;
+      _unavailable.addAll(isolated);
+      earlier.addAll(isolated.keys);
+      for (final id in isolated.keys) {
+        if (positions[id] case final position?) {
+          _unavailablePositions[id] = position;
+        }
+      }
       for (final edge in edges.values) {
-        _supplementalConnections.putIfAbsent(edge.id, () => edge);
+        if (_unavailable.containsKey(edge.fromId) ||
+            _unavailable.containsKey(edge.toId)) {
+          _unavailableLinks.add(edge);
+        } else {
+          _supplementalConnections.putIfAbsent(edge.id, () => edge);
+        }
       }
       _pruneConnections();
       canvasPositions.addAll(positions);
@@ -404,6 +586,11 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       _recycleOperation = false;
       done.complete();
       _notify();
+    }
+    for (final entry in isolated.entries) {
+      if (!isolated.containsKey(entry.value['parentId'])) {
+        await retryUnavailableAgent(entry.key);
+      }
     }
   }
 
@@ -484,12 +671,22 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       _invalidateRecycleHistory();
     } finally {
       _recycleOperation = false;
+      if (_dirtyConversations.isNotEmpty) _scheduleSave();
       if (!_disposed) _recycleChanged();
     }
   }
 
+  Future<void> _purgeExpiredSafely() async {
+    try {
+      await purgeExpiredRecycledAgents();
+    } catch (error) {
+      // 回收站维护失败不能导致初始化中断或后续聊天无法保存。
+      _saveFailed(error);
+    }
+  }
+
   Future<void> purgeExpiredRecycledAgents({DateTime? now}) async {
-    if (_recycleRetentionDays == 0) return;
+    if (_restoring || _restoreFailed || _recycleRetentionDays == 0) return;
     final instant = now ?? DateTime.now();
     await _purgeRecycled({
       for (final e in _recycledAgents)

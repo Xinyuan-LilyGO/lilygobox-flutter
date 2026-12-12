@@ -111,6 +111,7 @@ class _TitleBarIconButtonState extends State<TitleBarIconButton> {
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               onTap: widget.onPressed,
               splashFactory: InkRipple.splashFactory,
               customBorder: const CircleBorder(),

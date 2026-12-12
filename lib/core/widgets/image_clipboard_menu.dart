@@ -49,10 +49,13 @@ class _ImageClipboardMenuState extends State<ImageClipboardMenu> {
     context: context,
     controller: _menu,
     theme: widget.theme,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onDoubleTap: _viewOriginal,
-      child: widget.child,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: _viewOriginal,
+        child: widget.child,
+      ),
     ),
     onSecondaryTap: () {},
     exclusiveSecondaryTap: true,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
 import '../../domain/models.dart';
+import 'chat_selection_text.dart';
 import 'task_navigation_scope.dart';
 
 class AgentMessageSource extends StatelessWidget {
@@ -50,7 +51,7 @@ class AgentMessageSource extends StatelessWidget {
           const SizedBox(width: 4),
         ],
         Flexible(
-          child: Text(
+          child: ChatSelectionText(
             label,
             key: ValueKey('agent-message-source-${message.id}'),
             style: style,
@@ -64,6 +65,7 @@ class AgentMessageSource extends StatelessWidget {
       children: [
         if (linkToAgent)
           InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             onTap: navigation == null || sourceId == null
                 ? null
                 : () => navigation.openTask(sourceId),
@@ -73,7 +75,7 @@ class AgentMessageSource extends StatelessWidget {
         else
           heading,
         if (sourceId != null && sourceId.isNotEmpty)
-          Text(
+          ChatSelectionText(
             l10n.aiAgentIdValue(sourceId),
             key: ValueKey('agent-message-source-id-${message.id}'),
             style: style,

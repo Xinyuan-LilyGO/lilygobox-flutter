@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../core/app_info/app_update_provider.dart';
 import '../../core/app_info/package_info_provider.dart';
 import '../../core/l10n/language_provider.dart';
+import '../../core/theme/material_palette.dart';
 import '../../core/theme/provider.dart';
 import '../../core/widgets/app_tooltip.dart';
 import '../../core/widgets/title_bar_icon_button.dart';
@@ -188,6 +189,7 @@ class AppTitleBarControls extends StatelessWidget {
     final windowProvider = context.watch<WindowProvider>();
     final themeProvider = context.watch<ThemeProvider>();
     final theme = themeProvider.themeData;
+    final colors = theme.materialColors;
     final isFocused = windowProvider.isFocused;
     final isMaximized = windowProvider.isMaximized;
     final iconColor = isFocused ? theme.iconColor : theme.inactiveIconColor;
@@ -227,8 +229,8 @@ class AppTitleBarControls extends StatelessWidget {
             theme: theme,
             icon: Symbols.close_rounded,
             onPressed: () => unawaited(windowProvider.close()),
-            hoverColor: Colors.red.shade600,
-            hoverIconColor: Colors.white,
+            hoverColor: colors.error,
+            hoverIconColor: colors.onError,
             iconColor: iconColor,
           ),
         ),

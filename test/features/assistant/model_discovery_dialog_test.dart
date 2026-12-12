@@ -98,6 +98,14 @@ void main() {
       expect(find.byType(Checkbox), findsNothing);
       final first = find.byKey(const ValueKey('ai-model-discovery-row-first'));
       expect(selected(tester, first), isTrue);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(first));
+      await tester.pump();
+      expect(
+        tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.click,
+      );
+      await mouse.removePointer();
       expect(
         (tester
                     .widget<DecoratedBox>(

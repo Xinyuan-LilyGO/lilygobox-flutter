@@ -1,5 +1,5 @@
 /*
- * @Description: 调用 OpenAI 兼容 Chat Completions 并解析设置工具调用。
+ * @Description: 共用 HTTP、取消、重试和 SSE 传输；按协议独立编解码。
  */
 
 import 'dart:async';
@@ -11,6 +11,11 @@ import 'package:http/http.dart' as http;
 import '../domain/models.dart';
 import '../domain/reasoning.dart';
 import 'reasoning_text_filter.dart';
+
+part 'chat_decoder.dart';
+part 'gemini_protocol.dart';
+part 'openai_request.dart';
+part 'responses_decoder.dart';
 
 class AiRequestException implements Exception {
   const AiRequestException(
@@ -62,19 +67,23 @@ class ChatCompletionClient {
   final Duration responsesStreamIdleTimeout;
   static const maxRetries = 2;
   static const _modelHeaderTimeout = Duration(seconds: 20);
-  StreamSubscription<String>? _responseSubscription;
-  Timer? _responseTimeout;
-  void Function(Object, StackTrace)? _failResponse;
+  static const _bodyIdleTimeout = Duration(seconds: 90);
+  static const _trailerTimeout = Duration(seconds: 2);
+  final _activeRequests = <Completer<void>>{};
+  bool _closed = false;
 
-  void _armResponseTimeout() {
-    _responseTimeout?.cancel();
-    if (_failResponse == null) return;
-    _responseTimeout = Timer(const Duration(seconds: 90), () {
-      _failResponse?.call(
-        TimeoutException('No response received for 90 seconds.'),
-        StackTrace.current,
-      );
-    });
+  Completer<void> _beginRequest(Future<void>? trigger) {
+    if (_closed) throw http.RequestAbortedException();
+    final abort = Completer<void>();
+    _activeRequests.add(abort);
+    void cancel() {
+      if (!abort.isCompleted) abort.complete();
+    }
+
+    unawaited(
+      trigger?.then<void>((_) => cancel(), onError: (Object _) => cancel()),
+    );
+    return abort;
   }
 
   Future<AiCompletion> complete({
@@ -84,33 +93,24 @@ class ChatCompletionClient {
     required List<Map<String, Object?>> tools,
     Future<void>? abortTrigger,
     void Function(String)? onTextDelta,
+    void Function(AiTokenUsage)? onCacheUsage,
     void Function(String)? onReasoningDelta,
     void Function(AiResponseStatus)? onStatus,
     void Function(AiRequestRetry)? onRetry,
     void Function(Duration?, int)? onHeaderWait,
     int? maxTokens,
   }) async {
-    var cancelled = false;
-    var finished = false;
-    unawaited(
-      abortTrigger?.then<void>(
-        (_) {
-          if (!finished) cancelled = true;
-        },
-        onError: (Object _, StackTrace _) {
-          if (!finished) cancelled = true;
-        },
-      ),
-    );
     final uri = Uri.parse(configuration.baseUrl);
+    final abort = _beginRequest(abortTrigger);
     try {
       var attempt = 0;
       while (true) {
-        if (cancelled) throw http.RequestAbortedException(uri);
+        if (abort.isCompleted) throw http.RequestAbortedException(uri);
         var outputStarted = false;
         onStatus?.call(AiResponseStatus.connecting);
         void emitReasoning(String text) {
           if (text.isEmpty) return;
+          outputStarted = true;
           onStatus?.call(AiResponseStatus.thinking);
           onReasoningDelta?.call(text);
         }
@@ -129,9 +129,10 @@ class ChatCompletionClient {
             apiKey: apiKey,
             messages: messages,
             tools: tools,
-            abortTrigger: abortTrigger,
+            abortTrigger: abort.future,
             maxTokens: maxTokens,
             onHeaderWait: onHeaderWait,
+            onCacheUsage: onCacheUsage,
             retryAttempt: attempt,
             onReasoningDelta: emitReasoning,
             onStatus: (status) {
@@ -171,13 +172,14 @@ class ChatCompletionClient {
         } on _StreamUsageUnsupported catch (error) {
           _withoutStreamUsage.add(error.endpoint);
         } catch (error) {
-          // 已输出正文或工具调用后不重发，避免重复回复或重复执行设置。
+          // 已输出推理、正文或工具调用后不重发，避免重复回复或重复执行设置。
           final retryable = switch (error) {
             http.RequestAbortedException() => false,
             TimeoutException() ||
             AiConfigurationException(
               problem: AiProblem.connection || AiProblem.streamInterrupted,
-            ) || http.ClientException() => true,
+            ) ||
+            http.ClientException() => true,
             AiRequestException(
               code: 'insufficient_quota' || 'billing_hard_limit_reached',
             ) =>
@@ -190,7 +192,7 @@ class ChatCompletionClient {
                       statusCode <= 599),
             _ => false,
           };
-          if (cancelled ||
+          if (abort.isCompleted ||
               outputStarted ||
               !retryable ||
               attempt >= maxRetries) {
@@ -207,26 +209,28 @@ class ChatCompletionClient {
           final waiting = Completer<void>();
           final timer = Timer(delay, () => waiting.complete());
           try {
-            await Future.any<void>([waiting.future, ?abortTrigger]);
+            await Future.any<void>([waiting.future, abort.future]);
           } finally {
             timer.cancel();
           }
         }
       }
     } finally {
-      finished = true;
+      _activeRequests.remove(abort);
+      if (!abort.isCompleted) abort.complete();
     }
   }
 
   Future<AiCompletion> _completeOnce({
     required int retryAttempt,
+    required Future<void> abortTrigger,
     void Function(Duration?, int)? onHeaderWait,
     required AiServiceConfiguration configuration,
     required String apiKey,
     required List<Map<String, Object?>> messages,
     required List<Map<String, Object?>> tools,
-    Future<void>? abortTrigger,
     void Function(String)? onTextDelta,
+    void Function(AiTokenUsage)? onCacheUsage,
     void Function(String)? onReasoningDelta,
     void Function(AiResponseStatus)? onStatus,
     int? maxTokens,
@@ -239,13 +243,13 @@ class ChatCompletionClient {
         !responses && !gemini && !_withoutStreamUsage.contains(endpoint);
     final uri = Uri.parse(
       gemini
-          ? '$base/models/${Uri.encodeComponent(configuration.model)}:streamGenerateContent?alt=sse'
+          ? '$base/models/${Uri.encodeComponent(configuration.model.replaceFirst(RegExp(r'^models/'), ''))}:streamGenerateContent?alt=sse'
           : '$base/${responses ? 'responses' : 'chat/completions'}',
     );
     final headerTimeoutAbort = Completer<void>();
     final requestAbort = Future.any<void>([
       headerTimeoutAbort.future,
-      ?abortTrigger,
+      abortTrigger,
     ]);
     final request =
         http.AbortableRequest('POST', uri, abortTrigger: requestAbort)
@@ -260,30 +264,13 @@ class ChatCompletionClient {
           ..body = jsonEncode(
             gemini
                 ? _geminiRequest(configuration, messages, tools, maxTokens)
-                : {
-                    'model': configuration.model,
-                    'stream': true,
-                    ...processingSpeedParameters(
-                      configuration.model,
-                      configuration.processingSpeed,
-                      responses: responses,
-                      serviceTiers: configuration.serviceTiers,
-                    ),
-                    ...AiReasoningCapabilities.forModel(configuration.model)
-                        .requestParameters(
-                          configuration.reasoningEffort,
-                          responses: responses,
-                        ),
-                    if (responses)
-                      ..._responsesRequest(messages, tools, maxTokens)
-                    else ...{
-                      'messages': messages,
-                      if (includeUsage) 'stream_options': {'include_usage': true},
-                      if (tools.isNotEmpty) 'tools': tools,
-                      if (tools.isNotEmpty) 'tool_choice': 'auto',
-                      'max_tokens': ?maxTokens,
-                    },
-                  },
+                : _openAiRequest(
+                    configuration,
+                    messages,
+                    tools,
+                    maxTokens,
+                    includeUsage: includeUsage,
+                  ),
           );
     onHeaderWait?.call(
       retryAttempt > 0 ? _modelHeaderTimeout : null,
@@ -313,360 +300,202 @@ class ChatCompletionClient {
     }
     final successful = response.statusCode >= 200 && response.statusCode < 300;
     final contentType = response.headers['content-type']?.toLowerCase() ?? '';
-    final useResponsesEventTimeout =
-        successful && responses && !contentType.startsWith('application/json');
-    var sawSse = contentType.startsWith('text/event-stream');
-    var geminiBlocked = false;
     if (successful) {
       onStatus?.call(AiResponseStatus.thinking);
     } else if (retryAttempt > 0) {
       onHeaderWait?.call(null, retryAttempt);
     }
-    final raw = StringBuffer();
-    final dataLines = <String>[];
-    final toolDeltas = <int, Map<String, Object?>>{};
-    var eventName = '';
-    final streamedText = StringBuffer();
-    final streamedReasoning = StringBuffer();
-    final geminiParts = <Map<String, Object?>>[];
-    final geminiCalls = <AiToolCall>[];
-    AiCompletion? responseCompletion;
-    AiTokenUsage? streamedUsage;
-    String? finishReason;
+
+    // All mutable stream state belongs to this attempt. Closing a fork or
+    // completing another request must never steal this subscription or timer.
+    final completion = Completer<void>();
     final streamClock = Stopwatch()..start();
     var receivedAt = Duration.zero;
     Duration? firstOutputAt;
     Duration? lastOutputAt;
     var outputChunks = 0;
-    var outputDuration = Duration.zero;
-    Timer? responsesIdleTimer;
-    final completion = Completer<void>();
-    void fail(Object error, StackTrace stackTrace) {
-      if (!completion.isCompleted) {
-        completion.completeError(error, stackTrace);
-      }
+    Timer? idle;
+    Timer? trailer;
+    var jsonBody = !successful || contentType.startsWith('application/json');
+    var sawSse = false;
+    final raw = StringBuffer();
+    AiCompletion? finalResponse;
+    var chatDone = false;
+
+    void done() {
+      if (!completion.isCompleted) completion.complete();
     }
 
-    // 只在有效进展时续时，重复状态通知、心跳和空增量不计入。
-    void armResponsesIdleTimeout() {
-      responsesIdleTimer?.cancel();
-      responsesIdleTimer = Timer(responsesStreamIdleTimeout, () {
+    void fail(Object error, StackTrace stack) {
+      if (!completion.isCompleted) completion.completeError(error, stack);
+    }
+
+    void armIdle() {
+      if (trailer != null || completion.isCompleted) return;
+      final timeout = responses && !jsonBody
+          ? responsesStreamIdleTimeout
+          : _bodyIdleTimeout;
+      idle?.cancel();
+      idle = Timer(timeout, () {
         fail(
-          TimeoutException(
-            'Idle timeout waiting for SSE.',
-            responsesStreamIdleTimeout,
-          ),
+          TimeoutException('No response progress.', timeout),
           StackTrace.current,
         );
       });
     }
 
+    void waitForTrailer() {
+      // Chat can send a final usage-only chunk; Gemini can append metadata.
+      // Do not let a proxy keep the connection open indefinitely afterwards.
+      idle?.cancel();
+      trailer ??= Timer(_trailerTimeout, done);
+    }
+
     void markOutput() {
-      if (useResponsesEventTimeout && !completion.isCompleted) {
-        armResponsesIdleTimeout();
-      }
       if (receivedAt == lastOutputAt) return;
+      armIdle();
       lastOutputAt = receivedAt;
-      outputChunks++;
       firstOutputAt ??= receivedAt;
-      outputDuration = receivedAt - firstOutputAt!;
+      outputChunks++;
     }
 
-    void emitReasoning(String text) {
-      if (text.isEmpty) return;
-      streamedReasoning.write(text);
-      onReasoningDelta?.call(text);
+    (int, int)? reportedCache;
+    void reportCache(AiTokenUsage? usage) {
+      if (onCacheUsage == null || usage == null) return;
+      final input = usage.inputTokens;
+      final cached = usage.cachedTokens;
+      if (input == null || input <= 0 || cached == null) return;
+      final counts = (input, cached);
+      if (counts == reportedCache) return;
+      reportedCache = counts;
+      onCacheUsage(usage);
     }
 
-    void completeReasoning(String text) {
-      // Responses 的完成事件可能再次包含已推送的摘要，只补充未收到的尾部。
-      final received = streamedReasoning.toString();
-      if (text.startsWith(received)) {
-        emitReasoning(text.substring(received.length));
-      }
-    }
-
-    var streamDone = false;
-    void processEvent() {
-      if (!successful) return;
-      if (dataLines.isEmpty) {
-        eventName = '';
-        return;
-      }
-      final data = dataLines.join('\n');
-      dataLines.clear();
-      final currentEvent = eventName;
-      eventName = '';
-      if (data == '[DONE]') {
-        if (!responses && !gemini) streamDone = true;
+    void emitText(String text) => onTextDelta?.call(text);
+    void emitReasoning(String text) => onReasoningDelta?.call(text);
+    void preparingTools() => onStatus?.call(AiResponseStatus.preparingTools);
+    late final chat = _ChatDecoder(
+      onText: emitText,
+      onReasoning: emitReasoning,
+      onTools: preparingTools,
+      onProgress: markOutput,
+      onUsage: reportCache,
+      parseUsage: _parseUsage,
+    );
+    late final google = _GeminiDecoder(
+      onText: emitText,
+      onReasoning: emitReasoning,
+      onTools: preparingTools,
+      onProgress: markOutput,
+      onUsage: reportCache,
+    );
+    late final openAi = _ResponsesDecoder(
+      onText: emitText,
+      onReasoning: emitReasoning,
+      onTools: preparingTools,
+      onProgress: markOutput,
+      parseUsage: (raw) => _parseUsage(raw, responses: true),
+    );
+    void processEvent(String event, String data) {
+      if (completion.isCompleted || data.trim().isEmpty) return;
+      if (data.trim() == '[DONE]') {
+        if (!gemini && !responses) {
+          chatDone = true;
+          done();
+        } else {
+          // Not a successful terminal event in these protocols. Allow a
+          // genuine terminal event immediately following a gateway sentinel.
+          waitForTrailer();
+        }
         return;
       }
       final decoded = _decode(data);
-      final error = decoded['error'];
-      if (error != null || decoded['type'] == 'error') {
-        throw AiRequestException(
-          error is Map
-              ? error['message']?.toString() ?? 'Invalid stream response'
-              : decoded['message']?.toString() ?? 'Invalid stream response',
-          code: error is Map
-              ? error['code']?.toString()
-              : decoded['code']?.toString(),
-        );
-      }
+      _checkError(decoded, event: event);
       if (responses) {
-        final type = decoded['type'] ?? currentEvent;
-        if ((type == 'response.reasoning_summary_text.delta' ||
-                type == 'response.reasoning_text.delta') &&
-            decoded['delta'] is String) {
-          final delta = decoded['delta'] as String;
-          if (delta.isNotEmpty) markOutput();
-          emitReasoning(delta);
-        } else if (type == 'response.output_text.delta' &&
-            decoded['delta'] is String) {
-          final delta = decoded['delta'] as String;
-          if (delta.isNotEmpty) markOutput();
-          streamedText.write(delta);
-          onTextDelta?.call(delta);
-        } else if (type == 'response.function_call_arguments.delta') {
-          if (decoded['delta'] case final String delta when delta.isNotEmpty) {
-            markOutput();
-          }
-        } else if (type == 'response.completed' &&
-            decoded['response'] is Map<String, dynamic>) {
-          responseCompletion = _parseResponses(
-            decoded['response'] as Map<String, dynamic>,
-          );
-          completeReasoning(responseCompletion!.reasoning);
-          streamDone = true;
-        } else if (type == 'response.output_item.added' &&
-            decoded['item'] is Map &&
-            (decoded['item'] as Map)['type'] == 'function_call') {
-          markOutput();
-          onStatus?.call(AiResponseStatus.preparingTools);
-        } else if (type == 'response.failed' || type == 'response.incomplete') {
-          final response = decoded['response'];
-          if (response is Map) {
-            _checkResponsesFailure(response);
-            if (type == 'response.incomplete') {
-              throw AiIncompleteResponseException(
-                finishReason: _responseIncompleteReason(response),
-                usage: _parseUsage(response['usage'], responses: true),
-              );
-            }
-          }
-          if (type == 'response.incomplete') {
-            throw const AiIncompleteResponseException();
-          }
+        final type = decoded['type'];
+        // The SSE event name and the typed payload must agree. In particular,
+        // a failed event must never be interpreted as a successful tool batch.
+        if (event.startsWith('response.') && type != null && type != event) {
           throw const AiConfigurationException(AiProblem.invalidResponse);
         }
-        return;
-      }
-      if (gemini) {
-        final feedback = decoded['promptFeedback'];
-        final blockReason = feedback is Map ? feedback['blockReason'] : null;
-        if (blockReason is String &&
-            blockReason.isNotEmpty &&
-            blockReason != 'BLOCK_REASON_UNSPECIFIED') {
-          geminiBlocked = true;
+        finalResponse = openAi.add(type?.toString() ?? event, decoded);
+        if (finalResponse != null) {
+          reportCache(finalResponse!.usage);
+          done();
         }
-        streamedUsage = _parseGeminiUsage(decoded['usageMetadata']) ?? streamedUsage;
-        final candidates = decoded['candidates'];
-        if (candidates is! List || candidates.isEmpty || candidates.first is! Map) {
-          return;
-        }
-        final candidate = candidates.first as Map;
-        if (_normalizeGeminiFinishReason(candidate['finishReason'])
-            case final reason?) {
-          finishReason = reason;
-        }
-        final content = candidate['content'];
-        final parts = content is Map ? content['parts'] : null;
-        if (parts is! List) return;
-        for (final part in parts.whereType<Map>()) {
-          geminiParts.add(Map<String, Object?>.from(part));
-          if (part['text'] case final String text when text.isNotEmpty) {
-            markOutput();
-            if (part['thought'] == true) {
-              emitReasoning(text);
-            } else {
-              streamedText.write(text);
-              onTextDelta?.call(text);
-            }
-          }
-          if (part['functionCall'] case final Map call) {
-            final name = call['name'];
-            if (name is! String || name.isEmpty) continue;
-            markOutput();
-            onStatus?.call(AiResponseStatus.preparingTools);
-            final rawArgs = call['args'];
-            final arguments = rawArgs is Map
-                ? Map<String, Object?>.from(rawArgs)
-                : <String, Object?>{};
-            geminiCalls.add(
-              AiToolCall(
-                id: 'call_${geminiCalls.length}_$name',
-                name: name,
-                arguments: arguments,
-              ),
-            );
-          }
-        }
-        return;
-      }
-      streamedUsage = _parseUsage(decoded['usage']) ?? streamedUsage;
-      final choices = decoded['choices'];
-      if (choices is! List || choices.isEmpty || choices.first is! Map) return;
-      final choice = choices.first as Map;
-      if (choice['finish_reason'] case final String reason) {
-        finishReason = reason;
-      }
-      final delta = choice['delta'];
-      if (delta is! Map) return;
-      final reasoning = delta['reasoning_content'] ?? delta['reasoning'];
-      if (reasoning is String && reasoning.isNotEmpty) {
-        markOutput();
-        emitReasoning(reasoning);
-      }
-      final text = delta['content'];
-      if (text is String && text.isNotEmpty) {
-        markOutput();
-        streamedText.write(text);
-        onTextDelta?.call(text);
-      }
-      final calls = delta['tool_calls'];
-      if (calls is! List) return;
-      if (calls.isNotEmpty) onStatus?.call(AiResponseStatus.preparingTools);
-      for (final call in calls.whereType<Map>()) {
-        final index = call['index'];
-        if (index is! int) continue;
-        final collected = toolDeltas.putIfAbsent(index, () => {});
-        if (call['id'] is String) collected['id'] = call['id'];
-        final function = call['function'];
-        if (function is Map) {
-          if (function['name'] is String) {
-            if ((function['name'] as String).isNotEmpty) markOutput();
-            collected['name'] = function['name'];
-          }
-          if (function['arguments'] is String) {
-            if ((function['arguments'] as String).isNotEmpty) markOutput();
-            collected['arguments'] =
-                '${collected['arguments'] ?? ''}${function['arguments']}';
-          }
-        }
+      } else if (gemini) {
+        google.add(decoded);
+        if (google.finished) waitForTrailer();
+      } else {
+        chat.add(decoded);
+        if (chat.finished) waitForTrailer();
       }
     }
 
-    _failResponse = fail;
-    var reading = true;
-    unawaited(
-      abortTrigger?.then<void>(
-        (_) {
-          if (reading) {
-            fail(http.RequestAbortedException(uri), StackTrace.current);
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          if (reading) fail(error, stack);
-        },
-      ),
-    );
-    var lineTail = '';
-    _responseSubscription = response.stream
-        .transform(utf8.decoder)
-        .listen(
-          (chunk) {
-            if (completion.isCompleted) return;
-            try {
-              receivedAt = streamClock.elapsed;
-              if (!useResponsesEventTimeout) _armResponseTimeout();
-              raw.write(chunk);
-              lineTail += chunk;
-              final lines = lineTail.split('\n');
-              lineTail = lines.removeLast();
-              for (final rawLine in lines) {
-                final line = rawLine.endsWith('\r')
-                    ? rawLine.substring(0, rawLine.length - 1)
-                    : rawLine;
-                if (line.isEmpty) {
-                  processEvent();
-                  if (streamDone) {
-                    lineTail = '';
-                    if (!completion.isCompleted) completion.complete();
-                    break;
-                  }
-                } else if (line.startsWith('data:')) {
-                  sawSse = true;
-                  dataLines.add(line.substring(5).trimLeft());
-                } else if (line.startsWith('event:')) {
-                  sawSse = true;
-                  eventName = line.substring(6).trim();
-                } else if (line.startsWith(':')) {
-                  sawSse = true;
-                }
-              }
-            } catch (error, stackTrace) {
-              fail(error, stackTrace);
-            }
-          },
-          onError: (Object error, StackTrace stackTrace) {
-            if (!completion.isCompleted) {
-              completion.completeError(error, stackTrace);
-            }
-          },
-          onDone: () {
-            if (!completion.isCompleted) completion.complete();
-          },
-          cancelOnError: true,
-        );
-    if (useResponsesEventTimeout) {
-      armResponsesIdleTimeout();
-    } else {
-      _armResponseTimeout();
+    final frames = _SseFrames(processEvent);
+    final lines = const LineSplitter().startChunkedConversion(frames);
+    void receive(String chunk) {
+      if (completion.isCompleted) return;
+      try {
+        receivedAt = streamClock.elapsed;
+        // Some compatible gateways return plain JSON for stream:true, or
+        // omit Content-Type. Keep only the current SSE frame, not the transcript.
+        if (successful && !sawSse && raw.isEmpty) {
+          final first = chunk.trimLeft();
+          if (first.isEmpty) return;
+          sawSse = !first.startsWith('{') && !first.startsWith('[');
+          jsonBody = !sawSse;
+        }
+        if (sawSse) {
+          lines.add(chunk);
+        } else {
+          raw.write(chunk);
+          if (chunk.trim().isNotEmpty) armIdle();
+        }
+      } catch (error, stack) {
+        fail(error, stack);
+      }
     }
+
+    void endOfBody() {
+      if (completion.isCompleted) return;
+      try {
+        // Responses requires a fully delimited terminal event, not a
+        // potentially truncated last line on a broken connection.
+        if (sawSse && !responses) {
+          lines.close();
+          frames.dispatch();
+        }
+        done();
+      } on AiConfigurationException {
+        fail(
+          const AiConfigurationException(AiProblem.streamInterrupted),
+          StackTrace.current,
+        );
+      } catch (error, stack) {
+        fail(error, stack);
+      }
+    }
+
+    unawaited(
+      abortTrigger.then<void>((_) {
+        fail(http.RequestAbortedException(uri), StackTrace.current);
+      }),
+    );
+    final subscription = response.stream
+        .transform(utf8.decoder)
+        .listen(receive, onError: fail, onDone: endOfBody, cancelOnError: true);
+    armIdle();
     try {
       await completion.future;
     } on SocketException {
       throw const AiConfigurationException(AiProblem.streamInterrupted);
     } finally {
-      reading = false;
-      _failResponse = null;
-      _responseTimeout?.cancel();
-      responsesIdleTimer?.cancel();
-      final subscription = _responseSubscription;
-      _responseSubscription = null;
-      // 不等待连接清理完成，避免阻塞本轮收尾。
-      unawaited(subscription?.cancel().catchError((Object _, StackTrace _) {}));
+      idle?.cancel();
+      trailer?.cancel();
+      // A hanging transport cleanup must not block a finished turn.
+      unawaited(subscription.cancel().catchError((Object _, StackTrace _) {}));
     }
-    // Responses 必须收到完整的完成事件，不能在 EOF 时补发半截事件。
-    if (successful &&
-        responses &&
-        !streamDone &&
-        (sawSse || lineTail.startsWith('data:'))) {
-      throw const AiConfigurationException(AiProblem.streamInterrupted);
-    }
-    if (lineTail.startsWith('data:')) sawSse = true;
-    if (lineTail.isNotEmpty) {
-      final lastLine = lineTail.endsWith('\r')
-          ? lineTail.substring(0, lineTail.length - 1)
-          : lineTail;
-      if (lastLine.startsWith('data:')) {
-        dataLines.add(lastLine.substring(5).trimLeft());
-      } else if (lastLine.startsWith('event:')) {
-        eventName = lastLine.substring(6).trim();
-      }
-    }
-    try {
-      processEvent();
-    } on AiConfigurationException catch (error) {
-      if (successful &&
-          sawSse &&
-          !streamDone &&
-          error.problem == AiProblem.invalidResponse) {
-        throw const AiConfigurationException(AiProblem.streamInterrupted);
-      }
-      rethrow;
-    }
-
     final body = raw.toString().trim();
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (includeUsage &&
@@ -679,7 +508,9 @@ class ChatCompletionClient {
       try {
         final error = _decode(body)['error'];
         detail = error is Map ? error['message']?.toString() : null;
-        code = error is Map ? error['code']?.toString() : null;
+        code = error is Map
+            ? (error['status'] ?? error['code'])?.toString()
+            : null;
         if (code != null && code.isNotEmpty) {
           detail = detail == null ? code : '$code: $detail';
         }
@@ -697,139 +528,52 @@ class ChatCompletionClient {
       );
     }
 
-    if (responseCompletion case final completion?) {
-      final received = streamedText.toString();
-      if (completion.text.startsWith(received) &&
-          completion.text.length > received.length) {
-        onTextDelta?.call(completion.text.substring(received.length));
-      }
-      return AiCompletion(
-        text: completion.text,
-        toolCalls: completion.toolCalls,
-        responseItems: completion.responseItems,
-        reasoning: streamedReasoning.toString(),
-        usage: completion.usage,
-        streamedOutputDuration: outputDuration,
-        streamedOutputChunks: outputChunks,
-        finishReason: completion.finishReason,
-      );
-    }
-    final hasFinishReason =
-        finishReason?.isNotEmpty == true &&
-        finishReason != 'FINISH_REASON_UNSPECIFIED';
-    if (body.isEmpty ||
-        (sawSse && !streamDone && !hasFinishReason && !geminiBlocked)) {
-      throw const AiConfigurationException(AiProblem.streamInterrupted);
-    }
     if (!sawSse) {
+      if (body.isEmpty) {
+        throw const AiConfigurationException(AiProblem.streamInterrupted);
+      }
       final decoded = _decode(body);
+      _checkError(decoded);
       final parsed = gemini
-          ? _parseGemini(decoded)
+          ? google.parse(decoded)
           : responses
-          ? _parseResponses(decoded)
-          : _parseChatCompletion(decoded);
+          ? openAi.parse(decoded)
+          : chat.parse(decoded);
+      reportCache(parsed.usage);
       if (parsed.reasoning.isNotEmpty) onReasoningDelta?.call(parsed.reasoning);
       if (parsed.text.isNotEmpty) onTextDelta?.call(parsed.text);
       return parsed;
     }
-    if (responses) {
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-    if (gemini) {
-      return AiCompletion(
-        text: streamedText.toString(),
-        toolCalls: geminiCalls,
-        reasoning: streamedReasoning.toString(),
-        usage: streamedUsage,
-        streamedOutputDuration: outputDuration,
-        streamedOutputChunks: outputChunks,
-        finishReason: finishReason,
-        responseItems: geminiParts,
-      );
-    }
-    final calls = <AiToolCall>[];
-    for (final entry
-        in toolDeltas.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key))) {
-      final name = entry.value['name'];
-      if (name is! String) continue;
-      try {
-        final arguments = jsonDecode(
-          entry.value['arguments'] as String? ?? '{}',
-        );
-        if (arguments is Map<String, dynamic>) {
-          calls.add(
-            AiToolCall(
-              id: entry.value['id']?.toString() ?? '',
-              name: name,
-              arguments: Map<String, Object?>.from(arguments),
-            ),
-          );
-        }
-      } on FormatException {
-        continue;
-      }
+    final result = responses
+        ? finalResponse
+        : gemini
+        ? (google.finished ? google.finish() : null)
+        : (chatDone || chat.finished ? chat.finish() : null);
+    if (result == null) {
+      throw const AiConfigurationException(AiProblem.streamInterrupted);
     }
     return AiCompletion(
-      text: streamedText.toString(),
-      toolCalls: calls,
-      reasoning: streamedReasoning.toString(),
-      usage: streamedUsage,
-      streamedOutputDuration: outputDuration,
+      text: result.text,
+      reasoning: result.reasoning,
+      toolCalls: result.toolCalls,
+      responseItems: result.responseItems,
+      usage: result.usage,
+      finishReason: result.finishReason,
+      streamedOutputDuration: outputChunks < 2
+          ? Duration.zero
+          : lastOutputAt! - firstOutputAt!,
       streamedOutputChunks: outputChunks,
-      finishReason: finishReason,
     );
   }
 
-  AiCompletion _parseChatCompletion(Map<String, dynamic> decoded) {
-    final choices = decoded['choices'];
-    if (choices is! List || choices.isEmpty || choices.first is! Map) {
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-    final choice = choices.first as Map;
-    final message = choice['message'];
-    if (message is! Map) {
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-    final content = message['content'];
-    final calls = <AiToolCall>[];
-    final rawCalls = message['tool_calls'];
-    if (rawCalls is List) {
-      for (final raw in rawCalls.whereType<Map>()) {
-        final function = raw['function'];
-        if (function is! Map) continue;
-        final name = function['name'];
-        final rawArguments = function['arguments'];
-        if (name is! String || rawArguments is! String) continue;
-        try {
-          final arguments = jsonDecode(rawArguments);
-          if (arguments is Map<String, dynamic>) {
-            calls.add(
-              AiToolCall(
-                id: raw['id']?.toString() ?? '',
-                name: name,
-                arguments: Map<String, Object?>.from(arguments),
-              ),
-            );
-          }
-        } on FormatException {
-          continue;
-        }
-      }
-    }
-    return AiCompletion(
-      text: content is String ? content.trim() : '',
-      toolCalls: calls,
-      reasoning: message['reasoning_content'] is String
-          ? message['reasoning_content'] as String
-          : message['reasoning'] is String
-          ? message['reasoning'] as String
-          : '',
-      usage: _parseUsage(decoded['usage']),
-      finishReason: switch (choice['finish_reason']) {
-        final String reason => reason,
-        _ => null,
-      },
+  void _checkError(Map<String, dynamic> decoded, {String? event}) {
+    final error = decoded['error'];
+    if (error == null && decoded['type'] != 'error' && event != 'error') return;
+    final details = error is Map ? error : decoded;
+    throw AiRequestException(
+      details['message']?.toString() ??
+          (error is String ? error : 'Invalid response'),
+      code: (details['status'] ?? details['code'])?.toString(),
     );
   }
 
@@ -852,60 +596,122 @@ class ChatCompletionClient {
   }) async {
     final base = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     final gemini = protocol == AiApiProtocol.googleGemini;
-    final finished = Completer<void>();
-    final abort = Future.any<void>([finished.future, ?abortTrigger]);
-    final request =
-        http.AbortableRequest(
-            'GET',
-            Uri.parse(gemini ? '$base/models?pageSize=1000' : '$base/models'),
-            abortTrigger: abort,
-          )
-          ..headers.addAll({
-            if (gemini)
-              'x-goog-api-key': apiKey
-            else
-              'Authorization': 'Bearer $apiKey',
-            'Accept': 'application/json',
-          });
-    late http.Response response;
+    final endpoint = Uri.parse('$base/models');
+    final request = _beginRequest(abortTrigger);
+    final abort = request.future;
+    Future<Map<String, dynamic>> page([String? pageToken]) async {
+      if (request.isCompleted) throw http.RequestAbortedException(endpoint);
+      final uri = gemini
+          ? endpoint.replace(
+              queryParameters: {'pageSize': '1000', 'pageToken': ?pageToken},
+            )
+          : endpoint;
+      final get = http.AbortableRequest('GET', uri, abortTrigger: abort)
+        ..headers.addAll({
+          if (gemini)
+            'x-goog-api-key': apiKey
+          else
+            'Authorization': 'Bearer $apiKey',
+          'Accept': 'application/json',
+        });
+      final response = await _sendCancellable(
+        get,
+        abort,
+        headerTimeout: const Duration(seconds: 30),
+      );
+      // An injected transport might not implement AbortableRequest. Cancel the
+      // subscription itself on timeout or stop, including midway through a page.
+      final buffer = StringBuffer();
+      final finished = Completer<void>();
+      final subscription = response.stream
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .listen(
+            buffer.write,
+            onError: finished.completeError,
+            onDone: finished.complete,
+            cancelOnError: true,
+          );
+      try {
+        await Future.any<void>([finished.future, abort])
+            .timeout(const Duration(seconds: 30));
+        if (request.isCompleted) throw http.RequestAbortedException(uri);
+      } finally {
+        unawaited(
+          subscription.cancel().catchError((Object _, StackTrace _) {}),
+        );
+      }
+      final body = buffer.toString();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        Object? error;
+        try {
+          error = _decode(body)['error'];
+        } on AiConfigurationException {
+          // Preserve HTTP status even when a gateway returned a non-JSON body.
+        }
+        throw AiRequestException(
+          error is Map && error['message'] is String
+              ? error['message'] as String
+              : 'HTTP ${response.statusCode}',
+          statusCode: response.statusCode,
+          code: error is Map
+              ? (error['status'] ?? error['code'])?.toString()
+              : null,
+        );
+      }
+      final decoded = _decode(body);
+      _checkError(decoded);
+      return decoded;
+    }
+
+    final Map<String, dynamic> decoded;
     try {
-      response = await Future.any<http.Response>([
-        _sendCancellable(request, abort).then(http.Response.fromStream),
-        abort.then<http.Response>(
-          (_) => throw http.RequestAbortedException(request.url),
-        ),
-      ]).timeout(const Duration(seconds: 30));
+      if (gemini) {
+        final names = <String>{};
+        final images = <String, AiImageInput>{};
+        final tokens = <String>{};
+        String? token;
+        do {
+          final result = await page(token);
+          final data = result['models'];
+          if (data is! List) {
+            throw const AiConfigurationException(AiProblem.invalidResponse);
+          }
+          for (final item in data.whereType<Map>()) {
+            final methods = item['supportedGenerationMethods'];
+            if (methods is List &&
+                !methods.contains('generateContent') &&
+                !methods.contains('streamGenerateContent')) {
+              continue;
+            }
+            final rawName = item['name'];
+            if (rawName is! String) continue;
+            final id = rawName.replaceFirst(RegExp(r'^models/'), '').trim();
+            if (id.isEmpty) continue;
+            names.add(id);
+            final imageInput =
+                _imageInputDeclaration(item) ??
+                (endpoint.host == 'generativelanguage.googleapis.com' &&
+                        _geminiVision.hasMatch(id)
+                    ? AiImageInput.supported
+                    : null);
+            if (imageInput != null) images[id] = imageInput;
+          }
+          final next = result['nextPageToken'];
+          if (next == null || next == '') break;
+          if (next is! String || !tokens.add(next)) {
+            throw const AiConfigurationException(AiProblem.invalidResponse);
+          }
+          token = next;
+        } while (true);
+        return AiModelCatalog(
+          models: names.toList()..sort(),
+          imageInputs: images,
+        );
+      }
+      decoded = await page();
     } finally {
-      finished.complete();
-    }
-    final decoded = _decode(utf8.decode(response.bodyBytes));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final error = decoded['error'];
-      throw AiRequestException(
-        error is Map && error['message'] is String
-            ? error['message'] as String
-            : 'HTTP ${response.statusCode}',
-      );
-    }
-    if (gemini) {
-      final data = decoded['models'];
-      if (data is! List) {
-        throw const AiConfigurationException(AiProblem.invalidResponse);
-      }
-      final models = <String>[];
-      for (final item in data.whereType<Map>()) {
-        final methods = item['supportedGenerationMethods'];
-        if (methods is List && !methods.contains('generateContent')) continue;
-        final rawName = item['name'];
-        if (rawName is! String) continue;
-        final id = rawName.replaceFirst(RegExp(r'^models/'), '').trim();
-        if (id.isNotEmpty) models.add(id);
-      }
-      final unique = models.toSet().toList()..sort();
-      return AiModelCatalog(
-        models: unique,
-        imageInputs: {for (final id in unique) id: AiImageInput.supported},
-      );
+      _activeRequests.remove(request);
+      if (!request.isCompleted) request.complete();
     }
     final data = decoded['data'];
     if (data is! List) {
@@ -984,6 +790,12 @@ class ChatCompletionClient {
     }
   }
 
+  // models.list does not declare image input for every generative model.
+  // Use a conservative list for Google's own catalog, never for a proxy.
+  static final _geminiVision = RegExp(
+    r'^gemini-(?:2\.[05]-(?:pro|flash(?:-lite)?)|3(?:\.\d+)?-(?:pro|flash(?:-lite)?)|4-(?:hydrogen|neon|carbon|argon))(?:-preview|-latest|-\d{3})?$',
+  );
+
   AiImageInput? _imageInputDeclaration(Map model) {
     final architecture = model['architecture'];
     final input =
@@ -996,25 +808,19 @@ class ChatCompletionClient {
         input.any((value) => value is! String)) {
       return null;
     }
-    if (input.contains('image')) return AiImageInput.supported;
-    if (input.contains('text')) return AiImageInput.unsupported;
+    final modalities = input.cast<String>().map((value) => value.toLowerCase());
+    if (modalities.contains('image')) return AiImageInput.supported;
+    if (modalities.contains('text')) return AiImageInput.unsupported;
     return null;
   }
 
   Future<void> close() async {
-    _responseTimeout?.cancel();
-    _responseTimeout = null;
-    final failResponse = _failResponse;
-    _failResponse = null;
-    failResponse?.call(http.RequestAbortedException(), StackTrace.current);
-    if (_ownsTransport) _client.close();
-    final subscription = _responseSubscription;
-    _responseSubscription = null;
-    try {
-      await subscription?.cancel();
-    } catch (_) {
-      // Closing a response stream is best-effort during provider disposal.
+    if (_closed) return;
+    _closed = true;
+    for (final abort in _activeRequests) {
+      if (!abort.isCompleted) abort.complete();
     }
+    if (_ownsTransport) _client.close();
   }
 
   Map<String, dynamic> _decode(String body) {
@@ -1025,442 +831,6 @@ class ChatCompletionClient {
       // Replaced with a localized UI error by the caller.
     }
     throw const AiConfigurationException(AiProblem.invalidResponse);
-  }
-
-  Map<String, Object?> _responsesRequest(
-    List<Map<String, Object?>> messages,
-    List<Map<String, Object?>> tools,
-    int? maxTokens,
-  ) {
-    final instructions = <String>[];
-    final input = <Map<String, Object?>>[];
-    for (final message in messages) {
-      final role = message['role'];
-      final content = message['content'];
-      if (role == 'system' && instructions.isEmpty && input.isEmpty) {
-        if (content is String && content.isNotEmpty) instructions.add(content);
-        continue;
-      }
-      final responseItems = message['response_items'];
-      if (role == 'assistant' &&
-          responseItems is List &&
-          responseItems.isNotEmpty) {
-        input.addAll(responseItems.cast<Map<String, Object?>>());
-        continue;
-      }
-      if (role == 'tool') {
-        input.add({
-          'type': 'function_call_output',
-          'call_id': message['tool_call_id'],
-          'output': content?.toString() ?? '',
-        });
-        continue;
-      }
-      final rawCalls = message['tool_calls'];
-      if (role == 'assistant' && rawCalls is List) {
-        if (content is String && content.isNotEmpty) {
-          input.add({'role': 'assistant', 'content': content});
-        }
-        for (final call in rawCalls.whereType<Map>()) {
-          final function = call['function'];
-          if (function is! Map) continue;
-          input.add({
-            'type': 'function_call',
-            'call_id': call['id'],
-            'name': function['name'],
-            'arguments': function['arguments']?.toString() ?? '{}',
-          });
-        }
-        continue;
-      }
-      if (role is String && content != null) {
-        final responseContent = content is List
-            ? [
-                for (final part in content.whereType<Map>())
-                  if (part['type'] == 'text')
-                    {'type': 'input_text', 'text': part['text']}
-                  else if (part['type'] == 'image_url' &&
-                      part['image_url'] is Map)
-                    {
-                      'type': 'input_image',
-                      'image_url': (part['image_url'] as Map)['url'],
-                    },
-              ]
-            : content;
-        input.add({'role': role, 'content': responseContent});
-      }
-    }
-    return {
-      if (instructions.isNotEmpty) 'instructions': instructions.join('\n\n'),
-      'input': input,
-      if (tools.isNotEmpty)
-        'tools': [
-          for (final tool in tools)
-            if (tool['function'] case final function? when function is Map)
-              {
-                'type': 'function',
-                'name': function['name'],
-                'description': function['description'],
-                'parameters': function['parameters'],
-                'strict': false,
-              },
-        ],
-      if (tools.isNotEmpty) 'tool_choice': 'auto',
-      'max_output_tokens': ?maxTokens,
-      'store': false,
-      'include': ['reasoning.encrypted_content'],
-    };
-  }
-
-  void _checkResponsesFailure(Map response) {
-    if (response['error'] case final Map error) {
-      final code = error['code']?.toString();
-      final message = error['message']?.toString() ?? code;
-      if (message != null) throw AiRequestException(message, code: code);
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-  }
-
-  String? _responseIncompleteReason(Map response) =>
-      switch (response['incomplete_details']) {
-        {'reason': final String reason} => reason,
-        _ => null,
-      };
-
-  AiCompletion _parseResponses(Map<String, dynamic> decoded) {
-    _checkResponsesFailure(decoded);
-    final text = StringBuffer();
-    final reasoning = StringBuffer();
-    final calls = <AiToolCall>[];
-    final output = decoded['output'];
-    if (output is! List) {
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-    for (final item in output.whereType<Map>()) {
-      if (item['type'] == 'reasoning') {
-        final summary = item['summary'];
-        if (summary is List) {
-          for (final part in summary.whereType<Map>()) {
-            if (part['text'] is String) reasoning.write(part['text']);
-          }
-        }
-        // 仅展示接口公开返回的文本；encrypted_content 仍仅用于协议回放。
-        continue;
-      }
-      if (item['type'] == 'function_call') {
-        final name = item['name'];
-        final rawArguments = item['arguments'];
-        if (name is! String || rawArguments == null) continue;
-        try {
-          final arguments = rawArguments is String
-              ? jsonDecode(rawArguments)
-              : rawArguments;
-          if (arguments is Map<String, dynamic>) {
-            calls.add(
-              AiToolCall(
-                id: item['call_id']?.toString() ?? item['id']?.toString() ?? '',
-                name: name,
-                arguments: Map<String, Object?>.from(arguments),
-              ),
-            );
-          }
-        } on FormatException {
-          continue;
-        }
-        continue;
-      }
-      if (item['type'] != 'message' || item['content'] is! List) continue;
-      for (final content in (item['content'] as List).whereType<Map>()) {
-        if (content['type'] == 'output_text' && content['text'] is String) {
-          text.write(content['text']);
-        }
-      }
-    }
-    return AiCompletion(
-      text: text.toString().trim(),
-      reasoning: reasoning.toString(),
-      toolCalls: calls,
-      usage: _parseUsage(decoded['usage'], responses: true),
-      finishReason:
-          _responseIncompleteReason(decoded) ??
-          (decoded['status'] == 'incomplete' ? 'incomplete' : null),
-      responseItems: [
-        for (final item in output.whereType<Map>())
-          Map<String, Object?>.from(item),
-      ],
-    );
-  }
-
-  Map<String, Object?> _geminiRequest(
-    AiServiceConfiguration configuration,
-    List<Map<String, Object?>> messages,
-    List<Map<String, Object?>> tools,
-    int? maxTokens,
-  ) {
-    final instructions = <String>[];
-    final contents = <Map<String, Object?>>[];
-    final toolNamesById = <String, String>{};
-    final pendingToolResponses = <Map<String, Object?>>[];
-
-    void flushToolResponses() {
-      if (pendingToolResponses.isEmpty) return;
-      contents.add({'role': 'user', 'parts': [...pendingToolResponses]});
-      pendingToolResponses.clear();
-    }
-
-    for (final message in messages) {
-      final role = message['role'];
-      final content = message['content'];
-      if (role == 'system') {
-        if (content is String && content.isNotEmpty) instructions.add(content);
-        continue;
-      }
-      if (role == 'tool') {
-        final callId = message['tool_call_id']?.toString() ?? '';
-        final name =
-            toolNamesById[callId] ?? message['name']?.toString() ?? 'tool';
-        pendingToolResponses.add({
-          'functionResponse': {
-            'name': name,
-            'response': {'result': content?.toString() ?? ''},
-          },
-        });
-        continue;
-      }
-      flushToolResponses();
-      if (role == 'assistant') {
-        final rawCalls = message['tool_calls'];
-        if (rawCalls is List) {
-          for (final call in rawCalls.whereType<Map>()) {
-            final id = call['id']?.toString();
-            final fn = call['function'];
-            if (id != null && fn is Map && fn['name'] is String) {
-              toolNamesById[id] = fn['name'] as String;
-            }
-          }
-        }
-        final responseItems = message['response_items'];
-        final isGeminiParts =
-            responseItems is List &&
-            responseItems.isNotEmpty &&
-            responseItems.whereType<Map>().every(
-              (item) =>
-                  !item.containsKey('type') &&
-                  (item.containsKey('text') ||
-                      item.containsKey('functionCall') ||
-                      item.containsKey('inlineData') ||
-                      item.containsKey('thoughtSignature')),
-            );
-        if (isGeminiParts) {
-          contents.add({
-            'role': 'model',
-            'parts': responseItems.cast<Map<String, Object?>>(),
-          });
-          continue;
-        }
-        final parts = <Map<String, Object?>>[];
-        if (content is String && content.isNotEmpty) {
-          parts.add({'text': content});
-        }
-        if (rawCalls is List) {
-          for (final call in rawCalls.whereType<Map>()) {
-            final fn = call['function'];
-            if (fn is! Map || fn['name'] is! String) continue;
-            final rawArgs = fn['arguments'];
-            Object? args = const <String, Object?>{};
-            if (rawArgs is String && rawArgs.isNotEmpty) {
-              try {
-                args = jsonDecode(rawArgs);
-              } on FormatException {
-                args = const <String, Object?>{};
-              }
-            } else if (rawArgs is Map) {
-              args = rawArgs;
-            }
-            parts.add({
-              'functionCall': {
-                'name': fn['name'],
-                'args': args is Map ? args : const <String, Object?>{},
-              },
-            });
-          }
-        }
-        if (parts.isNotEmpty) contents.add({'role': 'model', 'parts': parts});
-        continue;
-      }
-      if (role == 'user' && content != null) {
-        final parts = <Map<String, Object?>>[];
-        if (content is List) {
-          for (final part in content.whereType<Map>()) {
-            if (part['type'] == 'text' && part['text'] is String) {
-              parts.add({'text': part['text']});
-            } else if (part['type'] == 'image_url' && part['image_url'] is Map) {
-              final url = (part['image_url'] as Map)['url']?.toString() ?? '';
-              final match = RegExp(
-                r'^data:([^;]+);base64,(.+)$',
-                dotAll: true,
-              ).firstMatch(url);
-              if (match != null) {
-                parts.add({
-                  'inlineData': {
-                    'mimeType': match.group(1)!,
-                    'data': match.group(2)!,
-                  },
-                });
-              } else if (url.isNotEmpty) {
-                parts.add({'text': url});
-              }
-            }
-          }
-        } else {
-          parts.add({'text': content.toString()});
-        }
-        if (parts.isNotEmpty) contents.add({'role': 'user', 'parts': parts});
-      }
-    }
-    flushToolResponses();
-
-    final generationConfig = <String, Object?>{
-      'maxOutputTokens': ?maxTokens,
-      ...AiReasoningCapabilities.forModel(configuration.model).requestParameters(
-        configuration.reasoningEffort,
-        responses: false,
-        gemini: true,
-      ),
-    };
-    return {
-      if (instructions.isNotEmpty)
-        'systemInstruction': {
-          'parts': [
-            {'text': instructions.join('\n\n')},
-          ],
-        },
-      'contents': contents,
-      ...processingSpeedParameters(
-        configuration.model,
-        configuration.processingSpeed,
-        responses: false,
-        gemini: true,
-        serviceTiers: configuration.serviceTiers,
-      ),
-      if (tools.isNotEmpty)
-        'tools': [
-          {
-            'functionDeclarations': [
-              for (final tool in tools)
-                if (tool['function'] case final Map fn)
-                  {
-                    'name': fn['name'],
-                    if (fn['description'] != null)
-                      'description': fn['description'],
-                    if (fn['parameters'] != null)
-                      'parameters': _sanitizeGeminiSchema(fn['parameters']),
-                  },
-            ],
-          },
-        ],
-      if (generationConfig.isNotEmpty) 'generationConfig': generationConfig,
-    };
-  }
-
-  static Object? _sanitizeGeminiSchema(Object? value) {
-    if (value is Map) {
-      final result = <String, Object?>{};
-      for (final entry in value.entries) {
-        final key = entry.key;
-        if (key == 'additionalProperties' || key == r'$schema') continue;
-        if (key == 'type' && entry.value is List) {
-          final types = (entry.value as List).whereType<String>().toList();
-          final nonNull = types.where((t) => t != 'null').firstOrNull;
-          if (nonNull != null) result['type'] = nonNull;
-          if (types.contains('null')) result['nullable'] = true;
-          continue;
-        }
-        result[key.toString()] = _sanitizeGeminiSchema(entry.value);
-      }
-      return result;
-    }
-    if (value is List) {
-      return [for (final item in value) _sanitizeGeminiSchema(item)];
-    }
-    return value;
-  }
-
-  AiCompletion _parseGemini(Map<String, dynamic> decoded) {
-    final candidates = decoded['candidates'];
-    if (candidates is! List || candidates.isEmpty || candidates.first is! Map) {
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-    final candidate = candidates.first as Map;
-    final content = candidate['content'];
-    final parts = content is Map ? content['parts'] : null;
-    if (parts is! List) {
-      throw const AiConfigurationException(AiProblem.invalidResponse);
-    }
-    final text = StringBuffer();
-    final reasoning = StringBuffer();
-    final calls = <AiToolCall>[];
-    final rawParts = <Map<String, Object?>>[];
-    for (final part in parts.whereType<Map>()) {
-      rawParts.add(Map<String, Object?>.from(part));
-      if (part['text'] case final String chunk) {
-        if (part['thought'] == true) {
-          reasoning.write(chunk);
-        } else {
-          text.write(chunk);
-        }
-      }
-      if (part['functionCall'] case final Map call) {
-        final name = call['name'];
-        if (name is! String || name.isEmpty) continue;
-        final rawArgs = call['args'];
-        calls.add(
-          AiToolCall(
-            id: 'call_${calls.length}_$name',
-            name: name,
-            arguments: rawArgs is Map
-                ? Map<String, Object?>.from(rawArgs)
-                : const {},
-          ),
-        );
-      }
-    }
-    return AiCompletion(
-      text: text.toString().trim(),
-      reasoning: reasoning.toString(),
-      toolCalls: calls,
-      usage: _parseGeminiUsage(decoded['usageMetadata']),
-      finishReason: _normalizeGeminiFinishReason(candidate['finishReason']),
-      responseItems: rawParts,
-    );
-  }
-
-  static String? _normalizeGeminiFinishReason(Object? raw) => switch (raw) {
-    'STOP' => 'stop',
-    'MAX_TOKENS' => 'length',
-    final String reason => reason,
-    _ => null,
-  };
-
-  AiTokenUsage? _parseGeminiUsage(Object? raw) {
-    if (raw is! Map) return null;
-    int? tokens(Object? value) => value is int && value >= 0 ? value : null;
-    final input = tokens(raw['promptTokenCount']);
-    final candidates = tokens(raw['candidatesTokenCount']);
-    final thoughts = tokens(raw['thoughtsTokenCount']);
-    final output = switch ((candidates, thoughts)) {
-      (final c?, final t?) => c + t,
-      (final c?, null) => c,
-      (null, final t?) => t,
-      (null, null) => null,
-    };
-    final cached = tokens(raw['cachedContentTokenCount']);
-    if (input == null && output == null && cached == null) return null;
-    return AiTokenUsage(
-      inputTokens: input,
-      outputTokens: output,
-      cachedTokens: cached,
-    );
   }
 
   AiTokenUsage? _parseUsage(Object? raw, {bool responses = false}) {
@@ -1496,4 +866,42 @@ class _StreamUsageUnsupported implements Exception {
   const _StreamUsageUnsupported(this.endpoint);
 
   final ({String baseUrl, String model}) endpoint;
+}
+
+/// LineSplitter handles CR, LF and split CRLF after incremental UTF-8 decoding.
+final class _SseFrames implements Sink<String> {
+  _SseFrames(this.onEvent);
+  final void Function(String event, String data) onEvent;
+  final _data = <String>[];
+  String _event = '';
+
+  @override
+  void add(String line) {
+    if (line.isEmpty) {
+      dispatch();
+      return;
+    }
+    final colon = line.indexOf(':');
+    final field = colon < 0 ? line : line.substring(0, colon);
+    if (field != 'data' && field != 'event') return;
+    var value = colon < 0 ? '' : line.substring(colon + 1);
+    if (value.startsWith(' ')) value = value.substring(1);
+    if (field == 'data') {
+      _data.add(value);
+    } else {
+      _event = value.trim();
+    }
+  }
+
+  void dispatch() {
+    final event = _event;
+    _event = '';
+    if (_data.isEmpty) return;
+    final data = _data.join('\n');
+    _data.clear();
+    onEvent(event, data);
+  }
+
+  @override
+  void close() {}
 }

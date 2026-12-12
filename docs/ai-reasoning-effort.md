@@ -4,6 +4,8 @@
 
 当前模型支持思考强度时，点击主页模型入口先显示强度面板；点击面板顶部的模型名称进入模型列表。当前模型不支持强度时直接显示模型列表。选择支持强度的模型后进入对应面板，普通模型选中即关闭菜单。点击菜单外关闭。输入区显示当前模型及已保存的强度，不支持强度时只显示模型名称。
 
+处理速度的闪电按钮只在支持该功能的思考强度面板中显示，不放在“选择模型”标题栏。模型列表有足够内容和空间时保留 280 逻辑像素的可滚动区域，短列表按内容收缩；空间不足时按弹层可用高度缩短列表。
+
 ## 模型列表定位与分组标题
 
 每次打开模型列表（包括从思考强度面板点击模型名称进入）时，布局完成后自动将当前选中模型定位到服务标题下的第一个可见位置，不再居中；为标题预留其实际高度，接近列表首尾时按实际滚动范围限制。仅进入列表时定位一次，不能在用户滚动或输入搜索时反复拉回选中项。搜索框不自动聚焦，重开菜单清空搜索并重新定位当前选择。
@@ -18,7 +20,7 @@
 
 ## 能力范围
 
-当前识别 GPT-6.2 Astra、GPT-6.2 Sol、代码中明确列出的 GPT-6、GPT-5.6、早期 GPT-5 型号，以及 o1、o3、o3-mini 和 o4-mini。GPT-6.2 Astra / Sol 提供 `low`、`medium`、`high`、`xhigh` 和 `max`，不支持关闭思考。已验证的 Magpie `auto/`、`group/` 和 `magicai/` GPT-6.2 路由额外提供 `ultra`。DeepSeek 的 `deepseek-flash` 和 `deepseek-v4-pro` 提供关闭、低、高、最大，不将服务端接受的 `medium` 等映射别名作为独立档位展示。
+当前识别 GPT-6.3 Astra、GPT-6.2 Astra、GPT-6.2 Sol、代码中明确列出的 GPT-6、GPT-5.6、早期 GPT-5 型号，以及 o1、o3、o3-mini 和 o4-mini。GPT-6.3 Astra 和 GPT-6.2 Astra / Sol 提供 `low`、`medium`、`high`、`xhigh` 和 `max`，不支持关闭思考。已验证的 Magpie `auto/`、`group/` 和 `magicai/` GPT-6.2 路由额外提供 `ultra`。DeepSeek 的 `deepseek-flash`、`deepseek-v4-flash` 和 `deepseek-v4-pro` 提供关闭、低、高、最大，不将服务端接受的 `medium` 等映射别名作为独立档位展示。
 
 标准模型发现接口不保证返回思考强度能力。软件自行维护已知模型标识及能力表，不依赖 Magpie 等第三方服务的 `reasoning_levels` 或 `supported_reasoning_levels` 扩展字段。统一入口 `AiReasoningCapabilities.forModel` 先识别已知网关路由，再对其余模型名进行不区分大小写的连续子字符串搜索。例如 `gpt-6.2-sol` 与 `ai-apizn/gpt-6.2-sol` 使用相同的通用档位；`gpt-6.2-xxx-sol` 不匹配该标识。
 
@@ -26,7 +28,15 @@
 
 界面、默认强度、持久化校验和请求参数编码共用这一个入口。识别不改写实际模型 ID，发送请求和保存配置时保留完整名称；不将不同前缀的模型合并。新增能力仍需核实支持档位，不能从名称推导新档位。第三方别名可能不对应真实型号或限制参数，实际兼容性取决于服务端。
 
-模型选择器的按钮、列表和强度面板标题共用 16px 图标位置。可识别的 GPT、OpenAI、o 系列模型显示居中的 14px OpenAI 标志，随界面前景色切换；DeepSeek 标志平时保留 `#4D6BFE` 品牌蓝，鼠标悬停在可点击的模型项时随高亮前景变白；其他模型仍显示默认点阵图标。默认字号下模型项统一为 28px 高，放大文字时行高统一增长，不受图标或选中状态影响。品牌识别不影响能力判断。标志来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，MIT 许可证随资源保留。
+### 品牌图标与能力判断
+
+模型名看起来相似时，分三步检查：
+
+1. **图标看完整型号。** [`modelBrandForId`](../lib/features/assistant/domain/model_brand.dart) 只取最后一个 `/` 后的片段，转为小写后匹配已知 ID。`openai/gemini-4-neon` 显示 Gemini，`group/GPT-6.2-SOL` 显示 OpenAI；`openai/custom-model`、`gpt-image-2-fast` 不因前缀或局部命中获得品牌图标。
+2. **档位看能力表和服务目录。** 品牌列表只用于绘图，不能据此推断思考强度、处理速度或[图片能力](ai-image-input.md)。即使支持网关 `ultra`，向 `api.openai.com` 发送请求时也不带该扩展值，不擅自改成别的档位。
+3. **请求看原始配置。** 显示图标时忽略的路由前缀不能从保存和请求使用的模型 ID 中删除。新增图标时在[图标测试](../test/features/assistant/model_brand_icon_test.dart)同时验证一个精确命中和一个带未知后缀的反例。
+
+模型选择器的按钮、列表和强度面板标题共用 16px 图标位置。已识别的 OpenAI 模型显示居中的 14px OpenAI 标志，随界面前景色切换；DeepSeek 标志平时保留 `#4D6BFE` 品牌蓝，鼠标悬停在可点击的模型项时随高亮前景变白；Gemini 图标也保留品牌色并跟随菜单悬停前景；未识别的模型显示默认点阵图标。默认字号下模型项统一为 28px 高，放大文字时行高统一增长，不受图标或选中状态影响。品牌识别不影响能力判断。标志来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，MIT 许可证随资源保留。
 
 ## 请求参数
 
@@ -36,6 +46,7 @@
 | OpenAI Responses | `reasoning.effort` |
 | DeepSeek Chat Completions | `thinking.type` 为 `enabled`，并设置 `reasoning_effort`；关闭时只设置 `thinking.type: disabled` |
 | DeepSeek Responses | `reasoning.effort`，关闭时为 `none` |
+| Google Gemini 原生协议 | 按[型号](model-api-capabilities.md)在 `generationConfig.thinkingConfig` 下使用 `thinkingLevel` 或 `thinkingBudget` |
 
 未指定强度或当前模型不支持的等级不写入请求。等级选择按“服务 ID + 模型 ID”保存在现有 `ai.services.v2` 配置中；切换模型后分别恢复，删除服务或从服务移除模型时清除相应记录。写入失败恢复原先的选择，不覆盖密钥。不在加载时迁移或改写旧档位记录。
 
@@ -48,6 +59,6 @@
 - [OpenAI 模型目录](https://developers.openai.com/api/docs/models)、[GPT-6.2 迁移指南](https://developers.openai.com/api/docs/guides/latest-model) 和 [reasoning 文档](https://developers.openai.com/api/docs/guides/reasoning/)：模型档位、工具调用协议与请求参数。
 - [DeepSeek thinking mode 文档](https://api-docs.deepseek.com/guides/thinking_mode)：思考开关、有效强度和 Responses 映射。
 
-回归验证覆盖两种协议参数、未指定参数省略、不支持等级过滤、按服务及模型隔离、保存恢复与失败回滚、生成中的配置快照，处理记录的强度快照，以及明暗主题和中英文窄窗口下的面板布局。
+回归验证覆盖Chat Completions、Responses 和 Gemini 原生协议参数、未指定参数省略、不支持等级过滤、按服务及模型隔离、保存恢复与失败回滚、生成中的配置快照，处理记录的强度快照，以及明暗主题和中英文窄窗口下的面板布局。
 
 当前模型服务只读取服务目录中的显式 protocol 字段和按服务 ID 独立保存的密钥，不兼容旧 provider 别名、单服务偏好或无服务 ID 的密钥键。加载时不执行旧档位迁移或自动写回旧配置；不支持的强度按当前能力规则选择可用初始值，用户下次明确保存时按当前格式写入。

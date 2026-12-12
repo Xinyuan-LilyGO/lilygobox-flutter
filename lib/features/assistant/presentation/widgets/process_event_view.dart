@@ -9,6 +9,7 @@ import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../domain/chat_history_search.dart';
 import '../../domain/models.dart';
+import 'chat_selection_text.dart';
 import 'code_block.dart';
 import 'command_display.dart';
 import 'command_policy_text.dart';
@@ -545,7 +546,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
       // 箭头参与文字排版，换行后紧跟末行，而不是占据独立的右侧列；复用同一 WidgetSpan 避免悬停改色时重排选区。
       builder: (context, color) => IconTheme.merge(
         data: IconThemeData(color: color),
-        child: Text.rich(
+        child: ChatSelectionText.rich(
           TextSpan(text: title, children: [if (hasDetails) _arrowSpan]),
           style: TextStyle(color: color, fontSize: 12, height: 1.5),
         ),
@@ -597,7 +598,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
             ),
           ),
           const SizedBox(width: 10),
-          Text(
+          ChatSelectionText(
             formatAiElapsed(event.elapsed),
             style: TextStyle(
               color: highlight ? labelColor : theme.textColorTertiary,
@@ -658,7 +659,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                           if ((compactionStage ?? approvalStage ?? memoryStage)
                                   ?.model
                               case final model?) ...[
-                            Text(
+                            ChatSelectionText(
                               compactionStage != null
                                   ? (compactionStage
                                                 .toolArguments?['trigger'] ==
@@ -685,7 +686,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                 case final effort?)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
-                                child: Text(
+                                child: ChatSelectionText(
                                   l10n.aiResponseReasoningEffort(
                                     reasoningEffortLabel(l10n, effort),
                                   ),
@@ -708,7 +709,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                             if (section.title case final sectionTitle?)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
-                                child: Text(
+                                child: ChatSelectionText(
                                   sectionTitle,
                                   style: TextStyle(
                                     fontSize: 11,
@@ -729,7 +730,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                 initialSoftWrap: true,
                               )
                             else
-                              Text(
+                              ChatSelectionText(
                                 section.text,
                                 style: TextStyle(
                                   fontSize: 12,

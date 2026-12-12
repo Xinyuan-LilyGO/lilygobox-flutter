@@ -25,6 +25,116 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  for (final (withSpacingOverride, wrap) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('mixed chat selection paints level through inline code '
+        '(spacing override: $withSpacingOverride, wrap: $wrap)', (
+      tester,
+    ) async {
+      final theme = ThemeProvider();
+      addTearDown(theme.dispose);
+      const user = '你好，Flutter：齐平。';
+      const prefix = '确认了，';
+      const code = 'gpt-image-2';
+      const suffix = ' 是 OpenAI 模型。';
+      final tail = wrap
+          ? '$suffix ${List.filled(9, 'mixed text').join(' ')}'
+          : suffix;
+      String? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).applyTextStyleOverrides(
+                lineHeightScaleFactorOverride: null,
+                letterSpacingOverride: withSpacingOverride ? 1 : null,
+                paragraphSpacingOverride: null,
+                wordSpacingOverride: null,
+              ),
+              child: Scaffold(
+                body: SelectionArea(
+                  onSelectionChanged: (content) =>
+                      selected = content?.plainText,
+                  child: SizedBox(
+                    width: wrap ? 250 : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (role, text) in [
+                          ('user', user),
+                          ('assistant', '$prefix`$code`$tail'),
+                        ])
+                          ChatMessageBody(
+                            message: AiMessage(
+                              id: role,
+                              role: role,
+                              content: text,
+                            ),
+                            theme: theme.themeData,
+                            useParentSelectionArea: true,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final region = tester.state<SelectableRegionState>(
+        find.byType(SelectableRegion),
+      );
+      region.selectAll(SelectionChangedCause.keyboard);
+      await tester.pump();
+      expect(selected, contains(user));
+      expect(selected, contains('$prefix$code$tail'));
+      for (final text in [user, '$prefix\uFFFC$tail', code]) {
+        final rich = find.byWidgetPredicate(
+          (widget) => widget is RichText && widget.text.toPlainText() == text,
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(rich);
+        final matcher = paints;
+        final boxes = <ui.TextBox>[
+          for (final selection in paragraph.selections)
+            if (!selection.isCollapsed)
+              ...paragraph.getBoxesForSelection(
+                selection,
+                boxHeightStyle: ui.BoxHeightStyle.max,
+              ),
+        ];
+        expect(boxes, isNotEmpty, reason: text);
+        final edgesByLine = <double, Set<double>>{};
+        for (final box in boxes) {
+          (edgesByLine[box.top] ??= {}).add(box.bottom);
+        }
+        expect(edgesByLine.values, everyElement(hasLength(1)), reason: text);
+        expect(
+          edgesByLine.length,
+          wrap && text.contains(tail) ? greaterThan(1) : 1,
+        );
+        for (final box in boxes) {
+          matcher.rect(rect: box.toRect(), color: paragraph.selectionColor);
+        }
+        expect(paragraph, matcher, reason: text);
+      }
+      final chip = find.text(code);
+      final group = tester
+          .widgetList<SelectionContainer>(
+            find.ancestor(of: chip, matching: find.byType(SelectionContainer)),
+          )
+          .last;
+      region.clearSelection();
+      group.delegate!.dispatchSelectionEvent(
+        SelectParagraphSelectionEvent(globalPosition: tester.getCenter(chip)),
+      );
+      expect(group.delegate!.getSelectedContent()?.plainText, '$prefix$code$tail');
+    });
+  }
+
   for (final parentSelection in [false, true]) {
     testWidgets(
       'chat body draws even highlights for Chinese Markdown ($parentSelection)',

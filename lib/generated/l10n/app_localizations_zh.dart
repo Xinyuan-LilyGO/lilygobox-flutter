@@ -78,7 +78,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aiAverageOutputSpeedHint => '根据上次完成回复时收到的流式输出估算。采样不足时不显示速度。';
+  String get aiAverageOutputSpeedHint =>
+      '输出中的 ~ 表示根据已收到的回复正文估算。完成后按服务端返回的输出 token 统计；数据不足时显示—。';
 
   @override
   String get githubSignInDialogDescription =>
@@ -1311,6 +1312,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get githubRetry => '重试';
 
   @override
+  String get workspaceReadError => '工作流未完整加载，已暂停保存以保护原数据。';
+
+  @override
+  String get workspaceWriteError => '有更改尚未保存，正在自动重试。请检查磁盘空间和写入权限。';
+
+  @override
+  String get workspaceRetryRestore => '重新加载工作流';
+
+  @override
+  String get workspaceRetrySave => '立即重试保存';
+
+  @override
+  String get workspaceCardLoadFailed => '加载失败';
+
+  @override
+  String get workspaceCardRetryFailed => '仍无法加载';
+
+  @override
+  String get workspaceCardWaiting => '等待上级恢复';
+
+  @override
+  String get workspaceCardProtected => '原记录已保留';
+
+  @override
+  String get workspaceCardReload => '重新加载';
+
+  @override
+  String get workspaceCardReloading => '正在加载…';
+
+  @override
   String get preferencesReadError => '无法读取本地配置，当前使用默认设置。原配置尚未覆盖，请检查目录权限后重试。';
 
   @override
@@ -1947,6 +1978,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiProtocolResponses => 'OpenAI Responses';
+
+  @override
+  String get aiToolsRequireResponses =>
+      '此模型在当前思考强度下无法通过 Chat Completions 调用工具，请将服务协议切换为 OpenAI Responses。';
 
   @override
   String get aiProtocolGemini => 'Google Gemini';

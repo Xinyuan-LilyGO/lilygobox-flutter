@@ -77,6 +77,16 @@ void main() {
     'double click opens original; image stays open; outside and close dismiss',
     (tester) async {
       await tester.pumpWidget(app());
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(
+        location: tester.getCenter(find.byKey(const ValueKey('thumbnail'))),
+      );
+      await tester.pump();
+      expect(
+        tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.click,
+      );
+      await mouse.removePointer();
       await open(tester);
       await tester.tapAt(tester.getCenter(viewport));
       await tester.pumpAndSettle();

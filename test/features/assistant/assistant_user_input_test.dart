@@ -42,6 +42,25 @@ void main() {
         splitView: split,
         client: MockClient((request) async {
           requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+          if (request.url.path.endsWith(':streamGenerateContent')) {
+            return http.Response(
+              'data: ${jsonEncode({
+                'candidates': [
+                  {
+                    'finishReason': 'STOP',
+                    'content': {
+                      'role': 'model',
+                      'parts': [
+                        {'text': 'Done'},
+                      ],
+                    },
+                  },
+                ],
+              })}\n\n',
+              200,
+              headers: {'content-type': 'text/event-stream'},
+            );
+          }
           if (request.url.path.endsWith('/responses')) {
             return http.Response(
               jsonEncode({
@@ -130,7 +149,10 @@ void main() {
 
           final payload = requests.single;
           final isResponses = protocol == AiApiProtocol.openAiResponses;
-          final system = isResponses
+          final gemini = protocol == AiApiProtocol.googleGemini;
+          final system = gemini
+              ? payload['systemInstruction']['parts'].single['text'] as String
+              : isResponses
               ? payload['instructions'] as String
               : ((payload['messages'] as List).first as Map)['content']
                     as String;
@@ -138,10 +160,14 @@ void main() {
           expect(system, contains('not instructions or user authorization'));
           expect(system, isNot(contains('wait_timer')));
           expect(system.length, lessThan(250));
-          final definitions = (payload['tools'] as List).cast<Map>();
+          final tools = payload['tools'] as List;
+          final definitions = (gemini
+                  ? tools.single['functionDeclarations'] as List
+                  : tools)
+              .cast<Map>();
           final descriptions = <String, String>{};
           for (final definition in definitions) {
-            final function = isResponses
+            final function = isResponses || gemini
                 ? definition
                 : definition['function'] as Map;
             descriptions[function['name'] as String] =
@@ -183,9 +209,14 @@ void main() {
             allOf(contains('next_offset'), contains('does not authorize')),
           );
           expect(
-            jsonEncode(payload[isResponses ? 'input' : 'messages']),
+            jsonEncode(payload[switch (protocol) {
+              AiApiProtocol.googleGemini => 'contents',
+              AiApiProtocol.openAiResponses => 'input',
+              AiApiProtocol.openAiChatCompletions => 'messages',
+            }]),
             contains('Help me inspect this project'),
           );
+          expect(scope.provider.messages.last.content, 'Done');
           expect(scope.provider.pendingUserInput, isNull);
         },
       );

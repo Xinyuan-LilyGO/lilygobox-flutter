@@ -28,9 +28,19 @@ AI Markdown 富文本使用一个 `SelectionArea` 包含所有段落，保留跨
 
 **现象：**在聊天回复里拖选「两处都已改好：」，或选中粗体和普通文字混排的列表项，同一行高亮的上下边缘可能出现小台阶。这个问题不只发生在围栏代码块。多行选区因文字长短不同而右边缘不齐是预期行为；如果出现漏选或漏复制，应另按功能问题排查。
 
-**原因与修复：**Flutter 默认的 [`BoxHeightStyle.tight`](https://api.flutter.dev/flutter/dart-ui/BoxHeightStyle.html) 会按各文字片段的字体度量绘制选区；中文标点、字体回退或粗体混排时，同一行的选区框可能高度不同。聊天 Markdown 普通段落和代码块共用 [`ChatSelectionText`](../lib/features/assistant/presentation/widgets/chat_selection_text.dart)，由 [`message_content.dart`](../lib/features/assistant/presentation/widgets/message_content.dart) 在构建常规 Markdown 文本时接入。仅在绘制选区时使用 `BoxHeightStyle.max` 统一同一行的上下边缘，横向继续使用 `BoxWidthStyle.tight`，不改变换行、选择命中、选区范围或复制内容。表格和含嵌入组件的行内代码保留原有选择实现。
+**原因与修复：**Flutter 默认的 [`BoxHeightStyle.tight`](https://api.flutter.dev/flutter/dart-ui/BoxHeightStyle.html) 会按各文字片段的字体度量绘制选区；中文标点、字体回退或粗体混排时，同一行的选区框可能高度不同。聊天 Markdown 普通段落和代码块共用 [`ChatSelectionText`](../lib/features/assistant/presentation/widgets/chat_selection_text.dart)，由 [`message_content.dart`](../lib/features/assistant/presentation/widgets/message_content.dart) 在构建常规 Markdown 文本时接入。仅在绘制选区时使用 `BoxHeightStyle.max` 统一同一行的上下边缘，横向继续使用 `BoxWidthStyle.tight`，不改变换行、选择命中、选区范围或复制内容。
 
 **性能与回归：**常规富文本在构建时接入，拖选时不重新解析 Markdown、不额外重排文字，也不新增整条聊天记录的遍历。本次 95 项相关自动化测试通过，覆盖中文与标点、粗体混排的实际高亮绘制和复制，以及长消息滚动拖选、跨段复制、代码块滚动与状态恢复。尚未用 Windows 原会话目视验收或测量帧率；后续若调整选区实现，应复测这些场景，不能用组件测试代替桌面性能实测。
+
+聊天页的用户气泡（含长消息分段）、用时和过程文字、时间戳，以及含行内代码的 Markdown 也使用同行等高绘制。行内代码保留圆角底色和留白；不拉齐不同行长的右边缘。系统无障碍行高和字距覆盖与选区样式可同时生效。
+
+### 行内代码换行后复制顺序错乱
+
+如果高亮看起来正确，但复制时后半句跑到了行内代码前面，先查**片段排序**，不要继续调行高。`WidgetSpan` 和两侧正文分别参与选择。后半句换行后，整个片段的外接矩形可能从下一行的行首开始，按这个矩形的左边缘排序会把正文排到代码前面。
+
+`ChatSelectionText` 只为含行内控件的段落建立局部 `SelectionContainer`，用每个片段**第一行**的实际文字框比较阅读顺序，允许居中控件和字形有少量垂直偏差。选段时把行内代码与两侧文字视为一个段落，跨段拖选和复制仍交给外层 `SelectionArea`。
+
+[混排回归用例](../test/features/assistant/message_content_test.dart)用“确认了，`gpt-image-2` 是 OpenAI 模型。”作为开头，延长后半句并把正文宽度收窄到 250 px。分别在默认字距和系统字距覆盖下全选：既要核对同一行高亮的上下沿，也要核对复制得到的纯文本，确保前文、代码、后文顺序正确，代码只出现一次。
 
 ## 点击空白取消选区
 

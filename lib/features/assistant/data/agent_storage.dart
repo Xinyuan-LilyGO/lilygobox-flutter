@@ -276,6 +276,17 @@ void _databaseWorker(List<dynamic> initialization) {
 
   var packedRecycleRecords = <String, Object?>{};
 
+  // 回收故障卡时仅转移索引所有权：不读取、重编码或覆盖可能损坏的会话原文。
+  String? recycledConversationKey(Object? record) {
+    if (record case {'conversation': {'@recycledConversation': final id}}) {
+      if (id is! String || record['id'] != id) {
+        throw const FormatException('Wrong recycled conversation reference');
+      }
+      return 'conversation:$id';
+    }
+    return null;
+  }
+
   Map<String, Object?> saveWorkflow(Object source) {
     final known = <String>{};
     Object? pack(Object? value) {
@@ -299,9 +310,11 @@ void _databaseWorker(List<dynamic> initialization) {
 
     var data = source is String ? jsonDecode(source) : source;
     final nextRecycleRecords = <String, Object?>{};
+    final ids = <String>{};
     if (data is Map && data['recycleBin'] is List) {
       final recycled = <Object?>[];
       for (final entry in data['recycleBin'] as List) {
+        Object? stored = entry is Map ? entry['record'] : null;
         if (entry is Map && entry['record'] is String) {
           final record = entry['record'] as String;
           final packedRecord = nextRecycleRecords.putIfAbsent(
@@ -310,6 +323,7 @@ void _databaseWorker(List<dynamic> initialization) {
                 ? packedRecycleRecords[record]
                 : pack(jsonDecode(record)),
           );
+          stored = packedRecord;
           recycled.add({
             ...entry,
             'record': _PackedRecycleRecord(packedRecord),
@@ -317,14 +331,21 @@ void _databaseWorker(List<dynamic> initialization) {
         } else {
           recycled.add(entry);
         }
+        if (recycledConversationKey(stored) case final key?) {
+          if (!ids.add(key) ||
+              db.select('SELECT 1 FROM state WHERE key=?', [key]).isEmpty) {
+            throw StateError('Missing or duplicate recycled conversation');
+          }
+        }
       }
       data = {...data, 'recycleBin': recycled};
     }
     if (data is Map && data['sessions'] is List) {
-      final ids = <String>{};
       for (final session in data['sessions'] as List) {
         final id = session['id'] as String;
-        ids.add('conversation:$id');
+        if (!ids.add('conversation:$id')) {
+          throw StateError('Duplicate conversation owner');
+        }
         final conversation = session['conversation'] as Map;
         if (conversation['@conversation'] != id) {
           db.execute(
@@ -354,12 +375,23 @@ void _databaseWorker(List<dynamic> initialization) {
     return nextRecycleRecords;
   }
 
-  Object? expand(Object? value) {
+  Object? expand(Object? value, {bool isolateConversations = false}) {
     if (value is Map && value.length == 1 && value['@conversation'] is String) {
       final row = db.select('SELECT value FROM state WHERE key=?', [
         'conversation:${value['@conversation']}',
       ]).first;
-      return expand(jsonDecode(row['value'] as String));
+      // 找不到引用行时必须中止恢复。若原行仍在，仅启动时允许隔离无法解码的会话，
+      // 其他读取和导出仍要求完整快照。
+      try {
+        final data = expand(jsonDecode(row['value'] as String));
+        if (isolateConversations && data is! Map) {
+          return Map<String, Object?>.from(value);
+        }
+        return data;
+      } catch (_) {
+        if (!isolateConversations) rethrow;
+        return Map<String, Object?>.from(value);
+      }
     }
     if (value is Map && value.length == 1 && value['@object'] is String) {
       final row = db.select('SELECT body FROM objects WHERE hash=?', [
@@ -371,12 +403,14 @@ void _databaseWorker(List<dynamic> initialization) {
       }
       return utf8.decode(bytes);
     }
+    Object? child(Object? v) =>
+        expand(v, isolateConversations: isolateConversations);
     if (value is Map) {
       return Map<String, Object?>.from(
-        value.map((k, v) => MapEntry(k, expand(v))),
+        value.map((k, v) => MapEntry(k, child(v))),
       );
     }
-    if (value is List) return value.map(expand).toList();
+    if (value is List) return value.map(child).toList();
     return value;
   }
 
@@ -572,6 +606,9 @@ void _databaseWorker(List<dynamic> initialization) {
     try {
       Object? result;
       switch (op) {
+        case 'readConversation':
+          // 卡片重试只展开指定会话，沿用整库读取时的对象校验。
+          result = expand({'@conversation': a['id'] as String});
         case 'readWorkflow':
         case 'readWorkflowData':
           final value =
@@ -579,8 +616,50 @@ void _databaseWorker(List<dynamic> initialization) {
                       .select("SELECT value FROM state WHERE key='workflow'")
                       .firstOrNull?['value']
                   as String?;
+          final startup =
+              op == 'readWorkflowData' && a['isolateConversations'] == true;
+          final packed = value == null ? null : jsonDecode(value);
+          if (startup) {
+            // 工作流丢失或遗漏会话行时不能视为空白新库，否则首次自动保存会删掉原会话。
+            if (value != null && packed is! Map) {
+              throw const FormatException('Invalid workflow snapshot');
+            }
+            final referenced = <String>{};
+            if (packed case {'sessions': final List sessions}) {
+              for (final entry in sessions) {
+                if (entry case {
+                  'conversation': {'@conversation': final String id},
+                }) {
+                  if (entry['id'] != id) {
+                    throw const FormatException('Wrong conversation reference');
+                  }
+                  referenced.add('conversation:$id');
+                }
+              }
+            }
+            if (packed case {'recycleBin': final List entries}) {
+              for (final entry in entries) {
+                if (entry is! Map) continue;
+                final key = recycledConversationKey(entry['record']);
+                if (key == null) continue;
+                if (!referenced.add(key) ||
+                    db.select('SELECT 1 FROM state WHERE key=?', [
+                      key,
+                    ]).isEmpty) {
+                  throw const FormatException('Invalid recycled conversation');
+                }
+              }
+            }
+            for (final row in db.select(
+              "SELECT key FROM state WHERE key GLOB 'conversation:*'",
+            )) {
+              if (!referenced.contains(row['key'])) {
+                throw const FormatException('Orphaned conversation snapshot');
+              }
+            }
+          }
           if (value != null) {
-            final data = expand(jsonDecode(value));
+            final data = expand(packed, isolateConversations: startup);
             result = op == 'readWorkflowData' ? data : jsonEncode(data);
           }
         case 'saveCanvas':
@@ -805,11 +884,28 @@ void _databaseWorker(List<dynamic> initialization) {
           var recycleBinBytes = 0;
           var roleplayLibraryBytes = 0;
           final roleplayHashes = <String>{};
-          for (final row in db.select('SELECT key,value FROM state')) {
+          final recycledKeys = <String>{};
+          for (final row in db.select(
+            "SELECT key,value FROM state WHERE key='workflow' UNION ALL "
+            "SELECT key,value FROM state WHERE key<>'workflow'",
+          )) {
             final text = row['value'] as String;
             final bytes = utf8.encode(text).length;
             if ((row['key'] as String).startsWith('conversation:')) {
-              final snapshot = jsonDecode(text) as Map;
+              if (recycledKeys.contains(row['key'])) {
+                recycleBinBytes += bytes;
+                continue;
+              }
+              Object? snapshot;
+              try {
+                snapshot = jsonDecode(text);
+              } on FormatException {
+                // 仍可统计原文总大小，不再尝试拆分损坏的上下文。
+              }
+              if (snapshot is! Map) {
+                conversationBytes += bytes;
+                continue;
+              }
               var context = 0;
               for (final key in [
                 'history',
@@ -830,6 +926,12 @@ void _databaseWorker(List<dynamic> initialization) {
                 final snapshot = jsonDecode(text) as Map;
                 final entries = snapshot['recycleBin'];
                 if (entries is List && entries.isNotEmpty) {
+                  for (final entry in entries.whereType<Map>()) {
+                    if (recycledConversationKey(entry['record'])
+                        case final key?) {
+                      recycledKeys.add(key);
+                    }
+                  }
                   // 键和空列表结构仍计入工作流元数据。
                   recycled = utf8.encode(jsonEncode(entries)).length - 2;
                 }

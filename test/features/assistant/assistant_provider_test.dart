@@ -31,6 +31,23 @@ void main() {
           final language = LanguageProvider();
           final shell = AppShellProvider();
           final split = SplitViewProvider();
+          final gemini = protocol == AiApiProtocol.googleGemini;
+          Map<String, Object?> candidate(String text, {
+            bool thought = false,
+            bool finished = false,
+          }) => {
+            'candidates': [
+              {
+                'content': {
+                  'role': 'model',
+                  'parts': [
+                    {if (thought) 'thought': true, 'text': text},
+                  ],
+                },
+                if (finished) 'finishReason': 'STOP',
+              },
+            ],
+          };
           final cancelled = Completer<void>();
           final stream = StreamController<List<int>>(
             onCancel: () => cancelled.complete(),
@@ -49,7 +66,9 @@ void main() {
               if (requests.length == 1) {
                 return http.StreamedResponse(stream.stream, 200);
               }
-              final result = protocol == AiApiProtocol.openAiResponses
+              final result = gemini
+                  ? candidate('New answer', finished: true)
+                  : protocol == AiApiProtocol.openAiResponses
                   ? {
                       'output': [
                         {
@@ -94,14 +113,18 @@ void main() {
           final send = scope.provider.sendMessage('Start');
           stream.add(
             utf8.encode(
-              protocol == AiApiProtocol.openAiResponses
+              gemini
+                  ? 'data: ${jsonEncode(candidate('Existing reasoning', thought: true))}\n\n'
+                  : protocol == AiApiProtocol.openAiResponses
                   ? 'event: response.reasoning_summary_text.delta\ndata: {"type":"response.reasoning_summary_text.delta","delta":"Existing reasoning"}\n\n'
                   : 'data: {"choices":[{"delta":{"reasoning_content":"Existing reasoning"}}]}\n\n',
             ),
           );
           stream.add(
             utf8.encode(
-              protocol == AiApiProtocol.openAiResponses
+              gemini
+                  ? 'data: ${jsonEncode(candidate(partial))}\n\n'
+                  : protocol == AiApiProtocol.openAiResponses
                   ? 'event: response.output_text.delta\ndata: ${jsonEncode({'type': 'response.output_text.delta', 'delta': partial})}\n\n'
                   : 'data: ${jsonEncode({
                       'choices': [
@@ -162,19 +185,20 @@ void main() {
             scope.provider.messages.last.content,
             withGuidance ? 'New answer' : '${partial}New answer',
           );
-          final history =
-              requests.last[protocol == AiApiProtocol.openAiResponses
-                      ? 'input'
-                      : 'messages']
-                  as List;
-          expect(
-            history
-                .where((item) => item['role'] == 'assistant')
-                .first['content'],
-            partial,
+          final history = requests.last[switch (protocol) {
+            AiApiProtocol.googleGemini => 'contents',
+            AiApiProtocol.openAiResponses => 'input',
+            AiApiProtocol.openAiChatCompletions => 'messages',
+          }] as List;
+          final previous = history.firstWhere(
+            (item) => item['role'] == (gemini ? 'model' : 'assistant'),
           );
+          String content(Map item) => gemini
+              ? (item['parts'] as List).first['text'] as String
+              : item['content'] as String;
+          expect(content(previous as Map), partial);
           expect(
-            history.last['content'],
+            content(history.last as Map),
             withGuidance ? 'Keep this guidance' : contains('next character'),
           );
           if (withGuidance) {
@@ -316,7 +340,10 @@ void main() {
       final toolReply = history.whereType<Map>().firstWhere(
         (message) => message['role'] == 'assistant',
       );
-      expect(toolReply['reasoning_content'], 'Inspect the setting.');
+      // o3 Chat history must not contain the DeepSeek-only reasoning field.
+      expect(toolReply.containsKey('reasoning_content'), isFalse);
+      expect(toolReply['content'], 'I will update the theme.');
+      expect(toolReply['tool_calls'].single['id'], 'theme-call');
       followup.complete();
       await send;
       final reply = scope.provider.messages.last;
@@ -529,6 +556,7 @@ void main() {
         model: 'deepseek-flash',
         reasoningEffort: AiReasoningEffort.low,
       ));
+      scope.provider.compactionFollowsChat = false;
     }
     scope.provider.contextBudgetTokens = 1000;
     scope.provider.contextCompactionPercent = 90;
@@ -769,6 +797,10 @@ void main() {
           ],
         })}\n\n',
       );
+      Stream<List<int>> completed(Map<String, Object?> value) => Stream.value([
+        ...delta(value),
+        ...utf8.encode('data: [DONE]\n\n'),
+      ]);
       final scope = await createAssistantTestScope(
         theme: theme,
         language: language,
@@ -780,18 +812,22 @@ void main() {
           ) as Map<String, dynamic>;
           final messages = payload['messages'] as List;
           if ((messages.first['content'] as String).startsWith('Summarize')) {
-            if (++compactions == 2) {
+            // A single summary may now be split into several HTTP batches.
+            // Wait for the compaction *after* the two history searches.
+            compactions++;
+            if (requests.length == 3 && !duringCompaction.isCompleted) {
               duringCompaction.complete();
               await finishCompaction.future;
             }
             return http.StreamedResponse(
-              Stream.value(delta({'content': 'Compact handoff.'})),
+              completed({'content': 'Compact handoff.'}),
               200,
             );
           }
           requests.add(messages);
-          if (requests.length == 1)
+          if (requests.length == 1) {
             return http.StreamedResponse(partial.stream, 200);
+          }
           final output = switch (requests.length) {
             2 || 3 => {
               'tool_calls': [
@@ -811,7 +847,7 @@ void main() {
             },
             _ => {'content': 'ONLY THE NEXT TEXT'},
           };
-          return http.StreamedResponse(Stream.value(delta(output)), 200);
+          return http.StreamedResponse(completed(output), 200);
         }),
       );
       addTearDown(() {
@@ -877,7 +913,7 @@ void main() {
 
       finishCompaction.complete();
       await pending.timeout(const Duration(seconds: 5));
-      expect(compactions, 2);
+      expect(compactions, greaterThanOrEqualTo(2));
       expect(requests, hasLength(4));
       expect(requests[2].last, containsPair('tool_call_id', 'search-2'));
       for (final messages in requests.skip(1)) {
@@ -954,8 +990,9 @@ void main() {
               summaries++;
             } else {
               replies++;
-              if (replies == 1)
+              if (replies == 1) {
                 return http.StreamedResponse(stream.stream, 200);
+              }
               if (!reasoningOnly && replies == 2) {
                 return http.StreamedResponse(
                   Stream.value(

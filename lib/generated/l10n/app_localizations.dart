@@ -213,7 +213,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiAverageOutputSpeedHint.
   ///
   /// In en, this message translates to:
-  /// **'Estimated from the output received in the last completed reply. Insufficient samples show a dash.'**
+  /// **'During streaming, ~ marks an estimate from received reply text. After completion, the speed uses reported output tokens. A dash means there is not enough data.'**
   String get aiAverageOutputSpeedHint;
 
   /// No description provided for @githubSignInDialogDescription.
@@ -2514,6 +2514,66 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get githubRetry;
 
+  /// 工作流读取失败，解释暂停保存的原因。
+  ///
+  /// In en, this message translates to:
+  /// **'Saving is paused to protect the original data because the workflow did not load completely.'**
+  String get workspaceReadError;
+
+  /// 持续保存失败时的状态说明。
+  ///
+  /// In en, this message translates to:
+  /// **'Some changes are not saved yet. Retrying automatically. Check disk space and write permissions.'**
+  String get workspaceWriteError;
+
+  /// 重新读取并校验工作流后自动保存。
+  ///
+  /// In en, this message translates to:
+  /// **'Reload workflow'**
+  String get workspaceRetryRestore;
+
+  /// 不等待下次自动重试，立即保存。
+  ///
+  /// In en, this message translates to:
+  /// **'Retry saving now'**
+  String get workspaceRetrySave;
+
+  /// 会话读取失败的卡片状态。
+  ///
+  /// In en, this message translates to:
+  /// **'Load failed'**
+  String get workspaceCardLoadFailed;
+
+  /// 重读后仍不能恢复会话的卡片状态。
+  ///
+  /// In en, this message translates to:
+  /// **'Still unavailable'**
+  String get workspaceCardRetryFailed;
+
+  /// 上级卡片恢复后自动加载下级。
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for parent'**
+  String get workspaceCardWaiting;
+
+  /// 卡片加载失败时说明原记录未被覆盖。
+  ///
+  /// In en, this message translates to:
+  /// **'Original record preserved'**
+  String get workspaceCardProtected;
+
+  /// 只重读这张卡片及依赖它的下级。
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get workspaceCardReload;
+
+  /// 正在重读卡片的状态。
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get workspaceCardReloading;
+
   /// No description provided for @preferencesReadError.
   ///
   /// In en, this message translates to:
@@ -3695,6 +3755,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OpenAI Responses'**
   String get aiProtocolResponses;
+
+  /// No description provided for @aiToolsRequireResponses.
+  ///
+  /// In en, this message translates to:
+  /// **'This model and reasoning setting require OpenAI Responses for tools. Switch the service protocol to OpenAI Responses.'**
+  String get aiToolsRequireResponses;
 
   /// No description provided for @aiProtocolGemini.
   ///

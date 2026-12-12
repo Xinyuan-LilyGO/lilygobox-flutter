@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/widgets/menu_item_surface.dart';
+import '../../domain/model_brand.dart';
 
 class ModelBrandIcon extends StatelessWidget {
   const ModelBrandIcon({super.key, required this.model, this.menuHoverColor});
@@ -10,21 +11,9 @@ class ModelBrandIcon extends StatelessWidget {
   final String? model;
   final Color? menuHoverColor;
 
-  static final _deepSeek = RegExp(r'(?:^|[^a-z0-9])deepseek(?:$|[^a-z0-9])');
-  static final _openAi = RegExp(
-    r'(?:^|[^a-z0-9])(?:openai|codex|gpt-\d+|o[1-4])(?:$|[^a-z0-9])',
-  );
-  static final _gemini = RegExp(r'(?:^|[^a-z0-9])gemini(?:$|[^a-z0-9])');
-
   @override
   Widget build(BuildContext context) {
-    final id = model?.toLowerCase() ?? '';
-    final brand = switch (id) {
-      _ when _deepSeek.hasMatch(id) => 'deepseek',
-      _ when _openAi.hasMatch(id) => 'openai',
-      _ when _gemini.hasMatch(id) => 'gemini',
-      _ => null,
-    };
+    final brand = modelBrandForId(model);
     const size = 16.0;
     if (brand == null) {
       return Icon(Symbols.blur_on, size: size, fill: 0);

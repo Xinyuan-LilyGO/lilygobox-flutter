@@ -642,6 +642,7 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
         ),
         menuStyle: RightClickMenuBuilder._panelStyle,
         style: ButtonStyle(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           backgroundBuilder: (_, _, child) => GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,

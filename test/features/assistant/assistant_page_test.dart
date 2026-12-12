@@ -28,6 +28,7 @@ import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
 import 'package:lilygobox/core/widgets/app_capsule_slider.dart';
+import 'package:lilygobox/core/widgets/confirmation_dialog.dart';
 import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
@@ -35,12 +36,14 @@ import 'package:lilygobox/features/assistant/data/agent_package.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
 import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 import 'package:lilygobox/features/assistant/presentation/pages/page.dart';
+import 'package:lilygobox/features/assistant/presentation/pages/task_topology_page.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_composer.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_content_window.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_history_scrollbar.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
+import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
 import 'package:lilygobox/features/settings/presentation/widgets/split_view.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/model_selector.dart';
@@ -2570,7 +2573,13 @@ void main() {
     expect(scope.provider.busy, isTrue);
     expect(activeField.focusNode!.hasFocus, isTrue);
     expect(activeField.readOnly, isFalse);
-    expect(find.text('Connecting · Worked for 00:00:000'), findsOneWidget);
+    // The header wait is reported after request encoding, not at t = 0.
+    final connecting = scope.provider.messages.last;
+    expect(connecting.status, AiResponseStatus.connecting);
+    expect(
+      find.text('Connecting · Worked for ${formatAiElapsed(connecting.elapsed!)}'),
+      findsOneWidget,
+    );
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Connecting'), findsOneWidget);
 
@@ -2947,6 +2956,22 @@ void main() {
       await tester.pump();
       expect(selected(find.text('USER_SELECTION_TEST')), isTrue);
       expect(selected(header), isTrue);
+      final heading = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(of: header, matching: find.bySubtype<RichText>()),
+          )
+          .singleWhere((paragraph) => paragraph.selections.isNotEmpty);
+      final boxes = heading.getBoxesForSelection(
+        heading.selections.single,
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      expect(boxes, isNotEmpty);
+      expect(boxes.map((box) => (box.top, box.bottom)).toSet(), hasLength(1));
+      final highlight = paints;
+      for (final box in boxes) {
+        highlight.rect(rect: box.toRect(), color: heading.selectionColor);
+      }
+      expect(heading, highlight);
       await tester.ensureVisible(header);
       region.hideToolbar();
       await tester.pumpAndSettle();
@@ -3679,6 +3704,126 @@ void main() {
   }
 
   testWidgets(
+    'workflow card model menus configure primary and child agents independently',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(() => scope.provider.initialized);
+      final service = await scope.provider.saveService(
+        name: 'Workflow models',
+        protocol: AiApiProtocol.openAiResponses,
+        baseUrl: 'https://example.test/v1',
+        models: ['gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra'],
+        apiKey: 'key',
+      );
+      final (workspaces, primary, child) = (await tester.runAsync(() async {
+        final workspaces = AiWorkspaceProvider(scope.provider);
+        addTearDown(workspaces.dispose);
+        final primary = await workspaces.createPrimary(
+          title: 'Main',
+          task: '',
+          model: 'gpt-6.2-sol',
+        );
+        final child = await workspaces.create(
+          title: 'Child',
+          task: 'Wait',
+          parentId: primary.id,
+          startImmediately: false,
+        );
+        return (workspaces, primary, child);
+      }))!;
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: shell),
+            ChangeNotifierProvider.value(value: workspaces),
+          ],
+          child: app(content: const TaskTopologyPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TaskTopologyPage)),
+      );
+      final dialog = find.byType(AppDialog);
+      final selector = find.descendant(
+        of: dialog,
+        matching: find.byKey(const ValueKey('topology-agent-model-select')),
+      );
+      final trigger = find.descendant(
+        of: selector,
+        matching: find.byKey(const ValueKey('ai-model-selector')),
+      );
+
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> configure(
+        AiAgentWorkspace agent,
+        String model, {
+        bool ultrafast = false,
+      }) async {
+        await tester.tap(
+          find.byKey(ValueKey('topology-node-${agent.id}')),
+          buttons: kSecondaryMouseButton,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        await tap(find.text(l10n.aiTopologyModel));
+        expect(dialog, findsOneWidget);
+        expect(
+          tester.widget<ModelSelector>(selector).assistant,
+          same(agent.assistant),
+        );
+        await tap(trigger);
+        await tap(find.byKey(const ValueKey('ai-reasoning-models')));
+        await tap(find.byKey(ValueKey('ai-model-$service-$model')));
+        expect(agent.assistant.selectedModel, model);
+        final slider = tester.getRect(
+          find.byKey(const ValueKey('ai-reasoning-slider')),
+        );
+        await tester.tapAt(Offset(slider.right - 2, slider.center.dy));
+        await tester.pumpAndSettle();
+        final speed = find.byKey(const ValueKey('ai-processing-speed-toggle'));
+        await tap(speed);
+        if (ultrafast) await tap(speed);
+        await tap(trigger);
+        Navigator.of(tester.element(dialog)).pop();
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+      }
+
+      Record configuration(AiAgentWorkspace agent) => (
+        agent.assistant.selectedModel,
+        agent.assistant.reasoningEffort,
+        agent.assistant.processingSpeed,
+      );
+
+      final originalChild = configuration(child);
+      await configure(primary, 'gpt-6.1-sol');
+      const primarySettings = (
+        'gpt-6.1-sol',
+        AiReasoningEffort.ultra,
+        AiProcessingSpeed.fast,
+      );
+      expect(configuration(primary), primarySettings);
+      expect(configuration(child), originalChild);
+
+      await configure(child, 'gpt-6-astra', ultrafast: true);
+      expect(configuration(child), (
+        'gpt-6-astra',
+        AiReasoningEffort.max,
+        AiProcessingSpeed.ultrafast,
+      ));
+      expect(configuration(primary), primarySettings);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'deleted model returns the live workspace selector to Choose model',
     (tester) async {
       await tester.runAsync(() => scope.provider.initialized);
@@ -3803,7 +3948,7 @@ void main() {
     expect(scope.provider.processingSpeeds, AiProcessingSpeed.values);
   });
 
-  testWidgets('speed control is available without a reasoning slider', (
+  testWidgets('long model list keeps its height without a speed button', (
     tester,
   ) async {
     await tester.runAsync(() => scope.provider.initialized);
@@ -3812,7 +3957,7 @@ void main() {
       name: 'Fast service',
       protocol: AiApiProtocol.openAiChatCompletions,
       baseUrl: 'https://example.test/v1',
-      models: [model],
+      models: [model, ...List.generate(24, (i) => 'plain-$i')],
       apiKey: 'key',
     );
     await scope.provider.selectModel(service, model);
@@ -3821,9 +3966,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ai-model-selector')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ai-reasoning-slider')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('ai-processing-speed-toggle')));
-    await tester.pumpAndSettle();
-    expect(scope.provider.processingSpeed, AiProcessingSpeed.fast);
+    expect(scope.provider.processingSpeeds, contains(AiProcessingSpeed.fast));
+    expect(
+      find.byKey(const ValueKey('ai-processing-speed-toggle')),
+      findsNothing,
+    );
+    final title = find.byKey(const ValueKey('ai-model-menu-title'));
+    final search = find.byKey(const ValueKey('ai-model-search'));
+    final list = find.byKey(const ValueKey('ai-model-list-scroll'));
+    expect(tester.getRect(search).top - tester.getRect(title).bottom, 8);
+    expect(tester.getSize(list).height, 280);
+    final menu = find.byKey(const ValueKey('ai-model-menu-surface'));
+    expect(tester.getRect(list).bottom, lessThan(tester.getRect(menu).bottom));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

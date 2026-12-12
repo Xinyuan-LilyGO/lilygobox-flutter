@@ -8,7 +8,7 @@ const _siblingGap = 64.0;
 const _columnWidth = 470.0;
 
 Map<String, Offset> placeNewTaskChildren({
-  required List<AiAgentWorkspace> sessions,
+  required List<AiCanvasNode> sessions,
   required Map<String, Offset> anchors,
   required Size Function(String) sizeOf,
 }) {
@@ -56,7 +56,7 @@ Map<String, Offset> placeNewTaskChildren({
 
 /// 仅计算自动布局位置，页面随后应用手动位置。
 Map<String, Offset> layoutTaskTopology({
-  required List<AiAgentWorkspace> sessions,
+  required List<AiCanvasNode> sessions,
   required Map<String, Size> nodeSizes,
   required List<AiTaskConnection> connections,
 }) {

@@ -134,6 +134,38 @@ abstract final class ConversationCodec {
     );
   }
 
+  // 耗时仅用于展示。缺失时沿用上一事件的时间，首条缺失则从零开始，保留事件原顺序。
+  static Duration? _elapsed(Object? value) =>
+      value is int && value >= 0 ? Duration(microseconds: value) : null;
+
+  static List<AiProcessEvent> _events(List events) {
+    var elapsed = Duration.zero;
+    final result = <AiProcessEvent>[];
+    for (final e in events) {
+      final type = value(AiProcessEventType.values, e['type']);
+      if (type == null) throw const FormatException('Unknown process event');
+      elapsed = _elapsed(e['elapsed']) ?? elapsed;
+      result.add(
+        AiProcessEvent(
+          type: type,
+          elapsed: elapsed,
+          status: value(AiResponseStatus.values, e['status']),
+          toolName: e['toolName'] as String?,
+          operationId: e['operationId'] as String?,
+          toolArguments: e['arguments'] == null
+              ? null
+              : Map<String, Object?>.from(e['arguments'] as Map),
+          model: e['model'] as String?,
+          reasoningEffort: value(AiReasoningEffort.values, e['effort']),
+          text: e['text'] as String? ?? '',
+          action: e['action'] == null ? null : readStep(e['action'] as Map),
+          retry: e['retry'] == null ? null : retry(e['retry'] as Map),
+        ),
+      );
+    }
+    return result;
+  }
+
   static AiMessage read(Map m) {
     if (!m.keys.toSet().containsAll({
           'createdAt',
@@ -162,9 +194,7 @@ abstract final class ConversationCodec {
           ? null
           : Map<String, Object?>.from(m['toolArguments'] as Map),
       toolDecision: m['toolDecision'] as bool?,
-      elapsed: m['elapsed'] == null
-          ? null
-          : Duration(microseconds: m['elapsed'] as int),
+      elapsed: _elapsed(m['elapsed']),
       model: m['model'] as String?,
       reasoningEffort: value(AiReasoningEffort.values, m['effort']),
       protocol: value(AiApiProtocol.values, m['protocol']),
@@ -180,24 +210,7 @@ abstract final class ConversationCodec {
             mimeType: a['mime'] as String,
           ),
       ],
-      processEvents: [
-        for (final e in m['events'] as List)
-          AiProcessEvent(
-            type: value(AiProcessEventType.values, e['type'])!,
-            elapsed: Duration(microseconds: e['elapsed'] as int),
-            status: value(AiResponseStatus.values, e['status']),
-            toolName: e['toolName'] as String?,
-            operationId: e['operationId'] as String?,
-            toolArguments: e['arguments'] == null
-                ? null
-                : Map<String, Object?>.from(e['arguments'] as Map),
-            model: e['model'] as String?,
-            reasoningEffort: value(AiReasoningEffort.values, e['effort']),
-            text: e['text'] as String? ?? '',
-            action: e['action'] == null ? null : readStep(e['action'] as Map),
-            retry: e['retry'] == null ? null : retry(e['retry'] as Map),
-          ),
-      ],
+      processEvents: _events(m['events'] as List),
     );
   }
 }

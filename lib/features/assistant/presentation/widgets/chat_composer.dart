@@ -714,7 +714,6 @@ class _ComposerMetrics extends StatelessWidget {
     builder: (context, _) {
       final l10n = context.l10n;
       final cacheUsage = assistant.latestCacheUsage;
-      final rate = assistant.latestReplySpeed;
       final compacting = assistant.compacting.value;
       return Padding(
         padding: const EdgeInsetsDirectional.only(start: 8, end: 8, top: 5),
@@ -724,44 +723,7 @@ class _ComposerMetrics extends StatelessWidget {
           runSpacing: 2,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            AppTooltip(
-              key: const ValueKey('ai-output-speed-metric'),
-              message: l10n.aiAverageOutputSpeedHint,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Symbols.speed_rounded,
-                      size: 14,
-                      color: theme.textColorTertiary,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      l10n.aiAverageOutputSpeed,
-                      style: TextStyle(
-                        color: theme.textColorTertiary,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      rate == null
-                          ? '—'
-                          : l10n.aiOutputTokensPerSecond(
-                              rate.toStringAsFixed(1),
-                            ),
-                      style: TextStyle(
-                        color: theme.textColorSecondary,
-                        fontSize: 12,
-                        fontFeatures: const [ui.FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _OutputSpeedMetric(theme: theme, assistant: assistant),
             _ComposerMetric(
               key: const ValueKey('ai-cache-usage-metric'),
               theme: theme,
@@ -847,6 +809,63 @@ class _ComposerMetrics extends StatelessWidget {
   );
 }
 
+class _OutputSpeedMetric extends StatelessWidget {
+  const _OutputSpeedMetric({required this.theme, required this.assistant});
+
+  final AppTheme theme;
+  final AiAssistantProvider assistant;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final active = assistant.isSelectedReplyActive;
+    final completedRate = assistant.latestReplySpeed;
+    return AppTooltip(
+      key: const ValueKey('ai-output-speed-metric'),
+      message: l10n.aiAverageOutputSpeedHint,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Symbols.speed_rounded,
+              size: 14,
+              color: theme.textColorTertiary,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                l10n.aiAverageOutputSpeed,
+                style: TextStyle(color: theme.textColorTertiary, fontSize: 12),
+              ),
+            ),
+            const SizedBox(width: 4),
+            ValueListenableBuilder<double?>(
+              valueListenable: assistant.liveReplySpeed,
+              builder: (context, estimate, _) {
+                final rate = active ? estimate : completedRate;
+                return Text(
+                  rate == null
+                      ? '—'
+                      : l10n.aiOutputTokensPerSecond(
+                          '${active ? '~' : ''}${rate.toStringAsFixed(1)}',
+                        ),
+                  style: TextStyle(
+                    color: theme.textColorSecondary,
+                    fontSize: 12,
+                    fontFeatures: const [ui.FontFeature.tabularFigures()],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> _confirmClearChat(
   BuildContext context,
   AppTheme theme,
@@ -868,7 +887,8 @@ Future<void> _confirmClearChat(
   if (confirmed && !assistant.busy) {
     assistant.clearConversation();
     if (workspaces != null) {
-      unawaited(workspaces.flush());
+      // 保存失败由工作区自动重试，避免未等待的异步错误冒泡。
+      unawaited(workspaces.flush().catchError((Object _) {}));
     }
   }
 }
@@ -1041,11 +1061,13 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                     ),
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      color: theme.textColorTertiary,
-                      fontSize: 12,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      style: TextStyle(
+                        color: theme.textColorTertiary,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                   if (!busy) ...[

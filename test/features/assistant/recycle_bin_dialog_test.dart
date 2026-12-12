@@ -117,7 +117,13 @@ void main() {
           ChangeNotifierProvider.value(
             value: workspace,
             child: MaterialApp(
-              theme: ThemeData(platform: TargetPlatform.windows),
+              theme: ThemeData(
+                platform: TargetPlatform.windows,
+                scrollbarTheme: const ScrollbarThemeData(
+                  crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                  mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                ),
+              ),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: TextScaler.linear(compact ? 1.5 : 1)),
@@ -147,13 +153,17 @@ void main() {
               .surfaceColor,
           theme.themeData.materialColors.surfaceContainerHigh,
         );
-        final list = find.byKey(
-          ValueKey(
-            compact
-                ? 'recycle-agent-compact-scroll'
-                : 'recycle-agent-list-scroll',
-          ),
+        final list = find.byKey(const ValueKey('recycle-agent-list-scroll'));
+        final settings = find.byKey(
+          const ValueKey('recycle-agent-settings-scroll'),
         );
+        ScrollPosition positionOf(Finder surface) => tester
+            .state<ScrollableState>(
+              find
+                  .descendant(of: surface, matching: find.byType(Scrollable))
+                  .first,
+            )
+            .position;
         final search = find.byType(SettingSearchField);
         final close = find.text('Close');
         final dialogSurface = find
@@ -168,15 +178,53 @@ void main() {
         final listSize = tester.getSize(list);
         if (!compact) expect(listSize.height, closeTo(270, .01));
         expect(dialogSize.height, lessThan(compact ? 620 : 800));
-        if (!compact) expect(tester.widget<ScrollView>(list).primary, isFalse);
+        expect(tester.widget<ScrollView>(list).primary, isFalse);
+        expect(listSize.height, greaterThan(100));
         expect(
-          find.descendant(
-            of: find.byType(AppDialog),
-            matching: find.byType(Scrollbar),
-          ),
-          findsOneWidget,
+          tester.getRect(settings).bottom,
+          lessThanOrEqualTo(searchRect.top),
         );
-
+        expect(searchRect.bottom, lessThan(tester.getRect(list).top));
+        expect(tester.getRect(list).bottom, lessThan(closeRect.top));
+        for (final surface in [settings, list]) {
+          expect(
+            find.descendant(of: surface, matching: find.byType(Scrollbar)),
+            findsOneWidget,
+          );
+        }
+        if (!compact) {
+          expect(positionOf(settings).maxScrollExtent, 0);
+          // System insets can constrain the dialog on an otherwise tall screen.
+          tester.view.viewInsets = const FakeViewPadding(bottom: 540);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(close.hitTestable(), findsOneWidget);
+          expect(positionOf(settings).maxScrollExtent, greaterThan(0));
+          expect(positionOf(list).maxScrollExtent, greaterThan(0));
+          expect(
+            tester.getRect(settings).bottom,
+            lessThanOrEqualTo(tester.getRect(list).top),
+          );
+          final shortSearch = tester.getRect(search);
+          final shortClose = tester.getRect(close);
+          await tester.drag(list, const Offset(0, -90));
+          await tester.pumpAndSettle();
+          expect(positionOf(list).pixels, greaterThan(0));
+          expect(positionOf(settings).pixels, 0);
+          expect(tester.getRect(search), shortSearch);
+          expect(tester.getRect(close), shortClose);
+          positionOf(list).jumpTo(0);
+          tester.view.resetViewInsets();
+          await tester.pumpAndSettle();
+        } else {
+          final initialList = tester.getRect(list);
+          await tester.ensureVisible(find.byType(SettingSelect<int>));
+          await tester.pumpAndSettle();
+          expect(find.byType(SettingSelect<int>).hitTestable(), findsOneWidget);
+          expect(tester.getRect(list), initialList);
+          expect(positionOf(list).pixels, 0);
+        }
+        final settingsOffset = positionOf(settings).pixels;
         final last = workspace.recycledAgents.last;
         final lastCard = find.byKey(ValueKey('recycle-agent-card-${last.id}'));
         final confirmation = find.byKey(
@@ -188,17 +236,38 @@ void main() {
         final scrollable = find
             .descendant(of: list, matching: find.byType(Scrollable))
             .first;
-        await tester.scrollUntilVisible(lastCard, 220, scrollable: scrollable);
+        final lastTitle = find.text(last.title);
+        await tester.scrollUntilVisible(lastTitle, 220, scrollable: scrollable);
         await tester.pumpAndSettle();
-        expect(lastCard.hitTestable(), findsOneWidget);
+        expect(lastTitle.hitTestable(), findsOneWidget);
+        final restore = find.descendant(
+          of: lastCard,
+          matching: find.widgetWithText(AppActionButton, 'Restore'),
+        );
+        await tester.ensureVisible(restore);
+        await tester.pumpAndSettle();
+        expect(restore.hitTestable(), findsOneWidget);
+        expect(tester.widget<AppActionButton>(restore).onPressed, isNotNull);
+        final barPaint = find.descendant(
+          of: list,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint &&
+                widget.foregroundPainter is ScrollbarPainter,
+          ),
+        );
+        final painter =
+            tester.widget<CustomPaint>(barPaint).foregroundPainter!
+                as ScrollbarPainter;
+        expect(painter.thickness, 8);
+        expect(painter.crossAxisMargin, 6);
+        expect(painter.mainAxisMargin, 6);
+        expect(
+          tester.getRect(lastCard).right,
+          lessThan(tester.getRect(barPaint).right - 6 - painter.thickness),
+        );
         final restoreSurface = tester.widget<MenuItemSurface>(
-          find.descendant(
-            of: lastCard,
-            matching: find.ancestor(
-              of: find.text('Restore'),
-              matching: find.byType(MenuItemSurface),
-            ),
-          ).first,
+          find.descendant(of: restore, matching: find.byType(MenuItemSurface)),
         );
         final cardLuminance = theme.themeData.secondary.computeLuminance();
         final dialogButtonLuminance = AppDialogStyle.neutralButtonColor(
@@ -212,7 +281,8 @@ void main() {
         );
         expect(tester.getSize(list), listSize);
         expect(tester.getSize(dialogSurface), dialogSize);
-        if (!compact) expect(tester.getRect(search), searchRect);
+        expect(tester.getRect(search), searchRect);
+        expect(positionOf(settings).pixels, settingsOffset);
         expect(tester.getRect(close), closeRect);
         expect(tester.takeException(), isNull);
         final ordered = workspace.recycledAgents.toList();
@@ -273,14 +343,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(region.selection.selected, isEmpty);
         expect(cardBorder(), Border.all(color: Colors.transparent, width: 1));
-        await tester.ensureVisible(firstCard);
+        final firstTitle = find.text(ordered.first.title);
+        await tester.ensureVisible(firstTitle);
         await tester.pumpAndSettle();
         final firstCardRect = tester.getRect(firstCard);
         final listRect = tester.getRect(list);
         expect(firstCardRect.left, closeTo(searchRect.left, .01));
         expect(firstCardRect.right, closeTo(searchRect.right, .01));
         expect(listRect.right - firstCardRect.right, closeTo(24, .01));
-        await tester.tap(firstCard, buttons: kSecondaryMouseButton);
+        await tester.tap(firstTitle, buttons: kSecondaryMouseButton);
         await tester.pumpAndSettle();
         expect(region.selection.selected, isEmpty);
         await tester.tap(find.text('Select all'));
@@ -289,7 +360,7 @@ void main() {
           region.selection.selected,
           ordered.map((entry) => entry.id).toSet(),
         );
-        await tester.tap(firstCard, buttons: kSecondaryMouseButton);
+        await tester.tap(firstTitle, buttons: kSecondaryMouseButton);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Deselect'));
         await tester.pumpAndSettle();
@@ -486,12 +557,10 @@ void main() {
         await tester.tap(find.text('Open bin'));
         await tester.pumpAndSettle();
         final entry = workspace.recycledAgents.first;
-        final entryCard = find.byKey(
-          ValueKey('recycle-agent-card-${entry.id}'),
-        );
-        await tester.scrollUntilVisible(entryCard, 120, scrollable: scrollable);
+        final entryTitle = find.text(entry.title);
+        await tester.scrollUntilVisible(entryTitle, 120, scrollable: scrollable);
         await tester.pumpAndSettle();
-        await tester.tap(entryCard, buttons: kSecondaryMouseButton);
+        await tester.tap(entryTitle, buttons: kSecondaryMouseButton);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(ValueKey('recycle-restore-${entry.id}')));
         await tester.pumpAndSettle();

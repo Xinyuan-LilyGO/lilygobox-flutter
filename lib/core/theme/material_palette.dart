@@ -156,7 +156,8 @@ class MaterialPalette {
           ? const Color(0xFF7963C6)
           : const Color(0xFF7E6DCA),
       surfaceTint: Colors.transparent,
-      error: isDark ? const Color(0xFFD6555A) : const Color(0xFFDC4242),
+      // 明暗主题的错误提示与危险操作共用同一实色。
+      error: const Color(0xFFDC4242),
       onError: Colors.white,
     );
   }

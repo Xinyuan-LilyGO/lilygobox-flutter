@@ -49,8 +49,9 @@ void main() {
           followupStarted.complete();
           await releaseFollowup.future;
         }
-        if (number == 2 && failFollowup)
+        if (number == 2 && failFollowup) {
           return http.Response('Invalid key', 401);
+        }
         final useTool = number <= toolRounds;
         final text = useTool
             ? preambles[number - 1]
@@ -83,6 +84,35 @@ void main() {
             200,
           );
         }
+        if (protocol == AiApiProtocol.googleGemini) {
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'role': 'model',
+                    'parts': [
+                      if (number == 1)
+                        {'thought': true, 'text': 'Check the clock.'},
+                      if (text.isNotEmpty) {'text': text},
+                      if (useTool)
+                        {
+                          'functionCall': {
+                            'id': 'call-$number',
+                            'name': name,
+                            'args': jsonDecode(arguments),
+                          },
+                          'thoughtSignature': 'signature-$number',
+                        },
+                    ],
+                  },
+                  'finishReason': 'STOP',
+                },
+              ],
+            }),
+            200,
+          );
+        }
         if (number == 1 && streamFirst) {
           final deltas = [
             {'reasoning_content': 'Check the clock.'},
@@ -101,7 +131,10 @@ void main() {
           return http.Response(
             '${deltas.map((delta) => 'data: ${jsonEncode({
               'choices': [
-                {'delta': delta},
+                {
+                  'delta': delta,
+                  if (delta.containsKey('tool_calls')) 'finish_reason': 'tool_calls',
+                },
               ],
             })}\n\n').join()}data: [DONE]\n\n',
             200,
@@ -112,6 +145,7 @@ void main() {
           jsonEncode({
             'choices': [
               {
+                'finish_reason': useTool ? 'tool_calls' : 'stop',
                 'message': {
                   'content': text,
                   if (number == 1) 'reasoning_content': 'Check the clock.',
@@ -179,10 +213,10 @@ void main() {
         protocol = api;
         await initialize();
         final send = scope.provider.sendMessage('Check the time');
-        await firstStarted.future;
+        await firstStarted.future.timeout(const Duration(seconds: 5));
         await Future<void>.delayed(const Duration(milliseconds: 30));
         releaseFirst.complete();
-        await followupStarted.future;
+        await followupStarted.future.timeout(const Duration(seconds: 5));
         final segments = replies();
         expect(segments, hasLength(2));
         final frozen = segments.first;
@@ -215,12 +249,33 @@ void main() {
           lessThan(frozen.elapsed!),
         );
         expect(scope.provider.busy, isFalse);
-        final history =
-            requests.last[api == AiApiProtocol.openAiChatCompletions
-                    ? 'messages'
-                    : 'input']
-                as List;
+        final historyKey = switch (api) {
+          AiApiProtocol.openAiChatCompletions => 'messages',
+          AiApiProtocol.openAiResponses => 'input',
+          AiApiProtocol.googleGemini => 'contents',
+        };
+        final history = requests.last[historyKey] as List;
         expect(jsonEncode(history), contains(preambles.first));
+        if (api == AiApiProtocol.googleGemini) {
+          final model = history.singleWhere((item) => item['role'] == 'model');
+          expect(model['parts'], [
+            {'thought': true, 'text': 'Check the clock.'},
+            {'text': preambles.first},
+            {
+              'functionCall': {
+                'id': 'call-1',
+                'name': 'get_current_time',
+                'args': {},
+              },
+              'thoughtSignature': 'signature-1',
+            },
+          ]);
+          expect(history.last['role'], 'user');
+          final result = history.last['parts'].single['functionResponse'];
+          expect(result['id'], 'call-1');
+          expect(result['name'], 'get_current_time');
+          expect(result['response'], isNotEmpty);
+        }
       },
     );
   }
@@ -230,7 +285,7 @@ void main() {
     await initialize();
     releaseFirst.complete();
     final send = scope.provider.sendMessage('Time');
-    await followupStarted.future;
+    await followupStarted.future.timeout(const Duration(seconds: 5));
     releaseFollowup.complete();
     await send;
     expect(replies().map((reply) => reply.content), [
@@ -283,7 +338,7 @@ void main() {
     await initialize();
     releaseFirst.complete();
     final send = scope.provider.sendMessage('Time');
-    await followupStarted.future;
+    await followupStarted.future.timeout(const Duration(seconds: 5));
     final frozen = replies().first;
     releaseFollowup.complete();
     await send;
@@ -298,7 +353,7 @@ void main() {
     await initialize();
     releaseFirst.complete();
     final send = scope.provider.sendMessage('Time');
-    await followupStarted.future;
+    await followupStarted.future.timeout(const Duration(seconds: 5));
     final frozen = replies().first;
     scope.provider.stopGeneration();
     releaseFollowup.complete();

@@ -450,16 +450,13 @@ void main() {
           );
           expect(cards.evaluate().length, lessThan(30));
           expect(builtIds.length, lessThan(30));
-          final list = find.byKey(
-            ValueKey(
-              compact
-                  ? 'recycle-agent-compact-scroll'
-                  : 'recycle-agent-list-scroll',
-            ),
+          final list = find.byKey(const ValueKey('recycle-agent-list-scroll'));
+          await tester.ensureVisible(list);
+          await tester.pumpAndSettle();
+          final scrollable = find.descendant(
+            of: list,
+            matching: find.byType(Scrollable),
           );
-          final scrollable = find
-              .descendant(of: list, matching: find.byType(Scrollable))
-              .first;
           final position = tester.state<ScrollableState>(scrollable).position;
           if (count == 10000) {
             await checkJumps(tester, position, builtIds);
@@ -468,28 +465,36 @@ void main() {
           final last = find.byKey(
             ValueKey('recycle-agent-card-${snapshot.last.id}'),
           );
+          final lastTitle = find.text(snapshot.last.title);
           for (var attempt = 0; attempt < 4; attempt++) {
             position.jumpTo(position.maxScrollExtent);
             await tester.pumpAndSettle();
-            if (last.hitTestable().evaluate().isNotEmpty) break;
+            if (last.evaluate().isNotEmpty) break;
           }
-          expect(last.hitTestable(), findsOneWidget);
-          final previous = {
-            for (final element in cards.evaluate())
-              element.widget.key!: element.widget,
-          };
-          await tester.tap(last);
+          await tester.ensureVisible(lastTitle);
+          await tester.pumpAndSettle();
+          expect(lastTitle.hitTestable(), findsOneWidget);
+
+          // A scaled card can fill the viewport. Show the boundary between
+          // the last two cards before checking that the neighbor is reused.
+          final viewport = tester.getRect(list);
+          final shift = viewport.center.dy - tester.getTopLeft(last).dy;
+          if (shift > 0) {
+            position.jumpTo(position.pixels - shift);
+            await tester.pumpAndSettle();
+          }
+          final neighbor = find.byKey(
+            ValueKey('recycle-agent-card-${snapshot[count - 2].id}'),
+          );
+          expect(viewport.overlaps(tester.getRect(neighbor)), isTrue);
+          final previous = tester.widget(neighbor);
+          await tester.tapAt(tester.getTopLeft(last) + const Offset(16, 16));
           await tester.pumpAndSettle();
           final region = tester.widget<DesktopCardSelectionRegion>(
             find.byType(DesktopCardSelectionRegion),
           );
           expect(region.selection.selected, {snapshot.last.id});
-          final unchanged = cards.evaluate().where(
-            (element) =>
-                element.widget.key != tester.widget(last).key &&
-                identical(previous[element.widget.key], element.widget),
-          );
-          expect(unchanged, isNotEmpty);
+          expect(tester.widget(neighbor), same(previous));
           expect(identical(snapshot, workspace.recycledAgents), isTrue);
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await tester.sendKeyEvent(LogicalKeyboardKey.keyA);

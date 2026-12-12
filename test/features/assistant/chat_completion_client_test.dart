@@ -158,7 +158,8 @@ void main() {
           } else {
             final field = protocol == AiApiProtocol.openAiResponses
                 ? 'max_output_tokens'
-                : 'max_tokens';
+                : 'max_completion_tokens';
+            expect(body.containsKey('max_tokens'), isFalse);
             expect(body.containsKey(field), outputLimit != null);
             if (outputLimit != null) expect(body[field], outputLimit);
           }
@@ -436,7 +437,10 @@ void main() {
             expect(body!.containsKey('reasoning'), isFalse);
             expect(body!.containsKey('reasoning_effort'), isFalse);
           } else if (protocol == AiApiProtocol.openAiResponses) {
-            expect(body!['reasoning'], {'effort': encodedEffort});
+            expect(body!['reasoning'], {
+              'effort': encodedEffort,
+              'summary': 'auto',
+            });
             expect(body!.containsKey('reasoning_effort'), isFalse);
           } else {
             expect(body!['reasoning_effort'], encodedEffort);

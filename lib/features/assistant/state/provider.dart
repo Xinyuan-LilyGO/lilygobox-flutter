@@ -630,8 +630,9 @@ class AiAssistantProvider extends ChangeNotifier {
   int get compactionModelContextWindowTokens =>
       _compactionModelContextWindowTokens;
   set compactionModelContextWindowTokens(int value) {
-    if (value <= 0)
+    if (value <= 0) {
       throw RangeError.value(value, 'compactionModelContextWindowTokens');
+    }
     if (_compactionModelContextWindowTokens == value) return;
     _compactionModelContextWindowTokens = value;
     _notify();
@@ -799,6 +800,29 @@ class AiAssistantProvider extends ChangeNotifier {
       >{};
   int _streamedOutputTokens = 0;
   Duration _streamedOutputDuration = Duration.zero;
+
+  final _liveReplySpeed = ValueNotifier<double?>(null);
+  ValueListenable<double?> get liveReplySpeed => _liveReplySpeed;
+
+  bool get isSelectedReplyActive {
+    final service = selectedService;
+    final configuration = _activeConfiguration;
+    return _busy &&
+        configuration != null &&
+        service != null &&
+        service.id == _activeServiceId &&
+        service.baseUrl == configuration.baseUrl &&
+        service.protocol == configuration.protocol &&
+        selectedModel == configuration.model;
+  }
+
+  Timer? _liveReplySpeedTimer;
+
+  void _clearLiveReplySpeed() {
+    _liveReplySpeedTimer?.cancel();
+    _liveReplySpeedTimer = null;
+    if (!_disposed) _liveReplySpeed.value = null;
+  }
 
   double? get latestReplySpeed {
     final service = selectedService;
@@ -1691,8 +1715,9 @@ class AiAssistantProvider extends ChangeNotifier {
                 update(status: AiResponseStatus.connecting, force: true);
               },
               onStatus: (status) {
-                if (status != AiResponseStatus.connecting)
+                if (status != AiResponseStatus.connecting) {
                   update(status: status);
+                }
               },
               onHeaderWait: (duration, attempt) {
                 if (duration == null && attempt == 0) return;
@@ -1871,6 +1896,19 @@ class AiAssistantProvider extends ChangeNotifier {
     _notify();
   }
 
+  static bool _filteredFinishReason(String? reason) =>
+      const {
+        'content_filter',
+        'SAFETY',
+        'BLOCKLIST',
+        'PROHIBITED_CONTENT',
+        'SPII',
+        'RECITATION',
+        'IMAGE_SAFETY',
+        'IMAGE_PROHIBITED_CONTENT',
+        'IMAGE_RECITATION',
+      }.contains(reason);
+
   bool _isContextLimitError(Object error) {
     if (error is! AiRequestException) return false;
     final text = '${error.code ?? ''} ${error.message}'.toLowerCase();
@@ -1998,7 +2036,7 @@ class AiAssistantProvider extends ChangeNotifier {
             {'role': 'system', 'content': budget.instruction},
             {'role': 'user', 'content': payload},
           ];
-          final AiCompletion completion;
+          AiCompletion completion;
           try {
             completion = await _client.complete(
               configuration: requestConfiguration,
@@ -2011,8 +2049,30 @@ class AiAssistantProvider extends ChangeNotifier {
               onRetry: onRetry,
               onHeaderWait: onHeaderWait,
             );
+          } on AiIncompleteResponseException catch (error) {
+            // Some protocols throw; others return the same reason in a completion.
+            // Only a truncated DeepSeek summary is eligible for a larger budget.
+            if (error.finishReason != 'length' &&
+                error.finishReason != 'max_output_tokens' &&
+                error.finishReason != 'MAX_TOKENS' &&
+                !_filteredFinishReason(error.finishReason)) {
+              rethrow;
+            }
+            completion = AiCompletion(
+              text: '',
+              toolCalls: const [],
+              finishReason: error.finishReason,
+              usage: error.usage,
+            );
           } catch (error) {
             if (cancelled()) return AiContextCompactionOutcome.cancelled;
+            if (error is AiRequestException && _filteredFinishReason(error.code)) {
+              throw AiCompactionException(
+                AiCompactionIssue.filtered,
+                outputLimit: outputLimit,
+                finishReason: error.code,
+              );
+            }
             if (!_isContextLimitError(error) || contextRetries >= 3) rethrow;
             contextRetries++;
             inputLimit = selection.estimatedInputTokens * 3 ~/ 4;
@@ -2029,8 +2089,11 @@ class AiAssistantProvider extends ChangeNotifier {
           if (cancelled()) return AiContextCompactionOutcome.cancelled;
           final text = completion.text.trim();
           final issue = switch (completion.finishReason) {
-            'length' || 'max_output_tokens' => AiCompactionIssue.outputLimit,
-            'content_filter' => AiCompactionIssue.filtered,
+            'length' ||
+            'max_output_tokens' ||
+            'MAX_TOKENS' => AiCompactionIssue.outputLimit,
+            final reason when _filteredFinishReason(reason) =>
+              AiCompactionIssue.filtered,
             'tool_calls' ||
             'function_call' => AiCompactionIssue.unexpectedToolCall,
             _ when completion.toolCalls.isNotEmpty =>
@@ -2735,8 +2798,9 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   bool get creationModelsAvailable {
-    if (!isModelSelectionAvailable(selectedService?.id, selectedModel))
+    if (!isModelSelectionAvailable(selectedService?.id, selectedModel)) {
       return false;
+    }
     bool valid(bool follows, AiModelSelection? selection) =>
         follows ||
         (selection != null &&
@@ -3204,6 +3268,7 @@ class AiAssistantProvider extends ChangeNotifier {
     _activeMessageId = _newId();
     _elapsedTimer?.cancel();
     _abortRequest = Completer<void>();
+    _lastModelUsage = null;
     _busy = true;
     if (queued != null) {
       _recordQueuedInput(queued);
@@ -3258,6 +3323,7 @@ class AiAssistantProvider extends ChangeNotifier {
     }
     if (!_busy || _stopRequested) return;
     _stopRequested = true;
+    _clearLiveReplySpeed();
     _cancelPendingManualCompaction();
     _activeOutput?.stop();
     _notify();
@@ -3317,6 +3383,7 @@ class AiAssistantProvider extends ChangeNotifier {
     _error = null;
     _stopRequested = false;
     _abortRequest = Completer<void>();
+    _lastModelUsage = null;
     _busy = true;
     _turnStopwatch.start();
     if (stoppedCompaction == null) {
@@ -3396,6 +3463,8 @@ class AiAssistantProvider extends ChangeNotifier {
     _activeOutput?.stop();
     _turnStopwatch.stop();
     _disposed = true;
+    _clearLiveReplySpeed();
+    _liveReplySpeed.dispose();
     _compacting.dispose();
     unawaited(_tools.dispose().catchError((Object _, StackTrace _) {}));
     unawaited(_client.close().catchError((Object _, StackTrace _) {}));
@@ -3672,6 +3741,7 @@ class AiAssistantProvider extends ChangeNotifier {
     Timer? streamedContentTimer;
     var streamedContentRenderPending = false;
     var modelOutputStarted = false;
+    int? modelEventStart;
     var streamCompactionRequested = false;
     var liveCompactionThreshold = contextCompactionThresholdTokens;
     Timer? autoCompactionTimer;
@@ -3723,7 +3793,8 @@ class AiAssistantProvider extends ChangeNotifier {
         estimatedContextTokens >= liveCompactionThreshold;
 
     void requestStreamCompaction() {
-      if (streamedContent.isEmpty ||
+      if ((streamedContent.isEmpty &&
+              (_pendingManualCompaction == null || streamedReasoning.isEmpty)) ||
           streamCompactionRequested ||
           autoCompactionTimer != null ||
           _compaction != null ||
@@ -3751,21 +3822,28 @@ class AiAssistantProvider extends ChangeNotifier {
         }
         if (_pendingManualCompaction case final manual?
             when estimatedContextTokens < liveCompactionThreshold) {
-          final plan = planContextCompaction(
-            [
-              ..._history,
-              {
-                'role': 'assistant',
-                'content': streamedContent.toString(),
-                if (streamedReasoning.isNotEmpty)
-                  'reasoning_content': streamedReasoning.toString(),
-              },
-            ],
-            contextBudgetTokens,
-            threshold: contextCompactionThresholdTokens,
-            underPressure: true,
-            previousSummary: _contextSummary,
-          );
+          ContextCompactionPlan? plan;
+          try {
+            plan = planContextCompaction(
+              [
+                ..._history,
+                {
+                  'role': 'assistant',
+                  'content': streamedContent.toString(),
+                  if (streamedReasoning.isNotEmpty)
+                    'reasoning_content': streamedReasoning.toString(),
+                },
+              ],
+              compactionModelRequestBudget,
+              threshold: contextCompactionThresholdTokens,
+              underPressure: true,
+              previousSummary: _contextSummary,
+            );
+          } catch (error, stack) {
+            _pendingManualCompaction = null;
+            manual.completeError(error, stack);
+            return;
+          }
           if (plan == null) {
             _pendingManualCompaction = null;
             manual.complete(AiContextCompactionOutcome.insufficientHistory);
@@ -3808,6 +3886,76 @@ class AiAssistantProvider extends ChangeNotifier {
       _streamedContextContentUnits += contextTextUnits(delta);
       scheduleStreamedContentRender();
       requestStreamCompaction();
+    }
+
+    // Sample received text, not the paced UI rendering or hidden reasoning.
+    final sampleClock = Stopwatch();
+    var sampleChunks = 0;
+    var sampleUnits = 0;
+    var sampleMicros = 0;
+
+    void receiveText(String text) {
+      output.add(text);
+      if (text.isEmpty ||
+          _pendingSteerOrStop ||
+          _disposed ||
+          modelAbort.isCompleted) {
+        return;
+      }
+      if (sampleChunks++ == 0) {
+        sampleClock.start();
+        return;
+      }
+      sampleUnits += contextTextUnits(text);
+      sampleMicros = sampleClock.elapsedMicroseconds;
+      if (sampleChunks < 3 ||
+          sampleMicros < Duration.microsecondsPerSecond ||
+          _liveReplySpeedTimer != null) {
+        return;
+      }
+      // One shot: no ticks during stalls, tools or idle time. Notify only
+      // the speed readout, never the assistant's general listeners.
+      _liveReplySpeedTimer = Timer(const Duration(milliseconds: 500), () {
+        _liveReplySpeedTimer = null;
+        if (_pendingSteerOrStop || _disposed || modelAbort.isCompleted) return;
+        _liveReplySpeed.value =
+            sampleUnits * Duration.microsecondsPerSecond / (4 * sampleMicros);
+      });
+    }
+
+    AiTokenUsage? requestCacheUsage;
+    void publishCacheUsage(AiTokenUsage? usage, {bool completed = false}) {
+      if (modelAbort.isCompleted || _pendingSteerOrStop || _disposed) return;
+      final service = _activeServiceId;
+      final configuration = _activeConfiguration;
+      if (service == null || configuration == null) return;
+      if (!completed) {
+        requestCacheUsage = usage;
+      } else if (requestCacheUsage case final earlier?) {
+        usage = AiTokenUsage(
+          inputTokens: usage?.inputTokens ?? earlier.inputTokens,
+          cachedTokens: usage?.cachedTokens ?? earlier.cachedTokens,
+          outputTokens: usage?.outputTokens ?? earlier.outputTokens,
+        );
+      }
+      final previous = _lastModelUsage;
+      _lastModelUsage = usage == null
+          ? null
+          : (
+              service: service,
+              baseUrl: configuration.baseUrl,
+              model: configuration.model,
+              usage: usage,
+            );
+      final before = previous?.usage;
+      if (previous?.service != _lastModelUsage?.service ||
+          previous?.baseUrl != _lastModelUsage?.baseUrl ||
+          previous?.model != _lastModelUsage?.model ||
+          before?.inputTokens != usage?.inputTokens ||
+          before?.cachedTokens != usage?.cachedTokens ||
+          before?.outputTokens != usage?.outputTokens) {
+        _notify();
+      }
     }
 
     output = _AssistantTextOutput(showNextDelta);
@@ -3859,6 +4007,7 @@ class AiAssistantProvider extends ChangeNotifier {
       }
       _abortModelStep = modelAbort;
       _requestStreamCompaction = requestStreamCompaction;
+      modelEventStart = _activeProcessEvents.length;
       final request = _client.complete(
         configuration: _activeConfiguration!,
         apiKey: _activeApiKey!,
@@ -3906,9 +4055,15 @@ class AiAssistantProvider extends ChangeNotifier {
           if (storage != null) ..._memoryTools,
         ],
         abortTrigger: Future.any<void>([modelAbort.future, ?turnAbort?.future]),
-        onTextDelta: output.add,
+        onTextDelta: receiveText,
+        onCacheUsage: publishCacheUsage,
         onReasoningDelta: (text) {
-          if (text.isEmpty || modelAbort.isCompleted) return;
+          if (text.isEmpty ||
+              modelAbort.isCompleted ||
+              _pendingSteerOrStop ||
+              _disposed) {
+            return;
+          }
           modelOutputStarted = true;
           streamedReasoning.write(text);
           _streamedContextReasoningUnits += contextTextUnits(text);
@@ -3955,6 +4110,18 @@ class AiAssistantProvider extends ChangeNotifier {
           if (_disposed || _stopRequested || modelAbort.isCompleted) {
             return;
           }
+          _clearLiveReplySpeed();
+          requestCacheUsage = null;
+          sampleClock
+            ..stop()
+            ..reset();
+          sampleChunks = 0;
+          sampleUnits = 0;
+          sampleMicros = 0;
+          // Keep the prior attempt in the timeline, not in the new request history.
+          streamedReasoning.clear();
+          _streamedContextReasoningUnits = 0;
+          modelOutputStarted = streamedContent.isNotEmpty;
           _activeRetries.add(retry);
           _flushActiveReasoning();
           _discardActiveReasoning();
@@ -3970,6 +4137,24 @@ class AiAssistantProvider extends ChangeNotifier {
         },
       );
       final completion = await request;
+      _clearLiveReplySpeed();
+      // A syntactically complete tool call can still belong to a failed or
+      // truncated response. Never commit or execute it as a successful step.
+      final reason = completion.finishReason;
+      if (reason != null &&
+          reason != 'stop' &&
+          reason != 'tool_calls' &&
+          reason != 'function_call') {
+        throw AiIncompleteResponseException(
+          finishReason: reason,
+          usage: completion.usage,
+        );
+      }
+      modelEventStart = null;
+      publishCacheUsage(completion.usage, completed: true);
+      if (modelAbort.isCompleted || _pendingSteerOrStop || _disposed) {
+        output.stop();
+      }
       await output.finish();
       renderStreamedContent();
       autoCompactionTimer?.cancel();
@@ -3985,6 +4170,11 @@ class AiAssistantProvider extends ChangeNotifier {
             ? _AssistantStepResult.interrupted
             : _AssistantStepResult.completed;
       }
+      // A finished reasoning item is not itself an answer. Keep the process
+      // details visible, but don't silently mark an empty chat turn successful.
+      if (completion.text.trim().isEmpty && completion.toolCalls.isEmpty) {
+        throw const AiConfigurationException(AiProblem.invalidResponse);
+      }
       final usage = completion.usage;
       _contextRecoveryAttempted = false;
       final outputTokens = usage?.outputTokens;
@@ -3995,15 +4185,6 @@ class AiAssistantProvider extends ChangeNotifier {
         _streamedOutputTokens += outputTokens;
         _streamedOutputDuration += completion.streamedOutputDuration;
       }
-      final activeService = _activeServiceId;
-      _lastModelUsage = activeService != null && usage != null
-          ? (
-              service: activeService,
-              baseUrl: _activeConfiguration!.baseUrl,
-              model: _activeConfiguration!.model,
-              usage: usage,
-            )
-          : null;
       // 正文与工具调用可以在同一个响应中返回，二者都必须完整保留。
       if (completion.text.isNotEmpty && streamingMessageId != null) {
         final index = _messages.indexWhere(
@@ -4431,7 +4612,24 @@ class AiAssistantProvider extends ChangeNotifier {
         return _AssistantStepResult.followUp;
       }
     } catch (error) {
+      _clearLiveReplySpeed();
       autoCompactionTimer?.cancel();
+      // The final filter decision can arrive after several frames of output.
+      // Roll back only this model step; keep an earlier continuation prefix.
+      if (error is AiRequestException &&
+          _filteredFinishReason(error.code) &&
+          modelEventStart != null) {
+        output.stop();
+        streamedContent.clear();
+        streamedReasoning.clear();
+        _discardActiveReasoning();
+        for (var i = _activeProcessEvents.length - 1; i >= modelEventStart; i--) {
+          if (_activeProcessEvents[i].type == AiProcessEventType.reasoning) {
+            _activeProcessEvents.removeAt(i);
+          }
+        }
+        renderStreamedContent();
+      }
       if (!_pendingSteerOrStop && !modelAbort.isCompleted && !_disposed) {
         await output.finish();
       }
@@ -4480,6 +4678,7 @@ class AiAssistantProvider extends ChangeNotifier {
         }
       }
     } finally {
+      _clearLiveReplySpeed();
       autoCompactionTimer?.cancel();
       autoCompactionTimer = null;
       streamedContentTimer?.cancel();
@@ -4488,9 +4687,12 @@ class AiAssistantProvider extends ChangeNotifier {
       if (identical(_abortModelStep, modelAbort)) _abortModelStep = null;
       _requestStreamCompaction = null;
       output.stop();
-      await output.finish();
-      _clearStreamedContext();
-      if (identical(_activeOutput, output)) _activeOutput = null;
+      try {
+        await output.finish();
+      } finally {
+        _clearStreamedContext();
+        if (identical(_activeOutput, output)) _activeOutput = null;
+      }
     }
     return modelAbort.isCompleted
         ? _AssistantStepResult.interrupted
@@ -4935,6 +5137,8 @@ class _AutomaticApprovalFailure implements Exception {
          AiResponseStatus.permissionReviewFailed,
          'incomplete_review_response',
          finishReason: switch (finishReason) {
+           'SAFETY' => 'content_filter',
+           'MAX_TOKENS' => 'length',
            'length' ||
            'max_output_tokens' ||
            'content_filter' ||

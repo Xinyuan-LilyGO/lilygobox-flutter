@@ -1384,10 +1384,11 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
               ),
             ),
             child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
+              // The dialog can also scroll on short windows. Give its outer
+              // scrollbar a separate lane from the memory-list scrollbar.
+              padding: const EdgeInsetsDirectional.only(end: 20),
               child: ScrollbarTheme(
                 data: ScrollbarTheme.of(context).copyWith(
-                  thickness: const WidgetStatePropertyAll(6),
                   crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
                   mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
                 ),
@@ -1395,7 +1396,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                   key: const ValueKey('storage-memory-list-scroll'),
                   primary: false,
                   shrinkWrap: true,
-                  padding: const EdgeInsetsDirectional.only(start: 24, end: 16),
+                  padding: const EdgeInsetsDirectional.only(start: 24, end: 20),
                   itemCount:
                       controller.replacingMemories ||
                           controller.memories.isEmpty

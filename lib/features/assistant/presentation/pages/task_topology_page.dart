@@ -55,25 +55,17 @@ import '../widgets/roleplay_card_controls.dart';
 import '../widgets/storage_content.dart';
 import '../widgets/task_canvas_background.dart';
 import '../widgets/task_navigation_scope.dart';
+import '../widgets/task_topology_card.dart';
 import '../widgets/task_topology_connection.dart';
 import '../widgets/task_topology_connection_layer.dart';
 import '../widgets/task_topology_layout.dart';
 import '../widgets/task_topology_node_layer.dart';
 import '../widgets/task_topology_overview_card.dart';
 import '../widgets/task_topology_routes.dart';
+import '../widgets/workspace_recovery.dart';
 import 'page.dart';
 
 const _nodeSize = Size(252, 144);
-const _taskNodeTitleStyle = TextStyle(
-  fontSize: 13,
-  height: 1.3,
-  fontWeight: FontWeight.w500,
-);
-const _taskKindTitleStyle = TextStyle(
-  fontSize: 12,
-  fontWeight: FontWeight.w600,
-);
-const _taskKindIconSize = 18.0;
 const _topologyHeaderTitleStyle = TextStyle(
   fontSize: 16,
   fontWeight: FontWeight.w600,
@@ -197,6 +189,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   bool _initializeViewport = true;
   bool _hasSavedViewport = false;
   Map<String, Offset> _positions = const {};
+  Map<String, AiUnavailableAgent> _unavailable = const {};
+  Set<String> _readOnlyEdges = const {};
+
+  List<AiTaskConnection> _canvasConnections(AiWorkspaceProvider workspaces) =>
+      _unavailable.isEmpty
+      ? workspaces.connections
+      : [...workspaces.connections, ...workspaces.unavailableConnections];
   final _nodePositions = <String, ValueNotifier<Offset>>{};
   final _sceneExtent = ValueNotifier(_sceneSize);
   final _sceneOrigin = ValueNotifier(Offset.zero);
@@ -240,6 +239,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     return _TopologyEditFrame(
       workspaces.captureTopologyEdit(),
       {
+        for (final id in _unavailable.keys)
+          id: ?(_positions[id] ?? fallback[id]),
         for (final task in visible)
           task.id:
               _movedNodes[task.id] ??
@@ -323,6 +324,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     required bool redo,
   }) async {
     if (_restoringHistory ||
+        workspaces.recycleBusy ||
         _pastingCards ||
         _connectingTasks ||
         _disconnectingTasks ||
@@ -345,9 +347,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       if (!mounted) return;
       final positions = {
         for (final entry in _positions.entries)
-          if (workspaces.find(entry.key) != null) entry.key: entry.value,
+          if (workspaces.find(entry.key) != null ||
+              _unavailable.containsKey(entry.key))
+            entry.key: entry.value,
         for (final entry in frame.positions.entries)
-          if (workspaces.find(entry.key) != null) entry.key: entry.value,
+          if (workspaces.find(entry.key) != null ||
+              _unavailable.containsKey(entry.key))
+            entry.key: entry.value,
       };
       setState(() {
         _movedNodes
@@ -360,13 +366,16 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         _selectedIds
           ..clear()
           ..addAll(
-            frame.selectedIds.where((id) => workspaces.find(id) != null),
+            frame.selectedIds.where(
+              (id) =>
+                  workspaces.find(id) != null || _unavailable.containsKey(id),
+            ),
           );
         final edges = workspaces.connections.map((edge) => edge.id).toSet();
         _selectedEdges
           ..clear()
           ..addAll(frame.selectedEdges.where(edges.contains));
-        _lastCount = workspaces.sessions.length;
+        _lastCount = positions.length;
         _lastTapId = null;
         _rightEdge = null;
         _sceneOrigin.value = frame.origin;
@@ -437,7 +446,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         textDirection: direction,
         textScaler: scaler,
         locale: locale,
-      )..layout(maxWidth: _nodeSize.width - 28);
+      )..layout(maxWidth: _nodeSize.width - TaskCardStyle.padding.horizontal);
       final result = painter.height;
       painter.dispose();
       return result;
@@ -450,10 +459,10 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       return _textHeights[key] = measure(text, style);
     }
 
-    late final twoLines = sharedHeight('M\nM', _taskNodeTitleStyle);
+    late final twoLines = sharedHeight('M\nM', TaskCardStyle.title);
     late final small = sharedHeight('M', const TextStyle(fontSize: 10));
-    late final kind = sharedHeight('M', _taskKindTitleStyle);
-    late final status = sharedHeight('M', const TextStyle(fontSize: 11));
+    late final kind = sharedHeight('M', TaskCardStyle.kindTitle);
+    late final status = sharedHeight('M', TaskCardStyle.status);
     late final roleRow = math.max(
       27.0,
       sharedHeight('M', const TextStyle(fontSize: 11)) + 8,
@@ -472,21 +481,21 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         sizes[session.id] = cached.$2;
         continue;
       }
-      final title = sharedHeight(session.title, _taskNodeTitleStyle);
+      final title = sharedHeight(session.title, TaskCardStyle.title);
       final taskId = measure(
         l10n.aiAgentIdValue(session.id),
         const TextStyle(fontSize: 10),
       );
       final content =
-          22 +
-          math.max(_taskKindIconSize, kind) +
+          TaskCardStyle.padding.vertical +
+          math.max(TaskCardStyle.kindIconSize, kind) +
           10 +
           title +
           small +
           taskId +
           4 +
           7 +
-          math.max(22, status) +
+          math.max(TaskCardStyle.actionSize, status) +
           6;
       final extraRowsHeight =
           (hasRole ? roleRow + 6 : 0) +
@@ -728,7 +737,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   void _selectNode(
     AiWorkspaceProvider workspaces,
-    AiAgentWorkspace session, {
+    AiCanvasNode session, {
     bool contextMenu = false,
   }) {
     _canvasFocus.requestFocus();
@@ -844,10 +853,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     }
   }
 
-  void _startNodeDrag(
-    AiWorkspaceProvider workspaces,
-    AiAgentWorkspace session,
-  ) {
+  void _startNodeDrag(AiWorkspaceProvider workspaces, AiCanvasNode session) {
     _lastTapId = null;
     if (_canvasPanPointer != null) return;
     _nodeDragged = true;
@@ -882,7 +888,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   void _updateNodeDrag(
     AiWorkspaceProvider workspaces,
-    AiAgentWorkspace session,
+    AiCanvasNode session,
     Offset globalPosition,
   ) {
     if (_dragAnchorId == null) {
@@ -1142,7 +1148,14 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       if (affected.isNotEmpty) _connectionGeometry.value++;
       return;
     }
-    final connections = workspaces.connections;
+    final connections = _canvasConnections(workspaces);
+    _readOnlyEdges = {
+      if (_unavailable.isNotEmpty)
+        for (final edge in connections)
+          if (_unavailable.containsKey(edge.fromId) ||
+              _unavailable.containsKey(edge.toId))
+            edge.id,
+    };
     final edges = [
       for (final edge in connections) (edge.id, edge.fromId, edge.toId),
     ];
@@ -1248,6 +1261,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     final area = Rect.fromCircle(center: point, radius: tolerance);
     String? front;
     for (final id in _edgeIndex.intersecting(area)) {
+      if (_readOnlyEdges.contains(id)) continue;
       if ((front == null || _edgeLayers[id]! > _edgeLayers[front]!) &&
           _connectionRoutes[id]!.hitTest(point, tolerance: tolerance)) {
         front = id;
@@ -1374,7 +1388,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         ..addAll(workspaces.connections.map((connection) => connection.id));
       _selectedIds
         ..clear()
-        ..addAll(workspaces.sessions.map((item) => item.id));
+        ..addAll(workspaces.sessions.map((item) => item.id))
+        ..addAll(_unavailable.keys);
     });
   }
 
@@ -1636,24 +1651,27 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           onPanUpdate: (details) => _moveConnection(details.globalPosition),
           onPanEnd: (_) => _finishConnection(workspaces),
           onPanCancel: _cancelConnection,
-          child: TweenAnimationBuilder<double>(
-            duration: const Duration(milliseconds: 150),
-            tween: Tween(begin: visible ? 1 : .16, end: visible ? 1 : .16),
-            builder: (context, opacity, child) => Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: theme.primary.withValues(
-                    alpha: theme.primary.a * opacity,
-                  ),
-                  border: Border.all(
-                    color: theme.basePrimary.withValues(
-                      alpha: theme.basePrimary.a * opacity,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: TweenAnimationBuilder<double>(
+              duration: const Duration(milliseconds: 150),
+              tween: Tween(begin: visible ? 1 : .16, end: visible ? 1 : .16),
+              builder: (context, opacity, child) => Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: theme.primary.withValues(
+                      alpha: theme.primary.a * opacity,
                     ),
-                    width: 1.5,
+                    border: Border.all(
+                      color: theme.basePrimary.withValues(
+                        alpha: theme.basePrimary.a * opacity,
+                      ),
+                      width: 1.5,
+                    ),
                   ),
+                  child: const SizedBox(width: 9, height: 9),
                 ),
-                child: const SizedBox(width: 9, height: 9),
               ),
             ),
           ),
@@ -1680,7 +1698,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     AiWorkspaceProvider workspaces, {
     AiAgentWorkspace? parent,
   }) async {
-    final wasEmpty = workspaces.sessions.isEmpty;
+    final wasEmpty = _positions.isEmpty;
     await workspaces.main.initialized;
     if (!mounted) return;
     if (!workspaces.main.services.any(
@@ -1734,12 +1752,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     _open(workspaces, session);
   }
 
-  void _delete(
+  Future<void> _delete(
     AiWorkspaceProvider workspaces, {
-    AiAgentWorkspace? target,
+    AiCanvasNode? target,
     Set<String>? targets,
     Set<String>? edgeTargets,
-  }) {
+  }) async {
+    if (workspaces.recycleBusy || workspaces.restoreFailed) return;
     final ids =
         targets ??
         (target == null
@@ -1749,13 +1768,38 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             : {target.id});
     if (ids.isEmpty) return;
     final edges = edgeTargets ?? Set<String>.of(_selectedEdges);
-    final selected = workspaces.find(ids.first);
-    if (selected == null) return;
+    if (ids.any(
+      (id) => workspaces.find(id) == null && !_unavailable.containsKey(id),
+    )) {
+      return;
+    }
     _endNodeDrag(workspaces);
-    _edit(workspaces, () {
-      workspaces.removeMany(ids);
-      workspaces.disconnectConnections(edges);
-    });
+    if (ids.any(_unavailable.containsKey)) {
+      if (!workspaces.canRecycleUnavailable) return;
+      // 将自动布局出来但尚未拖动过的位置一并留给回收站。
+      workspaces.updateCanvasPositions({
+        for (final entry in _positions.entries)
+          entry.key: [entry.value.dx, entry.value.dy],
+      }, origin: _sceneOrigin.value);
+      try {
+        await workspaces.recycleCanvasNodes(ids);
+        if (!mounted) return;
+        workspaces.disconnectConnections(edges);
+      } catch (error) {
+        if (mounted) {
+          showAppNotice(
+            ScaffoldMessenger.of(context),
+            aiErrorText(context.l10n, error),
+          );
+        }
+        return;
+      }
+    } else {
+      _edit(workspaces, () {
+        workspaces.removeMany(ids);
+        workspaces.disconnectConnections(edges);
+      });
+    }
     setState(() {
       _selectedIds.removeAll(ids);
       _selectedEdges.clear();
@@ -1891,6 +1935,60 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     }
   }
 
+  Future<void> _showAgentModel(
+    AiWorkspaceProvider workspaces,
+    AiAgentWorkspace session,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) {
+      final theme = context.watch<ThemeProvider>().themeData;
+      final l10n = context.l10n;
+      return AppDialog(
+        theme: theme,
+        title: l10n.aiTopologyModel,
+        constraints: const BoxConstraints(maxWidth: 440),
+        content: ListenableBuilder(
+          listenable: workspaces,
+          builder: (context, _) {
+            if (workspaces.find(session.id) != session || session.closed) {
+              return Text(l10n.aiTopologyClosed);
+            }
+            if (session.busy) return Text(l10n.aiServiceBusy);
+            return SingleChildScrollView(
+              primary: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    session.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppDialogStyle.fieldTitleStyle(theme),
+                  ),
+                  const SizedBox(height: 8),
+                  ModelSelector(
+                    key: const ValueKey('topology-agent-model-select'),
+                    theme: theme,
+                    assistant: session.assistant,
+                    fieldSurfaceColor: AppDialogStyle.backgroundColor(theme),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        actions: [
+          AppActionButton.dialog(
+            theme: theme,
+            label: l10n.close,
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      );
+    },
+  );
+
   Future<void> _rename(
     AiWorkspaceProvider workspaces,
     AiAgentWorkspace session,
@@ -1972,6 +2070,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       context.read<AiWorkspaceProvider>().nextCopyTitle(original);
 
   Future<void> _copySelectedCards(AiWorkspaceProvider workspaces) async {
+    if (_selectedIds.any(_unavailable.containsKey)) return;
     final cards = workspaces.copyCards(_selectedIds);
     if (cards.isEmpty) return;
     final token =
@@ -2060,19 +2159,57 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   List<RightClickMenuItem> _nodeMenuItems(
     AiWorkspaceProvider workspaces,
-    AiAgentWorkspace session,
+    AiCanvasNode session,
     AppTheme theme,
     Set<String> connectedIds,
     ({bool hasStop, bool hasDisconnect}) selectedActions,
     VoidCallback closeMenu,
   ) {
     final l10n = context.l10n;
-    final canMakeMain =
-        session.kind != AiWorkspaceKind.primary &&
-        workspaces.canMakeWorkflowMain(session.id);
     final selected = _selectedIds.contains(session.id);
     final targetIds = selected ? _selectedIds : {session.id};
     final multipleTargets = targetIds.length > 1;
+    final includesUnavailable = targetIds.any(_unavailable.containsKey);
+    final bringToFront = multipleTargets
+        ? null
+        : RightClickMenuItem(
+            key: const ValueKey('topology-context-bring-front'),
+            label: l10n.aiTopologyBringToFront,
+            icon: Symbols.flip_to_front_rounded,
+            showDivider: includesUnavailable,
+            onTap: () {
+              closeMenu();
+              _edit(
+                workspaces,
+                () => setState(() {
+                  _frontOrder
+                    ..remove(session.id)
+                    ..add(session.id);
+                }),
+              );
+            },
+          );
+    final deleteItem = RightClickMenuItem(
+      key: const ValueKey('topology-context-delete'),
+      label: multipleTargets
+          ? l10n.aiTopologyDeleteSelected
+          : l10n.aiTopologyDelete,
+      icon: Symbols.delete_outline_rounded,
+      isEnabled:
+          !workspaces.recycleBusy &&
+          (!includesUnavailable || workspaces.canRecycleUnavailable),
+      onTap: () {
+        closeMenu();
+        _delete(workspaces, target: session);
+      },
+    );
+    // 图层顺序不依赖会话内容，故障卡与普通卡共用单卡置顶操作。
+    if (session is! AiAgentWorkspace || includesUnavailable) {
+      return [?bringToFront, deleteItem];
+    }
+    final canMakeMain =
+        session.kind != AiWorkspaceKind.primary &&
+        workspaces.canMakeWorkflowMain(session.id);
     final hasStop = selected ? selectedActions.hasStop : session.busy;
     final hasDisconnect = selected
         ? selectedActions.hasDisconnect
@@ -2095,6 +2232,19 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             closeMenu();
             _open(workspaces, session);
           },
+        ),
+      if (!multipleTargets && !session.closed)
+        RightClickMenuItem(
+          key: const ValueKey('topology-context-model'),
+          label: l10n.aiTopologyModel,
+          icon: Symbols.tune_rounded,
+          isEnabled: !session.busy,
+          onTap: session.busy
+              ? null
+              : () {
+                  closeMenu();
+                  _showAgentModel(workspaces, session);
+                },
         ),
       RightClickMenuItem(
         key: const ValueKey('topology-context-duplicate'),
@@ -2217,22 +2367,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             _rename(workspaces, session);
           },
         ),
-      if (!multipleTargets)
-        RightClickMenuItem(
-          key: const ValueKey('topology-context-bring-front'),
-          label: l10n.aiTopologyBringToFront,
-          icon: Symbols.flip_to_front_rounded,
-          onTap: () {
-            closeMenu();
-            _edit(
-              workspaces,
-              () => setState(() {
-                _frontOrder.remove(session.id);
-                _frontOrder.add(session.id);
-              }),
-            );
-          },
-        ),
+      ?bringToFront,
       if (canConnect)
         RightClickMenuItem(
           key: const ValueKey('topology-context-connect'),
@@ -2319,23 +2454,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             _disconnectNodes(workspaces, Set.of(_selectedIds));
           },
         ),
-      RightClickMenuItem(
-        key: const ValueKey('topology-context-delete'),
-        label: _selectedIds.length > 1
-            ? l10n.aiTopologyDeleteSelected
-            : l10n.aiTopologyDelete,
-        icon: Symbols.delete_outline_rounded,
-        onTap: () {
-          closeMenu();
-          _delete(workspaces, target: session);
-        },
-      ),
+      deleteItem,
     ];
   }
 
   Widget _nodeContextMenu(
     AiWorkspaceProvider workspaces,
-    AiAgentWorkspace session,
+    AiCanvasNode session,
     AppTheme theme,
     Widget child,
     Set<String> connectedIds,
@@ -2421,10 +2546,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   String? _defaultOriginAnchorId;
 
   Map<String, Offset> _layout(
-    List<AiAgentWorkspace> sessions, {
+    List<AiAgentWorkspace> active, {
     bool incremental = true,
   }) {
     final workspace = context.read<AiWorkspaceProvider>();
+    final sessions = _unavailable.isEmpty
+        ? active
+        : <AiCanvasNode>[...active, ..._unavailable.values];
     final placed = <String, Offset>{};
     var hasValidStoredPosition = false;
     for (final session in sessions) {
@@ -2475,7 +2603,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         if (placed.length == sessions.length) return placed;
       }
     }
-    final connections = workspace.connections;
+    final connections = _canvasConnections(workspace);
     final signature = <Object>[
       for (final session in sessions)
         (session.id, session.parentId, session.kind, _size(session.id)),
@@ -2498,10 +2626,11 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           _movedNodes.isEmpty &&
           _automaticPositions.isEmpty &&
           automatic.isNotEmpty) {
-        final anchor = sessions.firstWhere(
-          (session) => session.kind == AiWorkspaceKind.primary,
-          orElse: () => sessions.first,
-        );
+        final anchor =
+            sessions
+                .where((session) => session.kind == AiWorkspaceKind.primary)
+                .firstOrNull ??
+            sessions.first;
         final anchorPosition = automatic[anchor.id];
         if (anchorPosition != null) {
           _defaultOriginAnchorId = anchor.id;
@@ -2516,6 +2645,27 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         }
       }
       _automaticPositions = automatic;
+    }
+    if (_unavailable.isNotEmpty && placed.isNotEmpty) {
+      // 缺少坐标的节点不能盖住有原始坐标的故障卡和卡内重试入口。
+      final occupied = TaskCanvasSpatialIndex();
+      for (final entry in placed.entries) {
+        occupied.update(entry.key, entry.value & _size(entry.key));
+      }
+      for (final entry in _automaticPositions.entries) {
+        if (placed.containsKey(entry.key)) continue;
+        var bounds = entry.value & _size(entry.key);
+        while (true) {
+          final hits = occupied.intersecting(bounds.inflate(16));
+          if (hits.isEmpty) break;
+          final y = hits.map((id) => occupied[id]!.bottom).reduce(math.max);
+          bounds = bounds.shift(Offset(0, y + 32 - bounds.top));
+        }
+        occupied.update(entry.key, bounds);
+        placed[entry.key] = bounds.topLeft;
+      }
+      _movedNodes.addAll(placed);
+      return placed;
     }
     return {..._automaticPositions, ...placed};
   }
@@ -2545,13 +2695,21 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           .map((entry) => entry.value & _size(entry.key))
           .reduce((a, b) => a.expandToInclude(b));
     }
+    // 仅自动适配故障画布时为双行工具栏和底部控件留出屏幕空间，不更改已保存的视口。
+    final top = math.min(_viewport.height * .35, 136.0);
+    final bottom = math.min(_viewport.height * .2, 64.0);
     final scale = math
         .min(
           _viewport.width / (bounds.width + 140),
-          _viewport.height / (bounds.height + 140),
+          _unavailable.isEmpty
+              ? _viewport.height / (bounds.height + 140)
+              : (_viewport.height - top - bottom) / bounds.height,
         )
         .clamp(taskCanvasMinScale, 1.0);
     var center = bounds.center;
+    if (_unavailable.isNotEmpty) {
+      center -= Offset(0, (top - bottom) / (2 * scale));
+    }
     if (initial && _positions.length == 1) {
       final anchorId = _defaultOriginAnchorId;
       final anchor = anchorId == null ? null : _positions[anchorId];
@@ -2808,8 +2966,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         ),
       );
     }
-    if (workspaces.isRestoring ||
-        (workspaces.restoreFailed && workspaces.sessions.isEmpty)) {
+    if ((workspaces.isRestoring || workspaces.restoreFailed) &&
+        workspaces.sessions.isEmpty) {
       return ColoredBox(
         color: theme.secondary,
         child: Center(
@@ -2824,7 +2982,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                     progress: progress,
                   ),
                 )
-              : Text(context.l10n.aiTopologyRestoreFailed),
+              : const WorkspaceRestoreError(),
         ),
       );
     }
@@ -2868,28 +3026,43 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       return _workspacePages(theme, workspaces, loading);
     }
     final sessionIds = sessions.map((session) => session.id).toSet();
-    final dragInterrupted = _dragStarts.keys.any(
-      (id) => !sessionIds.contains(id),
-    );
+    // 从故障卡切换回正常卡时，沿用全部节点的屏幕位置，不触发重新排版。
+    if (_unavailable.keys.any(sessionIds.contains)) {
+      _movedNodes.addAll(_positions);
+    }
+    _unavailable = workspaces.unavailableAgents;
+    bool missing(String id) =>
+        !sessionIds.contains(id) && !_unavailable.containsKey(id);
+    final dragInterrupted = _dragStarts.keys.any(missing);
     if (dragInterrupted) _endNodeDrag(workspaces, recordEdit: false);
-    if (_dragPreview.all && _dragStarts.length != sessions.length) {
+    if (_dragPreview.all &&
+        _dragStarts.length != sessions.length + _unavailable.length) {
       _dragPreview.all = false;
       _dragPreview.partial.value = _dragPreview.value;
     }
     _measuredNodes.removeWhere((id, _) => !sessionIds.contains(id));
     _nodeCards.removeWhere((id, _) => !sessionIds.contains(id));
     _nodePositions.removeWhere((id, position) {
-      if (sessionIds.contains(id)) return false;
+      if (sessionIds.contains(id) || _unavailable.containsKey(id)) return false;
       position.dispose();
       return true;
     });
-    _selectedIds.removeWhere((id) => workspaces.find(id) == null);
+    _selectedIds.removeWhere(missing);
     final connectionIds = workspaces.connections
         .map((connection) => connection.id)
         .toSet();
     _selectedEdges.removeWhere((id) => !connectionIds.contains(id));
     final visibleSessions = sessions.toList();
     final sizes = _measureNodes(visibleSessions);
+    if (_unavailable.isNotEmpty) {
+      final scale = math.max(
+        1.0,
+        MediaQuery.textScalerOf(context).scale(13) / 13,
+      );
+      for (final id in _unavailable.keys) {
+        sizes[id] = Size(_nodeSize.width, _nodeSize.height * scale);
+      }
+    }
     if (_nodeSizes.entries.any(
       (entry) =>
           sizes.containsKey(entry.key) && sizes[entry.key] != entry.value,
@@ -2942,10 +3115,10 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         }
       });
     }
-    if (visibleSessions.length != _lastCount) {
-      final firstTasks = _lastCount <= 0 && visibleSessions.isNotEmpty;
-      _lastCount = visibleSessions.length;
-      if (visibleSessions.isEmpty ||
+    if (_positions.length != _lastCount) {
+      final firstTasks = _lastCount <= 0 && _positions.isNotEmpty;
+      _lastCount = _positions.length;
+      if (_positions.isEmpty ||
           (firstTasks && !imported && !_pastingCards && !_hasSavedViewport)) {
         _fitOnLayout = true;
       }
@@ -3194,9 +3367,9 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
               l10n.agentStorageImportAgents,
               Symbols.file_open_rounded,
               () => _importAtPointer(workspaces, theme),
-              divider: sessions.isEmpty,
+              divider: sessions.isEmpty && _unavailable.isEmpty,
             ),
-            if (sessions.isNotEmpty)
+            if (sessions.isNotEmpty || _unavailable.isNotEmpty)
               action(
                 'topology-canvas-select-all',
                 l10n.cardSelectAll,
@@ -3444,7 +3617,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   Widget _nodeSurface(
     AiWorkspaceProvider workspaces,
-    AiAgentWorkspace session, {
+    AiCanvasNode session, {
     required Widget child,
     bool overview = false,
   }) => Listener(
@@ -3463,7 +3636,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       _nodePointerDown = null;
       _lastTapId = null;
     },
-    onPointerUp: (event) => _nodePointerUp(workspaces, session, event),
+    onPointerUp: (event) {
+      if (session is AiAgentWorkspace) {
+        _nodePointerUp(workspaces, session, event);
+      } else {
+        _lastTapId = null;
+      }
+    },
     child: GestureDetector(
       excludeFromSemantics: overview,
       behavior: HitTestBehavior.opaque,
@@ -3474,6 +3653,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         )) {
           final size = _size(session.id);
           if (overview &&
+              session is AiAgentWorkspace &&
               Rect.fromLTWH(
                 size.width - 38,
                 size.height - 38,
@@ -3514,7 +3694,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       onPanCancel: () => overview && _connectingSource == session.id
           ? _cancelConnection()
           : _endNodeDrag(workspaces),
-      child: child,
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: child),
     ),
   );
 
@@ -3621,7 +3801,11 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   Widget _graph(AppTheme theme, AiWorkspaceProvider workspaces) {
     final l10n = context.l10n;
-    final parent = _selectedIds.length == 1 ? _parentFor(workspaces) : null;
+    final parent =
+        _selectedIds.length == 1 &&
+            !_unavailable.containsKey(_selectedIds.single)
+        ? _parentFor(workspaces)
+        : null;
     final sessions = workspaces.sessions;
     final connectedIds = {
       for (final connection in workspaces.connections) ...[
@@ -3633,23 +3817,56 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       hasStop: _selectedIds.any((id) => workspaces.find(id)?.busy ?? false),
       hasDisconnect: _selectedIds.any(connectedIds.contains),
     );
+    final nodeCount = sessions.length + _unavailable.length;
     final layers = {
+      for (final (index, id) in _unavailable.keys.indexed)
+        id: index - _unavailable.length,
       for (final (index, session) in sessions.indexed) session.id: index,
       for (final (index, id) in _frontOrder.indexed)
         id: sessions.length + index,
     };
     Widget positionedNode(String id, {bool overview = false}) {
-      final session = workspaces.find(id)!;
       final notifier = _nodePositions[id]!;
-      Widget buildNode() => _nodeView(
-        theme,
-        workspaces,
-        session,
-        connectedIds,
-        selectedActions,
-        overview: overview,
-      );
-      final response = session.latestProcessMessage;
+      final session = workspaces.find(id);
+      Widget buildNode() {
+        if (session != null) {
+          return _nodeView(
+            theme,
+            workspaces,
+            session,
+            connectedIds,
+            selectedActions,
+            overview: overview,
+          );
+        }
+        final card = _unavailable[id]!;
+        final selected = _selectedIds.contains(id);
+        return _nodeContextMenu(
+          workspaces,
+          card,
+          theme,
+          _nodeSurface(
+            workspaces,
+            card,
+            child: Semantics(
+              selected: selected,
+              child: UnavailableAgentCard(
+                card: card,
+                selected: selected,
+                kind: _kind(l10n, card.kind),
+                icon: _kindIcon(card.kind),
+                onRetry: workspaces.restoreFailed || workspaces.recycleBusy
+                    ? null
+                    : () => workspaces.retryUnavailableAgent(id),
+              ),
+            ),
+          ),
+          connectedIds,
+          selectedActions,
+        );
+      }
+
+      final response = session?.latestProcessMessage;
       final liveCountdown =
           response?.status == AiResponseStatus.retrying ||
           response
@@ -3677,7 +3894,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         },
         child: IgnorePointer(
           ignoring: _boxStart != null,
-          child: liveCountdown
+          child: session != null && liveCountdown
               ? ListenableBuilder(
                   listenable: session.assistant,
                   builder: (_, _) => buildNode(),
@@ -3702,7 +3919,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                   _viewport = constraints.biggest;
                   if (!_initializeViewport && _hasSavedViewport) {
                     _saveViewport();
-                  } else if (sessions.isEmpty) {
+                  } else if (_positions.isEmpty) {
                     _fitOnLayout = true;
                   }
                 }
@@ -3715,7 +3932,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                   }
                   _initializeViewport = false;
                   _fitOnLayout = false;
-                  if (!_hasSavedViewport && sessions.isNotEmpty) {
+                  if (!_hasSavedViewport && _positions.isNotEmpty) {
                     _saveViewport();
                   }
                 }
@@ -3820,7 +4037,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                                         ),
                                       ),
                                     ),
-                                    if (workspaces.sessions.isEmpty)
+                                    if (_positions.isEmpty)
                                       Positioned(
                                         left: 0,
                                         top: 0,
@@ -3834,7 +4051,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                                           ),
                                         ),
                                       ),
-                                    if (sessions.length > 64)
+                                    if (nodeCount > 64)
                                       Positioned.fill(
                                         child: TaskTopologyNodeLayer(
                                           index: _nodeIndex,
@@ -3865,13 +4082,18 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                                               ),
                                         ),
                                       ),
-                                    if (sessions.length <= 64)
-                                      for (final session
-                                          in sessions.toList()..sort(
-                                            (first, second) => layers[first.id]!
-                                                .compareTo(layers[second.id]!),
+                                    if (nodeCount <= 64)
+                                      for (final id
+                                          in [
+                                            ..._unavailable.keys,
+                                            for (final session in sessions)
+                                              session.id,
+                                          ]..sort(
+                                            (a, b) => layers[a]!.compareTo(
+                                              layers[b]!,
+                                            ),
                                           ))
-                                        positionedNode(session.id),
+                                        positionedNode(id),
                                     Positioned.fill(
                                       child: IgnorePointer(
                                         child: RepaintBoundary(
@@ -4068,7 +4290,9 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     );
     final titleWidth =
         textWidth(l10n.aiTopologyTitle, _topologyHeaderTitleStyle) + 48;
+    final showStatus = workspaces.restoreFailed || workspaces.saveDelayed;
     final title = IgnorePointer(
+      ignoring: !showStatus,
       child: DecoratedBox(
         key: const ValueKey('topology-canvas-title'),
         decoration: BoxDecoration(
@@ -4080,12 +4304,15 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Symbols.blur_on,
-                size: 18,
-                fill: 0,
-                color: theme.textColorPrimary,
-              ),
+              if (showStatus)
+                const WorkspaceSaveStatus()
+              else
+                Icon(
+                  Symbols.blur_on,
+                  size: 18,
+                  fill: 0,
+                  color: theme.textColorPrimary,
+                ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
@@ -4177,7 +4404,12 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                 const ValueKey('topology-delete'),
                 l10n.aiTopologyDelete,
                 Symbols.delete_outline_rounded,
-                _selectedIds.isEmpty ? null : () => _delete(workspaces),
+                _selectedIds.isEmpty ||
+                        workspaces.recycleBusy ||
+                        (_selectedIds.any(_unavailable.containsKey) &&
+                            !workspaces.canRecycleUnavailable)
+                    ? null
+                    : () => _delete(workspaces),
               ),
             ],
           ),
@@ -4680,18 +4912,11 @@ class _TaskNode extends StatelessWidget {
       button: true,
       selected: selected,
       label: '${session.title}, $kind, ${status.label}',
-      child: AnimatedContainer(
+      child: TaskCardStyle.frame(
+        context,
         key: ValueKey('topology-node-${session.id}'),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        foregroundDecoration: BoxDecoration(
-          borderRadius: AppCornerRadius.mediumCard,
-          border: Border.all(
-            color: selected ? theme.basePrimary : Colors.transparent,
-          ),
-        ),
+        theme: theme,
+        selected: selected,
         child: CardShadow(
           theme: theme,
           borderRadius: AppCornerRadius.mediumCard,
@@ -4699,7 +4924,7 @@ class _TaskNode extends StatelessWidget {
             color: theme.primary,
             borderRadius: AppCornerRadius.mediumCard,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              padding: TaskCardStyle.padding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -4708,7 +4933,7 @@ class _TaskNode extends StatelessWidget {
                       Icon(
                         _kindIcon(session.kind),
                         fill: 0,
-                        size: _taskKindIconSize,
+                        size: TaskCardStyle.kindIconSize,
                         color: theme.textColorTertiary,
                       ),
                       const SizedBox(width: 6),
@@ -4717,7 +4942,7 @@ class _TaskNode extends StatelessWidget {
                           kind,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: _taskKindTitleStyle.copyWith(
+                          style: TaskCardStyle.kindTitle.copyWith(
                             color: theme.textColorTertiary,
                           ),
                         ),
@@ -4742,7 +4967,7 @@ class _TaskNode extends StatelessWidget {
                   Text(
                     session.title,
                     key: ValueKey('topology-title-${session.id}'),
-                    style: _taskNodeTitleStyle.copyWith(
+                    style: TaskCardStyle.title.copyWith(
                       color: theme.textColorPrimary,
                     ),
                   ),
@@ -4773,38 +4998,18 @@ class _TaskNode extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 7),
-                  Row(
-                    children: [
-                      Icon(
-                        status.icon,
-                        size: 13,
-                        fill: status.fill,
-                        color: statusColor,
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          status.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: statusColor),
-                        ),
-                      ),
-                      AppTooltip(
-                        message: l10n.aiTopologyOpen,
-                        child: TitleBarIconButton(
-                          key: ValueKey('topology-open-${session.id}'),
-                          theme: theme,
-                          isFocused: true,
-                          icon: Symbols.arrow_outward_rounded,
-                          size: 22,
-                          iconSize: 14,
-                          backgroundColor: Colors.transparent,
-                          surfaceColor: theme.primary,
-                          onPressed: onOpen,
-                        ),
-                      ),
-                    ],
+                  TaskCardStatusRow(
+                    theme: theme,
+                    icon: status.icon,
+                    fill: status.fill,
+                    label: status.label,
+                    color: statusColor,
+                    action: (
+                      key: ValueKey('topology-open-${session.id}'),
+                      tooltip: l10n.aiTopologyOpen,
+                      icon: Symbols.arrow_outward_rounded,
+                      onPressed: onOpen,
+                    ),
                   ),
                   if (session.assistant.roleplayBinding?.card
                       case final card?) ...[
@@ -5290,7 +5495,7 @@ class _TopologyConversation extends StatelessWidget {
             Icon(
               _kindIcon(session.kind),
               fill: 0,
-              size: _taskKindIconSize,
+              size: TaskCardStyle.kindIconSize,
               color: theme.textColorTertiary,
             ),
             const SizedBox(width: 5),
@@ -5299,7 +5504,7 @@ class _TopologyConversation extends StatelessWidget {
                 _kind(l10n, session.kind),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _taskKindTitleStyle.copyWith(
+                style: TaskCardStyle.kindTitle.copyWith(
                   color: theme.textColorTertiary,
                 ),
               ),
@@ -5373,6 +5578,7 @@ class _TopologyConversation extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: titleGap),
+                  const WorkspaceSaveStatus(),
                   Expanded(
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -5971,7 +6177,6 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                             setState(
                               () => _model = jsonEncode([serviceId, model]),
                             );
-                            unawaited(_draft.selectModel(serviceId, model));
                           },
                         ),
                       ),

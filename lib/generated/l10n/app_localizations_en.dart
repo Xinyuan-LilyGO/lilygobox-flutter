@@ -85,7 +85,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiAverageOutputSpeedHint =>
-      'Estimated from the output received in the last completed reply. Insufficient samples show a dash.';
+      'During streaming, ~ marks an estimate from received reply text. After completion, the speed uses reported output tokens. A dash means there is not enough data.';
 
   @override
   String get githubSignInDialogDescription =>
@@ -1400,6 +1400,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get githubRetry => 'Retry';
 
   @override
+  String get workspaceReadError =>
+      'Saving is paused to protect the original data because the workflow did not load completely.';
+
+  @override
+  String get workspaceWriteError =>
+      'Some changes are not saved yet. Retrying automatically. Check disk space and write permissions.';
+
+  @override
+  String get workspaceRetryRestore => 'Reload workflow';
+
+  @override
+  String get workspaceRetrySave => 'Retry saving now';
+
+  @override
+  String get workspaceCardLoadFailed => 'Load failed';
+
+  @override
+  String get workspaceCardRetryFailed => 'Still unavailable';
+
+  @override
+  String get workspaceCardWaiting => 'Waiting for parent';
+
+  @override
+  String get workspaceCardProtected => 'Original record preserved';
+
+  @override
+  String get workspaceCardReload => 'Reload';
+
+  @override
+  String get workspaceCardReloading => 'Loading…';
+
+  @override
   String get preferencesReadError =>
       'Local settings could not be read. Defaults are in use and the original settings have not been overwritten. Check folder permissions and retry.';
 
@@ -2086,6 +2118,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiProtocolResponses => 'OpenAI Responses';
+
+  @override
+  String get aiToolsRequireResponses =>
+      'This model and reasoning setting require OpenAI Responses for tools. Switch the service protocol to OpenAI Responses.';
 
   @override
   String get aiProtocolGemini => 'Google Gemini';

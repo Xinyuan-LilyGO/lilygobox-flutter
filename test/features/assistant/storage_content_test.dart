@@ -737,23 +737,23 @@ void main() {
         );
         expect(
           tester.getRect(memoryCard).right,
-          closeTo(tester.getRect(managerScroll).right - 24, .01),
+          closeTo(tester.getRect(managerScroll).right - 40, .01),
         );
-        final listViewport = tester.getRect(memoryList);
-        final memoryScrollbar = find
-            .ancestor(of: memoryCard, matching: find.byType(Scrollbar))
-            .first;
-        final scrollbarTheme = ScrollbarTheme.of(
-          tester.element(memoryScrollbar),
-        );
-        expect(
-          tester.getRect(memoryCard).right,
-          lessThan(
-            listViewport.right -
-                scrollbarTheme.crossAxisMargin! -
-                scrollbarTheme.thickness!.resolve({})!,
-          ),
-        );
+        double scrollbarStart(Finder viewport) {
+          final paint = find.descendant(
+            of: viewport,
+            matching: find.byWidgetPredicate((widget) => widget is CustomPaint &&
+                widget.foregroundPainter is ScrollbarPainter),
+          ).first;
+          final painter = tester.widget<CustomPaint>(paint).foregroundPainter!
+              as ScrollbarPainter;
+          expect(painter.thickness, 8);
+          expect(painter.crossAxisMargin, 6);
+          expect(painter.mainAxisMargin, 6);
+          return tester.getRect(paint).right - painter.crossAxisMargin - painter.thickness;
+        }
+        expect(tester.getRect(memoryCard).right, lessThan(scrollbarStart(memoryList)));
+        expect(tester.getRect(memoryList).right, lessThan(scrollbarStart(managerScroll)));
         String? copiedId;
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(SystemChannels.platform, (

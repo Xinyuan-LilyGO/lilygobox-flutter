@@ -60,6 +60,7 @@ class _AnimatedCircleIconButtonState extends State<AnimatedCircleIconButton> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               onTap: widget.onPressed,
               hoverColor: Colors.transparent,
               highlightColor: widget.theme.textColorPrimary.withValues(

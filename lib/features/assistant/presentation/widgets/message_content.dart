@@ -156,6 +156,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
         child: SelectableText(
           message.content,
           focusNode: _selectionFocus,
+          selectionHeightStyle: ui.BoxHeightStyle.max,
           selectionWidthStyle: ui.BoxWidthStyle.tight,
           contextMenuBuilder: AppTextSelectionMenu.build,
           style: text,
@@ -200,7 +201,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
           : null,
       imageBuilder: widget.allowExternalContent
           ? null
-          : (_, _, alt) => Text(alt ?? '', style: text),
+          : (_, _, alt) => ChatSelectionText(alt ?? '', style: text),
       styleSheet: MarkdownStyleSheet(
         p: text,
         a: text.copyWith(
@@ -305,7 +306,7 @@ class _ChatUserTextState extends State<_ChatUserText> {
   Widget build(BuildContext context) {
     if (_segments.length == 1 || ChatContentScope.maybeOf(context) == null) {
       return EmptyLineSelection(
-        child: Text(widget.content, style: widget.style),
+        child: ChatSelectionText(widget.content, style: widget.style),
       );
     }
     return ChatContentWindow(
@@ -315,7 +316,7 @@ class _ChatUserTextState extends State<_ChatUserText> {
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey('ai-user-text-${widget.messageId}-$index'),
         child: EmptyLineSelection(
-          child: Text(
+          child: ChatSelectionText(
             index < _segments.length - 1 && _segments[index].endsWith('\r')
                 ? _segments[index].substring(0, _segments[index].length - 1)
                 : _segments[index],
@@ -336,11 +337,10 @@ List<Widget> _withLineSelection(List<Widget> blocks) =>
 Widget _withLineSelectionWidget(Widget widget) {
   switch (widget) {
     case Text(textSpan: final TextSpan span):
-      // Keep Flutter's widget-span selection grouping for rounded inline code.
-      if (!span.visitChildren((part) => part is TextSpan)) return widget;
       return ChatSelectionText.rich(
         span,
         key: widget.key,
+        style: widget.style,
         textAlign: widget.textAlign,
         textScaler: widget.textScaler,
         strutStyle: widget.strutStyle,
@@ -1103,7 +1103,7 @@ class _ChatMessageActionsState extends State<ChatMessageActions> {
     final timestamp = displayTime == null
         ? null
         : Flexible(
-            child: Text(
+            child: ChatSelectionText(
               DateFormat('yyyy.MM.dd HH:mm:ss').format(displayTime.toLocal()),
               key: ValueKey('ai-message-time-${message.id}'),
               style: TextStyle(color: theme.textColorTertiary, fontSize: 12),
@@ -1397,7 +1397,7 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
           decoration: BoxDecoration(color: theme.primary, borderRadius: radius),
           child: Padding(
             padding: padding,
-            child: Text(element.textContent, style: style),
+            child: ChatSelectionText(element.textContent, style: style),
           ),
         );
       },

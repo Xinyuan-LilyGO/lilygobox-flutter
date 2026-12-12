@@ -57,6 +57,23 @@ void main() {
         () async {
           const raw = '<thinking>Inline plan.</thinking>\nAnswer';
           final responses = protocol == AiApiProtocol.openAiResponses;
+          final gemini = protocol == AiApiProtocol.googleGemini;
+          const thought = {
+            'thought': true,
+            'text': 'Structured.',
+            'thoughtSignature': 'opaque',
+          };
+          Map<String, Object?> candidate(List<Map<String, Object?>> parts, {
+            bool stop = false,
+          }) => {
+            'candidates': [
+              {
+                if (parts.isNotEmpty)
+                  'content': {'role': 'model', 'parts': parts},
+                if (stop) 'finishReason': 'STOP',
+              },
+            ],
+          };
           final payload = responses
               ? {
                   'output': [
@@ -75,9 +92,12 @@ void main() {
                     },
                   ],
                 }
+              : gemini
+              ? candidate([thought, {'text': raw}], stop: true)
               : {
                   'choices': [
                     {
+                      'finish_reason': 'stop',
                       'message': {
                         'content': raw,
                         'reasoning_content': 'Structured.',
@@ -91,6 +111,8 @@ void main() {
                 'type': 'response.reasoning_summary_text.delta',
                 'delta': 'Structured.',
               }
+            else if (gemini)
+              candidate([thought])
             else
               {
                 'choices': [
@@ -102,6 +124,8 @@ void main() {
             for (final character in raw.split(''))
               if (responses)
                 {'type': 'response.output_text.delta', 'delta': character}
+              else if (gemini)
+                candidate([{'text': character}])
               else
                 {
                   'choices': [
@@ -110,7 +134,16 @@ void main() {
                     },
                   ],
                 },
-            if (responses) {'type': 'response.completed', 'response': payload},
+            if (responses)
+              {'type': 'response.completed', 'response': payload}
+            else if (gemini)
+              candidate([], stop: true)
+            else
+              {
+                'choices': [
+                  {'delta': {}, 'finish_reason': 'stop'},
+                ],
+              },
           ];
           final client = ChatCompletionClient(
             client: MockClient(
@@ -118,7 +151,8 @@ void main() {
                 streaming
                     ? events
                           .map((event) => 'data: ${jsonEncode(event)}\n\n')
-                          .join()
+                          .join() +
+                        (responses || gemini ? '' : 'data: [DONE]\n\n')
                     : jsonEncode(payload),
                 200,
                 headers: {
@@ -135,7 +169,7 @@ void main() {
           final completion = await client.complete(
             configuration: AiServiceConfiguration(
               protocol: protocol,
-              model: 'gpt-6.1-sol',
+              model: gemini ? 'gemini-4-neon' : 'gpt-6.1-sol',
             ),
             apiKey: 'key',
             messages: const [],
@@ -156,6 +190,12 @@ void main() {
             expect(
               ((completion.responseItems.last['content'] as List).first
                   as Map)['text'],
+              raw,
+            );
+          } else if (gemini) {
+            expect(completion.responseItems.first, thought);
+            expect(
+              completion.responseItems.skip(1).map((part) => part['text']).join(),
               raw,
             );
           }

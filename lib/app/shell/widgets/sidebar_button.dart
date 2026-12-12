@@ -317,8 +317,8 @@ class _SidebarButtonTemplateState extends State<SidebarButtonTemplate>
                   child: MouseRegion(
                     onEnter: (_) => _handleHover(true),
                     onExit: (_) => _handleHover(false),
-                    cursor: SystemMouseCursors.click,
                     child: InkWell(
+                      mouseCursor: WidgetStateMouseCursor.clickable,
                       onTap: widget.onPressed,
                       borderRadius: BorderRadius.circular(currentRadius),
                       hoverColor: widget.hoverColor,

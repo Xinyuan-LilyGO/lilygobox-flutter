@@ -17,15 +17,29 @@ import 'assistant_test_scope.dart';
 Future<void> waitUntil(bool Function() condition) async {
   final timeout = DateTime.now().add(const Duration(seconds: 3));
   while (!condition()) {
-    if (DateTime.now().isAfter(timeout))
+    if (DateTime.now().isAfter(timeout)) {
       fail('Expected asynchronous state was not reached');
+    }
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
 }
 
+Map<String, Object?> geminiCandidate(
+  List<Map<String, Object?>> parts, {
+  bool stop = true,
+}) => {
+  'candidates': [
+    {
+      'index': 0,
+      'content': {'role': 'model', 'parts': parts},
+      if (stop) 'finishReason': 'STOP',
+    },
+  ],
+};
+
 Map<String, Object?> answer(AiApiProtocol protocol, String text) =>
-    protocol == AiApiProtocol.openAiResponses
-    ? {
+    switch (protocol) {
+      AiApiProtocol.openAiResponses => {
         'output': [
           {
             'type': 'message',
@@ -35,71 +49,119 @@ Map<String, Object?> answer(AiApiProtocol protocol, String text) =>
             ],
           },
         ],
-      }
-    : {
+      },
+      AiApiProtocol.googleGemini => geminiCandidate([
+        {'text': text},
+      ]),
+      AiApiProtocol.openAiChatCompletions => {
         'choices': [
           {
             'message': {'content': text},
           },
         ],
-      };
+      },
+    };
 
-String textDelta(AiApiProtocol protocol, String text) =>
-    protocol == AiApiProtocol.openAiResponses
-    ? 'event: response.output_text.delta\ndata: ${jsonEncode({'type': 'response.output_text.delta', 'delta': text})}\n\n'
-    : 'data: ${jsonEncode({
-        'choices': [
-          {
-            'delta': {'content': text},
-          },
-        ],
-      })}\n\n';
+String textDelta(AiApiProtocol protocol, String text) => switch (protocol) {
+  AiApiProtocol.openAiResponses =>
+    'event: response.output_text.delta\ndata: ${jsonEncode({'type': 'response.output_text.delta', 'delta': text})}\n\n',
+  AiApiProtocol.googleGemini =>
+    'data: ${jsonEncode(geminiCandidate([
+      {'text': text},
+    ], stop: false))}\n\n',
+  AiApiProtocol.openAiChatCompletions =>
+    'data: ${jsonEncode({
+      'choices': [
+        {
+          'delta': {'content': text},
+        },
+      ],
+    })}\n\n',
+};
 
 Map<String, Object?> toolAnswer(
   AiApiProtocol protocol,
   String name,
   Map<String, Object?> arguments,
-) => protocol == AiApiProtocol.openAiResponses
-    ? {
-        'output': [
-          {
-            'type': 'reasoning',
-            'id': 'reasoning-snapshot',
-            'summary': [],
-            'encrypted_content': 'opaque-reasoning',
-          },
-          {
-            'type': 'function_call',
-            'id': 'function-snapshot',
-            'call_id': 'call-snapshot',
-            'name': name,
-            'arguments': jsonEncode(arguments),
-          },
-        ],
-      }
-    : {
-        'choices': [
-          {
-            'message': {
-              'content': '',
-              'tool_calls': [
-                {
-                  'id': 'call-snapshot',
-                  'type': 'function',
-                  'function': {
-                    'name': name,
-                    'arguments': jsonEncode(arguments),
-                  },
-                },
-              ],
+) => switch (protocol) {
+  AiApiProtocol.openAiResponses => {
+    'output': [
+      {
+        'type': 'reasoning',
+        'id': 'reasoning-snapshot',
+        'summary': [],
+        'encrypted_content': 'opaque-reasoning',
+      },
+      {
+        'type': 'function_call',
+        'id': 'function-snapshot',
+        'call_id': 'call-snapshot',
+        'name': name,
+        'arguments': jsonEncode(arguments),
+      },
+    ],
+  },
+  AiApiProtocol.googleGemini => geminiCandidate([
+    {
+      'functionCall': {'id': 'call-snapshot', 'name': name, 'args': arguments},
+      'thoughtSignature': 'c2lnbmF0dXJl',
+    },
+  ]),
+  AiApiProtocol.openAiChatCompletions => {
+    'choices': [
+      {
+        'message': {
+          'content': '',
+          'tool_calls': [
+            {
+              'id': 'call-snapshot',
+              'type': 'function',
+              'function': {'name': name, 'arguments': jsonEncode(arguments)},
             },
-          },
-        ],
-      };
+          ],
+        },
+      },
+    ],
+  },
+};
 
 List<dynamic> contextOf(Map<String, dynamic> request, AiApiProtocol protocol) =>
-    request[protocol == AiApiProtocol.openAiResponses ? 'input' : 'messages']
+    request[switch (protocol) {
+          AiApiProtocol.openAiResponses => 'input',
+          AiApiProtocol.googleGemini => 'contents',
+          AiApiProtocol.openAiChatCompletions => 'messages',
+        }]
         as List;
+
+Iterable<Map> geminiParts(List<dynamic> history, String role) => history
+    .whereType<Map>()
+    .where((m) => m['role'] == role)
+    .expand((m) => (m['parts'] as List).whereType<Map>());
+
+Map geminiToolResult(
+  List<dynamic> history,
+  String name,
+  Map<String, Object?> arguments,
+) {
+  final part = geminiParts(
+    history,
+    'model',
+  ).singleWhere((p) => p.containsKey('functionCall'));
+  expect(part['thoughtSignature'], 'c2lnbmF0dXJl');
+  expect(part['functionCall'], {
+    'id': 'call-snapshot',
+    'name': name,
+    'args': arguments,
+  });
+  final result =
+      geminiParts(history, 'user').singleWhere(
+            (p) => p.containsKey('functionResponse'),
+          )['functionResponse']
+          as Map;
+  expect(result['id'], 'call-snapshot');
+  expect(result['name'], name);
+  return result['response'] as Map;
+}
 
 void main() {
   for (final protocol in AiApiProtocol.values) {
@@ -154,8 +216,13 @@ void main() {
               jsonDecode(utf8.decode(await body.toBytes()))
                   as Map<String, dynamic>,
             );
-            if (requests.length == 1)
-              return http.StreamedResponse(stream.stream, 200);
+            if (requests.length == 1) {
+              return http.StreamedResponse(
+                stream.stream,
+                200,
+                headers: {'content-type': 'text/event-stream'},
+              );
+            }
             return http.StreamedResponse(
               Stream.value(utf8.encode(jsonEncode(answer(protocol, 'Done')))),
               200,
@@ -180,11 +247,20 @@ void main() {
               'event: response.completed\ndata: ${jsonEncode({'type': 'response.completed', 'response': answer(protocol, 'Snapshot partial plus later source output')})}\n\n',
             ),
           );
+        } else if (protocol == AiApiProtocol.googleGemini) {
+          stream.add(
+            utf8.encode('data: ${jsonEncode(geminiCandidate([]))}\n\n'),
+          );
         } else {
           stream.add(utf8.encode('data: [DONE]\n\n'));
         }
         await stream.close();
         await running;
+        expect(source.messages.last.status, AiResponseStatus.completed);
+        expect(
+          source.messages.last.content,
+          'Snapshot partial plus later source output',
+        );
         await source.sendMessage('Later source-only prompt');
         final fork = source.forkForWorkspace();
         addTearDown(fork.dispose);
@@ -199,10 +275,22 @@ void main() {
         await fork.sendMessage('Continue branch');
         final history = contextOf(requests.last, protocol);
         final assistants = history
-            .where((m) => m['role'] == 'assistant')
+            .where(
+              (m) =>
+                  m['role'] ==
+                  (protocol == AiApiProtocol.googleGemini
+                      ? 'model'
+                      : 'assistant'),
+            )
             .toList();
         expect(assistants, hasLength(1));
-        expect(assistants.single['content'], 'Snapshot partial');
+        if (protocol == AiApiProtocol.googleGemini) {
+          expect(assistants.single['parts'], [
+            {'text': 'Snapshot partial'},
+          ]);
+        } else {
+          expect(assistants.single['content'], 'Snapshot partial');
+        }
         expect(
           jsonEncode(history),
           isNot(contains('plus later source output')),
@@ -259,8 +347,19 @@ void main() {
           ]);
           expect(requests, hasLength(1));
           await second.sendMessage('Continue with image');
-          final history = jsonEncode(contextOf(requests.last, protocol));
-          expect(history, contains('data:image/png;base64,AQIDBA=='));
+          final context = contextOf(requests.last, protocol);
+          final history = jsonEncode(context);
+          if (protocol == AiApiProtocol.googleGemini) {
+            expect(
+              geminiParts(
+                context,
+                'user',
+              ).where((p) => p.containsKey('inlineData')).single['inlineData'],
+              {'mimeType': 'image/png', 'data': 'AQIDBA=='},
+            );
+          } else {
+            expect(history, contains('data:image/png;base64,AQIDBA=='));
+          }
           expect(history, contains('Describe image'));
           expect(history, contains('Image described'));
         },
@@ -316,6 +415,11 @@ void main() {
                 .single['output'],
             original.output,
           );
+        } else if (protocol == AiApiProtocol.googleGemini) {
+          expect(
+            geminiToolResult(history, 'get_current_time', {})['result'],
+            original.output,
+          );
         } else {
           expect(
             history.where((m) => m['role'] == 'tool').single['content'],
@@ -357,6 +461,10 @@ void main() {
             ? history
                   .where((m) => m['type'] == 'function_call_output')
                   .single['output']
+            : protocol == AiApiProtocol.googleGemini
+            ? geminiToolResult(history, 'list_directory', {
+                'path': Directory.current.path,
+              })['result']
             : history.where((m) => m['role'] == 'tool').single['content'];
         expect(jsonDecode(cancelled as String)['cancelled'], isTrue);
         expect(source.pendingApproval, isNotNull);

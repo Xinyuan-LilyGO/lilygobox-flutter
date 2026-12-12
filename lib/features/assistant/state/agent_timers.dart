@@ -46,7 +46,7 @@ extension _AiTimers on AiWorkspaceProvider {
     );
   }
 
-  void _restoreTimers() {
+  void _restoreTimers({Set<String>? only}) {
     try {
       final records = jsonDecode(
         main.workspacePreferences.stringValue(_storageKey, '[]'),
@@ -74,7 +74,8 @@ extension _AiTimers on AiWorkspaceProvider {
           status: raw['status'] as String,
           recovered: true,
         );
-        if (find(timer.ownerId) != null) {
+        if ((only == null || only.contains(timer.ownerId)) &&
+            find(timer.ownerId) != null) {
           _timers[timer.ownerId] = timer;
         }
       }

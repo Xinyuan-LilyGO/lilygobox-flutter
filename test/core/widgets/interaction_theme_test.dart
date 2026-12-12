@@ -4,16 +4,50 @@
 
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show SystemMouseCursors;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/widgets/title_bar_control_button.dart';
+import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/animated_circle_icon_button.dart';
 import 'package:lilygobox/core/widgets/interaction_decoration.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('toolbar cursor tracks changes to enabled under a resting mouse', (
+    tester,
+  ) async {
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(
+      location: tester.view.physicalSize.center(Offset.zero) /
+          tester.view.devicePixelRatio,
+    );
+    addTearDown(mouse.removePointer);
+    for (final enabled in [true, false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: TitleBarIconButton(
+              theme: provider.themeData,
+              isFocused: true,
+              icon: Icons.settings,
+              onPressed: enabled ? () {} : null,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+        enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      );
+    }
+  });
+
   for (final kind in [
     'menu',
     'toolbar',
@@ -37,7 +71,7 @@ void main() {
         _ => theme.primary,
       };
       Color hovered(AppTheme theme) => switch (kind) {
-        'close' => Colors.red.shade600,
+        'close' => theme.materialColors.error,
         'circle' => theme.iconHoverColor,
         'toolbar-hover-only' => theme.primary,
         _ => theme.primaryTextHoverColor,
@@ -81,7 +115,9 @@ void main() {
                   onPressed: onTap,
                   hoverColor: hovered(theme),
                   iconColor: theme.iconColor,
-                  hoverIconColor: kind == 'close' ? Colors.white : null,
+                  hoverIconColor: kind == 'close'
+                      ? theme.materialColors.onError
+                      : null,
                 ),
               };
               return MediaQuery(
@@ -127,6 +163,10 @@ void main() {
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(surface));
       await tester.pump();
+      expect(
+        tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.click,
+      );
       await tester.pump(const Duration(milliseconds: 75));
       expect(
         background(),

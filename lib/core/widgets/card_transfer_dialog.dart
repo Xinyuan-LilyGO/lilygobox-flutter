@@ -187,6 +187,7 @@ class _CardTransferDialogState<Item> extends State<CardTransferDialog<Item>> {
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               borderRadius: radius,
               hoverColor: Colors.transparent,
               highlightColor: Colors.transparent,

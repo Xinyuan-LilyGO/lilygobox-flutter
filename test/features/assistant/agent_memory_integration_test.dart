@@ -1,5 +1,3 @@
-import 'package:lilygobox/features/assistant/data/context_compaction.dart';
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +10,7 @@ import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/data/agent_storage.dart';
+import 'package:lilygobox/features/assistant/data/context_compaction.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
 import 'package:lilygobox/features/assistant/domain/agent_package_progress.dart';
 import 'package:lilygobox/features/assistant/domain/memory_conflict.dart';
@@ -1694,7 +1693,7 @@ void main() {
   test('one compression covers long conversations, shares in-flight work and retains raw turns', () async {
     final root = await create('Batched summary');
     final assistant = root.assistant;
-    final oldText = '🪴\n\u0001' * 21000 + 'MIDDLE_REQUIREMENT' + '多行文本' * 9000;
+    final oldText = '${'🪴\n\u0001' * 21000}MIDDLE_REQUIREMENT${'多行文本' * 9000}';
     assistant.restoreWorkspaceConversation({
       ...compactionSnapshot(),
       'contextBudgetTokens': 8192,
@@ -1721,7 +1720,8 @@ void main() {
     for (final request in requests) {
       final content = (request['messages'] as List).last['content'] as String;
       expect(estimateContextTokens(content), lessThan(6553 - 819));
-      expect(request['max_tokens'], 819);
+      expect(request['max_completion_tokens'], 819);
+      expect(request.containsKey('max_tokens'), isFalse);
       final payload = jsonDecode(content) as Map;
       for (final entry in (payload['messages'] as List).whereType<Map>()) {
         if (entry['role'] == 'user') recovered.write(entry['content']);
@@ -2014,34 +2014,34 @@ void main() {
           model: 'deepseek-flash',
           reasoningEffort: AiReasoningEffort.low,
         ));
+        final chunks = [
+          {
+            'choices': [
+              {
+                'delta': {'reasoning_content': 'Thinking'},
+              },
+            ],
+          },
+          if (content.isNotEmpty)
+            {
+              'choices': [
+                {
+                  'delta': {'content': content},
+                },
+              ],
+            },
+          {
+            'choices': [
+              {'finish_reason': finishReason},
+            ],
+          },
+          {
+            'choices': [],
+            'usage': {'completion_tokens': 12},
+          },
+        ].map((chunk) => 'data: ${jsonEncode(chunk)}\n\n').join();
         summaryResponse = http.Response(
-          [
-                {
-                  'choices': [
-                    {
-                      'delta': {'reasoning_content': 'Thinking'},
-                    },
-                  ],
-                },
-                if (content.isNotEmpty)
-                  {
-                    'choices': [
-                      {
-                        'delta': {'content': content},
-                      },
-                    ],
-                  },
-                {
-                  'choices': [
-                    {'finish_reason': finishReason},
-                  ],
-                },
-                {
-                  'choices': [],
-                  'usage': {'completion_tokens': 12},
-                },
-              ].map((chunk) => 'data: ${jsonEncode(chunk)}\n\n').join() +
-              'data: [DONE]\n\n',
+          '${chunks}data: [DONE]\n\n',
           200,
           headers: {'content-type': 'text/event-stream'},
         );
@@ -2362,7 +2362,7 @@ void main() {
       );
       expect(volatileAt, greaterThan(1));
       expect(next.take(volatileAt), previous.take(volatileAt));
-      expect(jsonEncode(next), contains('runtimeTick\\\":3'));
+      expect(jsonEncode(next), contains(r'runtimeTick\":3'));
       expect(next.last['content'], 'Third');
     },
   );

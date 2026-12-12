@@ -321,7 +321,13 @@ class _DesktopCardSelectionMenuState extends State<DesktopCardSelectionMenu> {
           ),
           ...extraItems,
         ],
-        child: widget.child,
+        child: MouseRegion(
+          cursor: region.enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          hitTestBehavior: HitTestBehavior.deferToChild,
+          child: widget.child,
+        ),
       ),
     );
   }

@@ -64,6 +64,8 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
     AiWebProblem.cancelled => l10n.aiWebCancelled,
   },
   TimeoutException() => l10n.aiRequestTimeout,
+  AiRequestException(code: 'tools_require_responses') =>
+    l10n.aiToolsRequireResponses,
   // 服务端错误保留原文；本地错误始终使用本地化消息。
   AiRequestException(:final message, :final statusCode) =>
     statusCode == null || message == 'HTTP $statusCode'

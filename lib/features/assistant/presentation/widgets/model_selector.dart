@@ -540,7 +540,7 @@ class _ModelSelectorState extends State<ModelSelector> {
         .ceilToDouble(),
   );
 
-  Widget _menuContent(double menuWidth) {
+  Widget _menuContent(double menuWidth, double menuMaxHeight) {
     final l10n = context.l10n;
     final theme = widget.theme;
     final assistant = widget.assistant;
@@ -592,10 +592,10 @@ class _ModelSelectorState extends State<ModelSelector> {
     }
     _headerOffsets = headerOffsets;
     _selectedTargetOffset = selectedTargetOffset;
-    final listMaxHeight = (MediaQuery.sizeOf(context).height * .36).clamp(
-      100.0,
-      280.0,
-    );
+    // Keep the full list height whenever the popup can fit it. A percentage
+    // of the window made even long catalogs collapse on shorter desktops.
+    final headerSpace = 48 + MediaQuery.textScalerOf(context).scale(32);
+    final listMaxHeight = (menuMaxHeight - headerSpace).clamp(100.0, 280.0);
     if (!_scroll.hasClients && _revealSelected && _search.text.isEmpty) {
       final maxExtent = math.max(0.0, cursor - listMaxHeight);
       final initialOffset = (selectedTargetOffset ?? 0.0).clamp(
@@ -613,26 +613,14 @@ class _ModelSelectorState extends State<ModelSelector> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 0, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.aiSelectModel,
-                  key: const ValueKey('ai-model-menu-title'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textColorPrimary,
-                  ),
-                ),
-              ),
-              if (!_auxiliary &&
-                  AiReasoningCapabilities.forModel(assistant.selectedModel ?? '')
-                      .levels
-                      .isEmpty &&
-                  assistant.processingSpeeds.isNotEmpty)
-                _processingSpeedToggle(),
-            ],
+          child: Text(
+            l10n.aiSelectModel,
+            key: const ValueKey('ai-model-menu-title'),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: theme.textColorPrimary,
+            ),
           ),
         ),
         Padding(
@@ -650,12 +638,7 @@ class _ModelSelectorState extends State<ModelSelector> {
         ),
         const SizedBox(height: 8),
         ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: (MediaQuery.sizeOf(context).height * .36).clamp(
-              100.0,
-              280.0,
-            ),
-          ),
+          constraints: BoxConstraints(maxHeight: listMaxHeight),
           child: ScrollbarTheme(
             data: ScrollbarTheme.of(context).copyWith(
               // 菜单右侧已有 4 px 留白，总距离保持全局 6 px。
@@ -741,11 +724,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                                   0.0,
                                   double.infinity,
                                 ),
-                                height: math.min(
-                                  (MediaQuery.sizeOf(context).height * .36)
-                                      .clamp(100.0, 280.0),
-                                  cursor,
-                                ),
+                                height: math.min(listMaxHeight, cursor),
                                 child: ListView.builder(
                                   key: const ValueKey('ai-model-list-scroll'),
                                   controller: _scroll,
@@ -908,6 +887,9 @@ class _ModelSelectorState extends State<ModelSelector> {
         2 * _reasoningHeaderVerticalPadding;
     final headerRadius = capsuleRadiusForHeight(headerHeight);
     final available = MediaQuery.sizeOf(context);
+    final menuMaxHeight = widget.fieldSurfaceColor == null
+        ? (available.height - 80).clamp(0.0, 440.0)
+        : _fieldMenuHeight ?? 440.0;
     const edgeGap = 16.0;
     final menuWidth = (available.width - edgeGap * 4).clamp(0.0, 280.0);
     return MenuAnchor(
@@ -989,11 +971,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                       ? const EdgeInsets.all(_reasoningPanelInset)
                       : const EdgeInsets.fromLTRB(_modelListInset, _modelListInset, 4, 8),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: widget.fieldSurfaceColor == null
-                          ? (available.height - 80).clamp(0.0, 440.0)
-                          : _fieldMenuHeight ?? 440,
-                    ),
+                    constraints: BoxConstraints(maxHeight: menuMaxHeight),
                     child: ListenableBuilder(
                       listenable: assistant,
                       builder: (context, _) => AnimatedSize(
@@ -1012,7 +990,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                                 ? _reasoningContent(headerHeight, headerRadius)
                                 : KeyedSubtree(
                                     key: const ValueKey('ai-model-list-panel'),
-                                    child: _menuContent(menuWidth),
+                                    child: _menuContent(menuWidth, menuMaxHeight),
                                   ),
                           ),
                         ),

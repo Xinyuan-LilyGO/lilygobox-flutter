@@ -20,6 +20,7 @@ import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
+import 'package:lilygobox/core/theme/app_corner_radius.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
@@ -10336,8 +10337,8 @@ void main() {
           findsOneWidget,
         );
 
-        expect(modelSurface.borderRadius, BorderRadius.circular(4));
-        expect(permissionSurface.borderRadius, BorderRadius.circular(4));
+        expect(modelSurface.borderRadius, AppCornerRadius.full);
+        expect(permissionSurface.borderRadius, AppCornerRadius.full);
         expect(
           tester.getSize(modelButton).height,
           tester.getSize(permissionButton).height,

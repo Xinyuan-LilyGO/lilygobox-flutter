@@ -23,7 +23,38 @@ class AiTaskConnection {
   final bool isHierarchy;
 }
 
-class AiAgentWorkspace {
+/// 布局只依赖节点身份和归属，不要求已成功加载对话。
+abstract interface class AiCanvasNode {
+  String get id;
+  String? get parentId;
+  AiWorkspaceKind get kind;
+}
+
+/// 故障卡仅用于画布选取、移动和回收，不持有可运行的助手。
+class AiUnavailableAgent implements AiCanvasNode {
+  const AiUnavailableAgent({
+    required this.id,
+    required this.title,
+    required this.parentId,
+    required this.kind,
+    required this.waitingForParent,
+    required this.retrying,
+    required this.retryFailed,
+  });
+
+  @override
+  final String id;
+  final String title;
+  @override
+  final String? parentId;
+  @override
+  final AiWorkspaceKind kind;
+  final bool waitingForParent;
+  final bool retrying;
+  final bool retryFailed;
+}
+
+class AiAgentWorkspace implements AiCanvasNode {
   AiAgentWorkspace({
     required this.id,
     required this.title,
@@ -35,12 +66,15 @@ class AiAgentWorkspace {
     this.firstDialogueSeen = false,
     this.kind = AiWorkspaceKind.permanent,
   });
+  @override
   final String id;
   String title;
   bool firstAutoName;
   bool firstDialogueSeen;
   final String task;
+  @override
   String? parentId;
+  @override
   AiWorkspaceKind kind;
   bool closed = false;
   AiResponseStatus? unreadTurnResult;

@@ -392,14 +392,9 @@ void main() {
           activeDialog = showAgentRecycleBin(context, theme);
           await frames();
         }, reportKey: 'recycle_${sizeLabel}_open');
-        var recycleList = find.byKey(
+        final recycleList = find.byKey(
           const ValueKey('recycle-agent-list-scroll'),
         );
-        if (recycleList.evaluate().isEmpty) {
-          recycleList = find.byKey(
-            const ValueKey('recycle-agent-compact-scroll'),
-          );
-        }
         expect(recycleList, findsOneWidget);
         await scrollSurface(recycleList, 'recycle_${sizeLabel}_list');
         Navigator.of(context, rootNavigator: true).pop();

@@ -61,10 +61,7 @@ class _RecycleBinState extends State<_RecycleBin> {
     super.dispose();
   }
 
-  Future<void> run(
-    Future<void> Function() action, {
-    String? failureMessage,
-  }) {
+  Future<void> run(Future<void> Function() action, {String? failureMessage}) {
     if (busy) return Future.value();
     final pending = _run(action, failureMessage);
     widget.onOperation(pending);
@@ -235,61 +232,66 @@ class _RecycleBinState extends State<_RecycleBin> {
       _cardViews.clear();
     }
     final viewport = MediaQuery.sizeOf(context);
-    final compact =
-        viewport.height < 700 ||
-        (viewport.width < 500 &&
-            MediaQuery.textScalerOf(context).scale(14) > 16);
+    const dialogWidth = 440.0;
     const contentInset = EdgeInsets.symmetric(horizontal: 24);
+    final compactHeader =
+        viewport.width < dialogWidth + 80 ||
+        MediaQuery.textScalerOf(context).scale(14) > 16;
+
     Widget fitContent(
-      List<Widget> header, {
+      List<Widget> settings, {
+      required Widget searchRow,
       required Widget list,
       Widget? footer,
-    }) {
-      final paddedHeader = Padding(
-        padding: contentInset,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    }) => LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep the list independent even when the dialog is shorter than the
+        // window (e.g. while resizing or when an on-screen keyboard is open).
+        final listHeight = (viewport.height * .30)
+            .clamp(100.0, 300.0)
+            .clamp(0.0, constraints.maxHeight * .48);
+        final pinSearch =
+            constraints.maxHeight >=
+            MediaQuery.textScalerOf(context).scale(160);
+        final searchBar = Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+          child: searchRow,
+        );
+        return Column(
           mainAxisSize: MainAxisSize.min,
-          children: header,
-        ),
-      );
-      final paddedFooter = footer == null
-          ? null
-          : Padding(padding: contentInset, child: footer);
-      return compact
-          ? DesktopCardSelectionTarget(
-              child: CustomScrollView(
-                key: const ValueKey('recycle-agent-compact-scroll'),
-                shrinkWrap: true,
-                slivers: [
-                  SliverToBoxAdapter(child: paddedHeader),
-                  list,
-                  if (paddedFooter != null)
-                    SliverToBoxAdapter(child: paddedFooter),
-                ],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                key: const ValueKey('recycle-agent-settings-scroll'),
+                primary: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: contentInset,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [...settings, ?footer],
+                      ),
+                    ),
+                    if (!pinSearch) searchBar,
+                  ],
+                ),
               ),
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [paddedHeader, list, ?paddedFooter],
-            );
-    }
-
-    Widget fitList(SuperListView list) => compact
-        ? SliverPadding(
-            padding: list.padding ?? EdgeInsets.zero,
-            sliver: SuperSliverList(delegate: list.childrenDelegate),
-          )
-        : Flexible(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: (viewport.height * .30).clamp(100.0, 300.0),
-              ),
+            ),
+            if (pinSearch) searchBar,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: listHeight),
               child: list,
             ),
-          );
-    const dialogWidth = 440.0;
+          ],
+        );
+      },
+    );
+
     final searchField = DesktopCardSelectionTarget(
       child: SettingSearchField(
         key: searchFieldKey,
@@ -367,7 +369,7 @@ class _RecycleBinState extends State<_RecycleBin> {
         constraints: BoxConstraints(maxWidth: dialogWidth),
         theme: theme,
         title: l.agentRecycleBin,
-        titleTrailing: compact ? null : bulkActions,
+        titleTrailing: compactHeader ? null : bulkActions,
         contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
         content: ConstrainedBox(
           constraints: BoxConstraints(
@@ -385,7 +387,7 @@ class _RecycleBinState extends State<_RecycleBin> {
             ),
             child: fitContent(
               [
-                if (compact) ...[
+                if (compactHeader) ...[
                   Align(
                     alignment: Alignment.centerRight,
                     child: FittedBox(fit: BoxFit.scaleDown, child: bulkActions),
@@ -455,211 +457,204 @@ class _RecycleBinState extends State<_RecycleBin> {
                           }
                         },
                 ),
-                const SizedBox(height: 16),
-                if (selection.selected.isEmpty)
-                  searchField
-                else
-                  LayoutBuilder(
-                    builder: (context, constraints) => Row(
-                      children: [
-                        Expanded(child: searchField),
-                        const SizedBox(width: 8),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth * .65,
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerRight,
-                            child: batchActions,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 16),
               ],
-              list: fitList(
-                SuperListView.builder(
-                  key: const ValueKey('recycle-agent-list-scroll'),
-                  primary: false,
-                  shrinkWrap: true,
-                  padding: contentInset,
-                  itemCount: entries.isEmpty ? 1 : entries.length,
-                  itemBuilder: (context, index) {
-                    if (entries.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Center(
-                          child: Text(
-                            l.agentRecycleEmpty,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.5,
-                              color: theme.textColorSecondary,
+              searchRow: selection.selected.isEmpty
+                  ? searchField
+                  : LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          Expanded(child: searchField),
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth * .65,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: batchActions,
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+              list: SuperListView.builder(
+                key: const ValueKey('recycle-agent-list-scroll'),
+                primary: false,
+                shrinkWrap: true,
+                padding: contentInset,
+                itemCount: entries.isEmpty ? 1 : entries.length,
+                itemBuilder: (context, index) {
+                  if (entries.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          l.agentRecycleEmpty,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: theme.textColorSecondary,
+                          ),
                         ),
-                      );
-                    }
-                    final entry = entries[index];
-                    final selected = selection.selected.contains(entry.id);
-                    if (_cardViews.lookup(entry.id, selected) case final view?) {
-                      return view;
-                    }
-                    final card = Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: DesktopCardSelectionMenu(
-                        key: ValueKey(entry.id),
-                        id: entry.id,
-                        theme: theme,
-                        extraItems: disabled
-                            ? null
-                            : (close) => [
-                                RightClickMenuItem(
-                                  key: ValueKey('recycle-restore-${entry.id}'),
-                                  label: l.agentRecycleRestore,
-                                  icon: Symbols.restore_from_trash,
-                                  onTap: () {
-                                    close();
-                                    restore(workspace, {entry.id});
-                                  },
-                                ),
-                              ],
-                        child: Semantics(
-                          selected: selection.selected.contains(entry.id),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: disabled
-                                ? null
-                                : () {
-                                    selectionFocus.requestFocus();
-                                    setState(
-                                      () => selection.select(
-                                        entry.id,
-                                        _visibleIds,
-                                        control:
-                                            HardwareKeyboard
-                                                .instance
-                                                .isControlPressed ||
-                                            HardwareKeyboard
-                                                .instance
-                                                .isMetaPressed,
-                                        shift: HardwareKeyboard
-                                            .instance
-                                            .isShiftPressed,
-                                      ),
-                                    );
-                                  },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 167),
-                              curve: Curves.fastOutSlowIn,
-                              key: ValueKey('recycle-agent-card-${entry.id}'),
-                              decoration: BoxDecoration(
-                                color: cardSurface,
-                                border: Border.all(
-                                  color: selection.selected.contains(entry.id)
-                                      ? theme.basePrimary
-                                      : Colors.transparent,
-                                  width: 1,
-                                ),
-                                borderRadius: AppCornerRadius.mediumCard,
+                      ),
+                    );
+                  }
+                  final entry = entries[index];
+                  final selected = selection.selected.contains(entry.id);
+                  if (_cardViews.lookup(entry.id, selected) case final view?) {
+                    return view;
+                  }
+                  final card = Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: DesktopCardSelectionMenu(
+                      key: ValueKey(entry.id),
+                      id: entry.id,
+                      theme: theme,
+                      extraItems: disabled
+                          ? null
+                          : (close) => [
+                              RightClickMenuItem(
+                                key: ValueKey('recycle-restore-${entry.id}'),
+                                label: l.agentRecycleRestore,
+                                icon: Symbols.restore_from_trash,
+                                onTap: () {
+                                  close();
+                                  restore(workspace, {entry.id});
+                                },
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  12,
-                                  18,
-                                  12,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            entry.title,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: theme.textColorPrimary,
-                                            ),
+                            ],
+                      child: Semantics(
+                        selected: selection.selected.contains(entry.id),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: disabled
+                              ? null
+                              : () {
+                                  selectionFocus.requestFocus();
+                                  setState(
+                                    () => selection.select(
+                                      entry.id,
+                                      _visibleIds,
+                                      control:
+                                          HardwareKeyboard
+                                              .instance
+                                              .isControlPressed ||
+                                          HardwareKeyboard
+                                              .instance
+                                              .isMetaPressed,
+                                      shift: HardwareKeyboard
+                                          .instance
+                                          .isShiftPressed,
+                                    ),
+                                  );
+                                },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 167),
+                            curve: Curves.fastOutSlowIn,
+                            key: ValueKey('recycle-agent-card-${entry.id}'),
+                            decoration: BoxDecoration(
+                              color: cardSurface,
+                              border: Border.all(
+                                color: selection.selected.contains(entry.id)
+                                    ? theme.basePrimary
+                                    : Colors.transparent,
+                                width: 1,
+                              ),
+                              borderRadius: AppCornerRadius.mediumCard,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                12,
+                                18,
+                                12,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          entry.title,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: theme.textColorPrimary,
                                           ),
                                         ),
-                                      ],
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '${l.aiTopologyTaskId}: ${entry.id}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: theme.textColorTertiary,
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '${l.aiTopologyTaskId}: ${entry.id}',
-                                      style: TextStyle(
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    remainingTime(
+                                      workspace.recycleExpiry(entry),
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: theme.textColorTertiary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    alignment: WrapAlignment.end,
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      AppActionButton(
+                                        theme: theme,
+                                        label: l.agentRecycleRestore,
+                                        surfaceColor: cardSurface,
+                                        backgroundColor: restoreBackground,
                                         fontSize: 12,
-                                        color: theme.textColorTertiary,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 7,
+                                        ),
+                                        onPressed: disabled
+                                            ? null
+                                            : () => restore(workspace, {
+                                                entry.id,
+                                              }),
                                       ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      remainingTime(
-                                        workspace.recycleExpiry(entry),
-                                      ),
-                                      style: TextStyle(
+                                      AppActionButton(
+                                        theme: theme,
+                                        label: l.agentRecycleDelete,
+                                        destructive: true,
                                         fontSize: 12,
-                                        color: theme.textColorTertiary,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 7,
+                                        ),
+                                        onPressed: disabled
+                                            ? null
+                                            : () =>
+                                                  delete(workspace, [entry.id]),
                                       ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Wrap(
-                                      alignment: WrapAlignment.end,
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        AppActionButton(
-                                          theme: theme,
-                                          label: l.agentRecycleRestore,
-                                          surfaceColor: cardSurface,
-                                          backgroundColor: restoreBackground,
-                                          fontSize: 12,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 7,
-                                          ),
-                                          onPressed: disabled
-                                              ? null
-                                              : () => restore(workspace, {
-                                                  entry.id,
-                                                }),
-                                        ),
-                                        AppActionButton(
-                                          theme: theme,
-                                          label: l.agentRecycleDelete,
-                                          destructive: true,
-                                          fontSize: 12,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 7,
-                                          ),
-                                          onPressed: disabled
-                                              ? null
-                                              : () => delete(workspace, [
-                                                  entry.id,
-                                                ]),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       ),
-                    );
-                    return _cardViews.store(entry.id, selected, card);
-                  },
-                ),
+                    ),
+                  );
+                  return _cardViews.store(entry.id, selected, card);
+                },
               ),
               footer: error != null
                   ? Text(
