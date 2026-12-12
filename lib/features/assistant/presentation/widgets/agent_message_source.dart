@@ -26,6 +26,15 @@ class AgentMessageSource extends StatelessWidget {
     final sourceId = arguments?['source_agent_id'] as String?;
     final title = arguments?['source_agent_title'] as String? ?? sourceId;
     if (title == null) return const SizedBox.shrink();
+    if (linkToAgent) {
+      return AgentIdentityLine(
+        id: sourceId,
+        title: title,
+        kind: arguments?['source_agent_kind'],
+        theme: theme,
+        messageId: message.id,
+      );
+    }
     final l10n = context.l10n;
     final (label, icon) = switch (arguments?['source_agent_kind']) {
       'primary' => (l10n.aiTopologyMessageFromMain(title), Symbols.hub_rounded),
@@ -35,9 +44,6 @@ class AgentMessageSource extends StatelessWidget {
       ),
       _ => (l10n.aiTopologyMessageFrom(title), null),
     };
-    final navigation = linkToAgent && sourceId != null
-        ? TaskNavigationScope.maybeOf(context)
-        : null;
     final style = TextStyle(
       fontSize: 11,
       color: theme.textColorTertiary,
@@ -63,17 +69,7 @@ class AgentMessageSource extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (linkToAgent)
-          InkWell(
-            mouseCursor: WidgetStateMouseCursor.clickable,
-            onTap: navigation == null || sourceId == null
-                ? null
-                : () => navigation.openTask(sourceId),
-            borderRadius: BorderRadius.circular(4),
-            child: heading,
-          )
-        else
-          heading,
+        heading,
         if (sourceId != null && sourceId.isNotEmpty)
           ChatSelectionText(
             l10n.aiAgentIdValue(sourceId),
@@ -82,6 +78,79 @@ class AgentMessageSource extends StatelessWidget {
           ),
         const SizedBox(height: 4),
       ],
+    );
+  }
+}
+
+// 执行详情保留完整标识，窄窗口允许自然换行；待发送预览仍保留来源说明。
+class AgentIdentityLine extends StatelessWidget {
+  const AgentIdentityLine({
+    super.key,
+    required this.theme,
+    required this.id,
+    required this.title,
+    this.kind,
+    this.messageId,
+    this.link = true,
+  });
+  final AppTheme theme;
+  final String? id, title, messageId;
+  final Object? kind;
+  final bool link;
+  @override
+  Widget build(BuildContext context) {
+    final label = [
+      if (id?.isNotEmpty == true) id,
+      if (title?.isNotEmpty == true && title != id) title,
+    ].join(' · ');
+    if (label.isEmpty) return const SizedBox.shrink();
+    final navigation = link && id?.isNotEmpty == true
+        ? TaskNavigationScope.maybeOf(context)
+        : null;
+    final heading = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(
+            switch (kind) {
+              'primary' => Symbols.hub_rounded,
+              'permanent' => Symbols.account_tree_rounded,
+              _ => Symbols.forum_rounded,
+            },
+            size: 12,
+            fill: 0,
+            color: theme.textColorTertiary,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: ChatSelectionText(
+            label,
+            key: messageId == null
+                ? null
+                : ValueKey('agent-message-source-$messageId'),
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.5,
+              color: theme.textColorSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: navigation == null
+          ? heading
+          : Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: InkWell(
+                onTap: () => navigation.openTask(id!),
+                child: heading,
+              ),
+            ),
     );
   }
 }

@@ -21,7 +21,7 @@ void main() {
 
   Future<void> open(
     WidgetTester tester,
-    Future<AiModelCatalog> Function(Future<void>) load, {
+    ModelCatalogLoader load, {
     ValueChanged<AiModelCatalog?>? onResult,
   }) async {
     await tester.pumpWidget(
@@ -79,7 +79,7 @@ void main() {
       AiModelCatalog? applied;
       await open(
         tester,
-        (_) async => AiModelCatalog(
+        (_, _, _) async => AiModelCatalog(
           models: ['existing', 'first', 'second'],
           imageInputs: {
             'existing': AiImageInput.supported,
@@ -150,7 +150,7 @@ void main() {
   ) async {
     await open(
       tester,
-      (_) async => AiModelCatalog(
+      (_, _, _) async => AiModelCatalog(
         models: List.generate(65, (index) => 'model-$index'),
         imageInputs: {},
       ),
@@ -167,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     await open(
       tester,
-      (_) async => AiModelCatalog(models: ['only'], imageInputs: {}),
+      (_, _, _) async => AiModelCatalog(models: ['only'], imageInputs: {}),
     );
     await tester.pumpAndSettle();
     await controlTap(
@@ -190,7 +190,7 @@ void main() {
     AiModelCatalog? applied;
     await open(
       tester,
-      (_) async => AiModelCatalog(
+      (_, _, _) async => AiModelCatalog(
         models: ['first', 'second', 'third', 'fourth'],
         imageInputs: {},
       ),
@@ -235,7 +235,8 @@ void main() {
   ) async {
     await open(
       tester,
-      (_) async => AiModelCatalog(models: ['first', 'second'], imageInputs: {}),
+      (_, _, _) async =>
+          AiModelCatalog(models: ['first', 'second'], imageInputs: {}),
     );
     final first = find.byKey(const ValueKey('ai-model-discovery-row-first'));
     final second = find.byKey(const ValueKey('ai-model-discovery-row-second'));
@@ -282,7 +283,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await open(
         tester,
-        (_) async => AiModelCatalog(
+        (_, _, _) async => AiModelCatalog(
           models: List.generate(65, (index) => 'provider/model-$index'),
           imageInputs: {},
         ),
@@ -359,7 +360,7 @@ void main() {
         theme.setTheme(type);
         await open(
           tester,
-          (_) async => AiModelCatalog(models: ['only'], imageInputs: {}),
+          (_, _, _) async => AiModelCatalog(models: ['only'], imageInputs: {}),
         );
         await tester.pumpAndSettle();
         final row = find.byKey(const ValueKey('ai-model-discovery-row-only'));
@@ -411,41 +412,118 @@ void main() {
     );
   }
 
-  for (final action in ['outside', 'button', 'escape']) {
-    testWidgets('$action cancels discovery and ignores late results', (
-      tester,
-    ) async {
-      final gate = Completer<AiModelCatalog>();
-      var cancelled = false;
-      await open(tester, (abort) {
-        unawaited(abort.then((_) => cancelled = true));
-        return gate.future;
-      });
-      expect(find.text('Reading model list…'), findsOneWidget);
-      switch (action) {
-        case 'outside':
-          await tester.tapAt(const Offset(5, 5));
-        case 'button':
-          await tester.tap(
-            find.byKey(const ValueKey('ai-cancel-model-discovery')),
-          );
-        case 'escape':
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      }
-      await tester.pumpAndSettle();
-      expect(cancelled, isTrue);
-      expect(find.byType(ModelDiscoveryDialog), findsNothing);
-      gate.complete(AiModelCatalog(models: ['late-model'], imageInputs: {}));
-      await tester.pumpAndSettle();
-      expect(find.text('late-model'), findsNothing);
-      expect(tester.takeException(), isNull);
+  const retry = AiRequestRetry(
+    9,
+    AiConfigurationException(AiProblem.timeout),
+    total: 9,
+    delay: Duration(seconds: 4),
+  );
+  const reason = 'The model service timed out.';
+
+  testWidgets('catalog retry updates in place and clears before resending', (
+    tester,
+  ) async {
+    final gate = Completer<AiModelCatalog>();
+    late ValueChanged<AiRequestRetry> onRetry;
+    late VoidCallback onRetryEnd;
+    var loads = 0;
+    await open(tester, (_, start, end) {
+      loads++;
+      onRetry = start;
+      onRetryEnd = end;
+      return gate.future;
     });
+    final summary = find.byKey(const ValueKey('ai-model-discovery-summary'));
+    final original = tester.element(summary);
+    expect(find.text('Reading model list…'), findsOneWidget);
+    onRetry(retry);
+    await tester.pump();
+    final countdown = find.text('Retrying in 4s (9/9): $reason');
+    expect(
+      tester.widget<Text>(countdown).style?.color,
+      Theme.of(tester.element(countdown)).colorScheme.error,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Retrying in 3s (9/9): $reason'), findsOneWidget);
+    expect(tester.element(summary), same(original));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    onRetryEnd();
+    await tester.pump(const Duration(minutes: 10));
+    expect(find.text('Reading model list…'), findsOneWidget);
+    expect(find.textContaining(reason), findsNothing);
+    expect(loads, 1);
+    gate.complete(AiModelCatalog(models: ['after-retry'], imageInputs: {}));
+    await tester.pumpAndSettle();
+    expect(find.text('after-retry'), findsOneWidget);
+  });
+
+  testWidgets('catalog failure supersedes retry countdown', (tester) async {
+    final gate = Completer<AiModelCatalog>();
+    await open(tester, (_, start, _) {
+      start(retry);
+      return gate.future;
+    });
+    expect(find.textContaining(reason), findsOneWidget);
+    gate.completeError(const AiConfigurationException(AiProblem.timeout));
+    await tester.pumpAndSettle();
+    final failure = find.text('The service timed out. Try again later.');
+    expect(
+      tester.widget<Text>(failure).style?.color,
+      Theme.of(tester.element(failure)).colorScheme.error,
+    );
+    expect(find.textContaining('Retrying in'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  for (final action in ['outside', 'button', 'escape']) {
+    for (final retrying in [false, true]) {
+      testWidgets(
+        '$action cancels discovery and ignores late results (retrying=$retrying)',
+        (tester) async {
+          final gate = Completer<AiModelCatalog>();
+          var cancelled = false;
+          late ValueChanged<AiRequestRetry> onRetry;
+          await open(tester, (abort, start, _) {
+            onRetry = start;
+            unawaited(abort.then((_) => cancelled = true));
+            return gate.future;
+          });
+          expect(find.text('Reading model list…'), findsOneWidget);
+          if (retrying) {
+            onRetry(retry);
+            await tester.pump();
+            expect(find.textContaining('Retrying in 4s (9/9)'), findsOneWidget);
+          }
+          switch (action) {
+            case 'outside':
+              await tester.tapAt(const Offset(5, 5));
+            case 'button':
+              await tester.tap(
+                find.byKey(const ValueKey('ai-cancel-model-discovery')),
+              );
+            case 'escape':
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          }
+          await tester.pump();
+          expect(cancelled, isTrue);
+          onRetry(retry);
+          await tester.pumpAndSettle();
+          expect(find.byType(ModelDiscoveryDialog), findsNothing);
+          gate.complete(
+            AiModelCatalog(models: ['late-model'], imageInputs: {}),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('late-model'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   }
 
   testWidgets('empty catalog differs from unchanged catalog', (tester) async {
     await open(
       tester,
-      (_) async => AiModelCatalog(models: [], imageInputs: {}),
+      (_, _, _) async => AiModelCatalog(models: [], imageInputs: {}),
     );
     await tester.pumpAndSettle();
     expect(
@@ -460,7 +538,7 @@ void main() {
     await tester.pumpAndSettle();
     await open(
       tester,
-      (_) async => AiModelCatalog(models: ['existing'], imageInputs: {}),
+      (_, _, _) async => AiModelCatalog(models: ['existing'], imageInputs: {}),
     );
     await tester.pumpAndSettle();
     expect(
@@ -479,7 +557,8 @@ void main() {
   ) async {
     await open(
       tester,
-      (_) async => throw const AiConfigurationException(AiProblem.keyRequired),
+      (_, _, _) async =>
+          throw const AiConfigurationException(AiProblem.keyRequired),
     );
     await tester.pumpAndSettle();
     expect(find.byType(LinearProgressIndicator), findsNothing);

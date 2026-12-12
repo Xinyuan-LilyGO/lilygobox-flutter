@@ -3884,13 +3884,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       }
 
       final response = session?.latestProcessMessage;
-      final liveCountdown =
-          response?.status == AiResponseStatus.retrying ||
-          response
-                  ?.processEvents
-                  .lastOrNull
-                  ?.toolArguments?['headerWaitSeconds']
-              is int;
+      final liveCountdown = response != null && aiMessageShowsModelRetry(response);
       return ListenableBuilder(
         key: ValueKey('topology-position-listener-$id'),
         listenable: Listenable.merge([notifier, _dragPreview.partial]),
@@ -5271,7 +5265,7 @@ Color? _taskLampColor(
   AiAgentWorkspace session,
 ) {
   if (session.closed) return null;
-  if (session.needsAttention) return theme.permissionWarningColor;
+  if (session.needsAttention) return theme.warningColor;
   if (session.busy) return theme.basePrimary;
   return switch (session.unreadTurnResult) {
     AiResponseStatus.failed => Theme.of(context).colorScheme.error,

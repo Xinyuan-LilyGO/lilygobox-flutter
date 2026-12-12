@@ -685,6 +685,31 @@ void main() {
     expect(toolFailure()['reason_code'], 'review_model_unavailable');
   });
 
+  test(
+    'review retry is redacted and never authorizes a rejected tool',
+    () async {
+      final path = await prepareRead();
+      reviewServiceStatus = 503;
+      scope.provider.addListener(() {
+        if (scope.provider.messages.lastOrNull?.retries.isNotEmpty == true) {
+          reviewServiceStatus = 401;
+        }
+      });
+      await scope.provider
+          .sendMessage('Read `$path`')
+          .timeout(const Duration(seconds: 5));
+      final message = scope.provider.messages.last;
+      expect(message.retries.single.total, 9);
+      expect(
+        jsonEncode(ConversationCodec.message(message)),
+        isNot(contains('review-key')),
+      );
+      expect(toolFailure()['http_status'], 401);
+      expect(recordedOperation().event.action?.succeeded, isFalse);
+      expect(requests, hasLength(4));
+    },
+  );
+
   test('automatic review service errors omit the response body', () async {
     final path = await prepareRead();
     reviewServiceStatus = 401;

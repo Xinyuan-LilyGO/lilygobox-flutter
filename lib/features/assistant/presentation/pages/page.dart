@@ -4,7 +4,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -38,7 +38,6 @@ import '../../domain/models.dart';
 import '../../domain/process_timeline.dart';
 import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
-import '../widgets/agent_message_source.dart';
 import '../widgets/chat_bottom_fade.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chat_content_window.dart';
@@ -121,7 +120,7 @@ class _AssistantPageState extends State<AssistantPage> {
   double? _continuousMicGain;
   bool? _continuousDenoise;
   bool? _continuousEchoCancellation;
-  final _messageViews = <String, (AiMessage, AppTheme, Widget)>{};
+  final _messageViews = <String, (AiMessage, AppTheme, Widget, List<AiMessage>)>{};
 
   SpeechEchoPolicy _echoPolicy({required bool echoCancellation}) =>
       SpeechEchoPolicy.forDevices(
@@ -130,11 +129,12 @@ class _AssistantPageState extends State<AssistantPage> {
         echoCancellation: echoCancellation,
       );
 
-  Widget _messageView(AiMessage message, AppTheme theme) {
+  Widget _messageView(AiMessage message, AppTheme theme, List<AiMessage> incoming) {
     final cached = _messageViews[message.id];
     if (cached != null &&
         identical(cached.$1, message) &&
-        identical(cached.$2, theme)) {
+        identical(cached.$2, theme) &&
+        listEquals(cached.$4, incoming)) {
       return cached.$3;
     }
     final view = Center(
@@ -147,6 +147,7 @@ class _AssistantPageState extends State<AssistantPage> {
           child: Provider<SpeechConversation>.value(
             value: _speechConversation,
             child: _MessageView(
+              incoming: incoming,
               key: ValueKey(message.id),
               message: message,
               theme: theme,
@@ -155,7 +156,7 @@ class _AssistantPageState extends State<AssistantPage> {
         ),
       ),
     );
-    _messageViews[message.id] = (message, theme, view);
+    _messageViews[message.id] = (message, theme, view, incoming);
     return view;
   }
 
@@ -810,7 +811,7 @@ class _AssistantPageState extends State<AssistantPage> {
       (workspaces) =>
           visible || speechActive ? workspaces?.runningCount ?? 0 : -1,
     );
-    final messages = assistant.messages;
+    final (messages, incoming) = _chatRows(assistant.messages);
     final l10n = context.l10n;
     final ready = assistant.credentialLoaded && assistant.hasApiKey;
     final recognitionId = recognitionReady ? assistant.speechRecognitionId : null;
@@ -1287,7 +1288,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                       false,
                                   onContentRangeChanged: _updateLatestButton,
                                   itemBuilder: (message) =>
-                                      _messageView(message, theme),
+                                      _messageView(message, theme, incoming[message.id] ?? const []),
                                   onRangeChanged: (ids) =>
                                       _messageViews.removeWhere(
                                         (id, _) => !ids.contains(id),
@@ -1820,8 +1821,40 @@ class _Welcome extends StatelessWidget {
   }
 }
 
+// 仅投影聊天窗口，不改变模型上下文、历史消息或授权归属。未配对的记录单独折叠。
+(List<AiMessage>, Map<String, List<AiMessage>>) _chatRows(List<AiMessage> source) {
+  List<AiMessage>? rows;
+  final incoming = <String, List<AiMessage>>{};
+  var start = -1;
+  for (var i = 0; i < source.length; i++) {
+    final item = source[i];
+    if (_isAgentInput(item)) {
+      if (start < 0) start = i;
+      continue;
+    }
+    if (start >= 0) {
+      if (item.role == 'assistant' && !item.isRoleplayOpening && item.elapsed != null) {
+        rows ??= source.sublist(0, start);
+        incoming[item.id] = source.sublist(start, i);
+      } else {
+        rows?.addAll(source.getRange(start, i));
+      }
+      start = -1;
+    }
+    rows?.add(item);
+  }
+  if (start >= 0) rows?.addAll(source.skip(start));
+  return (rows ?? source, incoming);
+}
+
+bool _isAgentInput(AiMessage message) =>
+    message.role == 'user' && message.toolName == 'agent_message' &&
+    message.toolArguments?['source_agent_id'] != 'manual' && message.attachments.isEmpty;
+
 class _MessageView extends StatefulWidget {
-  const _MessageView({super.key, required this.message, required this.theme});
+  const _MessageView({super.key, required this.message, required this.theme, required this.incoming});
+
+  final List<AiMessage> incoming;
 
   final AiMessage message;
   final AppTheme theme;
@@ -1897,6 +1930,9 @@ class _MessageViewState extends State<_MessageView> {
   @override
   Widget build(BuildContext context) {
     final message = widget.message;
+    if (_isAgentInput(message)) {
+      return AiProcessEventView.incoming(message, widget.theme, standalone: true);
+    }
     final isUser = message.role == 'user';
     final isCompaction = message.role == 'compaction';
     final l10n = context.l10n;
@@ -1950,12 +1986,6 @@ class _MessageViewState extends State<_MessageView> {
     final bubbleContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (message.toolName == 'agent_message')
-          AgentMessageSource(
-            message: message,
-            theme: widget.theme,
-            linkToAgent: true,
-          ),
         if (message.attachments.isNotEmpty)
           Wrap(
             spacing: 8,
@@ -1994,7 +2024,7 @@ class _MessageViewState extends State<_MessageView> {
     );
     // 即使每个字符独占一行也放得下时，短消息不创建内层滚动视口。
     final needsBubbleViewport = isUser &&
-        (message.attachments.isNotEmpty || message.toolName == 'agent_message' ||
+        (message.attachments.isNotEmpty ||
             (message.content.length + 1) * MediaQuery.textScalerOf(context).scale(14) * 1.5 > _maxUserBubbleHeight);
     var bubbleRadius = const BorderRadius.all(Radius.circular(10));
     if (isUser) {
@@ -2236,7 +2266,7 @@ class _MessageViewState extends State<_MessageView> {
                           ),
                         ),
                       const SizedBox(height: 8),
-                      if (events.isNotEmpty)
+                      if (events.isNotEmpty || widget.incoming.isNotEmpty)
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 300),
                           child: ScrollableSelectionGuard(
@@ -2245,6 +2275,8 @@ class _MessageViewState extends State<_MessageView> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                for (final input in widget.incoming)
+                                  AiProcessEventView.incoming(input, widget.theme),
                                 for (final entry in timeline)
                                   if (!(turnFinished &&
                                       entry.event.type ==

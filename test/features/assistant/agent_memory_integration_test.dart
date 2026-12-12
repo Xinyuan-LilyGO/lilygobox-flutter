@@ -404,10 +404,78 @@ void main() {
     },
   );
 
+  List<String> queuedTurns() => consolidationRequests().map((request) {
+    final payload = jsonDecode(request['messages'].last['content']);
+    return payload['transcript'].first['content'] as String;
+  }).toList();
+
+  test(
+    'automatic memory drains each turn once and waits for queued saves',
+    () async {
+      final agent = await create('Queued extraction');
+      final assistant = agent.assistant;
+      final gate = consolidationGate = Completer<void>();
+      consolidationStarted = Completer<void>();
+      consolidation = '{"memories":["Prefer short replies"]}';
+      await assistant.sendMessage('First preference');
+      await consolidationStarted!.future;
+      final pending = assistant.pendingMemoryConsolidation;
+      expect(pending, isNotNull);
+      consolidationStarted = null;
+      await assistant.sendMessage('Second preference');
+      await assistant.sendMessage('Third preference');
+      expect(assistant.busy, isFalse);
+      expect(assistant.pendingMemoryConsolidation, same(pending));
+      expect(queuedTurns(), ['First preference']);
+      gate.complete();
+      await pending;
+      expect(assistant.pendingMemoryConsolidation, isNull);
+      expect(queuedTurns(), [
+        'First preference',
+        'Second preference',
+        'Third preference',
+      ]);
+      final actions = assistant.messages
+          .where((m) => m.role == 'assistant')
+          .map(
+            (m) => m.processEvents
+                .singleWhere((e) => e.action?.name == 'consolidate_memory')
+                .action!,
+          );
+      expect(actions.map((a) => a.arguments['saved']), [1, 0, 0]);
+      expect(actions.map((a) => a.arguments['duplicates']), [0, 1, 1]);
+      expect(await storage.memories(agent.id), hasLength(1));
+    },
+  );
+
+  test(
+    'automatic memory bounds backlog without replacing the active turn',
+    () async {
+      final assistant = (await create('Bounded extraction')).assistant;
+      final gate = consolidationGate = Completer<void>();
+      consolidationStarted = Completer<void>();
+      await assistant.sendMessage('Turn 0');
+      await consolidationStarted!.future;
+      consolidationStarted = null;
+      for (var i = 1; i <= 10; i++) {
+        await assistant.sendMessage('Turn $i');
+      }
+      expect(queuedTurns(), ['Turn 0']);
+      gate.complete();
+      await assistant.pendingMemoryConsolidation;
+      expect(queuedTurns(), [
+        'Turn 0',
+        for (var i = 3; i <= 10; i++) 'Turn $i',
+      ]);
+    },
+  );
+
   for (final interrupt in [
     'stop',
     'automatic off',
     'memory off',
+    'clear',
+    'change model',
     'delete agent',
   ]) {
     test('pending automatic memory cannot save after $interrupt', () async {
@@ -415,8 +483,11 @@ void main() {
       consolidation = '{"memories":["Do not save this stale fact"]}';
       consolidationGate = Completer<void>();
       consolidationStarted = Completer<void>();
-      final pending = agent.assistant.sendMessage('A durable preference');
+      await agent.assistant.sendMessage('A durable preference');
       await consolidationStarted!.future;
+      consolidationStarted = null;
+      await agent.assistant.sendMessage('A queued preference');
+      final pending = agent.assistant.pendingMemoryConsolidation;
       switch (interrupt) {
         case 'stop':
           agent.assistant.stopGeneration();
@@ -424,14 +495,24 @@ void main() {
           agent.assistant.autoSaveMemory = false;
         case 'memory off':
           agent.assistant.useMemory = false;
+        case 'clear':
+          agent.assistant.clearConversation();
+        case 'change model':
+          agent.assistant.memoryFollowsChat =
+              !agent.assistant.memoryFollowsChat;
         case 'delete agent':
           workspaces.removeMany([agent.id]);
       }
       consolidationGate!.complete();
       await pending;
-      await agent.assistant.pendingMemoryConsolidation;
+      expect(agent.assistant.pendingMemoryConsolidation, isNull);
+      expect(queuedTurns(), ['A durable preference']);
       expect(await storage.memories(agent.id), isEmpty);
-      expect(agent.assistant.messages.last.content, 'Done');
+      if (interrupt == 'clear') {
+        expect(agent.assistant.messages, isEmpty);
+      } else {
+        expect(agent.assistant.messages.last.content, 'Done');
+      }
       expect(agent.assistant.error, isNull);
     });
   }

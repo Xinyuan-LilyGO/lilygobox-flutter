@@ -119,7 +119,7 @@ void main() {
     await tester.pump();
     expect(text, ['First']);
     for (var i = 0; i < 2; i++) {
-      await tester.pump(const Duration(seconds: 40));
+      await tester.pump(const Duration(seconds: 149));
       send(const [
         {},
         {'text': ''},
@@ -129,7 +129,7 @@ void main() {
       await tester.pump();
     }
     expect(failure, isNull);
-    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(const Duration(seconds: 2));
     expect(failure, isA<TimeoutException>());
     await pending;
   });

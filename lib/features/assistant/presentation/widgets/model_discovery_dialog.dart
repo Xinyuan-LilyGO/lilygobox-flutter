@@ -13,6 +13,12 @@ import '../../../../core/widgets/dialog_style.dart';
 import '../../domain/models.dart';
 import 'error_text.dart';
 
+typedef ModelCatalogLoader = Future<AiModelCatalog> Function(
+  Future<void> abort,
+  ValueChanged<AiRequestRetry> onRetry,
+  VoidCallback onRetryEnd,
+);
+
 class ModelDiscoveryDialog extends StatefulWidget {
   const ModelDiscoveryDialog({
     super.key,
@@ -23,7 +29,7 @@ class ModelDiscoveryDialog extends StatefulWidget {
 
   final AppTheme theme;
   final Set<String> existingModels;
-  final Future<AiModelCatalog> Function(Future<void> abort) load;
+  final ModelCatalogLoader load;
 
   @override
   State<ModelDiscoveryDialog> createState() => _ModelDiscoveryDialogState();
@@ -33,6 +39,9 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
   final _abort = Completer<void>();
   AiModelCatalog? _catalog;
   Object? _error;
+  AiRequestRetry? _retry;
+  Timer? _countdown;
+  int _seconds = 0;
   final _selection = DesktopCardSelection();
   final _selectionFocus = FocusNode();
   Set<String> get _selectedModels => _selection.selected;
@@ -44,9 +53,39 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
     unawaited(_load());
   }
 
+  bool get _loading =>
+      !_abort.isCompleted && _catalog == null && _error == null;
+
+  void _onRetry(AiRequestRetry retry) {
+    if (!_loading) return;
+    _countdown?.cancel();
+    setState(() {
+      _retry = retry;
+      _seconds = retry.remainingSeconds(Duration.zero);
+    });
+    // 只刷新等待提示，实际重发和等待结束均由请求层控制。
+    if (_seconds == 0) return;
+    _countdown = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final seconds = retry.remainingSeconds(Duration(seconds: timer.tick));
+      if (seconds == 0) timer.cancel();
+      setState(() => _seconds = seconds);
+    });
+  }
+
+  void _onRetryEnd() {
+    if (!_loading || _retry == null) return;
+    _countdown?.cancel();
+    setState(() => _retry = null);
+  }
+
+  void _cancel() {
+    _countdown?.cancel();
+    if (!_abort.isCompleted) _abort.complete();
+  }
+
   Future<void> _load() async {
     try {
-      final catalog = await widget.load(_abort.future);
+      final catalog = await widget.load(_abort.future, _onRetry, _onRetryEnd);
       if (mounted && !_abort.isCompleted) {
         setState(() {
           _catalog = catalog;
@@ -59,12 +98,15 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
       }
     } catch (error) {
       if (mounted && !_abort.isCompleted) setState(() => _error = error);
+    } finally {
+      _countdown?.cancel();
+      _retry = null;
     }
   }
 
   @override
   void dispose() {
-    if (!_abort.isCompleted) _abort.complete();
+    _cancel();
     _selectionFocus.dispose();
     super.dispose();
   }
@@ -115,7 +157,19 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
             .toList() ??
         const <String>[];
     final loading = catalog == null && _error == null;
-    return DesktopCardSelectionRegion(
+    final retry = _retry;
+    final total = retry?.total;
+    final retryText = retry == null
+        ? null
+        : l10n.aiRetryWithReason(
+            total == null
+                ? l10n.aiRequestRetryRecord(retry.attempt)
+                : _seconds > 0
+                ? l10n.aiRetryCountdown(_seconds, retry.attempt, total)
+                : l10n.aiRetryAttempt(retry.attempt, total),
+            aiRetryReason(l10n, retry.error),
+          );
+    final dialog = DesktopCardSelectionRegion(
       focusNode: _selectionFocus,
       selection: _selection,
       ids: added,
@@ -146,7 +200,7 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
                         liveRegion: true,
                         child: Text(
                           loading
-                              ? l10n.aiModelDiscoveryLoading
+                              ? retryText ?? l10n.aiModelDiscoveryLoading
                               : _error != null
                               ? aiErrorText(l10n, _error!)
                               : catalog!.models.isEmpty
@@ -157,7 +211,9 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
                                   catalog.models.length - added.length,
                                 ),
                           style: TextStyle(
-                            color: widget.theme.textColorSecondary,
+                            color: _error != null || retry != null
+                                ? Theme.of(context).colorScheme.error
+                                : widget.theme.textColorSecondary,
                             fontSize: 13,
                           ),
                         ),
@@ -300,6 +356,13 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
             ),
         ],
       ),
+    );
+    // 点击取消、遮罩或按 Esc 均在退场动画开始时中止请求，不等 dispose。
+    return PopScope<AiModelCatalog>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _cancel();
+      },
+      child: dialog,
     );
   }
 }

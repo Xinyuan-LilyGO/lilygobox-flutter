@@ -308,10 +308,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
   Color _fileAccessColor(AiFileAccess access) {
     final appTheme = widget.theme;
     return switch (access) {
-      AiFileAccess.none => appTheme.adaptiveColor(
-        dark: Colors.green.shade400,
-        light: Colors.green.shade700,
-      ),
+      AiFileAccess.none => appTheme.successColor,
       AiFileAccess.readOnly => appTheme.permissionWarningColor,
       AiFileAccess.readWrite => appTheme.materialColors.error,
     };

@@ -1,13 +1,12 @@
-import 'package:lilygobox/core/l10n/delegates.dart';
-
 import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/theme/definition.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
+import 'package:lilygobox/features/assistant/data/chat_completion_client.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
@@ -15,6 +14,7 @@ import 'package:lilygobox/features/assistant/presentation/widgets/command_displa
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
 
 Finder processText(String text) => find.byWidgetPredicate(
   (widget) =>
@@ -35,6 +35,7 @@ Widget host(
   List<AiProcessEvent> stages = const [],
   bool inlineCompaction = true,
 }) => MaterialApp(
+  theme: type == ThemeType.dark ? ThemeData.dark() : ThemeData.light(),
   locale: Locale(locale),
   localizationsDelegates: appLocalizationDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
@@ -64,7 +65,335 @@ Widget host(
 );
 
 void main() {
-  testWidgets('manual compaction details include the latest status', (tester) async {
+  for (final item in [
+    (
+      'send_agent_message',
+      {'delivered': true, 'delivery_status': 'queued'},
+      '已排队',
+    ),
+    (
+      'send_agent_message',
+      {'delivered': true, 'delivery_status': 'accepted'},
+      '已送达',
+    ),
+    (
+      'send_agent_message',
+      {'duplicate': true, 'delivered': false},
+      '重复消息，未再次投递',
+    ),
+    ('spawn_agent', {'model': 'model-a'}, '执行模型 · model-a'),
+    ('resume_agent', {'resumed': true}, 'agent-long-id · 历史名称'),
+  ]) {
+    testWidgets('agent operation details ${item.$3}', (tester) async {
+      const body = '第一行\n第二行';
+      final event = AiProcessEvent(
+        type: AiProcessEventType.action,
+        elapsed: Duration.zero,
+        toolArguments: const {'sent_at': '2026-12-12T12:34:56'},
+        action: AiProcessingStep(
+          name: item.$1,
+          arguments: {
+            if (item.$1 == 'spawn_agent') 'task': body else 'message': body,
+            if (item.$3 == '已送达') 'mode': 'guide',
+          },
+          succeeded: true,
+          output: jsonEncode({
+            ...item.$2,
+            'agent_id': 'agent-long-id',
+            'title': '历史名称',
+            'result': '不可展示的回复',
+          }),
+        ),
+      );
+      await tester.pumpWidget(host(event, locale: 'zh'));
+      expect(processText(body), findsNothing);
+      await tester.tap(find.byType(InkWell).first);
+      await tester.pumpAndSettle();
+      for (final text in [
+        item.$3,
+        'agent-long-id · 历史名称',
+        body,
+        if (item.$1 == 'send_agent_message') item.$3 == '已送达' ? '立即引导' : '排队发送',
+      ]) {
+        expect(processText(text), findsOneWidget, reason: text);
+      }
+      for (final hidden in [
+        '不可展示的回复',
+        '2026-12-12T12:34:56',
+        '初始任务',
+        '追加任务',
+        '普通消息',
+      ]) {
+        expect(processText(hidden), findsNothing);
+      }
+      if (item.$3 != '已送达') expect(processText('已送达'), findsNothing);
+    });
+  }
+  testWidgets('agent operation details failed send retains original text', (
+    tester,
+  ) async {
+    final event = AiProcessEvent(
+      type: AiProcessEventType.action,
+      elapsed: Duration.zero,
+      action: AiProcessingStep(
+        name: 'send_agent_message',
+        arguments: {'agent_id': 'child', 'message': 'Original message'},
+        succeeded: false,
+        output: 'Tool failed: closed',
+      ),
+    );
+    await tester.pumpWidget(host(event));
+    await tester.tap(find.byType(InkWell).first);
+    await tester.pumpAndSettle();
+    expect(processText('Delivery failed'), findsOneWidget);
+    expect(processText('Original message'), findsOneWidget);
+    expect(processText('Delivered'), findsNothing);
+  });
+  testWidgets('agent operation details batch snapshots', (tester) async {
+    final event = AiProcessEvent(
+      type: AiProcessEventType.action,
+      elapsed: Duration.zero,
+      toolArguments: const {
+        'deleted_titles': {'a': 'Alpha', 'b': 'Beta'},
+      },
+      action: AiProcessingStep(
+        name: 'delete_agents',
+        arguments: {
+          'agent_ids': ['a', 'b'],
+        },
+        succeeded: true,
+        output: jsonEncode({
+          'results': [
+            for (final id in ['a', 'b']) {'agent_id': id, 'status': 'deleted'},
+          ],
+        }),
+      ),
+    );
+    await tester.pumpWidget(host(event));
+    await tester.tap(find.byType(InkWell).first);
+    await tester.pumpAndSettle();
+    expect(processText('a · Alpha'), findsOneWidget);
+    expect(processText('b · Beta'), findsOneWidget);
+    expect(processText('Deleted'), findsNWidgets(2));
+  });
+
+  const retry = AiProcessEvent(
+    type: AiProcessEventType.retry,
+    elapsed: Duration(seconds: 2),
+    retry: AiRequestRetry(
+      2,
+      AiRequestException('Busy', statusCode: 503),
+      total: 9,
+      delay: Duration(milliseconds: 4500),
+    ),
+  );
+  const waiting = AiMessage(
+    id: 'retry',
+    role: 'assistant',
+    content: '',
+    elapsed: Duration(seconds: 2),
+    status: AiResponseStatus.retrying,
+    processEvents: [retry],
+  );
+
+  testWidgets('only the active retry counts down, never the timeline', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(retry));
+    final context = tester.element(find.byType(AiProcessEventView));
+    String label(AiMessage message) =>
+        aiMessageProcessSummary(context, message)!.label;
+    expect(label(waiting), 'Retrying in 5s (2/9): HTTP 503: Busy');
+    expect(
+      label(waiting.copyWith(elapsed: const Duration(milliseconds: 2500))),
+      'Retrying in 4s (2/9): HTTP 503: Busy',
+    );
+    final inline = waiting.copyWith(
+      elapsed: const Duration(milliseconds: 12500),
+      processEvents: [
+        AiProcessEvent(
+          type: AiProcessEventType.retry,
+          elapsed: retry.elapsed,
+          retry: retry.retry,
+          toolName: 'compact_context',
+          toolArguments: const {'retryStartUs': 12000000},
+        ),
+      ],
+    );
+    expect(label(inline), contains('Retrying in 4s (2/9)'));
+    const record = 'Model request retry (2/9): HTTP 503: Busy';
+    expect(processText(record), findsOneWidget);
+    expect(label(waiting.copyWith(finishedAt: DateTime(2026))), record);
+    expect(
+      label(waiting.copyWith(status: AiResponseStatus.stopped)),
+      'Stopped',
+    );
+    expect(
+      label(waiting.copyWith(status: AiResponseStatus.failed)),
+      'Processing failed',
+    );
+    expect(
+      label(waiting.copyWith(status: AiResponseStatus.completed)),
+      'Completed',
+    );
+  });
+
+  testWidgets('response header countdown uses only the matching retry cause', (
+    tester,
+  ) async {
+    const timeout = AiProcessEvent(
+      type: AiProcessEventType.retry,
+      elapsed: Duration.zero,
+      retry: AiRequestRetry(
+        1,
+        AiConfigurationException(AiProblem.timeout),
+        total: 9,
+      ),
+    );
+    const header = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration(seconds: 1),
+      status: AiResponseStatus.awaitingReply,
+      toolArguments: {
+        'headerRetryAttempt': 1,
+        'headerRetryTotal': 9,
+        'headerWaitSeconds': 20,
+      },
+    );
+    await tester.pumpWidget(host(timeout, locale: 'zh'));
+    final context = tester.element(find.byType(AiProcessEventView));
+    final active = waiting.copyWith(
+      status: AiResponseStatus.awaitingReply,
+      processEvents: const [timeout, header],
+    );
+    expect(aiMessageShowsModelRetry(active), isTrue);
+    expect(
+      aiMessageProcessSummary(context, active)!.label,
+      '模型请求重试（1/9） · 剩余 19 秒：模型服务响应超时。',
+    );
+    expect(processText('模型请求重试（1/9）：模型服务响应超时。'), findsOneWidget);
+    final other = active.copyWith(processEvents: const [retry, header]);
+    expect(
+      aiMessageProcessSummary(context, other)!.label,
+      '模型请求重试（1/9） · 剩余 19 秒',
+    );
+    final finished = active.copyWith(finishedAt: DateTime(2026));
+    expect(aiMessageShowsModelRetry(finished), isFalse);
+    expect(
+      aiMessageProcessSummary(context, finished)!.label,
+      isNot(contains('剩余')),
+    );
+  });
+
+  testWidgets('old retries preserve their recorded limit or omit it', (
+    tester,
+  ) async {
+    for (final total in [2, null]) {
+      final old = AiProcessEvent(
+        type: AiProcessEventType.retry,
+        elapsed: Duration.zero,
+        retry: AiRequestRetry(
+          1,
+          const AiConfigurationException(AiProblem.connection),
+          total: total,
+        ),
+      );
+      await tester.pumpWidget(host(old, locale: 'zh'));
+      final count = total == null ? ' 1' : '（1/2）';
+      expect(processText('模型请求重试$count：与模型服务的连接中断。'), findsOneWidget);
+    }
+  });
+
+  for (final type in ThemeType.values) {
+    testWidgets('retry and final failure both use theme error ($type)', (
+      tester,
+    ) async {
+      const failed = AiProcessEvent(
+        type: AiProcessEventType.status,
+        status: AiResponseStatus.failed,
+        elapsed: Duration(seconds: 3),
+      );
+      const headerRetry = AiProcessEvent(
+        type: AiProcessEventType.status,
+        status: AiResponseStatus.connecting,
+        elapsed: Duration(seconds: 4),
+        toolArguments: {'headerRetryAttempt': 1},
+      );
+      for (final event in [retry, headerRetry, failed]) {
+        await tester.pumpWidget(host(event, type: type));
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(AiProcessEventView));
+        final color = Theme.of(context).colorScheme.error;
+        final summary = aiProcessEventSummary(context, event);
+        expect(tester.widget<Icon>(find.byIcon(summary.icon)).color, color);
+        expect(
+          tester.widget<Text>(processText(summary.label)).style?.color,
+          color,
+        );
+        final time = processText(formatAiElapsed(event.elapsed));
+        expect(tester.widget<Text>(time).style?.color, color);
+      }
+    });
+  }
+
+  for (final locale in ['zh', 'en']) {
+    testWidgets(
+      'child reports expand in order with complete snapshots ($locale)',
+      (tester) async {
+        final reports = [
+          for (final index in [1, 2])
+            {
+              'message_id': 'message-$index',
+              'source_agent_title': 'Full child agent title $index',
+              'source_agent_id': '1797061412123560-$index',
+              'source_agent_kind': 'permanent',
+              'created_at': '2026-05-01T12:30:0$index.123Z',
+              'message': 'Report $index: first line\nSecond line **as sent**',
+            },
+        ];
+        final event = AiProcessEvent(
+          type: AiProcessEventType.action,
+          elapsed: const Duration(seconds: 1),
+          toolName: 'agent_reports',
+          toolArguments: {'reports': reports},
+          action: AiProcessingStep(
+            name: 'agent_reports',
+            arguments: {},
+            succeeded: true,
+          ),
+        );
+        await tester.pumpWidget(host(event, locale: locale, width: 480));
+        final header = processText(
+          locale == 'zh' ? '收到子智能体消息 · 2 条' : 'Messages from child agents · 2',
+        );
+        expect(header, findsOneWidget);
+        expect(processText(reports.first['message']!), findsNothing);
+        await tester.tap(header);
+        await tester.pumpAndSettle();
+        var bottom = tester.getBottomLeft(header).dy;
+        for (final report in reports) {
+          expect(processText(report['created_at']!), findsNothing);
+          for (final line in [
+            "${report['source_agent_id']} · ${report['source_agent_title']}",
+            report['message']!,
+          ]) {
+            final text = processText(line);
+            expect(text, findsOneWidget);
+            expect(tester.getTopLeft(text).dy, greaterThanOrEqualTo(bottom));
+            bottom = tester.getBottomLeft(text).dy;
+          }
+        }
+        await tester.tap(header);
+        await tester.pumpAndSettle();
+        expect(processText(reports.last['message']!), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('manual compaction details include the latest status', (
+    tester,
+  ) async {
     const thinking = AiProcessEvent(
       type: AiProcessEventType.status,
       elapsed: Duration(seconds: 3),
@@ -78,12 +407,14 @@ void main() {
       status: AiResponseStatus.streaming,
       toolArguments: {'batchIndex': 2, 'batchTotal': 13},
     );
-    await tester.pumpWidget(host(
-      streaming,
-      locale: 'zh',
-      inlineCompaction: false,
-      stages: [thinking, streaming],
-    ));
+    await tester.pumpWidget(
+      host(
+        streaming,
+        locale: 'zh',
+        inlineCompaction: false,
+        stages: [thinking, streaming],
+      ),
+    );
     await tester.tap(processText('正在输出 · 压缩进度 (2/13)'));
     await tester.pumpAndSettle();
     expect(processText('正在思考'), findsOneWidget);
@@ -107,25 +438,37 @@ void main() {
       type: AiProcessEventType.status,
       elapsed: Duration.zero,
       status: AiResponseStatus.connecting,
-      toolArguments: {'batchIndex': 2, 'batchTotal': 13, 'batchTotalEstimated': true},
+      toolArguments: {
+        'batchIndex': 2,
+        'batchTotal': 13,
+        'batchTotalEstimated': true,
+      },
     );
     await tester.pumpWidget(host(event, locale: 'zh'));
     expect(processText('正在连接'), findsOneWidget);
     expect(processText('正在连接 · 压缩进度 (2/13)'), findsNothing);
   });
 
-  testWidgets('dynamic compaction displays progress in parentheses', (tester) async {
+  testWidgets('dynamic compaction displays progress in parentheses', (
+    tester,
+  ) async {
     const event = AiProcessEvent(
       type: AiProcessEventType.status,
       elapsed: Duration.zero,
       status: AiResponseStatus.streaming,
-      toolArguments: {'batchIndex': 2, 'batchTotal': 13, 'batchTotalEstimated': true},
+      toolArguments: {
+        'batchIndex': 2,
+        'batchTotal': 13,
+        'batchTotalEstimated': true,
+      },
     );
     await tester.pumpWidget(host(event, locale: 'zh'));
     expect(processText('正在输出 · 压缩进度 (2/13)'), findsOneWidget);
   });
 
-  testWidgets('dynamic compaction shows the current batch without a total', (tester) async {
+  testWidgets('dynamic compaction shows the current batch without a total', (
+    tester,
+  ) async {
     const event = AiProcessEvent(
       type: AiProcessEventType.status,
       elapsed: Duration.zero,
@@ -136,7 +479,9 @@ void main() {
     expect(processText('正在输出 · 压缩第 2 批'), findsOneWidget);
   });
 
-  testWidgets('compaction batch and retry show distinct localized details', (tester) async {
+  testWidgets('compaction batch and retry show distinct localized details', (
+    tester,
+  ) async {
     const event = AiProcessEvent(
       type: AiProcessEventType.status,
       elapsed: Duration.zero,
@@ -149,7 +494,10 @@ void main() {
       type: AiProcessEventType.retry,
       elapsed: Duration.zero,
       status: AiResponseStatus.retrying,
-      retry: AiRequestRetry(1, const AiCompactionException(AiCompactionIssue.outputLimit)),
+      retry: AiRequestRetry(
+        1,
+        const AiCompactionException(AiCompactionIssue.outputLimit),
+      ),
       toolArguments: const {'batchIndex': 2, 'batchTotal': 6},
     );
     await tester.pumpWidget(host(retry, locale: 'zh'));
@@ -693,14 +1041,10 @@ void main() {
           final region = tester.state<SelectableRegionState>(
             find.byType(SelectableRegion),
           );
-          bool hasSelection() => find
-              .byType(RichText)
-              .evaluate()
-              .any(
-                (element) => (element.renderObject! as RenderParagraph)
-                    .selections
-                    .any((range) => !range.isCollapsed),
-              );
+          bool hasSelection() => find.bySubtype<RichText>().evaluate().any(
+            (element) => (element.renderObject! as RenderParagraph).selections
+                .any((range) => !range.isCollapsed),
+          );
           region.selectAll(SelectionChangedCause.toolbar);
           await tester.pump();
           expect(hasSelection(), isTrue);
@@ -1211,7 +1555,7 @@ void main() {
         .textSpan!
         .toPlainText(includePlaceholders: false);
     final paragraph = tester.renderObject<RenderParagraph>(
-      find.descendant(of: title, matching: find.byType(RichText)).first,
+      find.descendant(of: title, matching: find.bySubtype<RichText>()).first,
     );
     final boxes = paragraph.getBoxesForSelection(
       TextSelection(baseOffset: 0, extentOffset: titleText.length),
@@ -1266,7 +1610,7 @@ void main() {
         find
             .descendant(
               of: processText('Model reasoning'),
-              matching: find.byType(RichText),
+              matching: find.bySubtype<RichText>(),
             )
             .first,
       );

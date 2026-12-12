@@ -825,7 +825,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiGuideTurn.
   ///
   /// In en, this message translates to:
-  /// **'Add to queue'**
+  /// **'Queue message'**
   String get aiGuideTurn;
 
   /// No description provided for @aiGuidanceHint.
@@ -849,7 +849,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiSendPendingGuidance.
   ///
   /// In en, this message translates to:
-  /// **'Steer current turn'**
+  /// **'Guide now'**
   String get aiSendPendingGuidance;
 
   /// No description provided for @aiGuidanceAwaitingBoundary.
@@ -965,6 +965,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for the model response'**
   String get aiAwaitingReply;
+
+  /// No description provided for @aiAgentReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages from child agents · {count}'**
+  String aiAgentReports(int count);
 
   /// No description provided for @aiProcessCompleted.
   ///
@@ -1343,6 +1349,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The connection to the model service was interrupted. Check your network or try again later.'**
   String get aiModelConnectionInterrupted;
+
+  /// No description provided for @aiRetryWithReason.
+  ///
+  /// In en, this message translates to:
+  /// **'{status}: {reason}'**
+  String aiRetryWithReason(String status, String reason);
+
+  /// No description provided for @aiRetryTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The model service timed out.'**
+  String get aiRetryTimeout;
+
+  /// No description provided for @aiRetryConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection to the model service was interrupted.'**
+  String get aiRetryConnection;
 
   /// No description provided for @aiRetryCountdown.
   ///
@@ -4979,6 +5003,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Configure child agent model'**
   String get aiWorkspaceConfigureAction;
+
+  /// No description provided for @aiAgentDetailResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume agent'**
+  String get aiAgentDetailResume;
+
+  /// No description provided for @aiAgentDetailHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Read agent history'**
+  String get aiAgentDetailHistory;
+
+  /// No description provided for @aiAgentReceivedMain.
+  ///
+  /// In en, this message translates to:
+  /// **'Message from main agent'**
+  String get aiAgentReceivedMain;
+
+  /// No description provided for @aiAgentReceivedChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Message from child agent'**
+  String get aiAgentReceivedChild;
+
+  /// No description provided for @aiAgentReceivedOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Message from agent'**
+  String get aiAgentReceivedOther;
+
+  /// No description provided for @aiAgentDetailDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get aiAgentDetailDelivered;
+
+  /// No description provided for @aiAgentDetailQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get aiAgentDetailQueued;
+
+  /// No description provided for @aiAgentDetailDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate, not delivered again'**
+  String get aiAgentDetailDuplicate;
+
+  /// No description provided for @aiAgentDetailFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery failed'**
+  String get aiAgentDetailFailed;
+
+  /// No description provided for @aiAgentDetailWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get aiAgentDetailWaiting;
+
+  /// No description provided for @aiAgentDetailDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get aiAgentDetailDeleted;
+
+  /// No description provided for @aiAgentDetailUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get aiAgentDetailUnavailable;
+
+  /// No description provided for @aiAgentDetailUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration not applied'**
+  String get aiAgentDetailUnchanged;
+
+  /// No description provided for @aiAgentDetailApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration applied'**
+  String get aiAgentDetailApplied;
+
+  /// No description provided for @aiAgentDetailConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Name changed, not renamed'**
+  String get aiAgentDetailConflict;
+
+  /// No description provided for @aiAgentDetailCursor.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting message index / character offset'**
+  String get aiAgentDetailCursor;
 
   /// No description provided for @aiWorkspaceSendAction.
   ///

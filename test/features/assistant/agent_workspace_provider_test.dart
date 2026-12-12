@@ -1286,6 +1286,30 @@ void main() {
     }
   });
 
+  Future<void> finish(String id) async {
+    await workspaces.executeTool('wait_agents', {
+      'agent_ids': [id],
+      'wait_ms': 100,
+    });
+  }
+
+  void expectReport(
+    AiAgentWorkspace receiver,
+    String senderId,
+    String text, {
+    Object? id,
+  }) {
+    final reports = receiver.assistant.messages
+        .expand((message) => message.processEvents)
+        .where((event) => event.toolName == 'agent_reports')
+        .expand((event) => (event.toolArguments!['reports'] as List).cast<Map>())
+        .where((report) => report['message'] == text);
+    final report = reports.single;
+    expect(report['source_agent_id'], senderId);
+    expect(report['message_id'], id ?? isNotEmpty);
+    expect(receiver.assistant.messages.where((m) => m.content == text), isEmpty);
+  }
+
   for (final (existing, revoke, supplement, beforeReview) in [
     (false, false, false, false),
     (true, false, false, false),
@@ -1441,20 +1465,13 @@ void main() {
           expect(await output.exists(), isFalse);
         } else {
           expect(await output.readAsString(), 'delegated result');
-          expect(
-            root.assistant.messages.any((message) => message.content == report),
-            isTrue,
-          );
+          await finish(root.id);
+          expectReport(root, child.id, report);
         }
       },
     );
   }
-  Future<void> finish(String id) async {
-    await workspaces.executeTool('wait_agents', {
-      'agent_ids': [id],
-      'wait_ms': 100,
-    });
-  }
+
 
   test(
     'canvas position saves do not notify workflow or relationship observers',
@@ -1899,31 +1916,83 @@ void main() {
       });
       final turn = root.assistant.sendMessage('Delegate this');
       await waiting.future.timeout(const Duration(seconds: 2));
-      await child.assistant.workspaceToolHandler!('send_agent_message', {
-        'agent_id': root.id,
-        'message': 'Interim finding',
-      });
+      final sent = await child.assistant.workspaceToolHandler!(
+        'send_agent_message',
+        {'agent_id': root.id, 'message': 'Interim finding'},
+      );
+      expect(sent['message_id'], isNotEmpty);
       await turn.timeout(const Duration(seconds: 2));
       expect(child.busy, isTrue);
       expect(root.assistant.pendingGuidance, isEmpty);
+      expect(root.assistant.pendingAgentReports, isEmpty);
       expect(
-        root.assistant.messages.where((message) => message.role == 'user'),
+        root.assistant.messages.where(
+          (message) => message.role == 'user' && message.toolName == null,
+        ),
         hasLength(1),
       );
       final outputs = requests
           .expand((request) => request['messages'] as List)
           .where((message) => message['tool_call_id'] == 'call-1');
       final output = jsonDecode(outputs.single['content'] as String) as Map;
-      expect(output['reports'], [
-        {
-          'source_agent_id': child.id,
-          'source_agent_title': 'Worker',
-          'source_agent_kind': child.kind.name,
-          'message': 'Interim finding',
-        },
-      ]);
+      final report = (output['reports'] as List).single as Map;
+      expect(report['message_id'], sent['message_id']);
+      expect(DateTime.tryParse(report['created_at'] as String), isNotNull);
+      expect(report['source_agent_id'], child.id);
+      expect(report['source_agent_title'], 'Worker');
+      expect(report['source_agent_kind'], child.kind.name);
+      expect(report['message'], 'Interim finding');
+      // wait_agents 已经返回正文，同一请求不能再附带一份汇报。
+      expect('Interim finding'.allMatches(jsonEncode(requests.last)), hasLength(1));
     },
   );
+
+  test('reports deduplicate calls, not text, and leave the user queue alone', () async {
+    final root = await workspaces.create(
+      title: 'Root',
+      task: 'Plan',
+      startImmediately: false,
+    );
+    final child = await workspaces.create(
+      title: 'Worker',
+      task: 'Collect findings',
+      parentId: root.id,
+      startImmediately: false,
+    );
+    gate = Completer<void>();
+    final started = Completer<void>();
+    observeRequest = () => started.complete();
+    final turn = root.assistant.sendMessage('Work');
+    await started.future.timeout(const Duration(seconds: 2));
+    observeRequest = null;
+    await root.assistant.sendMessage('Human follow-up');
+    Future<Map<String, Object?>> report(String callId) =>
+        child.assistant.workspaceToolHandler!('send_agent_message', {
+          'agent_id': root.id,
+          'message': 'Still working',
+          '_deliveryId': callId,
+        });
+    final first = await report('call-a');
+    expect((await report('call-a'))['duplicate'], isTrue);
+    final second = await report('call-b');
+    final ids = [first['message_id'], second['message_id']];
+    expect(ids.toSet(), hasLength(2));
+    expect(root.assistant.pendingAgentReports.map((m) => m.id), ids);
+    expect(root.assistant.pendingGuidance.single.content, 'Human follow-up');
+    Future<Map<String, Object?>> wait() =>
+        root.assistant.workspaceToolHandler!('wait_agents', {
+          'agent_ids': [child.id],
+          'wait_ms': 0,
+        });
+    final reports = (await wait())['reports'] as List;
+    expect(reports.map((m) => m['message_id']), ids);
+    expect((await wait()).containsKey('reports'), isFalse);
+    expect(root.assistant.pendingAgentReports, isEmpty);
+    expect(root.assistant.pendingGuidance.single.content, 'Human follow-up');
+    root.assistant.stopGeneration();
+    gate!.complete();
+    await turn;
+  });
 
   test('a child can collect reports from its parent and a connected peer only when selected', () async {
     final root = await workspaces.create(
@@ -1951,6 +2020,7 @@ void main() {
     await expectLater(sendReport(unlinked), throwsStateError);
     await sendReport(root);
     await sendReport(peer);
+    expect(caller.assistant.pendingAgentReports, isEmpty);
     await caller.assistant.sendMessage('User follow-up');
     final tool = caller.assistant.workspaceToolHandler!;
     final peerWait = await tool('wait_agents', {
@@ -4369,18 +4439,12 @@ void main() {
             as String;
     expect(jsonDecode(historyContent)['type'], 'connected_task_message');
     expect(jsonDecode(historyContent)['source_id'], primary.id);
-    await child.assistant.workspaceToolHandler!('send_agent_message', {
-      'agent_id': primary.id,
-      'message': 'Details checked',
-    });
-    await finish(primary.id);
-    expect(
-      primary.assistant.messages
-          .where((m) => m.content == 'Details checked')
-          .single
-          .toolArguments!['source_agent_id'],
-      child.id,
+    final returned = await child.assistant.workspaceToolHandler!(
+      'send_agent_message',
+      {'agent_id': primary.id, 'message': 'Details checked'},
     );
+    await finish(primary.id);
+    expectReport(primary, child.id, 'Details checked', id: returned['message_id']);
     final unrelated = await workspaces.createPrimary(
       title: 'Other graph',
       task: 'Unrelated',
@@ -4478,25 +4542,23 @@ void main() {
       parentId: primary.id,
     );
     await finish(child.id);
-    await child.assistant.workspaceToolHandler!('send_agent_message', {
-      'agent_id': primary.id,
-      'message': 'Queued report',
-    });
+    final sent = await child.assistant.workspaceToolHandler!(
+      'send_agent_message',
+      {'agent_id': primary.id, 'message': 'Queued report'},
+    );
     expect(primary.assistant.pendingApproval!.id, approvalId);
+    expect(primary.assistant.pendingGuidance, isEmpty);
     expect(
       primary
           .assistant
-          .pendingGuidance
+          .pendingAgentReports
           .single
           .toolArguments!['source_agent_id'],
       child.id,
     );
     await primary.assistant.resolveTool(approvalId, approve: false);
     await finish(primary.id);
-    expect(
-      primary.assistant.messages.where((m) => m.content == 'Queued report'),
-      hasLength(1),
-    );
+    expectReport(primary, child.id, 'Queued report', id: sent['message_id']);
   });
   test('long-term descendants retain child edge isolation while mains manage the whole tree', () async {
     final root = await workspaces.createPrimary(

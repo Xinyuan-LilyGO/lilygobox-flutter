@@ -156,9 +156,9 @@ class MaterialPalette {
           ? const Color(0xFF7963C6)
           : const Color(0xFF7E6DCA),
       surfaceTint: Colors.transparent,
-      // 明暗主题的错误提示与危险操作共用同一实色。
-      error: const Color(0xFFDC4242),
-      onError: Colors.white,
+      // 同一红色既作提示文字，也作危险操作底色，前景随亮度反转。
+      error: isDark ? const Color(0xFFFFA09B) : const Color(0xFF921F2D),
+      onError: isDark ? darkSurface : Colors.white,
     );
   }
 
@@ -275,17 +275,19 @@ extension MaterialThemeRoles on AppTheme {
   Color get popupSurfaceColor =>
       adaptiveColor(dark: const Color(0xFF191919), light: Colors.white);
 
-  /// 已完成但尚未查看的任务使用柔和的绿色。
-  Color get taskSuccessIndicatorColor => adaptiveColor(
-    dark: Colors.green.shade400,
-    light: Colors.green.shade700,
+  /// 成功与安全状态共用绿色；需留意但未失败的状态使用橙色。
+  Color get successColor => adaptiveColor(
+    dark: const Color(0xFF83D4AB),
+    light: const Color(0xFF145635),
   );
 
-  /// 扩大权限的标题、说明与只读盾牌共用偏红橙色，亮色主题降低亮度。
-  Color get permissionWarningColor => adaptiveColor(
-    dark: const Color(0xFFE88B57),
-    light: const Color(0xFFB85A2B),
+  Color get warningColor => adaptiveColor(
+    dark: const Color(0xFFFFB477),
+    light: const Color(0xFF803800),
   );
+
+  Color get taskSuccessIndicatorColor => successColor;
+  Color get permissionWarningColor => warningColor;
 
   /// 正常电量使用绿色，亮暗主题分别保持图形对比度。
   Color get batteryFillColor => adaptiveColor(

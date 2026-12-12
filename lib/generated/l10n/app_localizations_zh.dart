@@ -390,7 +390,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiContinue => '继续生成';
 
   @override
-  String get aiGuideTurn => '加入队列';
+  String get aiGuideTurn => '排队发送';
 
   @override
   String get aiGuidanceHint => '添加后续消息…';
@@ -402,7 +402,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiRemoveGuidance => '移除排队消息';
 
   @override
-  String get aiSendPendingGuidance => '引导本轮';
+  String get aiSendPendingGuidance => '立即引导';
 
   @override
   String get aiGuidanceAwaitingBoundary => '等待引导生效…';
@@ -461,6 +461,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiAwaitingReply => '正在等待模型回复';
+
+  @override
+  String aiAgentReports(int count) {
+    return '收到子智能体消息 · $count 条';
+  }
 
   @override
   String get aiProcessCompleted => '已完成';
@@ -674,6 +679,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiModelConnectionInterrupted => '与模型服务的连接中断，请检查网络或稍后重试。';
+
+  @override
+  String aiRetryWithReason(String status, String reason) {
+    return '$status：$reason';
+  }
+
+  @override
+  String get aiRetryTimeout => '模型服务响应超时。';
+
+  @override
+  String get aiRetryConnection => '与模型服务的连接中断。';
 
   @override
   String aiRetryCountdown(int seconds, int attempt, int total) {
@@ -2625,6 +2641,54 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiWorkspaceConfigureAction => '配置子智能体模型';
+
+  @override
+  String get aiAgentDetailResume => '恢复智能体';
+
+  @override
+  String get aiAgentDetailHistory => '读取智能体历史记录';
+
+  @override
+  String get aiAgentReceivedMain => '收到主智能体消息';
+
+  @override
+  String get aiAgentReceivedChild => '收到子智能体消息';
+
+  @override
+  String get aiAgentReceivedOther => '收到智能体消息';
+
+  @override
+  String get aiAgentDetailDelivered => '已送达';
+
+  @override
+  String get aiAgentDetailQueued => '已排队';
+
+  @override
+  String get aiAgentDetailDuplicate => '重复消息，未再次投递';
+
+  @override
+  String get aiAgentDetailFailed => '发送失败';
+
+  @override
+  String get aiAgentDetailWaiting => '等待处理';
+
+  @override
+  String get aiAgentDetailDeleted => '已删除';
+
+  @override
+  String get aiAgentDetailUnavailable => '不可用';
+
+  @override
+  String get aiAgentDetailUnchanged => '未应用配置';
+
+  @override
+  String get aiAgentDetailApplied => '已应用配置';
+
+  @override
+  String get aiAgentDetailConflict => '名称已变更，未重命名';
+
+  @override
+  String get aiAgentDetailCursor => '起始消息索引 / 字符偏移';
 
   @override
   String get aiWorkspaceSendAction => '发送智能体消息';

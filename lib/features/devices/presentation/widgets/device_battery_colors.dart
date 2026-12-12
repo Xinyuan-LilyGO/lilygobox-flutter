@@ -16,10 +16,10 @@ class DeviceBatteryColors {
   Color get foreground => theme.textColorPrimary;
   Color get muted => theme.textColorTertiary;
   Color get fill => theme.batteryFillColor;
+  static const lowBatteryFill = Color(0xFFDC4242);
 
   /// 低于 20% 使用警告红色；20% 及以上保持正常绿色。
-  Color fillFor(double progress) =>
-      progress < .2 ? theme.materialColors.error : fill;
+  Color fillFor(double progress) => progress < .2 ? lowBatteryFill : fill;
 
   Color get empty => theme.secondary;
 }

@@ -236,13 +236,16 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
       builder: (context) => ModelDiscoveryDialog(
         theme: widget.theme,
         existingModels: existing,
-        load: (abort) => widget.assistant.discoverModelCatalog(
-          baseUrl: _baseUrl,
-          apiKey: _key.text,
-          serviceId: _canReuseKey ? widget.service?.id : null,
-          protocol: _apiProtocol,
-          abortTrigger: abort,
-        ),
+        load: (abort, onRetry, onRetryEnd) =>
+            widget.assistant.discoverModelCatalog(
+              baseUrl: _baseUrl,
+              apiKey: _key.text,
+              serviceId: _canReuseKey ? widget.service?.id : null,
+              protocol: _apiProtocol,
+              abortTrigger: abort,
+              onRetry: onRetry,
+              onRetryEnd: onRetryEnd,
+            ),
       ),
     );
     if (!mounted || catalog == null) return;

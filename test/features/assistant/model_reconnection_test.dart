@@ -48,7 +48,7 @@ void main() {
         onRetry: (retry) {
           retries.add(retry.attempt);
           expect(retry.error, connectionError);
-          expect(retry.total, 2);
+          expect(retry.total, 9);
         },
       );
       if (recover) {
@@ -57,8 +57,8 @@ void main() {
         expect(retries, [1, 2]);
       } else {
         await expectLater(result, throwsA(connectionError));
-        expect(requests, 3);
-        expect(retries, [1, 2]);
+        expect(requests, 10);
+        expect(retries, [for (var i = 1; i <= 9; i++) i]);
       }
     });
   }
@@ -87,6 +87,42 @@ void main() {
     expect(requests, 1);
   });
 
+  testWidgets('catalog headers and page body each get sixty seconds', (
+    tester,
+  ) async {
+    final transport = _CatalogTimeoutClient();
+    final client = ChatCompletionClient(client: transport);
+    addTearDown(client.close);
+    final retries = <AiRequestRetry>[];
+    AiModelCatalog? catalog;
+    final result = client.discoverModelCatalog(
+      baseUrl: 'https://example.test/v1',
+      apiKey: 'test',
+      onRetry: retries.add,
+    );
+    unawaited(result.then<void>((value) => catalog = value));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 59));
+    expect(retries, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(transport.firstAborted, isTrue);
+    expect(retries.single.error, isA<TimeoutException>());
+    await tester.pump(retries.single.delay!);
+    await tester.pump(const Duration(seconds: 50));
+    expect(transport.body.hasListener, isTrue);
+    await tester.pump(const Duration(seconds: 59));
+    transport.body.add(utf8.encode('{'));
+    await tester.pump();
+    expect(retries, hasLength(1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(transport.body.hasListener, isFalse);
+    expect(retries, hasLength(2));
+    await tester.pump(retries.last.delay!);
+    await tester.pump();
+    expect(catalog?.models, ['model-a']);
+    unawaited(transport.body.close());
+  });
+
   testWidgets('header deadline aborts the old request before retry', (
     tester,
   ) async {
@@ -101,12 +137,13 @@ void main() {
     );
     await tester.pump();
     expect(transport.requests, 1);
-    await tester.pump(const Duration(seconds: 19));
+    await tester.pump(const Duration(seconds: 59));
     expect(transport.firstAborted, isFalse);
     expect(transport.requests, 1);
     await tester.pump(const Duration(seconds: 1));
     expect(transport.firstAborted, isTrue);
-    await tester.pump();
+    expect(transport.requests, 1);
+    await tester.pump(const Duration(seconds: 1));
     expect((await result).text, 'OK');
     expect(transport.requests, 2);
   });
@@ -139,8 +176,8 @@ void main() {
         ),
         throwsA(connectionError),
       ).timeout(const Duration(seconds: 5));
-      expect(connections, 3);
-      expect(retries, [1, 2]);
+      expect(connections, 10);
+      expect(retries, [for (var i = 1; i <= 9; i++) i]);
     },
   );
 
@@ -309,7 +346,7 @@ void main() {
       ),
       throwsA(isA<TimeoutException>()),
     );
-    expect(requests, 3);
+    expect(requests, 10);
   });
 
   test('an explicit quota error does not retry', () async {
@@ -442,4 +479,21 @@ class _LoopbackHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) =>
       super.createHttpClient(context)..findProxy = (_) => 'DIRECT';
+}
+
+class _CatalogTimeoutClient extends _HeaderTimeoutClient {
+  final body = StreamController<List<int>>();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (requests == 0) return super.send(request);
+    if (++requests == 2) {
+      await Future<void>.delayed(const Duration(seconds: 50));
+      return http.StreamedResponse(body.stream, 200);
+    }
+    return http.StreamedResponse(
+      Stream.value(utf8.encode('{"data":[{"id":"model-a"}]}')),
+      200,
+    );
+  }
 }

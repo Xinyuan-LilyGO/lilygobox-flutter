@@ -15,6 +15,7 @@ const _responses = AiApiProtocol.openAiResponses;
 class _Gateway {
   _Gateway({String contentType = 'text/event-stream'}) {
     client = ChatCompletionClient(
+      retryDelay: Duration.zero,
       client: MockClient.streaming((request, body) async {
         await body.drain<void>();
         final input = StreamController<List<int>>.broadcast();
@@ -84,10 +85,10 @@ void main() {
       final result = gateway.start(_chat);
       await tester.pump();
       expect(result.statuses.last, AiResponseStatus.thinking);
-      for (var attempt = 1; attempt <= 3; attempt++) {
+      for (var attempt = 1; attempt <= 10; attempt++) {
         expect(gateway.streams.length, attempt);
         for (var i = 0; i < 3; i++) {
-          await tester.pump(const Duration(seconds: 29));
+          await tester.pump(const Duration(seconds: 99));
           gateway.send(
             ': ping\n\ndata: {"choices":[],"usage":{"prompt_tokens":1}}\n\n'
             'data: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n',
@@ -98,7 +99,7 @@ void main() {
         await tester.pump();
       }
       expect(result.error, isA<TimeoutException>());
-      expect(gateway.streams, hasLength(3));
+      expect(gateway.streams, hasLength(10));
       expect(gateway.streams.any((stream) => stream.hasListener), isFalse);
     },
   );
@@ -109,10 +110,10 @@ void main() {
       final gateway = _Gateway();
       final result = gateway.start(_chat);
       await tester.pump();
-      await tester.pump(const Duration(seconds: 80));
+      await tester.pump(const Duration(seconds: 280));
       gateway.send('data: {"choices":[{"delta":{"content":"ok"}}]}\n\n');
       await tester.pump();
-      await tester.pump(const Duration(seconds: 80));
+      await tester.pump(const Duration(seconds: 280));
       gateway.send(
         'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
       );
@@ -189,7 +190,7 @@ void main() {
               : 'data: {"choices":[{"delta":{"reasoning_content":"Working"}}]}\n\n',
         );
         await tester.pump();
-        await tester.pump(Duration(seconds: responses ? 300 : 90));
+        await tester.pump(const Duration(seconds: 300));
         await tester.pump();
         expect(result.error, isA<TimeoutException>());
         expect(gateway.streams, hasLength(1));
@@ -249,7 +250,9 @@ void main() {
         await tester.pump(const Duration(seconds: 60));
         gateway.send('  \n');
         await tester.pump();
-        await tester.pump(const Duration(seconds: 30));
+        await tester.pump(const Duration(seconds: 239));
+        expect(gateway.streams.length, 1);
+        await tester.pump(const Duration(seconds: 1));
         await tester.pump();
         expect(gateway.streams.length, 2);
         await gateway.client.close();

@@ -9,6 +9,8 @@ import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../domain/chat_history_search.dart';
 import '../../domain/models.dart';
+import 'agent_message_source.dart';
+import 'agent_operation_details.dart';
 import 'chat_selection_text.dart';
 import 'code_block.dart';
 import 'command_display.dart';
@@ -47,6 +49,8 @@ String? aiResponseStatusLabel(
       'stop_process' => l10n.aiToolProcessStop,
       'get_execution_environment' => l10n.aiToolEnvironment,
       'get_current_time' => l10n.aiExecutingReadTime,
+      'resume_agent' => l10n.aiAgentDetailResume,
+      'read_agent_history' => l10n.aiAgentDetailHistory,
       'open_agent' => l10n.aiWorkspaceOpenAction,
       'spawn_agent' => l10n.aiWorkspaceSpawnAction,
       'configure_agent' ||
@@ -133,6 +137,14 @@ String? aiResponseStatusLabel(
           l10n.aiProcessCompleted,
     AiProcessEventType.reasoning =>
       isThinking ? l10n.aiAssistantThinking : l10n.aiProcessReasoning,
+    AiProcessEventType.action when toolName == 'agent_message' =>
+      switch (event.toolArguments?['source_agent_kind']) {
+        'primary' => l10n.aiAgentReceivedMain,
+        'permanent' => l10n.aiAgentReceivedChild,
+        _ => l10n.aiAgentReceivedOther,
+      },
+    AiProcessEventType.action when toolName == 'agent_reports' =>
+      l10n.aiAgentReports(_agentReports(event).length),
     AiProcessEventType.action => _operationResultLabel(
       context,
       action!,
@@ -149,7 +161,8 @@ String? aiResponseStatusLabel(
       : batchIndex is int && batchIndex > 1 && batchTotal == null
       ? l10n.aiCompactionBatchCurrent(batchIndex)
       : null;
-  final displayLabel = batchLabel == null ||
+  final displayLabel =
+      batchLabel == null ||
           event.type != AiProcessEventType.status ||
           event.status != AiResponseStatus.streaming
       ? label
@@ -221,14 +234,14 @@ String? aiResponseStatusLabel(
             _ => false,
           }
         ? statusIcon
+        : event.type == AiProcessEventType.retry
+        ? Symbols.refresh_rounded
         : isWeb
         ? Symbols.language_rounded
         : toolName != null
         ? _toolIcon(toolName)
         : modelNote
         ? (isThinking ? Symbols.neurology_rounded : Symbols.blur_on)
-        : event.type == AiProcessEventType.retry
-        ? Symbols.refresh_rounded
         : statusIcon,
     fill: 0,
   );
@@ -240,20 +253,68 @@ String _retryLabel(
   int seconds = 0,
 }) {
   final total = retry.total;
-  final status = total == null
+  // 旧记录可能只保存了当次序号，不能用当前策略的上限补写历史。
+  final status = total == null || total < retry.attempt
       ? l10n.aiRequestRetryRecord(retry.attempt)
       : seconds > 0
       ? l10n.aiRetryCountdown(seconds, retry.attempt, total)
       : l10n.aiRetryAttempt(retry.attempt, total);
-  return '$status: ${aiErrorText(l10n, retry.error)}';
+  return l10n.aiRetryWithReason(status, aiRetryReason(l10n, retry.error));
 }
 
 bool aiMessageShowsModelRetry(AiMessage message) {
   if (message.finishedAt != null) return false;
+  if (message.status == AiResponseStatus.retrying) return true;
   final event = message.processEvents.lastOrNull;
-  return message.status == AiResponseStatus.retrying ||
-      (message.status == event?.status &&
-          event?.toolArguments?['headerRetryAttempt'] is int);
+  return event != null &&
+      message.status == event.status &&
+      _isRetryHeader(event);
+}
+
+bool _isRetryHeader(AiProcessEvent event) {
+  final attempt = event.toolArguments?['headerRetryAttempt'];
+  return (event.status == AiResponseStatus.connecting ||
+          event.status == AiResponseStatus.awaitingReply) &&
+      attempt is int &&
+      attempt > 0;
+}
+
+// 只有当前消息标题和任务卡显示动态时间，时间线始终按事件发生时的记录展示。
+String? _activeRetryLabel(
+  AppLocalizations l10n,
+  AiMessage message,
+  AiProcessEvent event,
+) {
+  final startUs = event.toolArguments?['retryStartUs'];
+  final start = startUs is int
+      ? Duration(microseconds: startUs)
+      : event.elapsed;
+  final delta = (message.elapsed ?? start) - start;
+  final elapsed = delta.isNegative ? Duration.zero : delta;
+  if (event.retry case final retry?) {
+    return _retryLabel(l10n, retry, seconds: retry.remainingSeconds(elapsed));
+  }
+  final wait = event.toolArguments?['headerWaitSeconds'];
+  final attempt = event.toolArguments?['headerRetryAttempt'];
+  final total = event.toolArguments?['headerRetryTotal'];
+  if (wait is! int || wait <= 0 || attempt is! int || total is! int) {
+    return null;
+  }
+  final status = l10n.aiWaitingForModelHeaders(
+    (wait - elapsed.inSeconds).clamp(0, wait),
+    attempt,
+    total,
+  );
+  // 只使用紧邻且同一次操作的原因，避免把前一次模型调用的失败带到下一次。
+  final events = message.processEvents;
+  final previous = events.length > 1 ? events[events.length - 2] : null;
+  final retry = previous?.retry;
+  if (previous?.operationId != event.operationId ||
+      retry == null ||
+      retry.attempt != attempt) {
+    return status;
+  }
+  return l10n.aiRetryWithReason(status, aiRetryReason(l10n, retry.error));
 }
 
 ({String label, IconData icon, double fill, bool highlight})?
@@ -279,26 +340,11 @@ aiMessageProcessSummary(BuildContext context, AiMessage message) {
     isThinking: message.status == AiResponseStatus.thinking,
   );
   final l10n = context.l10n;
-  final retry = event.retry;
-  final headerWait = event.toolArguments?['headerWaitSeconds'];
-  final headerAttempt = event.toolArguments?['headerRetryAttempt'];
-  final headerTotal = event.toolArguments?['headerRetryTotal'];
-  final elapsed = (message.elapsed ?? event.elapsed) - event.elapsed;
-  final label = message.status == AiResponseStatus.retrying && retry != null
-      ? _retryLabel(l10n, retry, seconds: retry.remainingSeconds(elapsed))
-      : headerWait is int &&
-            headerAttempt is int &&
-            headerTotal is int &&
-            message.status == event.status
-      ? l10n.aiWaitingForModelHeaders(
-          (headerWait - elapsed.inSeconds).clamp(0, headerWait),
-          headerAttempt,
-          headerTotal,
-        )
+  final retrying = aiMessageShowsModelRetry(message);
+  final label = retrying
+      ? _activeRetryLabel(l10n, message, event) ?? summary.label
       : summary.label;
-  final highlight =
-      _highlightProcessEvent(event) ||
-      (!terminal && aiMessageShowsModelRetry(message));
+  final highlight = _processEventFailed(event) || retrying;
   if (message.role != 'compaction') {
     return (
       label: label,
@@ -335,7 +381,28 @@ class AiProcessEventView extends StatefulWidget {
     this.operationEvents = const [],
     this.detailsEnabled = true,
     this.inlineCompaction = true,
-  });
+  }) : input = null,
+       standalone = false;
+
+  AiProcessEventView.incoming(
+    AiMessage message,
+    this.theme, {
+    this.standalone = false,
+  }) : input = message,
+       isThinking = false,
+       operationEvents = const [],
+       detailsEnabled = true,
+       inlineCompaction = true,
+       event = AiProcessEvent(
+         type: AiProcessEventType.action,
+         elapsed: Duration.zero,
+         toolName: 'agent_message',
+         toolArguments: message.toolArguments,
+       ),
+       super(key: ValueKey('agent-incoming-${message.id}'));
+
+  final AiMessage? input;
+  final bool standalone;
 
   final AiProcessEvent event;
   final AppTheme theme;
@@ -401,6 +468,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final l10n = context.l10n;
     final action = event.action;
     final toolName = action?.name ?? event.toolName;
+    final reports = _agentReports(event);
     final questionCancelled = action != null && _questionWasCancelled(action);
     final failed = _processEventFailed(event);
     final presentation = aiProcessEventSummary(
@@ -424,7 +492,9 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         : label;
     final failure = action?.webFailure;
     final requestTimedOut = action != null && _requestTimedOut(action);
-    final resultSummary = action == null
+    final agentDetails =
+        action != null && agentDetailTools.contains(action.name);
+    final resultSummary = action == null || agentDetails
         ? null
         : _operationSummary(context, action);
     final compactionError = action?.name == 'compact_context' && failed
@@ -513,11 +583,10 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     ];
     final hasDetails =
         widget.detailsEnabled &&
-        ((const {
-                  'compact_context',
-                  'first_auto_name',
-                  'rename_agent',
-                }.contains(toolName) &&
+        (widget.input != null ||
+            agentDetails ||
+            reports.isNotEmpty ||
+            (const {'compact_context', 'first_auto_name'}.contains(toolName) &&
                 resultSummary != null) ||
             compactionError != null ||
             questionDetails != null ||
@@ -532,14 +601,20 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200);
-    final highlight = _highlightProcessEvent(event);
-    final labelColor = highlight
+    final accent =
+        failed ||
+            event.type == AiProcessEventType.retry ||
+            event.status == AiResponseStatus.retrying ||
+            _isRetryHeader(event)
         ? Theme.of(context).colorScheme.error
-        : hasDetails && (_hovered || _focused)
-        ? theme.textColorPrimary
-        : hasDetails
-        ? theme.textColorTertiary
-        : theme.textColorSecondary;
+        : null;
+    final labelColor =
+        accent ??
+        (hasDetails && (_hovered || _focused)
+            ? theme.textColorPrimary
+            : hasDetails
+            ? theme.textColorTertiary
+            : theme.textColorSecondary);
     final titleView = InteractionDecoration.color(
       palette: theme,
       color: labelColor,
@@ -562,9 +637,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
             presentation.icon,
             fill: presentation.fill,
             size: 12,
-            color: highlight
-                ? Theme.of(context).colorScheme.error
-                : theme.textColorTertiary,
+            color: accent ?? theme.textColorTertiary,
           ),
         ),
         const SizedBox(width: 8),
@@ -599,9 +672,17 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
           ),
           const SizedBox(width: 10),
           ChatSelectionText(
-            formatAiElapsed(event.elapsed),
+            widget.standalone
+                ? (widget.input?.createdAt
+                          ?.toIso8601String()
+                          .split('T')
+                          .last
+                          .split('.')
+                          .first ??
+                      '')
+                : formatAiElapsed(event.elapsed),
             style: TextStyle(
-              color: highlight ? labelColor : theme.textColorTertiary,
+              color: accent ?? theme.textColorTertiary,
               fontSize: 11,
               height: 1.5,
             ),
@@ -705,6 +786,38 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                               detailsEnabled: false,
                               inlineCompaction: false,
                             ),
+                          if (widget.input case final input?) ...[
+                            AgentMessageSource(
+                              message: input,
+                              theme: theme,
+                              linkToAgent: true,
+                            ),
+                            if (_deliveryLabel(l10n, input) case final mode?)
+                              ChatSelectionText(
+                                mode,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.5,
+                                  color: theme.textColorSecondary,
+                                ),
+                              ),
+                            ChatSelectionText(
+                              input.content,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.6,
+                                color: theme.textColorSecondary,
+                              ),
+                            ),
+                          ],
+                          if (agentDetails)
+                            AgentOperationDetails(
+                              action: action,
+                              snapshot: event.toolArguments,
+                              theme: theme,
+                            ),
+                          for (final report in reports)
+                            _AgentReportDetails(report: report, theme: theme),
                           for (final section in sections) ...[
                             if (section.title case final sectionTitle?)
                               Padding(
@@ -751,8 +864,63 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
   }
 }
 
+// 事件参数是消息快照；历史记录也可能只在操作参数中保存了快照。
+String? _deliveryLabel(AppLocalizations l, AiMessage input) =>
+    switch (input.toolArguments?['delivery_mode']) {
+      'queue' => l.aiGuideTurn,
+      'guide' => l.aiSendPendingGuidance,
+      _ => null,
+    };
+
+List<Map<String, Object?>> _agentReports(AiProcessEvent event) {
+  if ((event.action?.name ?? event.toolName) != 'agent_reports') {
+    return const [];
+  }
+  final reports =
+      event.toolArguments?['reports'] ?? event.action?.arguments['reports'];
+  if (reports is List<Map<String, Object?>>) return reports;
+  return reports is List
+      ? reports.whereType<Map<String, Object?>>().toList(growable: false)
+      : const [];
+}
+
+class _AgentReportDetails extends StatelessWidget {
+  const _AgentReportDetails({required this.report, required this.theme});
+
+  final Map<String, Object?> report;
+  final AppTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AgentIdentityLine(
+            theme: theme,
+            id: report['source_agent_id']?.toString(),
+            title: report['source_agent_title']?.toString(),
+            kind: report['source_agent_kind'] ?? 'permanent',
+          ),
+          if (report['message'] case final String message)
+            ChatSelectionText(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.6,
+                color: theme.textColorSecondary,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 以实际操作选择图标，执行阶段和完成记录使用同一套映射。
 IconData _toolIcon(String name) => switch (name) {
+  'agent_message' || 'agent_reports' => Symbols.forum_rounded,
   ChatHistorySearch.searchTool => Symbols.search_rounded,
   ChatHistorySearch.readTool => Symbols.chat_rounded,
   'search_memory' ||
@@ -762,13 +930,15 @@ IconData _toolIcon(String name) => switch (name) {
   'compact_context' => Symbols.compress,
   'open_agent' => Symbols.arrow_outward_rounded,
   'spawn_agent' || 'list_agents' => Symbols.account_tree_rounded,
-  'configure_agent' => Symbols.settings_rounded,
+  'resume_agent' => Symbols.play_arrow_rounded,
+  'read_agent_history' => Symbols.history_rounded,
+  'configure_agent' || 'configure_agents' => Symbols.settings_rounded,
   'send_agent_message' => Symbols.chat_rounded,
   'connect_agents' => Symbols.account_tree_rounded,
   'disconnect_agents' => Symbols.link_off_rounded,
   'wait_agents' => Symbols.hourglass_top_rounded,
-  'stop_agent' => Symbols.stop_circle_rounded,
-  'delete_agent' => Symbols.delete_rounded,
+  'stop_agent' || 'stop_agents' => Symbols.stop_circle_rounded,
+  'delete_agent' || 'delete_agents' => Symbols.delete_rounded,
   'read_file' => Symbols.description_rounded,
   'request_user_input' => Symbols.help_rounded,
   'list_directory' => Symbols.folder_open_rounded,
@@ -822,8 +992,7 @@ String? _approvalErrorDetails(BuildContext context, String output) {
           _ => l10n.aiPermissionReviewNoReason,
         },
         'protected_target' => l10n.aiPermissionReviewProtectedTarget,
-        'missing_human_authorization' ||
-        'missing_delegated_authorization' =>
+        'missing_human_authorization' || 'missing_delegated_authorization' =>
           l10n.aiPermissionReviewNoAuthorization,
         'delegated_authorization_expired' =>
           l10n.aiPermissionReviewDelegationExpired,
@@ -883,8 +1052,13 @@ String _aiActionSummary(
     'compact_context' => l10n.agentStorageCompact,
     'consolidate_memory' => l10n.agentStorageAutoMemoryAction,
     'get_current_time' => l10n.aiToolTime,
+    'resume_agent' => l10n.aiAgentDetailResume,
+    'read_agent_history' => l10n.aiAgentDetailHistory,
     'open_agent' => l10n.aiWorkspaceOpenAction,
-    'spawn_agent' => '${l10n.aiWorkspaceSpawnAction}: ${args['title']}',
+    'spawn_agent' =>
+      args['title'] is String && args['title'] != ''
+          ? '${l10n.aiWorkspaceSpawnAction}: ${args['title']}'
+          : l10n.aiWorkspaceSpawnAction,
     'configure_agent' || 'configure_agents' => l10n.aiWorkspaceConfigureAction,
     'reparent_agent' => l10n.aiTopologyChooseParent,
     'layout_workflow' => l10n.aiTopologyAutoLayout,
@@ -1063,23 +1237,10 @@ Map<String, dynamic>? _processResult(AiProcessingStep action) {
   return null;
 }
 
-String? _decodedRenameTitle(String output) {
-  try {
-    final decoded = jsonDecode(output);
-    return decoded is Map && decoded['title'] is String
-        ? decoded['title'] as String
-        : null;
-  } on FormatException {
-    return null;
-  }
-}
-
 String? _operationSummary(BuildContext context, AiProcessingStep action) {
   final l10n = context.l10n;
-  if (action.name == 'first_auto_name' && action.succeeded)
+  if (action.name == 'first_auto_name' && action.succeeded) {
     return action.output;
-  if (action.name == 'rename_agent' && action.succeeded) {
-    return _decodedRenameTitle(action.output);
   }
   if (action.name == 'compact_context') {
     return switch (action.arguments) {
@@ -1210,9 +1371,6 @@ String? _questionAnswerDetails(BuildContext context, AiProcessingStep action) {
   }
   return entries.isEmpty ? null : entries.join('\n\n');
 }
-
-bool _highlightProcessEvent(AiProcessEvent event) =>
-    event.type == AiProcessEventType.retry || _processEventFailed(event);
 
 bool _processEventFailed(AiProcessEvent event) {
   if (event.status == AiResponseStatus.failed ||

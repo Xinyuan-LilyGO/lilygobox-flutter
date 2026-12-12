@@ -5,6 +5,7 @@ import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../domain/device_control.dart';
+import 'device_battery_colors.dart';
 
 /// 与设备状态栏一致：低电量优先红色，其次充电绿色，否则使用主题文字色。
 class DeviceBatteryStatus extends StatelessWidget {
@@ -22,7 +23,7 @@ class DeviceBatteryStatus extends StatelessWidget {
     final fill = status == null
         ? foreground
         : status.percent < 20
-        ? theme.materialColors.error
+        ? DeviceBatteryColors.lowBatteryFill
         : status.charging
         ? theme.batteryFillColor
         : foreground;

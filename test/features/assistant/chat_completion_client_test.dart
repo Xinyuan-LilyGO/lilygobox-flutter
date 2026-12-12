@@ -672,8 +672,8 @@ void main() {
         ),
       );
       final transient = code == 429 || code == 503;
-      expect(requests, transient ? 3 : 1);
-      expect(retries, transient ? [1, 2] : isEmpty);
+      expect(requests, transient ? 10 : 1);
+      expect(retries, transient ? [for (var i = 1; i <= 9; i++) i] : isEmpty);
       expect(statuses.first, AiResponseStatus.connecting);
       expect(statuses.contains(AiResponseStatus.retrying), transient);
       expect(statuses.contains(AiResponseStatus.thinking), isFalse);

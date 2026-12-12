@@ -409,7 +409,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiContinue => 'Continue generating';
 
   @override
-  String get aiGuideTurn => 'Add to queue';
+  String get aiGuideTurn => 'Queue message';
 
   @override
   String get aiGuidanceHint => 'Add a follow-up message…';
@@ -421,7 +421,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiRemoveGuidance => 'Remove queued message';
 
   @override
-  String get aiSendPendingGuidance => 'Steer current turn';
+  String get aiSendPendingGuidance => 'Guide now';
 
   @override
   String get aiGuidanceAwaitingBoundary => 'Waiting to apply guidance…';
@@ -482,6 +482,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiAwaitingReply => 'Waiting for the model response';
+
+  @override
+  String aiAgentReports(int count) {
+    return 'Messages from child agents · $count';
+  }
 
   @override
   String get aiProcessCompleted => 'Completed';
@@ -715,6 +720,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiModelConnectionInterrupted =>
       'The connection to the model service was interrupted. Check your network or try again later.';
+
+  @override
+  String aiRetryWithReason(String status, String reason) {
+    return '$status: $reason';
+  }
+
+  @override
+  String get aiRetryTimeout => 'The model service timed out.';
+
+  @override
+  String get aiRetryConnection =>
+      'The connection to the model service was interrupted.';
 
   @override
   String aiRetryCountdown(int seconds, int attempt, int total) {
@@ -2811,6 +2828,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiWorkspaceConfigureAction => 'Configure child agent model';
+
+  @override
+  String get aiAgentDetailResume => 'Resume agent';
+
+  @override
+  String get aiAgentDetailHistory => 'Read agent history';
+
+  @override
+  String get aiAgentReceivedMain => 'Message from main agent';
+
+  @override
+  String get aiAgentReceivedChild => 'Message from child agent';
+
+  @override
+  String get aiAgentReceivedOther => 'Message from agent';
+
+  @override
+  String get aiAgentDetailDelivered => 'Delivered';
+
+  @override
+  String get aiAgentDetailQueued => 'Queued';
+
+  @override
+  String get aiAgentDetailDuplicate => 'Duplicate, not delivered again';
+
+  @override
+  String get aiAgentDetailFailed => 'Delivery failed';
+
+  @override
+  String get aiAgentDetailWaiting => 'Waiting';
+
+  @override
+  String get aiAgentDetailDeleted => 'Deleted';
+
+  @override
+  String get aiAgentDetailUnavailable => 'Unavailable';
+
+  @override
+  String get aiAgentDetailUnchanged => 'Configuration not applied';
+
+  @override
+  String get aiAgentDetailApplied => 'Configuration applied';
+
+  @override
+  String get aiAgentDetailConflict => 'Name changed, not renamed';
+
+  @override
+  String get aiAgentDetailCursor => 'Starting message index / character offset';
 
   @override
   String get aiWorkspaceSendAction => 'Send agent message';

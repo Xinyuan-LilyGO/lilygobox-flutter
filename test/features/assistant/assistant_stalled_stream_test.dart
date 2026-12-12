@@ -46,8 +46,8 @@ void main() {
       ),
       throwsA(isA<AiConfigurationException>()),
     );
-    expect(requests, 3);
-    expect(retries, [1, 2]);
+    expect(requests, 10);
+    expect(retries, [for (var i = 1; i <= 9; i++) i]);
   });
 
   testWidgets('Responses idle timeout follows only meaningful progress', (
@@ -164,7 +164,7 @@ void main() {
             expect(request.url.path, endsWith('/responses'));
             requests++;
             return http.StreamedResponse(
-              requests <= 3 ? stalled.stream : recovering.stream,
+              requests <= 10 ? stalled.stream : recovering.stream,
               200,
               headers: {'content-type': 'text/event-stream'},
             );
@@ -204,7 +204,7 @@ void main() {
           .timeout(const Duration(seconds: 3));
       expect(statuses, contains(AiResponseStatus.thinking));
       expect(heartbeats, greaterThan(1));
-      expect(requests, 3);
+      expect(requests, 10);
       expect(child.assistant.busy, isFalse);
       expect(child.assistant.messages.last.status, AiResponseStatus.failed);
       expect(

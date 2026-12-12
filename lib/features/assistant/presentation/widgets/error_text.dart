@@ -3,6 +3,7 @@
  */
 
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:http/http.dart' as http;
 
@@ -74,6 +75,16 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
   http.RequestAbortedException() => l10n.aiResponseStopped,
   http.ClientException() => l10n.aiModelConnectionInterrupted,
   _ => l10n.aiRequestFailed,
+};
+
+// 自动重试已经在进行，不提示用户再手动重试；最终失败仍使用完整的恢复建议。
+String aiRetryReason(AppLocalizations l10n, Object error) => switch (error) {
+  TimeoutException() ||
+  AiConfigurationException(problem: AiProblem.timeout) => l10n.aiRetryTimeout,
+  AiConfigurationException(problem: AiProblem.connection) ||
+  SocketException() ||
+  http.ClientException() => l10n.aiRetryConnection,
+  _ => aiErrorText(l10n, error),
 };
 
 String aiCompactionIssueText(AppLocalizations l10n, AiCompactionIssue issue) =>

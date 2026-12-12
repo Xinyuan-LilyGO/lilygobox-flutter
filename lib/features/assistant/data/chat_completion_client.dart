@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
@@ -14,6 +15,7 @@ import 'reasoning_text_filter.dart';
 
 part 'chat_decoder.dart';
 part 'gemini_protocol.dart';
+part 'model_retry.dart';
 part 'openai_request.dart';
 part 'responses_decoder.dart';
 
@@ -28,6 +30,16 @@ class AiRequestException implements Exception {
   final int? statusCode;
   final Duration? retryAfter;
   final String? code;
+
+  // 代理有时把上下文超限包装成 5xx，交由压缩逻辑处理，不重发原始输入。
+  bool get isContextLimit {
+    final text = '${code ?? ''} $message'.toLowerCase();
+    return text.contains('context_length_exceeded') ||
+        text.contains('context window') ||
+        text.contains('maximum context') ||
+        text.contains('too many tokens') ||
+        text.contains('prompt is too long');
+  }
 
   @override
   String toString() => message;
@@ -44,8 +56,8 @@ class AiIncompleteResponseException extends AiRequestException {
 class ChatCompletionClient {
   ChatCompletionClient({
     http.Client? client,
-    this.retryDelay = Duration.zero,
-    this.responsesStreamIdleTimeout = const Duration(minutes: 5),
+    this.retryDelay = const Duration(seconds: 1),
+    this.responsesStreamIdleTimeout = _bodyIdleTimeout,
   }) : _client = client ?? http.Client(),
        _withoutStreamUsage = {},
        _ownsTransport = true;
@@ -65,9 +77,12 @@ class ChatCompletionClient {
   final Set<({String baseUrl, String model})> _withoutStreamUsage;
   final Duration retryDelay;
   final Duration responsesStreamIdleTimeout;
-  static const maxRetries = 2;
-  static const _modelHeaderTimeout = Duration(seconds: 20);
-  static const _bodyIdleTimeout = Duration(seconds: 90);
+  static const maxRetries = 9;
+  static const _modelHeaderTimeout = Duration(seconds: 60);
+  static const _bodyIdleTimeout = Duration(minutes: 5);
+  // 目录按页计时，响应头和整页读取各有独立的等待时间。
+  static const _catalogHeaderTimeout = Duration(seconds: 60);
+  static const _catalogBodyTimeout = Duration(seconds: 60);
   static const _trailerTimeout = Duration(seconds: 2);
   final _activeRequests = <Completer<void>>{};
   bool _closed = false;
@@ -173,46 +188,17 @@ class ChatCompletionClient {
           _withoutStreamUsage.add(error.endpoint);
         } catch (error) {
           // 已输出推理、正文或工具调用后不重发，避免重复回复或重复执行设置。
-          final retryable = switch (error) {
-            http.RequestAbortedException() => false,
-            TimeoutException() ||
-            AiConfigurationException(
-              problem: AiProblem.connection || AiProblem.streamInterrupted,
-            ) ||
-            http.ClientException() => true,
-            AiRequestException(
-              code: 'insufficient_quota' || 'billing_hard_limit_reached',
-            ) =>
-              false,
-            AiRequestException(:final statusCode) =>
-              statusCode == 408 ||
-                  statusCode == 429 ||
-                  (statusCode != null &&
-                      statusCode >= 500 &&
-                      statusCode <= 599),
-            _ => false,
-          };
-          if (abort.isCompleted ||
-              outputStarted ||
-              !retryable ||
-              attempt >= maxRetries) {
+          if (abort.isCompleted || outputStarted || attempt >= maxRetries) {
             rethrow;
           }
-          final delay = error is AiRequestException && error.retryAfter != null
-              ? error.retryAfter!
-              : retryDelay * (1 << attempt);
+          final delay = _retryWait(error, retryDelay, attempt);
+          if (delay == null) rethrow;
           attempt++;
           onRetry?.call(
             AiRequestRetry(attempt, error, total: maxRetries, delay: delay),
           );
           onStatus?.call(AiResponseStatus.retrying);
-          final waiting = Completer<void>();
-          final timer = Timer(delay, () => waiting.complete());
-          try {
-            await Future.any<void>([waiting.future, abort.future]);
-          } finally {
-            timer.cancel();
-          }
+          await _waitForRetry(delay, abort.future);
         }
       }
     } finally {
@@ -294,6 +280,8 @@ class ChatCompletionClient {
       throw const AiConfigurationException(AiProblem.tls);
     } on TlsException {
       throw const AiConfigurationException(AiProblem.tls);
+    } on SocketException {
+      throw const AiConfigurationException(AiProblem.connection);
     } on http.ClientException {
       // 不把底层异常中的地址等传输细节带进对话或历史记录。
       throw const AiConfigurationException(AiProblem.connection);
@@ -508,22 +496,17 @@ class ChatCompletionClient {
       try {
         final error = _decode(body)['error'];
         detail = error is Map ? error['message']?.toString() : null;
-        code = error is Map
-            ? (error['status'] ?? error['code'])?.toString()
-            : null;
+        code = error is Map ? _modelErrorCode(error) : null;
         if (code != null && code.isNotEmpty) {
           detail = detail == null ? code : '$code: $detail';
         }
       } catch (_) {
         // 非 JSON 网关错误也保留 HTTP 状态，供重试策略判断。
       }
-      final retrySeconds = int.tryParse(response.headers['retry-after'] ?? '');
       throw AiRequestException(
         detail?.isNotEmpty == true ? detail! : 'HTTP ${response.statusCode}',
         statusCode: response.statusCode,
-        retryAfter: retrySeconds == null
-            ? null
-            : Duration(seconds: retrySeconds.clamp(0, 30)),
+        retryAfter: _parseRetryAfter(response.headers['retry-after']),
         code: code,
       );
     }
@@ -573,7 +556,7 @@ class ChatCompletionClient {
     throw AiRequestException(
       details['message']?.toString() ??
           (error is String ? error : 'Invalid response'),
-      code: (details['status'] ?? details['code'])?.toString(),
+      code: _modelErrorCode(details),
     );
   }
 
@@ -592,6 +575,8 @@ class ChatCompletionClient {
     required String baseUrl,
     required String apiKey,
     AiApiProtocol protocol = AiApiProtocol.openAiChatCompletions,
+    void Function(AiRequestRetry)? onRetry,
+    void Function()? onRetryEnd,
     Future<void>? abortTrigger,
   }) async {
     final base = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
@@ -599,25 +584,35 @@ class ChatCompletionClient {
     final endpoint = Uri.parse('$base/models');
     final request = _beginRequest(abortTrigger);
     final abort = request.future;
-    Future<Map<String, dynamic>> page([String? pageToken]) async {
+    Future<Map<String, dynamic>> fetchPage(String? pageToken) async {
       if (request.isCompleted) throw http.RequestAbortedException(endpoint);
       final uri = gemini
           ? endpoint.replace(
               queryParameters: {'pageSize': '1000', 'pageToken': ?pageToken},
             )
           : endpoint;
-      final get = http.AbortableRequest('GET', uri, abortTrigger: abort)
-        ..headers.addAll({
-          if (gemini)
-            'x-goog-api-key': apiKey
-          else
-            'Authorization': 'Bearer $apiKey',
-          'Accept': 'application/json',
-        });
+      final headerTimeoutAbort = Completer<void>();
+      final get =
+          http.AbortableRequest(
+              'GET',
+              uri,
+              abortTrigger: Future.any<void>([
+                abort,
+                headerTimeoutAbort.future,
+              ]),
+            )
+            ..headers.addAll({
+              if (gemini)
+                'x-goog-api-key': apiKey
+              else
+                'Authorization': 'Bearer $apiKey',
+              'Accept': 'application/json',
+            });
       final response = await _sendCancellable(
         get,
         abort,
-        headerTimeout: const Duration(seconds: 30),
+        headerTimeout: _catalogHeaderTimeout,
+        onHeaderTimeout: headerTimeoutAbort.complete,
       );
       // An injected transport might not implement AbortableRequest. Cancel the
       // subscription itself on timeout or stop, including midway through a page.
@@ -633,7 +628,7 @@ class ChatCompletionClient {
           );
       try {
         await Future.any<void>([finished.future, abort])
-            .timeout(const Duration(seconds: 30));
+            .timeout(_catalogBodyTimeout);
         if (request.isCompleted) throw http.RequestAbortedException(uri);
       } finally {
         unawaited(
@@ -653,14 +648,34 @@ class ChatCompletionClient {
               ? error['message'] as String
               : 'HTTP ${response.statusCode}',
           statusCode: response.statusCode,
-          code: error is Map
-              ? (error['status'] ?? error['code'])?.toString()
-              : null,
+          retryAfter: _parseRetryAfter(response.headers['retry-after']),
+          code: error is Map ? _modelErrorCode(error) : null,
         );
       }
       final decoded = _decode(body);
       _checkError(decoded);
       return decoded;
+    }
+
+    // 整个目录共享重试次数，成功的页不再读取。
+    var retries = 0;
+    Future<Map<String, dynamic>> page([String? token]) async {
+      while (true) {
+        try {
+          return await fetchPage(token);
+        } catch (error) {
+          if (request.isCompleted || retries >= maxRetries) rethrow;
+          final delay = _retryWait(error, retryDelay, retries);
+          if (delay == null) rethrow;
+          retries++;
+          onRetry?.call(
+            AiRequestRetry(retries, error, total: maxRetries, delay: delay),
+          );
+          await _waitForRetry(delay, abort);
+          if (request.isCompleted) throw http.RequestAbortedException(endpoint);
+          onRetryEnd?.call();
+        }
+      }
     }
 
     final Map<String, dynamic> decoded;
@@ -752,7 +767,7 @@ class ChatCompletionClient {
   Future<http.StreamedResponse> _sendCancellable(
     http.BaseRequest request,
     Future<void>? abort, {
-    Duration headerTimeout = const Duration(seconds: 90),
+    required Duration headerTimeout,
     void Function()? onHeaderTimeout,
   }) async {
     var abandoned = false;

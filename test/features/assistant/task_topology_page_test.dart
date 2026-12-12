@@ -396,6 +396,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
+  Future<void> revealIncoming(WidgetTester tester, AiAgentWorkspace agent) async {
+    final messages = agent.assistant.messages;
+    final input = messages.lastWhere((m) => m.toolName == 'agent_message');
+    final reply = messages.lastWhere((m) => m.role == 'assistant');
+    final row = find.byKey(ValueKey('agent-incoming-${input.id}'));
+    if (row.evaluate().isEmpty) {
+      final header = find.byKey(ValueKey('ai-response-details-${reply.id}'));
+      await tester.ensureVisible(header);
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+    }
+    final source = find.byKey(ValueKey('agent-message-source-${input.id}'));
+    if (source.evaluate().isEmpty) {
+      final trigger = find.descendant(of: row, matching: find.byType(InkWell)).first;
+      await tester.ensureVisible(trigger);
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(source);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> finish(WidgetTester tester) async {
     workspaces.stopAll();
     for (final gate in requestGates.values) {
@@ -4831,7 +4853,8 @@ void main() {
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('ai-message-input'));
       await tester.enterText(input, '子智能体未发送草稿');
-      await tester.tap(find.text('来自智能体：来源任务'));
+      await revealIncoming(tester, child);
+      await tester.tap(find.text('${root.id} · 来源任务'));
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('topology-chat-${root.id}')), findsOneWidget);
       await tester.enterText(input, '主智能体未发送草稿');
@@ -4852,7 +4875,8 @@ void main() {
       expect(tester.widget<TextField>(input).controller!.text, '子智能体未发送草稿');
       workspaces.remove(root.id);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('来自智能体：来源任务'));
+      await revealIncoming(tester, child);
+      await tester.tap(find.text('${root.id} · 来源任务'));
       await tester.pumpAndSettle();
       expect(find.text('该智能体已删除或当前无法打开。'), findsOneWidget);
       expect(find.byKey(ValueKey('topology-chat-${child.id}')), findsOneWidget);
@@ -11035,10 +11059,12 @@ void main() {
       );
       await tester.tap(find.byKey(ValueKey('topology-open-${permanent.id}')));
       await tester.pumpAndSettle();
-      expect(find.text('来自智能体：产品开发'), findsOneWidget);
+      expect(find.text('${primary.id} · 产品开发'), findsNothing);
+      await revealIncoming(tester, permanent);
+      expect(find.text('${primary.id} · 产品开发'), findsOneWidget);
       expect(
-        tester.widget<Text>(find.text('来自智能体：产品开发')).style!.color,
-        theme.themeData.textColorTertiary,
+        tester.widget<Text>(find.text('${primary.id} · 产品开发')).style!.color,
+        theme.themeData.textColorSecondary,
       );
       await tester.enterText(
         find.byKey(const ValueKey('ai-message-input')),

@@ -354,12 +354,21 @@ void main() {
         final heading = find.byKey(
           ValueKey('agent-message-source-${message.id}'),
         );
-        final expectedLabel = locale == 'zh'
-            ? (kind == 'primary' ? '来自主智能体：Writer' : '来自子智能体：Writer')
-            : (kind == 'primary'
-                  ? 'From main agent: Writer'
-                  : 'From child agent: Writer');
-        expect(tester.widget<Text>(heading).data, expectedLabel);
+        expect(heading, findsNothing);
+        expect(find.text('Progress report.'), findsNothing);
+        final reply = scope.provider.messages.lastWhere((m) => m.role == 'assistant');
+        final details = find.byKey(ValueKey('ai-response-details-${reply.id}'));
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+        final row = find.byKey(ValueKey('agent-incoming-${message.id}'));
+        expect(row, findsOneWidget);
+        expect(heading, findsNothing);
+        await tester.ensureVisible(row);
+        await tester.tap(find.descendant(of: row, matching: find.byType(InkWell)).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Progress report.'), findsOneWidget);
+        expect(tester.widget<Text>(heading).data, '123-1 · Writer');
+        expect(find.text(locale == 'zh' ? '排队发送' : 'Queue message'), findsOneWidget);
         final sourceRow = find
             .ancestor(of: heading, matching: find.byType(Row))
             .first;
@@ -375,7 +384,7 @@ void main() {
         expect(icon.fill, 0);
         expect(
           find.byKey(ValueKey('agent-message-source-id-${message.id}')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(message.toolArguments?['source_agent_kind'], kind);
         final snapshot = scope.provider.snapshotWorkspaceConversation();
@@ -449,10 +458,13 @@ void main() {
       find.byKey(const ValueKey('ai-message-time-html-reply')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const ValueKey('agent-message-source-request-html')),
-      findsOneWidget,
-    );
+    expect(find.text('Send the HTML source.'), findsNothing);
+    expect(find.text('Stop sending the source.'), findsNothing);
+    final orphan = find.byKey(const ValueKey('agent-incoming-stop-html'));
+    await tester.ensureVisible(orphan);
+    await tester.tap(find.descendant(of: orphan, matching: find.byType(InkWell)).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Stop sending the source.'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('agent-message-source-stop-html')),
       findsOneWidget,
@@ -2779,13 +2791,15 @@ void main() {
     }
     expect(requests, 1);
     expect(find.textContaining('s remaining'), findsNothing);
-    await tester.pump(const Duration(seconds: 20));
+    await tester.pump(const Duration(seconds: 60));
+    expect(requests, 1);
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(requests, 2);
-    expect(find.textContaining('Model request retry (1/2) · 20s remaining'), findsOneWidget);
+    expect(find.textContaining('Model request retry (1/9) · 60s remaining'), findsOneWidget);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('Model request retry (1/2) · 19s remaining'), findsOneWidget);
+    expect(find.textContaining('Model request retry (1/9) · 59s remaining'), findsOneWidget);
     responseGate!.complete();
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
@@ -2817,10 +2831,10 @@ void main() {
     }
     await tester.pump();
     expect(scope.provider.messages.last.status, AiResponseStatus.retrying);
-    expect(find.textContaining('Retrying in 4s (1/2): HTTP 503'), findsOneWidget);
+    expect(find.textContaining('Retrying in 4s (1/9): HTTP 503'), findsOneWidget);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('Retrying in 3s (1/2): HTTP 503'), findsOneWidget);
+    expect(find.textContaining('Retrying in 3s (1/9): HTTP 503'), findsOneWidget);
     expect(requests, 1);
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
@@ -2832,7 +2846,7 @@ void main() {
     await tester.tap(find.byKey(ValueKey('ai-response-details-${reply.id}')));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Model request retry (1/2): HTTP 503'),
+      find.textContaining('Model request retry (1/9): HTTP 503'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

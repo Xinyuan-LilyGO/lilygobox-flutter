@@ -898,11 +898,11 @@ void main() {
       return (offset - Offset(0, parent.size.height)) & box.size;
     }
 
-    const red = Color(0xFFDC4242);
     for (final type in ThemeType.values) {
       theme.setTheme(type);
       await tester.pumpWidget(app(w, scale: type == ThemeType.light ? 1 : 1.5));
       await tester.pumpAndSettle();
+      final red = theme.themeData.materialColors.error;
       final original = slot(normal, model);
       expect(slot(failed, error), original);
       expect(slot(waiting, find.text('等待上级恢复')), original);
