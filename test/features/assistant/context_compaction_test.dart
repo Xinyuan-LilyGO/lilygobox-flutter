@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/features/assistant/data/context_compaction.dart';
+import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 
 void main() {
   test('mid-turn compaction keeps the original request and complete tool exchanges', () {
@@ -319,6 +320,39 @@ void main() {
         instruction: 'system',
       ),
       throwsStateError,
+    );
+  });
+
+  test('compactionThinkingOutputLimit scales with reasoning effort', () {
+    const budget = 100000;
+    expect(compactionThinkingOutputLimit(budget), 4096);
+    expect(
+      compactionThinkingOutputLimit(
+        budget,
+        reasoningEffort: AiReasoningEffort.none,
+      ),
+      4096,
+    );
+    expect(
+      compactionThinkingOutputLimit(
+        budget,
+        reasoningEffort: AiReasoningEffort.low,
+      ),
+      8192,
+    );
+    expect(
+      compactionThinkingOutputLimit(
+        budget,
+        reasoningEffort: AiReasoningEffort.medium,
+      ),
+      12288,
+    );
+    expect(
+      compactionThinkingOutputLimit(
+        budget,
+        reasoningEffort: AiReasoningEffort.max,
+      ),
+      16384,
     );
   });
 }

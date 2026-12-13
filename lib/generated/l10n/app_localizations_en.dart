@@ -2939,7 +2939,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiWorkspaceListAction => 'List child agents';
 
   @override
-  String get aiWorkspaceStopAction => 'Stop child agent';
+  String get aiWorkspaceStopAction => 'Stop agent';
 
   @override
   String get aiTopologyTitle => 'Agent workflow';
@@ -4062,6 +4062,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentStorageFailure =>
       'Operation failed. Check the file or storage permissions.';
+
+  @override
+  String get agentStorageImportAgentsRunning =>
+      'Stop running agents before importing.';
 
   @override
   String get agentStorageSensitiveHint =>

@@ -179,6 +179,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                         return Center(
                           child: InkWell(
                             key: ValueKey('workspace-command-${entry.key}'),
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => widget.selected.value = entry.key,
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
@@ -266,6 +267,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                       borderRadius: BorderRadius.circular(6),
                       child: InkWell(
                         key: ValueKey('workspace-command-${entry.key}'),
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => widget.selected.value = entry.key,
                         borderRadius: BorderRadius.circular(6),
                         child: Padding(

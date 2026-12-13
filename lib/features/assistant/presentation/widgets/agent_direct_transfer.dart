@@ -51,6 +51,10 @@ Future<void> runDirectAgentTransfer(
   }
 
   try {
+    if (importing && workspaces.sessions.any((s) => s.busy)) {
+      notice(l.agentStorageImportAgentsRunning);
+      return;
+    }
     while (context.mounted) {
       try {
         if (importing) {

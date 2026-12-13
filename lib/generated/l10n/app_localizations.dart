@@ -5211,7 +5211,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiWorkspaceStopAction.
   ///
   /// In en, this message translates to:
-  /// **'Stop child agent'**
+  /// **'Stop agent'**
   String get aiWorkspaceStopAction;
 
   /// No description provided for @aiTopologyTitle.
@@ -7049,6 +7049,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Operation failed. Check the file or storage permissions.'**
   String get agentStorageFailure;
+
+  /// No description provided for @agentStorageImportAgentsRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop running agents before importing.'**
+  String get agentStorageImportAgentsRunning;
 
   /// No description provided for @agentStorageSensitiveHint.
   ///

@@ -588,6 +588,17 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
     );
   }
 
+  void _jumpToTurn(int segIndex, String jumpId) {
+    setState(() {
+      _clickedJumpId = jumpId;
+      _expandedSegmentIndex = segIndex;
+      _hoveredNodeKey = null;
+      _hoveredY = null;
+      _popoverHovered = false;
+    });
+    widget.onJumpToMessage(jumpId);
+  }
+
   Widget _singleTurnCard({
     required int segIndex,
     required _TurnAnchor turn,
@@ -595,16 +606,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
     required AppTheme theme,
   }) => GestureDetector(
     key: const ValueKey('workspace-turn-popover'),
-    onTap: () {
-      setState(() {
-        _clickedJumpId = turn.jumpId;
-        _expandedSegmentIndex = segIndex;
-        _hoveredNodeKey = null;
-        _hoveredY = null;
-        _popoverHovered = false;
-      });
-      widget.onJumpToMessage(turn.jumpId);
-    },
+    onTap: () => _jumpToTurn(segIndex, turn.jumpId),
     child: Container(
       width: 288,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -653,7 +655,9 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
           Row(
             children: [
               Text(
-                '${turn.globalIndex + 1} of $totalTurns',
+                _zh
+                    ? '第 ${turn.globalIndex + 1} / $totalTurns 轮'
+                    : '${turn.globalIndex + 1} of $totalTurns',
                 style: AppDialogStyle.descriptionStyle(
                   theme,
                 ).copyWith(fontFeatures: aiTimeFigures),
@@ -698,27 +702,33 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _segmentTitle(segment),
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: theme.textColorPrimary,
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: segment.turns.isEmpty
+              ? null
+              : () => _jumpToTurn(segIndex, segment.turns.first.jumpId),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _segmentTitle(segment),
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.textColorPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _segmentSubtitle(segment),
-                style: AppDialogStyle.descriptionStyle(
-                  theme,
-                ).copyWith(fontFeatures: aiTimeFigures),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  _segmentSubtitle(segment),
+                  style: AppDialogStyle.descriptionStyle(
+                    theme,
+                  ).copyWith(fontFeatures: aiTimeFigures),
+                ),
+              ],
+            ),
           ),
         ),
         Flexible(
@@ -744,16 +754,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                     : theme.textColorPrimary,
                 hoverForegroundColor: theme.materialColors.onPrimary,
                 borderRadius: AppCornerRadius.full,
-                onPressed: () {
-                  setState(() {
-                    _clickedJumpId = turn.jumpId;
-                    _expandedSegmentIndex = segIndex;
-                    _hoveredNodeKey = null;
-                    _hoveredY = null;
-                    _popoverHovered = false;
-                  });
-                  widget.onJumpToMessage(turn.jumpId);
-                },
+                onPressed: () => _jumpToTurn(segIndex, turn.jumpId),
                 child: Builder(
                   builder: (context) {
                     final fg = DefaultTextStyle.of(context).style.color;

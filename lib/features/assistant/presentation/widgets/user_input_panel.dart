@@ -9,6 +9,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
@@ -18,6 +19,7 @@ import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../../../core/widgets/settings/fields.dart';
 import '../../domain/user_input.dart';
+import 'chat_composer.dart';
 
 /// 提问与批准共用输入区的位置；草稿由外部控制器保留。
 class AssistantUserInputPanel extends StatefulWidget {
@@ -117,6 +119,7 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                 child: MenuItemSurface(
                   key: ValueKey('ai-question-option-${question.id}-$index'),
                   theme: theme,
+                  borderRadius: AppCornerRadius.settingsPanel,
                   isSelected: selected,
                   disableWhenSelected: false,
                   backgroundColor: theme.primary,
@@ -249,15 +252,15 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
           theme.primary.withValues(alpha: .42),
           theme.secondary,
         ),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: ChatComposer.outerRadius,
         boxShadow: PopupMenuSurface.shadowsFor(theme),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(5),
+        padding: ChatComposer.framePadding,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: theme.primary,
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: ChatComposer.inputRadius,
           ),
           child: AppDialogScope(
             surfaceColor: theme.primary,

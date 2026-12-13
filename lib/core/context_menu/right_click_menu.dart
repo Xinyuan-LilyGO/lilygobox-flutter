@@ -4,6 +4,7 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
@@ -11,6 +12,7 @@ import '../theme/material_palette.dart';
 import '../widgets/menu_item_surface.dart';
 import '../widgets/popup_menu_surface.dart';
 import '../widgets/popup_menu_transition.dart';
+import '../window/provider.dart';
 
 /// 右键菜单项
 class RightClickMenuItem {
@@ -234,7 +236,9 @@ class RightClickMenuBuilder {
       return width.clamp(0.0, limit);
     }
 
-    return MenuAnchor(
+    return _WindowBlurMenuCloser(
+      controller: controller,
+      child: MenuAnchor(
       controller: controller._menuController,
       clipBehavior: Clip.none,
       alignmentOffset: openAbove
@@ -397,6 +401,7 @@ class RightClickMenuBuilder {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -590,6 +595,67 @@ class RightClickMenuBuilder {
       ),
     );
   }
+}
+
+class _WindowBlurMenuCloser extends StatefulWidget {
+  const _WindowBlurMenuCloser({
+    required this.controller,
+    required this.child,
+  });
+
+  final RightClickMenuController controller;
+  final Widget child;
+
+  @override
+  State<_WindowBlurMenuCloser> createState() => _WindowBlurMenuCloserState();
+}
+
+class _WindowBlurMenuCloserState extends State<_WindowBlurMenuCloser>
+    with WidgetsBindingObserver {
+  WindowProvider? _window;
+  bool _wasFocused = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = context.read<WindowProvider?>();
+    if (identical(_window, next)) return;
+    _window?.removeListener(_onWindowChanged);
+    _window = next;
+    _wasFocused = next?.isFocused ?? true;
+    _window?.addListener(_onWindowChanged);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _window?.removeListener(_onWindowChanged);
+    super.dispose();
+  }
+
+  void _onWindowChanged() {
+    final focused = _window?.isFocused ?? true;
+    if (_wasFocused && !focused && widget.controller.isOpen) {
+      widget.controller.close();
+    }
+    _wasFocused = focused;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && widget.controller.isOpen) {
+      widget.controller.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _RightClickSubmenu extends StatefulWidget {

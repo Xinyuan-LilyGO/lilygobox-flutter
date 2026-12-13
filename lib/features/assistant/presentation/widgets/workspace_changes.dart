@@ -145,6 +145,7 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
               children: [
                 InkWell(
                   key: ValueKey('message-changes-toggle-${widget.message.id}'),
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => setState(() => _expanded = !_expanded),
                   onHover: (hovered) => setState(() => _hovered = hovered),
                   hoverColor: Colors.transparent,
@@ -214,6 +215,7 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                   borderRadius: AppCornerRadius.full,
                   child: InkWell(
                     key: ValueKey('message-review-${widget.message.id}'),
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: () => WorkspaceOpenReview(
                       messageId: widget.message.id,
                     ).dispatch(context),
@@ -526,6 +528,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                   ),
                   InkWell(
                     key: const ValueKey('review-clear-turn'),
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: widget.onClearFilter,
                     borderRadius: BorderRadius.circular(4),
                     child: Padding(
@@ -667,6 +670,7 @@ class _ReviewFileCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
+            mouseCursor: SystemMouseCursors.click,
             onTap: onToggle,
             borderRadius: BorderRadius.circular(8),
             child: Padding(

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../domain/reasoning.dart';
+
 int estimateContextTokens(Object? value) => switch (value) {
   String text => _estimateText(text),
   List<Object?> items => items.fold(
@@ -53,6 +55,24 @@ const compactionInstruction =
 
 int compactionOutputTokens(int budget) => (budget ~/ 8).clamp(1, 4096);
 
+int compactionThinkingOutputLimit(
+  int budget, {
+  AiReasoningEffort? reasoningEffort,
+}) {
+  final base = compactionOutputTokens(budget);
+  final cap = switch (reasoningEffort) {
+    null || AiReasoningEffort.none => 4096,
+    AiReasoningEffort.minimal || AiReasoningEffort.low => 8192,
+    AiReasoningEffort.medium => 12288,
+    AiReasoningEffort.high ||
+    AiReasoningEffort.xhigh ||
+    AiReasoningEffort.max ||
+    AiReasoningEffort.ultra => 16384,
+  };
+  if (cap <= 4096) return base;
+  return (budget ~/ 4).clamp(base, cap);
+}
+
 ({String instruction, int maxTokens}) compactionBatchBudget(
   String payload, {
   required int baseLimit,
@@ -61,7 +81,9 @@ int compactionOutputTokens(int budget) => (budget ~/ 8).clamp(1, 4096);
   final inputTokens = estimateContextTokens(payload);
   final target = math.min(inputTokens ~/ 4, baseLimit ~/ 2).clamp(1, 1024);
   final outputLimit = deepSeekThinking
-      ? ((inputTokens + target + 255) ~/ 256 * 256).clamp(2048, 4096)
+      ? ((inputTokens + target + 255) ~/ 256 * 256)
+            .clamp(2048, math.max(4096, baseLimit))
+            .toInt()
       : baseLimit;
   return (
     instruction:

@@ -342,7 +342,16 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     },
   );
 
-  Future<void> _chooseImportPackage() => _withFilePicker(_readImportPackage);
+  Future<void> _chooseImportPackage() async {
+    if (controller.workspaces.sessions.any((s) => s.busy)) {
+      showAppNotice(
+        ScaffoldMessenger.of(context),
+        context.l10n.agentStorageImportAgentsRunning,
+      );
+      return;
+    }
+    await _withFilePicker(_readImportPackage);
+  }
 
   Future<void> _readImportPackage() async {
     final l = context.l10n;
@@ -1487,7 +1496,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                   child: SelectableText(
-                    '${l.agentStorageFailure}\n$failure',
+                    agentTransferFailureMessage(context, failure),
                     contextMenuBuilder: AppTextSelectionMenu.build,
                     style: TextStyle(color: theme.textColorPrimary),
                   ),
@@ -1817,7 +1826,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                         if (failure != null) ...[
                           const SizedBox(height: 12),
                           SelectableText(
-                            '${l.agentStorageFailure}\n$failure',
+                            agentTransferFailureMessage(context, failure),
                             contextMenuBuilder: AppTextSelectionMenu.build,
                             style: TextStyle(color: theme.textColorPrimary),
                           ),
@@ -1960,7 +1969,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: SelectableText(
-                    '${l.agentStorageFailure}\n${controller.error}',
+                    agentTransferFailureMessage(context, controller.error!),
                     contextMenuBuilder: AppTextSelectionMenu.build,
                     style: TextStyle(color: theme.textColorPrimary),
                   ),

@@ -153,6 +153,7 @@ class AgentIdentityLine extends StatelessWidget {
           : Align(
               alignment: AlignmentDirectional.centerStart,
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: () => navigation.openTask(id!),
                 child: heading,
               ),

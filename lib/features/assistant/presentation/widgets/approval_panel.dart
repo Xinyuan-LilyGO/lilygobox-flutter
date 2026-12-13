@@ -16,6 +16,7 @@ import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../domain/command_policy.dart';
 import '../../domain/models.dart';
 import '../../domain/permissions.dart';
+import 'chat_composer.dart';
 import 'code_block.dart';
 import 'command_display.dart';
 import 'command_policy_text.dart';
@@ -113,16 +114,16 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
           theme.primary.withValues(alpha: .42),
           theme.secondary,
         ),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: ChatComposer.outerRadius,
         boxShadow: PopupMenuSurface.shadowsFor(theme),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(5),
+        padding: ChatComposer.framePadding,
         child: DecoratedBox(
           key: const ValueKey('ai-approval-surface'),
           decoration: BoxDecoration(
             color: theme.primary,
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: ChatComposer.inputRadius,
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),

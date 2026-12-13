@@ -1375,22 +1375,33 @@ String _compactionErrorDetails(BuildContext context, AiProcessingStep action) {
   final l10n = context.l10n;
   final args = action.arguments;
   final summary = aiCompactionFailureText(l10n, action);
+  final finishReason = args['finishReason'];
+  final providerCode = args['providerCode'];
+  final compactionIssue = args['compactionIssue'];
+  final showOutputLimit =
+      compactionIssue == AiCompactionIssue.outputLimit.name ||
+      compactionIssue == AiCompactionIssue.reasoningOnly.name ||
+      providerCode == 'max_output_tokens' ||
+      finishReason == 'length' ||
+      finishReason == 'max_output_tokens' ||
+      finishReason == 'MAX_TOKENS';
   return [
     summary,
     if (action.output.isNotEmpty && action.output != summary) action.output,
     if (args['httpStatus'] case final int status
         when action.output != 'HTTP $status')
       'HTTP $status',
-    if (args['providerCode'] case final String code
+    if (providerCode case final String code
         when !action.output.contains(code))
       l10n.aiCompactionProviderCode(code),
-    if (args['finishReason'] case final String reason)
+    if (finishReason case final String reason)
       l10n.aiModelFinishReason(reason),
-    if (args['outputLimit'] case final int limit)
-      switch (args['outputTokens']) {
-        final int used => l10n.aiModelOutputUsage(used, limit),
-        _ => l10n.aiModelOutputLimit(limit),
-      },
+    if (showOutputLimit)
+      if (args['outputLimit'] case final int limit)
+        switch (args['outputTokens']) {
+          final int used => l10n.aiModelOutputUsage(used, limit),
+          _ => l10n.aiModelOutputLimit(limit),
+        },
   ].join('\n');
 }
 

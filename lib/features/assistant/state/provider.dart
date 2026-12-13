@@ -1640,11 +1640,13 @@ class AiAssistantProvider extends ChangeNotifier {
     final (:configuration, :apiKey) = request;
     // 压缩模型请求预算与聊天触发阈值分别配置。
     final requestBudget = compactionModelRequestBudget;
+    final reasoningEffort = configuration.effectiveReasoningEffort;
+    final hasThinking =
+        reasoningEffort != null && reasoningEffort != AiReasoningEffort.none;
     final deepSeekThinking =
         configuration.protocol == AiApiProtocol.openAiChatCompletions &&
         AiReasoningCapabilities.forModel(configuration.model).deepSeek &&
-        configuration.reasoningEffort != null &&
-        configuration.reasoningEffort != AiReasoningEffort.none;
+        hasThinking;
     final plan = planContextCompaction(
       _history,
       requestBudget,
@@ -1776,7 +1778,10 @@ class AiAssistantProvider extends ChangeNotifier {
         (_) => update(),
       );
     }
-    final maxTokens = compactionOutputTokens(requestBudget);
+    final maxTokens = compactionThinkingOutputLimit(
+      requestBudget,
+      reasoningEffort: reasoningEffort,
+    );
     final task =
         _compact(
               configuration,
@@ -1785,6 +1790,7 @@ class AiAssistantProvider extends ChangeNotifier {
               plan,
               maxTokens: maxTokens,
               requestBudget: requestBudget,
+              hasThinking: hasThinking,
               deepSeekThinking: deepSeekThinking,
               requiresSavings: force || !manual,
               onBatch: (index, total) {
@@ -2029,6 +2035,7 @@ class AiAssistantProvider extends ChangeNotifier {
     ContextCompactionPlan plan, {
     required int maxTokens,
     required int requestBudget,
+    required bool hasThinking,
     required bool deepSeekThinking,
     required bool requiresSavings,
     required void Function(AiResponseStatus) onStatus,
@@ -2055,10 +2062,7 @@ class AiAssistantProvider extends ChangeNotifier {
         var contextRetries = 0;
         int? inputLimit;
         while (!cancelled()) {
-          final outputReserve = math.max(
-            retryLimit,
-            deepSeekThinking ? 4096 : maxTokens,
-          );
+          final outputReserve = math.max(retryLimit, maxTokens);
           final selection = nextContextCompactionBatch(
             cursor,
             requestBudget: requestBudget,
@@ -2186,12 +2190,18 @@ class AiAssistantProvider extends ChangeNotifier {
             outputLimit: outputLimit,
             finishReason: completion.finishReason,
           );
-          if (issue != AiCompactionIssue.outputLimit ||
-              !deepSeekThinking ||
+          if ((issue != AiCompactionIssue.outputLimit &&
+                  issue != AiCompactionIssue.reasoningOnly) ||
+              !hasThinking ||
               retryLimit != 0) {
             throw failure;
           }
-          retryLimit = outputLimit * 2;
+          final doubledLimit = math.min(
+            outputLimit * 2,
+            math.max(outputLimit, requestBudget ~/ 2),
+          );
+          if (doubledLimit <= outputLimit) throw failure;
+          retryLimit = doubledLimit;
           onRetry(AiRequestRetry(1, failure, total: 1, delay: Duration.zero));
         }
       }

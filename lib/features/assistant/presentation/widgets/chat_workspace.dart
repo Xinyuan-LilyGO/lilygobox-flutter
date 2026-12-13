@@ -159,6 +159,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             button: true,
                             child: InkWell(
                               key: ValueKey('workspace-tab-$i'),
+                              mouseCursor: SystemMouseCursors.click,
                               onTap: () => setState(() => _tab = i),
                               child: Container(
                                 height: 42,

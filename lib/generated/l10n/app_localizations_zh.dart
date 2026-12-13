@@ -2749,7 +2749,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiWorkspaceListAction => '查看子智能体';
 
   @override
-  String get aiWorkspaceStopAction => '停止子智能体';
+  String get aiWorkspaceStopAction => '停止智能体';
 
   @override
   String get aiTopologyTitle => '智能体工作流';
@@ -3768,6 +3768,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentStorageFailure => '操作失败，请检查文件或存储权限。';
+
+  @override
+  String get agentStorageImportAgentsRunning => '当前有智能体正在运行，请先停止运行后再导入。';
 
   @override
   String get agentStorageSensitiveHint =>

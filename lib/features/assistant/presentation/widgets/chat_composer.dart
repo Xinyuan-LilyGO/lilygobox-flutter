@@ -49,12 +49,12 @@ class ChatComposer extends StatelessWidget {
   static const _sendGap = 6.0;
   static const _sendButtonSize = 30.0;
   static const _labelPreviewWidth = 96.0;
-  static const _framePadding = EdgeInsets.all(4);
+  static const framePadding = EdgeInsets.all(4);
   // Keep the editor and frame corners aligned without using the live height.
   static const _frameReferenceHeight = 56.0;
-  static final _outerRadius = capsuleRadiusForHeight(_frameReferenceHeight);
-  static final _inputRadius = capsuleRadiusForHeight(
-    _frameReferenceHeight - _framePadding.vertical,
+  static final outerRadius = capsuleRadiusForHeight(_frameReferenceHeight);
+  static final inputRadius = capsuleRadiusForHeight(
+    _frameReferenceHeight - framePadding.vertical,
   );
 
   const ChatComposer({
@@ -279,7 +279,7 @@ class ChatComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     final request = assistant.pendingApproval;
     final question = assistant.pendingUserInput;
-    return PopupMenuPageTransition(
+    final card = PopupMenuPageTransition(
       child: request != null
           ? _pendingCard(
               request.id,
@@ -306,6 +306,19 @@ class ChatComposer extends StatelessWidget {
               ),
             )
           : EmptyLineSelection(child: _buildInput(context)),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: card),
+        _ComposerMetrics(
+          theme: theme,
+          assistant: assistant,
+          onManageContext: onManageContext,
+          onManageMemory: onManageMemory,
+        ),
+      ],
     );
   }
 
@@ -414,16 +427,12 @@ class ChatComposer extends StatelessWidget {
 
   Widget _buildInput(BuildContext context) {
     final l10n = context.l10n;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ComposerDropTarget(
+    return _ComposerDropTarget(
           theme: theme,
           onDropImages: (dropped) =>
               onAttachmentsChanged([...attachments, ...dropped]),
           child: Padding(
-            padding: _framePadding,
+            padding: framePadding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -444,7 +453,7 @@ class ChatComposer extends StatelessWidget {
                             : const Duration(milliseconds: 180),
                         curve: Curves.easeOut,
                         decoration: BoxDecoration(
-                          borderRadius: _inputRadius,
+                          borderRadius: inputRadius,
                           border: Border.all(
                             color: focusNode.hasFocus
                                 ? theme.basePrimary
@@ -452,7 +461,7 @@ class ChatComposer extends StatelessWidget {
                           ),
                         ),
                         child: ClipRRect(
-                          borderRadius: _inputRadius,
+                          borderRadius: inputRadius,
                           child: ColoredBox(
                             key: const ValueKey('ai-composer-input-background'),
                             color: theme.primary,
@@ -683,15 +692,7 @@ class ChatComposer extends StatelessWidget {
               ],
             ),
           ),
-        ),
-        _ComposerMetrics(
-          theme: theme,
-          assistant: assistant,
-          onManageContext: onManageContext,
-          onManageMemory: onManageMemory,
-        ),
-      ],
-    );
+        );
   }
 }
 
@@ -2138,7 +2139,7 @@ class _ComposerDropTargetState extends State<_ComposerDropTarget> {
           theme.primary.withValues(alpha: .42),
           theme.secondary,
         ),
-        borderRadius: ChatComposer._outerRadius,
+        borderRadius: ChatComposer.outerRadius,
         border: _draggingOver ? Border.all(color: theme.basePrimary) : null,
         boxShadow: PopupMenuSurface.shadowsFor(theme),
       ),

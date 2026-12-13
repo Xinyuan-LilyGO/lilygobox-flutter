@@ -373,6 +373,7 @@ class _FlowPanelState extends State<_FlowPanel> {
                             ),
                           ),
                         InkWell(
+                          mouseCursor: SystemMouseCursors.click,
                           onTap: () =>
                               setState(() => selected = expanded ? null : m.id),
                           child: Padding(
