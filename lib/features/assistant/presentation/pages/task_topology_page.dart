@@ -54,6 +54,7 @@ import '../widgets/process_event_view.dart';
 import '../widgets/roleplay_card_controls.dart';
 import '../widgets/storage_content.dart';
 import '../widgets/task_canvas_background.dart';
+import '../widgets/task_flow_dialog.dart';
 import '../widgets/task_navigation_scope.dart';
 import '../widgets/task_topology_card.dart';
 import '../widgets/task_topology_connection.dart';
@@ -4203,6 +4204,23 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                                 () => _zoom(1.2),
                               ),
                               const SizedBox(width: 4),
+                              KeyedSubtree(
+                                key: const ValueKey('topology-task-flows'),
+                                child: _viewButton(
+                                  theme,
+                                  taskFlowLabel(context),
+                                  Symbols.account_tree_rounded,
+                                  () => showTaskFlows(
+                                    context,
+                                    theme,
+                                    workspace: workspaces,
+                                    open: (session) {
+                                      if (mounted) _open(workspaces, session);
+                                    },
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
                               _backgroundControl(theme, workspaces),
                               const SizedBox(width: 4),
                               KeyedSubtree(
@@ -5531,161 +5549,155 @@ class _TopologyConversation extends StatelessWidget {
         ),
       ],
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const backSize = 28.0;
-              const titleGap = 10.0;
-              const menuGap = 4.0;
-              final available = math.max(
-                0.0,
-                constraints.maxWidth - backSize - titleGap * 2,
-              );
-              final width = math.min(
-                available,
-                math.max(
-                  speech == null ? 100.0 : 176.0,
-                  available * (speech == null ? .4 : .68),
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const backSize = 28.0;
+          const titleGap = 10.0;
+          const menuGap = 4.0;
+          final available = math.max(
+            0.0,
+            constraints.maxWidth - backSize - titleGap * 2,
+          );
+          final width = math.min(
+            available,
+            math.max(
+              speech == null ? 100.0 : 176.0,
+              available * (speech == null ? .4 : .68),
+            ),
+          );
+          final compact = width < (speech == null ? 232 : 320);
+          final speechWidth = speech == null
+              ? 0.0
+              : compact
+              ? 80.0
+              : math.min(
+                  444.0,
+                  math.max(
+                    0.0,
+                    width - menuGap - math.min(220.0, width / 3),
+                  ),
+                );
+          final remainingWidth =
+              width - (speech == null ? 0 : speechWidth + menuGap);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              AppTooltip(
+                message: l10n.back,
+                child: Semantics(
+                  label: l10n.back,
+                  button: true,
+                  child: TitleBarIconButton(
+                    key: const ValueKey('topology-back'),
+                    theme: theme,
+                    backgroundColor: Colors.transparent,
+                    surfaceColor: theme.primary,
+                    hoverColor: theme.primary,
+                    isFocused: true,
+                    icon: Symbols.arrow_back_rounded,
+                    size: backSize,
+                    iconSize: 18,
+                    onPressed: onBack,
+                  ),
                 ),
-              );
-              final compact = width < (speech == null ? 232 : 320);
-              final speechWidth = speech == null
-                  ? 0.0
-                  : compact
-                  ? 80.0
-                  : math.min(
-                      444.0,
-                      math.max(
-                        0.0,
-                        width - menuGap - math.min(220.0, width / 3),
-                      ),
-                    );
-              final remainingWidth =
-                  width - (speech == null ? 0 : speechWidth + menuGap);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  AppTooltip(
-                    message: l10n.back,
-                    child: Semantics(
-                      label: l10n.back,
-                      button: true,
-                      child: TitleBarIconButton(
-                        key: const ValueKey('topology-back'),
-                        theme: theme,
-                        backgroundColor: Colors.transparent,
-                        surfaceColor: theme.primary,
-                        hoverColor: theme.primary,
-                        isFocused: true,
-                        icon: Symbols.arrow_back_rounded,
-                        size: backSize,
-                        iconSize: 18,
-                        onPressed: onBack,
-                      ),
+              ),
+              const SizedBox(width: titleGap),
+              const WorkspaceSaveStatus(),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _TaskTitleScroll(
+                    key: ValueKey(
+                      'topology-conversation-title-scroll-${session.id}',
                     ),
+                    title: session.title,
+                    theme: theme,
+                    onRename: onRename,
                   ),
-                  const SizedBox(width: titleGap),
-                  const WorkspaceSaveStatus(),
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _TaskTitleScroll(
-                        key: ValueKey(
-                          'topology-conversation-title-scroll-${session.id}',
+                ),
+              ),
+              const SizedBox(width: titleGap),
+              SizedBox(
+                width: width,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (speech != null) ...[
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: speechWidth),
+                        child: SpeechChatControls(
+                          key: ValueKey(session.id),
+                          theme: theme,
+                          speech: speech,
+                          bindings: bindings,
+                          onChanged: session.assistant.setSpeechBindings,
+                          compact: compact,
+                          hardwareOwnersFor: (kind) =>
+                              context.select<
+                                AiWorkspaceProvider?,
+                                Map<
+                                  String,
+                                  ({String id, String title, bool busy})
+                                >
+                              >(
+                                (w) =>
+                                    w?.speechHardwareOwners(
+                                      kind,
+                                      excludeSessionId: session.id,
+                                    ) ??
+                                    const {},
+                              ),
+                          onTakeOverHardware: (kind, deviceId) =>
+                              context
+                                  .read<AiWorkspaceProvider?>()
+                                  ?.releaseSpeechHardware(
+                                    kind,
+                                    deviceId,
+                                    exceptSessionId: session.id,
+                                  ) ??
+                              true,
                         ),
-                        title: session.title,
+                      ),
+                      const SizedBox(width: menuGap),
+                    ],
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.min(
+                          220,
+                          math.max(38.0, remainingWidth / 2),
+                        ),
+                      ),
+                      child: RoleplayMenuButton(
                         theme: theme,
-                        onRename: onRename,
+                        assistant: session.assistant,
+                        compact: compact,
+                        onChooseOpening: onChooseOpening,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: titleGap),
-                  SizedBox(
-                    width: width,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (speech != null) ...[
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: speechWidth),
-                            child: SpeechChatControls(
-                              key: ValueKey(session.id),
-                              theme: theme,
-                              speech: speech,
-                              bindings: bindings,
-                              onChanged: session.assistant.setSpeechBindings,
-                              compact: compact,
-                              hardwareOwnersFor: (kind) =>
-                                  context.select<
-                                    AiWorkspaceProvider?,
-                                    Map<
-                                      String,
-                                      ({String id, String title, bool busy})
-                                    >
-                                  >(
-                                    (w) =>
-                                        w?.speechHardwareOwners(
-                                          kind,
-                                          excludeSessionId: session.id,
-                                        ) ??
-                                        const {},
-                                  ),
-                              onTakeOverHardware: (kind, deviceId) =>
-                                  context
-                                      .read<AiWorkspaceProvider?>()
-                                      ?.releaseSpeechHardware(
-                                        kind,
-                                        deviceId,
-                                        exceptSessionId: session.id,
-                                      ) ??
-                                  true,
-                            ),
-                          ),
-                          const SizedBox(width: menuGap),
-                        ],
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: math.min(
-                              220,
-                              math.max(38.0, remainingWidth / 2),
-                            ),
-                          ),
-                          child: RoleplayMenuButton(
-                            theme: theme,
-                            assistant: session.assistant,
-                            compact: compact,
-                            onChooseOpening: onChooseOpening,
-                          ),
-                        ),
-                        const SizedBox(width: titleGap),
-                        Flexible(child: agentInfo),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        Expanded(
-          child: AssistantPage(
-            speechActive: speechActive,
-            initialDraft:
-                session.assistant.messages.every(
-                  (message) => message.isRoleplayOpening,
-                )
-                ? session.task
-                : '',
-            onManageContext: () =>
-                showAgentContextStorage(context, theme, session.id),
-            onManageMemory: () => showAgentStorage(context, theme, session.id),
-          ),
-        ),
-      ],
+                    const SizedBox(width: titleGap),
+                    Flexible(child: agentInfo),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    return AssistantPage(
+      header: header,
+      speechActive: speechActive,
+      initialDraft:
+          session.assistant.messages.every(
+            (message) => message.isRoleplayOpening,
+          )
+          ? session.task
+          : '',
+      onManageContext: () =>
+          showAgentContextStorage(context, theme, session.id),
+      onManageMemory: () => showAgentStorage(context, theme, session.id),
     );
   }
 }

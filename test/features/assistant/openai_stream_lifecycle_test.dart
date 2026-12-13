@@ -84,7 +84,7 @@ void main() {
       final gateway = _Gateway();
       final result = gateway.start(_chat);
       await tester.pump();
-      expect(result.statuses.last, AiResponseStatus.thinking);
+      expect(result.statuses.last, AiResponseStatus.awaitingReply);
       for (var attempt = 1; attempt <= 10; attempt++) {
         expect(gateway.streams.length, attempt);
         for (var i = 0; i < 3; i++) {

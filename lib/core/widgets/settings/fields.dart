@@ -54,7 +54,7 @@ class SettingTextField extends StatelessWidget {
           style: TextStyle(
             color: theme.textColorPrimary,
             fontSize: 13.0,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
           ),
           decoration: _inputDecoration(
             context,
@@ -121,7 +121,7 @@ class SettingControlledTextField extends StatelessWidget {
     final textStyle = TextStyle(
       color: theme.textColorPrimary,
       fontSize: 13,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w400,
     );
     var radius = borderRadius;
     if (radius == null && maxLines > 1) {
@@ -227,7 +227,7 @@ class SettingReadOnlyField extends StatelessWidget {
         style: TextStyle(
           color: theme.textColorSecondary,
           fontSize: 13.0,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w400,
         ),
       ),
     );

@@ -426,6 +426,7 @@ void main() {
     release.complete();
     await send;
     expect(requests, hasLength(1));
+    expect(scope.provider.messages.any((m) => m.content == 'Keep this'), isFalse);
     expect(scope.provider.pendingGuidance.single.content, 'Keep this');
     expect(scope.provider.pendingTurnSteerId, isNull);
     expect(scope.provider.error, isNull);
@@ -464,8 +465,11 @@ void main() {
       final selected = provider.pendingGuidance.last;
       await provider.steerPendingMessage(selected.id);
       expect(provider.pendingTurnSteerId, selected.id);
-      expect(provider.messages.last.id, toolSegment);
-      expect(provider.messages.last.finishedAt, isNull);
+      expect(provider.messages.last.id, selected.id);
+      expect(provider.pendingGuidance.single.content, 'Wait for later');
+      expect(provider.takePendingGuidance(selected.id), isNull);
+      expect(provider.messages[provider.messages.length - 2].id, toolSegment);
+      expect(provider.messages[provider.messages.length - 2].finishedAt, isNull);
       expect(requests, hasLength(1));
       var wentIdleEarly = false;
       provider.addListener(() {
@@ -495,6 +499,7 @@ void main() {
       final guidedIndex = provider.messages.indexWhere(
         (message) => message.id == selected.id,
       );
+      expect(provider.messages.where((m) => m.id == selected.id), hasLength(1));
       final after = provider.messages[guidedIndex + 1];
       expect(before.status, AiResponseStatus.completed);
       expect(before.content, 'I will change the theme.');

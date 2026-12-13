@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 /// 所有智能体共享本机进程容量；超出 CPU 并行度的命令按 FIFO 排队。
 class LocalProcessPool {
@@ -61,6 +62,11 @@ class LocalProcessRunner {
   final Set<_ProcessSlot> _waiting = {};
   static const maxOutputCharacters = 65536;
   final Map<String, _LocalSession> _sessions = {};
+  // 每个运行器使用独立的随机命名空间，重启或切换智能体后旧记录不会复用新句柄。
+  static final _random = Random.secure();
+  final _namespace = base64Url.encode(
+    List.generate(15, (_) => _random.nextInt(256)),
+  );
   int _nextId = 0;
   int _generation = 0;
   bool _disposed = false;
@@ -112,7 +118,7 @@ class LocalProcessRunner {
         workingDirectory: args['working_directory'] as String,
         runInShell: false,
       );
-      final id = 'process-${_nextId++}';
+      final id = 'process-$_namespace-${_nextId++}';
       final session = _LocalSession(
         process,
         args['timeout_seconds'] as int,
@@ -136,6 +142,14 @@ class LocalProcessRunner {
       if (!handedOff) _pool._release(slot);
     }
   }
+
+  /// 界面只读快照，不等待进程，也不消耗工具调用的输出游标。
+  Map<String, Object?>? processSnapshot(String id, int cursor) =>
+      _sessions[id]?.snapshot(id, cursor < 0 ? 0 : cursor);
+
+  /// 仅订阅会话结束，不读取输出。已清理或不存在的句柄无需等待。
+  Future<void> waitForProcessExit(String id) =>
+      _sessions[id]?._finished.future ?? Future<void>.value();
 
   Future<Map<String, Object?>> read(Map<String, Object?> args) async {
     final id = args['process_id'] as String;
@@ -206,7 +220,7 @@ class _LocalSession {
 
   void _finish() {
     if (finished) return;
-    finished = true;
+    _finished.complete();
     _timeout.cancel();
     _release();
   }
@@ -218,22 +232,16 @@ class _LocalSession {
   int? exitCode;
   bool timedOut = false;
   bool stopped = false;
-  bool finished = false;
-  String _output = '';
-  int _start = 0;
+  final _finished = Completer<void>();
+  bool get finished => _finished.isCompleted;
+  final _output = _ProcessOutput();
 
   Future<void> _capture(Stream<List<int>> source) async {
     try {
       await for (final text in source.transform(
         const Utf8Decoder(allowMalformed: true),
       )) {
-        _output += text;
-        final overflow =
-            _output.length - LocalProcessRunner.maxOutputCharacters;
-        if (overflow > 0) {
-          _output = _output.substring(overflow);
-          _start += overflow;
-        }
+        _output.add(text);
       }
     } catch (_) {
       // 结束进程时管道可能关闭；已收集的输出仍保留给模型。
@@ -243,15 +251,13 @@ class _LocalSession {
   Future<void> wait(int milliseconds) async {
     if (milliseconds == 0 || finished) return;
     // 等待结束或指定时间，输出增长不会制造新的模型请求。
-    await Future.any<void>([
-      _done.then((_) {}),
-      Future<void>.delayed(Duration(milliseconds: milliseconds)),
-    ]);
+    await _finished.future.timeout(
+      Duration(milliseconds: milliseconds),
+      onTimeout: () {},
+    );
   }
 
   Map<String, Object?> snapshot(String id, int cursor) {
-    final end = _start + _output.length;
-    final offset = cursor.clamp(_start, end) - _start;
     return {
       'ok': !timedOut && !stopped && (exitCode == null || exitCode == 0),
       'process_id': id,
@@ -259,9 +265,9 @@ class _LocalSession {
       'exit_code': exitCode,
       'timed_out': timedOut,
       'stopped': stopped,
-      'output': _output.substring(offset),
-      'output_cursor': end,
-      'output_truncated': cursor < _start,
+      'output': _output.read(cursor),
+      'output_cursor': _output.end,
+      'output_truncated': cursor < _output.start,
     };
   }
 
@@ -294,5 +300,45 @@ class _LocalSession {
       onTimeout: () => <Object?>[],
     );
     _finish();
+  }
+}
+
+/// 游标始终按已解码字符串的 UTF-16 码元计数，读取不会消费内容。
+class _ProcessOutput {
+  static const _limit = LocalProcessRunner.maxOutputCharacters;
+  final _chunks = Queue<String>();
+  int _first = 0;
+  int end = 0;
+  int get start => end > _limit ? end - _limit : 0;
+
+  void add(String text) {
+    if (text.isEmpty) return;
+    end += text.length;
+    if (text.length >= _limit) {
+      _chunks.clear();
+      _first = start;
+      _chunks.add(text.substring(text.length - _limit));
+      return;
+    }
+    _chunks.add(text);
+    // 只淘汰整块，首块过期的前缀在读取时跳过，不随每次追加复制。
+    while (_first + _chunks.first.length <= start) {
+      _first += _chunks.removeFirst().length;
+    }
+  }
+
+  String read(int cursor) {
+    if (cursor >= end) return '';
+    var skip = (cursor < start ? start : cursor) - _first;
+    final result = StringBuffer();
+    for (final chunk in _chunks) {
+      if (skip >= chunk.length) {
+        skip -= chunk.length;
+        continue;
+      }
+      result.write(skip == 0 ? chunk : chunk.substring(skip));
+      skip = 0;
+    }
+    return result.toString();
   }
 }

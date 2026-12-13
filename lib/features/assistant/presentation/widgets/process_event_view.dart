@@ -11,11 +11,13 @@ import '../../domain/chat_history_search.dart';
 import '../../domain/models.dart';
 import 'agent_message_source.dart';
 import 'agent_operation_details.dart';
+import 'ai_duration.dart';
 import 'chat_selection_text.dart';
 import 'code_block.dart';
 import 'command_display.dart';
 import 'command_policy_text.dart';
 import 'error_text.dart';
+import 'process_terminal.dart';
 import 'reasoning_effort_label.dart';
 
 String? aiResponseStatusLabel(
@@ -377,7 +379,10 @@ class AiProcessEventView extends StatefulWidget {
     super.key,
     required this.event,
     required this.theme,
+    this.processSnapshot,
     this.isThinking = false,
+    this.liveElapsed,
+    this.reasoningEnd,
     this.operationEvents = const [],
     this.detailsEnabled = true,
     this.inlineCompaction = true,
@@ -389,7 +394,10 @@ class AiProcessEventView extends StatefulWidget {
     this.theme, {
     this.standalone = false,
   }) : input = message,
+       processSnapshot = null,
        isThinking = false,
+       liveElapsed = null,
+       reasoningEnd = null,
        operationEvents = const [],
        detailsEnabled = true,
        inlineCompaction = true,
@@ -401,12 +409,15 @@ class AiProcessEventView extends StatefulWidget {
        ),
        super(key: ValueKey('agent-incoming-${message.id}'));
 
+  final ProcessSnapshotReader? processSnapshot;
   final AiMessage? input;
   final bool standalone;
 
   final AiProcessEvent event;
   final AppTheme theme;
   final bool isThinking;
+  final Duration? liveElapsed;
+  final Duration? reasoningEnd;
   final List<AiProcessEvent> operationEvents;
   final bool detailsEnabled;
   final bool inlineCompaction;
@@ -501,6 +512,12 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         ? _compactionErrorDetails(context, action!)
         : null;
     final processResult = action == null ? null : _processResult(action);
+    final terminalId = processResult?['process_id'] ?? args['process_id'];
+    final terminal =
+        processResult != null &&
+        terminalId is String &&
+        terminalId.isNotEmpty &&
+        widget.processSnapshot != null;
     final approvalError = failed && action != null
         ? _approvalErrorDetails(context, action.output)
         : null;
@@ -540,6 +557,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         : null;
     final stages = widget.operationEvents.where(
       (step) =>
+          !_isRetryHeader(step) &&
           (widget.inlineCompaction ||
               widget.operationEvents.length > 1 ||
               !identical(step, event)) &&
@@ -557,7 +575,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         (title: l10n.aiOperationTarget, text: target),
       if (questionDetails != null)
         (title: l10n.aiQuestionAnswerDetails, text: questionDetails),
-      if (resultSummary != null)
+      if (resultSummary != null && !terminal)
         (title: l10n.aiOperationSummary, text: resultSummary),
       if (failure != null)
         (title: l10n.aiOperationError, text: aiErrorText(l10n, failure))
@@ -566,6 +584,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
       else if (approvalError != null)
         (title: l10n.aiOperationError, text: approvalError)
       else if (action != null &&
+          !terminal &&
           !questionCancelled &&
           !requestTimedOut &&
           !action.succeeded &&
@@ -581,9 +600,28 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
               : action.output,
         ),
     ];
+    final operation = widget.operationEvents;
+    final started = operation.firstOrNull?.elapsed ?? event.elapsed;
+    // 只对有明确起止的操作计时；进行中的末项复用回复本身的时钟。
+    final live =
+        widget.liveElapsed != null &&
+        (isThinking ||
+            (event.type == AiProcessEventType.status && operation.isNotEmpty));
+    final end = live
+        ? widget.liveElapsed
+        : event.type == AiProcessEventType.reasoning
+        ? widget.reasoningEnd
+        : operation.length > 1 && event.type == AiProcessEventType.action
+        ? operation.last.elapsed
+        : null;
+    final elapsed = end != null && end > started ? end - started : null;
+    final timedTitle = elapsed == null
+        ? title
+        : '$title · ${l10n.aiResponseElapsed(aiDuration(context, elapsed, live: live))}';
     final hasDetails =
         widget.detailsEnabled &&
         (widget.input != null ||
+            terminal ||
             agentDetails ||
             reports.isNotEmpty ||
             (const {'compact_context', 'first_auto_name'}.contains(toolName) &&
@@ -622,8 +660,13 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
       builder: (context, color) => IconTheme.merge(
         data: IconThemeData(color: color),
         child: ChatSelectionText.rich(
-          TextSpan(text: title, children: [if (hasDetails) _arrowSpan]),
-          style: TextStyle(color: color, fontSize: 12, height: 1.5),
+          TextSpan(text: timedTitle, children: [if (hasDetails) _arrowSpan]),
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            height: 1.5,
+            fontFeatures: aiTimeFigures,
+          ),
         ),
       ),
     );
@@ -680,9 +723,10 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                           .split('.')
                           .first ??
                       '')
-                : formatAiElapsed(event.elapsed),
+                : formatAiElapsed(started),
             style: TextStyle(
               color: accent ?? theme.textColorTertiary,
+              fontFeatures: aiTimeFigures,
               fontSize: 11,
               height: 1.5,
             ),
@@ -715,7 +759,10 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                     IgnorePointer(
                       child: ExcludeFocus(
                         child: ExcludeSemantics(
-                          child: SelectionContainer.disabled(child: child),
+                          child: TickerMode(
+                            enabled: false,
+                            child: SelectionContainer.disabled(child: child),
+                          ),
                         ),
                       ),
                     ),
@@ -801,6 +848,11 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                   color: theme.textColorSecondary,
                                 ),
                               ),
+                            if (input.content.trim().isNotEmpty)
+                              operationDetailTitle(
+                                l10n.aiAgentMessageContent,
+                                theme,
+                              ),
                             ChatSelectionText(
                               input.content,
                               style: TextStyle(
@@ -820,16 +872,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                             _AgentReportDetails(report: report, theme: theme),
                           for (final section in sections) ...[
                             if (section.title case final sectionTitle?)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: ChatSelectionText(
-                                  sectionTitle,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: theme.textColorTertiary,
-                                  ),
-                                ),
-                              ),
+                              operationDetailTitle(sectionTitle, theme),
                             if ((toolName == 'run_command' &&
                                     section.title == l10n.aiCommandFull) ||
                                 section.title == l10n.aiOperationError)
@@ -853,6 +896,14 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                               ),
                             const SizedBox(height: 6),
                           ],
+                          if (terminal)
+                            ProcessTerminal(
+                              key: ValueKey(terminalId),
+                              id: terminalId,
+                              initial: processResult,
+                              read: widget.processSnapshot!,
+                              theme: theme,
+                            ),
                         ],
                       ),
                     ),
@@ -903,7 +954,9 @@ class _AgentReportDetails extends StatelessWidget {
             title: report['source_agent_title']?.toString(),
             kind: report['source_agent_kind'] ?? 'permanent',
           ),
-          if (report['message'] case final String message)
+          if (report['message'] case final String message
+              when message.trim().isNotEmpty) ...[
+            operationDetailTitle(context.l10n.aiAgentMessageContent, theme),
             ChatSelectionText(
               message,
               style: TextStyle(
@@ -912,6 +965,7 @@ class _AgentReportDetails extends StatelessWidget {
                 color: theme.textColorSecondary,
               ),
             ),
+          ],
         ],
       ),
     );
@@ -972,7 +1026,7 @@ String formatAiElapsed(Duration duration) {
   String twoDigits(int value) => value.toString().padLeft(2, '0');
   String threeDigits(int value) => value.toString().padLeft(3, '0');
   final time =
-      '${twoDigits(minutes)}:${twoDigits(seconds)}:${threeDigits(milliseconds)}';
+      '${twoDigits(minutes)}:${twoDigits(seconds)}.${threeDigits(milliseconds)}';
   return hours == 0 ? time : '${twoDigits(hours)}:$time';
 }
 
@@ -1238,6 +1292,7 @@ Map<String, dynamic>? _processResult(AiProcessingStep action) {
 }
 
 String? _operationSummary(BuildContext context, AiProcessingStep action) {
+  if (action.name == 'agent_reports' && action.succeeded) return null;
   final l10n = context.l10n;
   if (action.name == 'first_auto_name' && action.succeeded) {
     return action.output;

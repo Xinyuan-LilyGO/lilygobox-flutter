@@ -624,13 +624,23 @@ void main() {
           addTearDown(client.close);
           final reasoning = <String>[];
           final text = <String>[];
+          final statuses = <AiResponseStatus>[];
           final completion = await client.complete(
             configuration: AiServiceConfiguration(protocol: protocol),
+            onStatus: statuses.add,
             apiKey: 'secret',
             messages: const [],
             tools: const [],
             onTextDelta: text.add,
             onReasoningDelta: reasoning.add,
+          );
+          expect(
+            statuses.take(3),
+            [
+              AiResponseStatus.connecting,
+              AiResponseStatus.awaitingReply,
+              AiResponseStatus.thinking,
+            ],
           );
           expect(reasoning.join(), 'Think carefully.');
           expect(completion.reasoning, 'Think carefully.');
@@ -676,6 +686,7 @@ void main() {
       expect(retries, transient ? [for (var i = 1; i <= 9; i++) i] : isEmpty);
       expect(statuses.first, AiResponseStatus.connecting);
       expect(statuses.contains(AiResponseStatus.retrying), transient);
+      expect(statuses.contains(AiResponseStatus.awaitingReply), isFalse);
       expect(statuses.contains(AiResponseStatus.thinking), isFalse);
     });
   }
@@ -702,12 +713,13 @@ void main() {
     );
     expect(requests, 2);
     expect(result.text, 'OK');
+    expect(statuses, isNot(contains(AiResponseStatus.thinking)));
     expect(
       statuses,
       containsAllInOrder([
         AiResponseStatus.connecting,
         AiResponseStatus.retrying,
-        AiResponseStatus.thinking,
+        AiResponseStatus.awaitingReply,
         AiResponseStatus.streaming,
       ]),
     );

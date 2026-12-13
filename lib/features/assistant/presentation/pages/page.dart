@@ -38,22 +38,26 @@ import '../../domain/models.dart';
 import '../../domain/process_timeline.dart';
 import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
+import '../widgets/ai_duration.dart';
 import '../widgets/chat_bottom_fade.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chat_content_window.dart';
 import '../widgets/chat_history_selection.dart';
 import '../widgets/chat_history_window.dart';
 import '../widgets/chat_selection_text.dart';
+import '../widgets/chat_workspace.dart';
 import '../widgets/conversation_scroll_controller.dart';
 import '../widgets/error_text.dart';
 import '../widgets/message_content.dart';
 import '../widgets/process_details_scroll_view.dart';
 import '../widgets/process_event_view.dart';
 import '../widgets/reasoning_effort_label.dart';
+import '../widgets/workspace_changes.dart';
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({
     super.key,
+    this.header,
     this.readOnly = false,
     this.speechActive,
     this.initialDraft = '',
@@ -61,6 +65,7 @@ class AssistantPage extends StatefulWidget {
     this.onManageMemory,
   });
 
+  final Widget? header;
   final bool readOnly;
   final bool? speechActive;
   final String initialDraft;
@@ -89,6 +94,7 @@ class _AssistantPageState extends State<AssistantPage> {
   final _inputScroll = ScrollController();
   final _historyWindow = GlobalKey<ChatHistoryWindowState>();
   final _historySelection = GlobalKey<ChatHistorySelectionState>();
+  final _visibleTurnId = ValueNotifier<String?>(null);
   bool _showLatest = false;
   // 仅在用户仍停留在底部时跟随流式内容；手动向上滚动后暂停跟随。
   bool _followLatest = true;
@@ -120,7 +126,8 @@ class _AssistantPageState extends State<AssistantPage> {
   double? _continuousMicGain;
   bool? _continuousDenoise;
   bool? _continuousEchoCancellation;
-  final _messageViews = <String, (AiMessage, AppTheme, Widget, List<AiMessage>)>{};
+  final _messageViews =
+      <String, (AiMessage, AppTheme, Widget, List<AiMessage>, bool)>{};
 
   SpeechEchoPolicy _echoPolicy({required bool echoCancellation}) =>
       SpeechEchoPolicy.forDevices(
@@ -129,11 +136,35 @@ class _AssistantPageState extends State<AssistantPage> {
         echoCancellation: echoCancellation,
       );
 
-  Widget _messageView(AiMessage message, AppTheme theme, List<AiMessage> incoming) {
+  void _showReply(String id) {
+    if (_historyWindow.currentState?.showReply(id) != true) {
+      final zh = Localizations.localeOf(context).languageCode == 'zh';
+      showAppNotice(
+        ScaffoldMessenger.of(context),
+        zh ? '找不到该段回复' : 'Reply unavailable',
+      );
+      return;
+    }
+    // 中止尚未结束的回到底部动画，后续仍由主滚动区判断是否恢复跟随。
+    _followLatest = false;
+    _scrollToEndVersion++;
+    _scrollToEndPending = false;
+    if (_scroll.hasClients && _scroll.position.isScrollingNotifier.value) {
+      _scroll.jumpTo(_scroll.offset);
+    }
+  }
+
+  Widget _messageView(
+    AiMessage message,
+    AppTheme theme,
+    List<AiMessage> incoming, {
+    required bool parked,
+  }) {
     final cached = _messageViews[message.id];
     if (cached != null &&
         identical(cached.$1, message) &&
         identical(cached.$2, theme) &&
+        cached.$5 == parked &&
         listEquals(cached.$4, incoming)) {
       return cached.$3;
     }
@@ -148,6 +179,7 @@ class _AssistantPageState extends State<AssistantPage> {
             value: _speechConversation,
             child: _MessageView(
               incoming: incoming,
+              parked: parked,
               key: ValueKey(message.id),
               message: message,
               theme: theme,
@@ -156,7 +188,7 @@ class _AssistantPageState extends State<AssistantPage> {
         ),
       ),
     );
-    _messageViews[message.id] = (message, theme, view, incoming);
+    _messageViews[message.id] = (message, theme, view, incoming, parked);
     return view;
   }
 
@@ -165,6 +197,15 @@ class _AssistantPageState extends State<AssistantPage> {
     super.initState();
     _input.text = widget.initialDraft;
     _scroll.addListener(_updateLatestButton);
+    _scroll.addListener(_updateVisibleTurn);
+  }
+
+  void _updateVisibleTurn() {
+    if (!mounted) return;
+    final next = _historyWindow.currentState?.currentVisibleTurnId;
+    if (next != null && next != _visibleTurnId.value) {
+      _visibleTurnId.value = next;
+    }
   }
 
   void _updateLatestButton() {
@@ -247,6 +288,7 @@ class _AssistantPageState extends State<AssistantPage> {
     scheduleMicrotask(() => speech?.stopConversation(_speechConversation));
     _input.dispose();
     _scroll.dispose();
+    _visibleTurnId.dispose();
     _inputFocus.dispose();
     _conversationSelectionFocus.dispose();
     _inputScroll.dispose();
@@ -668,7 +710,8 @@ class _AssistantPageState extends State<AssistantPage> {
     final continuing =
         text.trim().isEmpty && _attachments.isEmpty && assistant.canContinue;
     if ((text.trim().isEmpty && _attachments.isEmpty && !continuing) ||
-        !assistant.canSendMessage) {
+        !assistant.canSendMessage ||
+        (steerIfBusy && !assistant.canGuideNow)) {
       return;
     }
     if (!assistant.busy && !assistant.hasApiKey) {
@@ -1236,195 +1279,205 @@ class _AssistantPageState extends State<AssistantPage> {
       borderRadius: const BorderRadius.only(topLeft: Radius.circular(10)),
       child: ColoredBox(
         color: theme.secondary,
-        child: Column(
-          children: [
-            Expanded(
-              child: CustomMultiChildLayout(
-                delegate: _ConversationLayout(hasMessages: messages.isNotEmpty),
-                children: [
-                  LayoutId(
-                    id: _ConversationSlot.messages,
-                    child: messages.isEmpty
-                        ? _Welcome(theme: theme)
-                        : TextFieldTapRegion(
-                            onTapOutside: (event) {
-                              if (event.buttons == kPrimaryMouseButton &&
-                                  _conversationSelectionFocus.hasFocus) {
-                                _conversationSelectionFocus.unfocus();
-                              }
-                            },
-                            child: ChatHistorySelection(
-                              key: _historySelection,
-                              focusNode: _conversationSelectionFocus,
+        child: ChatWorkspace(
+          header: widget.header,
+          assistant: assistant,
+          theme: theme,
+          activeTurnId: _visibleTurnId,
+          onJumpToMessage: _showReply,
+          child: CustomMultiChildLayout(
+            delegate: _ConversationLayout(hasMessages: messages.isNotEmpty),
+            children: [
+              LayoutId(
+                id: _ConversationSlot.messages,
+                child: messages.isEmpty
+                    ? _Welcome(theme: theme)
+                    : TextFieldTapRegion(
+                        onTapOutside: (event) {
+                          if (event.buttons == kPrimaryMouseButton &&
+                              _conversationSelectionFocus.hasFocus) {
+                            _conversationSelectionFocus.unfocus();
+                          }
+                        },
+                        child: ChatHistorySelection(
+                          key: _historySelection,
+                          focusNode: _conversationSelectionFocus,
+                          messages: messages,
+                          onSelectionChanged: () => _historyWindow
+                              .currentState
+                              ?.selectionChanged(),
+                          hasUnloadedMessages: () =>
+                              (_historyWindow.currentState?.hasEarlier ??
+                                  false) ||
+                              (_historyWindow.currentState?.hasLater ??
+                                  false) ||
+                              (_historyWindow
+                                      .currentState
+                                      ?.hasUnloadedSelectionContent ??
+                                  false),
+                          child: NotificationListener<Notification>(
+                            key: PageStorageKey(
+                              'assistant-history-${assistant.memoryOwner}',
+                            ),
+                            onNotification: _handleScrollNotification,
+                            child: ChatHistoryWindow(
+                              key: _historyWindow,
                               messages: messages,
-                              onSelectionChanged: () => _historyWindow
-                                  .currentState
-                                  ?.selectionChanged(),
-                              hasUnloadedMessages: () =>
-                                  (_historyWindow.currentState?.hasEarlier ??
-                                      false) ||
-                                  (_historyWindow.currentState?.hasLater ??
-                                      false) ||
-                                  (_historyWindow
-                                          .currentState
-                                          ?.hasUnloadedSelectionContent ??
-                                      false),
-                              child: NotificationListener<Notification>(
-                                key: PageStorageKey(
-                                  'assistant-history-${assistant.memoryOwner}',
-                                ),
-                                onNotification: _handleScrollNotification,
-                                child: ChatHistoryWindow(
-                                  key: _historyWindow,
-                                  messages: messages,
-                                  controller: _scroll,
-                                  scrollbar: true,
-                                  historyId: assistant.memoryOwner,
-                                  followsLatest: () => _followLatest,
-                                  hasSelection: () =>
-                                      _historySelection
-                                          .currentState
-                                          ?.hasSelection ??
-                                      false,
-                                  onContentRangeChanged: _updateLatestButton,
-                                  itemBuilder: (message) =>
-                                      _messageView(message, theme, incoming[message.id] ?? const []),
-                                  onRangeChanged: (ids) =>
-                                      _messageViews.removeWhere(
-                                        (id, _) => !ids.contains(id),
-                                      ),
-                                  viewportBuilder: (context, child) =>
-                                      ChatBottomFade(
-                                        backgroundColor: theme.secondary,
-                                        topFadeHeight: chatTopFadeHeight,
-                                        child: ScrollConfiguration(
-                                          behavior: const AppScrollBehavior(
-                                            scrollbars: false,
-                                          ),
-                                          child: SingleChildScrollView(
-                                            key: const ValueKey(
-                                              'ai-message-scroll',
-                                            ),
-                                            controller: _scroll,
-                                            padding: const EdgeInsets.fromLTRB(
-                                              24,
-                                              chatTopFadeHeight,
-                                              24,
-                                              56,
-                                            ),
-                                            child: child,
-                                          ),
-                                        ),
-                                      ),
-                                ),
+                              controller: _scroll,
+                              scrollbar: true,
+                              historyId: assistant.memoryOwner,
+                              followsLatest: () => _followLatest,
+                              hasSelection: () =>
+                                  _historySelection
+                                      .currentState
+                                      ?.hasSelection ??
+                                  false,
+                              onContentRangeChanged: () {
+                                _updateLatestButton();
+                                _updateVisibleTurn();
+                              },
+                              itemBuilder: (message) => _messageView(
+                                message,
+                                theme,
+                                incoming[message.id] ?? const [],
+                                parked:
+                                    assistant.isParkedReply(message.id) ||
+                                    assistant.isFlowPaused(message.id),
                               ),
-                            ),
-                          ),
-                  ),
-                  LayoutId(
-                    id: _ConversationSlot.composer,
-                    child:
-                        widget.readOnly &&
-                            assistant.pendingApproval == null &&
-                            assistant.pendingUserInput == null
-                        ? const SizedBox.shrink()
-                        : Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 8, 24, 6),
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              heightFactor: 1,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 820,
-                                ),
-                                child: ChatComposer(
-                                  input: _input,
-                                  focusNode: _inputFocus,
-                                  scrollController: _inputScroll,
-                                  theme: theme,
-                                  assistant: assistant,
-                                  ready: ready,
-                                  onManageContext: widget.onManageContext,
-                                  onManageMemory: widget.onManageMemory,
-                                  voiceButton: voiceButton,
-                                  voiceRecording:
-                                      phase != null && !isContinuous,
-                                  onSend: (fromKeyboard) => _send(
-                                    assistant,
-                                    fromKeyboard: fromKeyboard,
+                              onRangeChanged: (ids) =>
+                                  _messageViews.removeWhere(
+                                    (id, _) => !ids.contains(id),
                                   ),
-                                  attachments: _attachments,
-                                  onAttachmentsChanged: (attachments) =>
-                                      setState(
-                                        () => _attachments = attachments,
+                              viewportBuilder: (context, child) =>
+                                  ChatBottomFade(
+                                    backgroundColor: theme.secondary,
+                                    topFadeHeight: chatTopFadeHeight,
+                                    child: ScrollConfiguration(
+                                      behavior: const AppScrollBehavior(
+                                        scrollbars: false,
                                       ),
-                                ),
-                              ),
-                            ),
-                          ),
-                  ),
-                  if (messages.isNotEmpty)
-                    LayoutId(
-                      id: _ConversationSlot.latest,
-                      child: IgnorePointer(
-                        ignoring: !_showLatest,
-                        child: ExcludeFocus(
-                          excluding: !_showLatest,
-                          child: ExcludeSemantics(
-                            excluding: !_showLatest,
-                            child: AnimatedSwitcher(
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : PopupMenuTransition.duration,
-                              switchInCurve:
-                                  InteractionDecoration.animationCurve,
-                              switchOutCurve:
-                                  InteractionDecoration.animationCurve,
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
-                              child: _showLatest
-                                  ? AppTooltip(
-                                      key: const ValueKey('ai-latest-visible'),
-                                      message: l10n.aiScrollToLatest,
-                                      child: Semantics(
-                                        label: l10n.aiScrollToLatest,
-                                        button: true,
-                                        child: TitleBarIconButton(
-                                          key: const ValueKey(
-                                            'ai-scroll-to-latest',
-                                          ),
-                                          theme: theme,
-                                          isFocused: true,
-                                          icon: Symbols.arrow_downward_rounded,
-                                          size: 28,
-                                          iconSize: 18,
-                                          backgroundColor:
-                                              theme.iconBackgroundColor,
-                                          surfaceColor: theme.secondary,
-                                          hoverColor: theme
-                                              .interactionHoverColor(
-                                                theme.iconBackgroundColor,
-                                              ),
-                                          onPressed: () => _scrollToEnd(
-                                            force: true,
-                                            animate: true,
-                                          ),
+                                      child: SingleChildScrollView(
+                                        key: const ValueKey(
+                                          'ai-message-scroll',
                                         ),
+                                        controller: _scroll,
+                                        padding: const EdgeInsets.fromLTRB(
+                                          24,
+                                          chatTopFadeHeight,
+                                          24,
+                                          56,
+                                        ),
+                                        child: child,
                                       ),
-                                    )
-                                  : const SizedBox.shrink(),
+                                    ),
+                                  ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
               ),
-            ),
-          ],
+              LayoutId(
+                id: _ConversationSlot.composer,
+                child:
+                    widget.readOnly &&
+                        assistant.pendingApproval == null &&
+                        assistant.pendingUserInput == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 6),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: 1,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: 820,
+                            ),
+                            child: ChatComposer(
+                              input: _input,
+                              focusNode: _inputFocus,
+                              scrollController: _inputScroll,
+                              theme: theme,
+                              assistant: assistant,
+                              ready: ready,
+                              onManageContext: widget.onManageContext,
+                              onManageMemory: widget.onManageMemory,
+                              voiceButton: voiceButton,
+                              voiceRecording:
+                                  phase != null && !isContinuous,
+                              onSend: (fromKeyboard) => _send(
+                                assistant,
+                                fromKeyboard: fromKeyboard,
+                              ),
+                              attachments: _attachments,
+                              onAttachmentsChanged: (attachments) =>
+                                  setState(
+                                    () => _attachments = attachments,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              if (messages.isNotEmpty)
+                LayoutId(
+                  id: _ConversationSlot.latest,
+                  child: IgnorePointer(
+                    ignoring: !_showLatest,
+                    child: ExcludeFocus(
+                      excluding: !_showLatest,
+                      child: ExcludeSemantics(
+                        excluding: !_showLatest,
+                        child: AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : PopupMenuTransition.duration,
+                          switchInCurve:
+                              InteractionDecoration.animationCurve,
+                          switchOutCurve:
+                              InteractionDecoration.animationCurve,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                          child: _showLatest
+                              ? AppTooltip(
+                                  key: const ValueKey('ai-latest-visible'),
+                                  message: l10n.aiScrollToLatest,
+                                  child: Semantics(
+                                    label: l10n.aiScrollToLatest,
+                                    button: true,
+                                    child: TitleBarIconButton(
+                                      key: const ValueKey(
+                                        'ai-scroll-to-latest',
+                                      ),
+                                      theme: theme,
+                                      isFocused: true,
+                                      icon: Symbols.arrow_downward_rounded,
+                                      size: 28,
+                                      iconSize: 18,
+                                      backgroundColor:
+                                          theme.iconBackgroundColor,
+                                      surfaceColor: theme.secondary,
+                                      hoverColor: theme
+                                          .interactionHoverColor(
+                                            theme.iconBackgroundColor,
+                                          ),
+                                      onPressed: () => _scrollToEnd(
+                                        force: true,
+                                        animate: true,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1852,7 +1905,15 @@ bool _isAgentInput(AiMessage message) =>
     message.toolArguments?['source_agent_id'] != 'manual' && message.attachments.isEmpty;
 
 class _MessageView extends StatefulWidget {
-  const _MessageView({super.key, required this.message, required this.theme, required this.incoming});
+  const _MessageView({
+    super.key,
+    required this.message,
+    required this.theme,
+    required this.incoming,
+    required this.parked,
+  });
+
+  final bool parked;
 
   final List<AiMessage> incoming;
 
@@ -1962,7 +2023,7 @@ class _MessageViewState extends State<_MessageView> {
     final unchanged =
         isCompaction &&
         message.processingSteps.lastOrNull?.arguments['outcome'] == 'unchanged';
-    final timeline = buildAiProcessTimeline(
+    final timeline = visibleAiProcessTimeline(
       unchanged
           ? [
               for (final event in events)
@@ -1970,12 +2031,14 @@ class _MessageViewState extends State<_MessageView> {
             ]
           : events,
     );
-    final turnFinished = switch (message.status) {
-      AiResponseStatus.completed ||
-      AiResponseStatus.failed ||
-      AiResponseStatus.stopped => true,
-      _ => false,
-    };
+    final turnFinished =
+        !widget.parked &&
+        switch (message.status) {
+          AiResponseStatus.completed ||
+          AiResponseStatus.failed ||
+          AiResponseStatus.stopped => true,
+          _ => false,
+        };
     const singleLineVerticalPadding = 10.0;
     final verticalPadding = message.attachments.isNotEmpty
         ? 12.0
@@ -2115,7 +2178,13 @@ class _MessageViewState extends State<_MessageView> {
       explicitChildNodes: true,
       child: messageContent,
     );
-    if (isUser || (!isCompaction && message.elapsed == null)) {
+    final elapsed = message.flowElapsed ?? message.elapsed;
+    if (isUser ||
+        (!widget.parked &&
+            !isCompaction &&
+            elapsed == null &&
+            message.previousReplyId == null &&
+            message.nextReplyId == null)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2131,7 +2200,14 @@ class _MessageViewState extends State<_MessageView> {
         ],
       );
     }
-    final processSummary = aiMessageProcessSummary(context, message);
+    final processSummary = widget.parked
+        ? (
+            label: l10n.aiWaitingToResume,
+            icon: Symbols.pause_circle_rounded,
+            fill: 0.0,
+            highlight: false,
+          )
+        : aiMessageProcessSummary(context, message);
     final statusColor = processSummary?.highlight == true
         ? Theme.of(context).colorScheme.error
         : null;
@@ -2183,16 +2259,24 @@ class _MessageViewState extends State<_MessageView> {
                       child: ChatSelectionText.rich(
                         TextSpan(children: [
                           if (processSummary != null) ...[
-                            TextSpan(
-                              text: processSummary.label,
-                            ),
+                            TextSpan(text: processSummary.label),
                             const TextSpan(text: ' · '),
                           ],
-                          TextSpan(text: l10n.aiResponseElapsed(
-                            formatAiElapsed(message.elapsed ?? Duration.zero),
-                          )),
+                          TextSpan(
+                            text: l10n.aiResponseElapsed(
+                              aiDuration(
+                                context,
+                                elapsed ?? Duration.zero,
+                                live: !turnFinished && !widget.parked,
+                              ),
+                            ),
+                          ),
                         ]),
-                        style: TextStyle(color: statusColor ?? color, fontSize: 12),
+                        style: TextStyle(
+                          color: statusColor ?? color,
+                          fontSize: 12,
+                          fontFeatures: aiTimeFigures,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -2271,33 +2355,46 @@ class _MessageViewState extends State<_MessageView> {
                           constraints: const BoxConstraints(maxHeight: 300),
                           child: ScrollableSelectionGuard(
                             child: ProcessDetailsScrollView(
-                              active: !turnFinished,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final input in widget.incoming)
-                                  AiProcessEventView.incoming(input, widget.theme),
-                                for (final entry in timeline)
-                                  if (!(turnFinished &&
-                                      entry.event.type ==
-                                          AiProcessEventType.status &&
-                                      entry.event.status ==
-                                          AiResponseStatus.thinking))
-                                    AiProcessEventView(
-                                      key: ValueKey(entry.id),
-                                      event: entry.event,
-                                      theme: widget.theme,
-                                      operationEvents: entry.events,
-                                      inlineCompaction: !isCompaction,
-                                      isThinking:
-                                          message.status ==
-                                              AiResponseStatus.thinking &&
-                                          identical(entry.event, events.last),
+                              active: !turnFinished && !widget.parked,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (final input in widget.incoming)
+                                    AiProcessEventView.incoming(
+                                      input,
+                                      widget.theme,
                                     ),
-                              ],
+                                  for (final entry in timeline)
+                                    if (!(turnFinished &&
+                                        entry.event.type ==
+                                            AiProcessEventType.status &&
+                                        entry.event.status ==
+                                            AiResponseStatus.thinking))
+                                      AiProcessEventView(
+                                        key: ValueKey(entry.id),
+                                        event: entry.event,
+                                        processSnapshot: context
+                                            .read<AiAssistantProvider>()
+                                            .processSnapshot,
+                                        theme: widget.theme,
+                                        operationEvents: entry.events,
+                                        reasoningEnd: entry.reasoningEnd,
+                                        liveElapsed: !turnFinished &&
+                                                !widget.parked &&
+                                                identical(entry.event, events.last)
+                                            ? message.elapsed
+                                            : null,
+                                        inlineCompaction: !isCompaction,
+                                        isThinking:
+                                            message.status ==
+                                                AiResponseStatus.thinking &&
+                                            !widget.parked &&
+                                            identical(entry.event, events.last),
+                                      ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
                         ),
                     ],
                   ),
@@ -2339,6 +2436,12 @@ class _MessageViewState extends State<_MessageView> {
                 ),
               ],
             ),
+          ),
+        if (turnFinished && message.role == 'assistant')
+          MessageChangesCard(
+            message: message,
+            theme: widget.theme,
+            topSpacing: message.content.isEmpty && errorText == null ? 10 : 4,
           ),
         if (turnFinished)
           ChatMessageActions(

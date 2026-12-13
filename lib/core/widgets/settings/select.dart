@@ -280,7 +280,7 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
       style: TextStyle(
         color: widget.theme.textColorPrimary,
         fontSize: 13.0,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w400,
       ),
       child: child,
     );
@@ -339,10 +339,10 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
       behavior: const AppScrollBehavior(scrollbars: false),
       child: ListView.builder(
         controller: _scroll,
-        padding: EdgeInsets.fromLTRB(
+        padding: const EdgeInsets.fromLTRB(
           _panelInset,
           _panelInset,
-          overflows ? 18 : _panelInset,
+          _panelInset,
           _panelInset - _optionGap,
         ),
         itemExtent: _optionExtent,

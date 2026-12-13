@@ -176,8 +176,8 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                           child: SingleChildScrollView(
                             key: const ValueKey('ai-approval-scroll'),
                             controller: _scroll,
-                            // 视口延伸到内层表面边缘，正文另留通道，避免滑块覆盖文字。
-                            padding: const EdgeInsets.only(left: 16, right: 20),
+                            // 左右保持对称留白，滚动条直接悬浮绘制在视口边缘上方。
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: SelectionArea(
                               child: Column(
                                 key: const ValueKey(

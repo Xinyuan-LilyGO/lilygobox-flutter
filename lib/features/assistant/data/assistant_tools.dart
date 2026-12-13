@@ -43,6 +43,16 @@ class AssistantTools {
   bool _disposed = false;
   Future<void> _processCleanup = Future<void>.value();
 
+  Map<String, Object?>? processSnapshot(String id, int cursor) =>
+      _processes.processSnapshot(id, cursor);
+
+  Future<void> stopFlowProcess(String id) async {
+    await _processes.stop(id);
+  }
+
+  Future<void> waitForProcessExit(String id) =>
+      _processes.waitForProcessExit(id);
+
   Future<void> cancelProcesses({bool forget = false}) {
     _generation++;
     return _processCleanup = _processes.cancelAll(forget: forget);
@@ -117,6 +127,7 @@ class AssistantTools {
       final inputArgs = args['arguments'];
       final directory = args['working_directory'];
       final reason = args['reason'];
+      final waitForExit = args['wait_for_exit'];
       if (executable is! String ||
           executable.trim().isEmpty ||
           executable.contains('\u0000') ||
@@ -132,7 +143,8 @@ class AssistantTools {
           directory is! String ||
           reason is! String ||
           reason.trim().isEmpty ||
-          reason.length > 1000) {
+          reason.length > 1000 ||
+          (args.containsKey('wait_for_exit') && waitForExit is! bool)) {
         throw const FormatException('Invalid command arguments');
       }
       if (inputArgs.fold<int>(
@@ -153,6 +165,7 @@ class AssistantTools {
         'reason': reason,
         'timeout_seconds': _integer(args, 'timeout_seconds', 600, 1, 3600),
         'yield_ms': _integer(args, 'yield_ms', 1000, 0, 5000),
+        'wait_for_exit': ?waitForExit,
       });
       final assessment = await _commandPolicy.assess(
         commandArgs,
@@ -174,6 +187,11 @@ class AssistantTools {
       final id = args['process_id'];
       if (id is! String || id.isEmpty) {
         throw const FormatException('Missing process id');
+      }
+      if (name == 'read_process' &&
+          args.containsKey('wait_for_exit') &&
+          args['wait_for_exit'] is! bool) {
+        throw const FormatException('Invalid wait_for_exit');
       }
       if (name == 'write_process_input' &&
           (args['input'] is! String ||

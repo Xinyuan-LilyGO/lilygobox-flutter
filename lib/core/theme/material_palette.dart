@@ -156,9 +156,9 @@ class MaterialPalette {
           ? const Color(0xFF7963C6)
           : const Color(0xFF7E6DCA),
       surfaceTint: Colors.transparent,
-      // 同一红色既作提示文字，也作危险操作底色，前景随亮度反转。
-      error: isDark ? const Color(0xFFFFA09B) : const Color(0xFF921F2D),
-      onError: isDark ? darkSurface : Colors.white,
+      // 同一红色既作提示文字，也作危险操作底色，深浅主题均保持正红与白色前景。
+      error: isDark ? const Color(0xFFE05252) : const Color(0xFFD93025),
+      onError: Colors.white,
     );
   }
 
@@ -277,13 +277,13 @@ extension MaterialThemeRoles on AppTheme {
 
   /// 成功与安全状态共用绿色；需留意但未失败的状态使用橙色。
   Color get successColor => adaptiveColor(
-    dark: const Color(0xFF83D4AB),
-    light: const Color(0xFF145635),
+    dark: const Color(0xFF34C77B),
+    light: const Color(0xFF188038),
   );
 
   Color get warningColor => adaptiveColor(
-    dark: const Color(0xFFFFB477),
-    light: const Color(0xFF803800),
+    dark: const Color(0xFFF59E0B),
+    light: const Color(0xFFC25900),
   );
 
   Color get taskSuccessIndicatorColor => successColor;

@@ -42,6 +42,7 @@ import 'package:lilygobox/features/assistant/presentation/widgets/chat_content_w
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_history_scrollbar.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/ai_duration.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
 import 'package:lilygobox/features/settings/presentation/widgets/split_view.dart';
@@ -367,7 +368,11 @@ void main() {
         await tester.tap(find.descendant(of: row, matching: find.byType(InkWell)).first);
         await tester.pumpAndSettle();
         expect(find.text('Progress report.'), findsOneWidget);
-        expect(tester.widget<Text>(heading).data, '123-1 · Writer');
+        final role = locale == 'zh'
+            ? (kind == 'primary' ? '主智能体：' : '子智能体：')
+            : (kind == 'primary' ? 'Main agent: ' : 'Child agent: ');
+        expect(tester.widget<Text>(heading).data, '${role}123-1 · Writer');
+        expect(find.text(locale == 'zh' ? '消息内容' : 'Message content'), findsOneWidget);
         expect(find.text(locale == 'zh' ? '排队发送' : 'Queue message'), findsOneWidget);
         final sourceRow = find
             .ancestor(of: heading, matching: find.byType(Row))
@@ -913,7 +918,125 @@ void main() {
     await pumpAssistantUntilIdle(tester);
   });
 
-  testWidgets('running turns show pending manual guidance until it applies', (
+  testWidgets('workspace remains available after completion on wide and narrow screens', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1100, 680));
+    await tester.runAsync(() => scope.provider.initialized);
+    await scope.provider.saveService(
+      name: 'Test',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1',
+      models: ['test'],
+      apiKey: 'key',
+    );
+    final steps = [
+      AiProcessingStep(
+        name: 'write_file', succeeded: true,
+        arguments: const {'path': 'lib/chat.dart', 'expected_content': "const label = '放大终端';", 'content': "const label = '展开终端';"},
+      ),
+      AiProcessingStep(
+        name: 'run_command', succeeded: true,
+        arguments: const {'executable': 'flutter', 'arguments': ['test'], 'working_directory': 'C:/demo'},
+        output: jsonEncode({'process_id': 'demo-1', 'running': false, 'exit_code': 0, 'output': '00:01 +1: workspace layout\n00:02 +2: terminal navigation\n00:03 +3: All tests passed!\n'}),
+      ),
+    ];
+    final reply = AiMessage(
+      id: 'preview-reply', role: 'assistant', model: 'test',
+      content: '已将「放大终端」改为「展开终端」。现在可以在右侧查看命令输出，左侧继续聊天。\n\n**验证结果**\n\n三个示例测试均已通过。',
+      status: AiResponseStatus.completed, elapsed: const Duration(seconds: 12),
+      finishedAt: DateTime.now(), processingSteps: steps,
+      processEvents: [for (final (i, step) in steps.indexed) AiProcessEvent(type: AiProcessEventType.action, action: step, elapsed: Duration(seconds: 3 + 5*i))],
+    );
+    scope.provider.restoreWorkspaceConversation({
+      'messages': [
+        ConversationCodec.message(AiMessage(id: 'preview-input', role: 'user', content: '把终端入口改成「展开终端」，然后跑一下测试。')),
+        ConversationCodec.message(reply),
+      ],
+      'history': <Map<String, Object?>>[],
+    });
+    await tester.pumpWidget(app(locale: 'zh'));
+    await tester.pumpAndSettle();
+    final header = find.byKey(ValueKey('ai-response-details-${scope.provider.messages.last.id}'));
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workspace-open')));
+    await tester.pumpAndSettle();
+    expect(find.text('审阅'), findsOneWidget);
+    expect(find.text('终端'), findsOneWidget);
+    expect(find.text('chat.dart'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('review-file-lib/chat.dart')));
+    await tester.pumpAndSettle();
+    await capture(tester, 'chat-workspace');
+    await tester.tap(find.byKey(const ValueKey('workspace-close')));
+    await tester.pumpAndSettle();
+    final turnRail = find.byKey(const ValueKey('workspace-turn-rail'));
+    expect(turnRail, findsOneWidget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(turnRail));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('workspace-turn-popover')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('workspace-turn-popover')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('ai-message-scroll')),
+            matching: find.byIcon(Symbols.terminal_rounded),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('terminal-expand')));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    await capture(tester, 'chat-terminal');
+    await tester.tap(find.byKey(const ValueKey('workspace-tab-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('chat.dart'), findsWidgets);
+    await capture(tester, 'chat-changes');
+    final panel = find.byKey(const ValueKey('workspace-panel'));
+    await tester.tap(find.byKey(const ValueKey('workspace-maximize')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(panel).width, 1100);
+    await tester.tap(find.byKey(const ValueKey('workspace-maximize')));
+    await tester.binding.setSurfaceSize(const Size(390, 680));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(panel).width, 390);
+    await tester.tap(find.byKey(const ValueKey('workspace-close')));
+    await tester.pumpAndSettle();
+    expect(header, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('workspace stays accessible when idle and resizes independently', (tester) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    await tester.pumpWidget(app());
+    final open = find.byKey(const ValueKey('workspace-open'));
+    final panel = find.byKey(const ValueKey('workspace-panel'));
+    expect(panel, findsNothing);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final width = tester.getSize(panel).width;
+    await tester.drag(find.byKey(const ValueKey('workspace-divider')), const Offset(-65, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(panel).width, greaterThan(width));
+    for (final tab in [1, 0]) {
+      await tester.tap(find.byKey(ValueKey('workspace-tab-$tab')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.byKey(const ValueKey('workspace-close')));
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    expect(open, findsOneWidget);
+  });
+
+  testWidgets('running turns show manual guidance in chat immediately', (
     tester,
   ) async {
     await tester.runAsync(() => scope.provider.initialized);
@@ -936,6 +1059,8 @@ void main() {
     await tester.pump();
     final send = find.byKey(const ValueKey('ai-send-button'));
     expect(send, findsOneWidget);
+    expect(find.byKey(const ValueKey('ai-steer-button')), findsNothing);
+    expect(find.byKey(const ValueKey('ai-queue-button')), findsNothing);
     await tester.tap(send);
     await tester.pumpAndSettle();
     final pending = find.byKey(const ValueKey('ai-pending-guidance'));
@@ -961,6 +1086,7 @@ void main() {
     expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
     expect(find.byKey(const ValueKey('ai-stop-button')), findsOneWidget);
     await tester.enterText(field, 'Discard this one');
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     final discarded = scope.provider.pendingGuidance.last;
@@ -970,6 +1096,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(scope.provider.pendingGuidance.single.content, 'Please use Chinese');
     final queued = scope.provider.pendingGuidance.single;
+    expect(scope.provider.isIndependentPending(queued.id), isFalse);
+    expect(find.byKey(const ValueKey('ai-parked-task-count')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('workspace-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('workspace-panel')), findsOneWidget);
+    expect(find.byType(AppDialog), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('workspace-close')));
+    await tester.pumpAndSettle();
+    final independent = find.byKey(
+      ValueKey('ai-independent-guidance-${queued.id}'),
+    );
+    await tester.tap(independent);
+    await tester.pump();
+    expect(scope.provider.isIndependentPending(queued.id), isTrue);
     await tester.tap(find.byKey(ValueKey('ai-edit-guidance-${queued.id}')));
     await tester.pumpAndSettle();
     expect(scope.provider.pendingGuidance, isEmpty);
@@ -983,6 +1123,7 @@ void main() {
       findsNothing,
     );
     await tester.enterText(field, 'Use Chinese briefly');
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(
@@ -991,10 +1132,26 @@ void main() {
     );
     await capture(tester, 'pending-guidance');
     final edited = scope.provider.pendingGuidance.single;
+    // 请求可在同一帧取消并切到新消息，直接记录过渡状态，不要求它持续到动画结束。
+    var sawSteer = false;
+    void observeSteer() {
+      sawSteer |= scope.provider.pendingTurnSteerId == edited.id &&
+          scope.provider.pendingGuidance.isEmpty &&
+          scope.provider.messages.last.id == edited.id;
+    }
+    scope.provider.addListener(observeSteer);
     await tester.tap(find.byKey(ValueKey('ai-steer-guidance-${edited.id}')));
     await tester.pumpAndSettle();
-    expect(find.text('Waiting to apply guidance…'), findsOneWidget);
-    expect(requests, 1);
+    scope.provider.removeListener(observeSteer);
+    expect(sawSteer, isTrue);
+    if (scope.provider.pendingTurnSteerId != null) {
+      expect(pending, findsNothing);
+      expect(find.text('Use Chinese briefly'), findsOneWidget);
+      expect(requests, 1);
+    } else {
+      expect(scope.provider.messages[2].content, edited.content);
+      expect(requests, 2);
+    }
     responseGate!.complete();
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
@@ -1842,7 +1999,7 @@ void main() {
         await tester.pumpWidget(app(locale: 'zh'));
         await tester.pumpAndSettle();
         final title = find.text(
-          '${automatic ? "自动" : "手动"}压缩上下文 · 已完成 · 用时 00:03:200',
+          '${automatic ? "自动" : "手动"}压缩上下文 · 已完成 · 用时 3 秒',
         );
         final detail = find.text('估算 token 数：1200 → 300');
         expect(find.text('2026.11.20 10:00:03'), findsOneWidget);
@@ -1861,9 +2018,9 @@ void main() {
         await tester.tap(title);
         await tester.pumpAndSettle();
         expect(detail, findsNothing);
-        expect(find.text('正在连接'), findsOneWidget);
-        expect(find.byIcon(Symbols.cloud_sync_rounded), findsOneWidget);
-        expect(find.text('00:00:000'), findsOneWidget);
+        expect(find.text('正在连接'), findsNothing);
+        expect(find.byIcon(Symbols.cloud_sync_rounded), findsNothing);
+        expect(find.text('00:00.400'), findsOneWidget);
         final operation = find.byKey(
           const ValueKey('operation-manual-history'),
         );
@@ -1883,8 +2040,8 @@ void main() {
         expect(tester.getTopLeft(model.first).dx, closeTo(left, 1));
         final stageIcon = find.byIcon(Symbols.edit_note_rounded);
         final stage = find.text('正在输出');
-        final stageTime = find.text('00:02:000');
-        final firstTime = find.text('00:00:000');
+        final stageTime = find.text('00:02.000');
+        final firstTime = find.text('00:00.400').first;
         expect(tester.getTopLeft(stageIcon).dx, greaterThan(left));
         expect(
           tester.getTopLeft(stage).dx,
@@ -2002,7 +2159,7 @@ void main() {
         await tester.pump();
         expect(copied, tester.widget<Text>(bodyError).data);
       }
-      await tester.tap(find.text('自动压缩上下文 · $title · 用时 00:03:200'));
+      await tester.tap(find.text('自动压缩上下文 · $title · 用时 3 秒'));
       await tester.pumpAndSettle();
       expect(find.text('已完成'), findsNothing);
       expect(find.text('处理失败'), failed ? findsOneWidget : findsNothing);
@@ -2232,6 +2389,90 @@ void main() {
     await pumpAssistantUntilIdle(tester);
     expect(tester.takeException(), isNull);
   });
+
+  for (final locale in ['en', 'zh']) {
+    testWidgets(
+      'continued replies jump both ways across history windows ($locale)',
+      (tester) async {
+        await tester.runAsync(() => scope.provider.initialized);
+        final messages = [
+          const AiMessage(
+            id: 'input',
+            role: 'user',
+            content: 'Compile\n  desktop app',
+          ),
+          for (var n = 0; n < 3; n++) ...[
+            if (n > 0)
+              for (var i = 0; i < 72; i++)
+                AiMessage(
+                  id: 'other-$n-$i',
+                  role: 'user',
+                  content: 'Other task $n-$i',
+                ),
+            AiMessage(
+              id: 'part-$n',
+              role: 'assistant',
+              content: 'Segment $n',
+              flowInputId: 'input',
+              previousReplyId: n == 0 ? null : 'part-${n - 1}',
+              nextReplyId: n == 2 ? null : 'part-${n + 1}',
+              status: AiResponseStatus.completed,
+              elapsed: const Duration(seconds: 1),
+              flowElapsed: Duration(seconds: n + 1),
+              flowWallElapsed: Duration(seconds: n * 5 + 1),
+            ),
+          ],
+        ];
+        scope.provider.restoreWorkspaceConversation({
+          'messages': messages.map(ConversationCodec.message).toList(),
+          'history': <Map<String, Object?>>[],
+        });
+        await tester.pumpWidget(app(locale: locale));
+        await tester.pumpAndSettle();
+        final previous = locale == 'zh'
+            ? '继续任务 · Compile desktop app'
+            : 'Continue task · Compile desktop app';
+        final next = locale == 'zh' ? '查看后续回复' : 'View next reply';
+        Finder link(String action, int part) =>
+            find.byKey(ValueKey('ai-$action-reply-part-$part'));
+        expect(find.text(previous), findsOneWidget);
+        expect(link('next', 2), findsNothing);
+        expect(link('next', 0), findsNothing);
+        final total = formatAiDuration(
+          const Duration(seconds: 3),
+          zh: locale == 'zh',
+        );
+        expect(
+          find.textContaining(
+            locale == 'zh' ? '用时 $total' : 'Worked for $total',
+          ),
+          findsOneWidget,
+        );
+        for (final (direction, from, to) in [
+          ('previous', 2, 1),
+          ('previous', 1, 0),
+          ('next', 0, 1),
+          ('next', 1, 2),
+        ]) {
+          final target = link(direction, from);
+          expect(
+            find.descendant(
+              of: target,
+              matching: find.text(direction == 'previous' ? previous : next),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(ValueKey('ai-response-details-part-$to')).hitTestable(),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('one latest click reaches the end of mixed image messages', (
     tester,
@@ -2589,7 +2830,7 @@ void main() {
     final connecting = scope.provider.messages.last;
     expect(connecting.status, AiResponseStatus.connecting);
     expect(
-      find.text('Connecting · Worked for ${formatAiElapsed(connecting.elapsed!)}'),
+      find.text('Connecting · Worked for ${formatAiDuration(connecting.elapsed!, zh: false, live: true)}'),
       findsOneWidget,
     );
     await tester.pump(const Duration(seconds: 1));
@@ -2766,10 +3007,10 @@ void main() {
         AiProcessEventView(event: waiting, theme: theme.themeData),
       ]);
     })));
-    final failedTime = find.text('00:03:000');
+    final failedTime = find.text('00:03.000');
     expect(tester.widget<Text>(failedTime).style?.color,
         Theme.of(tester.element(failedTime)).colorScheme.error);
-    expect(tester.widget<Text>(find.text('00:04:000')).style?.color,
+    expect(tester.widget<Text>(find.text('00:04.000')).style?.color,
         theme.themeData.textColorTertiary);
   });
 
@@ -3666,8 +3907,8 @@ void main() {
         final sbRect = tester.getRect(
           find.byKey(const ValueKey('ai-model-list-scrollbar')),
         );
-        expect(menuRect.right - sbRect.right, closeTo(4, .1));
-        expect(menuRect.right - row.right, closeTo(20, .1));
+        expect(menuRect.right - sbRect.right, closeTo(0, .1));
+        expect(menuRect.right - row.right, closeTo(row.left - menuRect.left, .1));
         final pinned = find.byKey(const ValueKey('ai-model-pinned-service'));
         expect(row.top, closeTo(tester.getRect(pinned).bottom, 1));
         expect(row.bottom, lessThanOrEqualTo(viewport.bottom));
@@ -4287,9 +4528,9 @@ void main() {
       expect(tester.widget<Scrollbar>(scrollbar).thumbVisibility, isNull);
       expect(
         tester.getRect(scrollbar).right - tester.getRect(content).right,
-        closeTo(16, .1),
+        closeTo(0, .1),
       );
-      expect(menuRect.right - tester.getRect(scrollbar).right, closeTo(4, .1));
+      expect(menuRect.right - tester.getRect(scrollbar).right, closeTo(0, .1));
       final selectorRect = tester.getRect(
         find.byKey(const ValueKey('ai-model-selector')),
       );

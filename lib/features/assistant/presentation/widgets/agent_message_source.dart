@@ -99,11 +99,17 @@ class AgentIdentityLine extends StatelessWidget {
   final bool link;
   @override
   Widget build(BuildContext context) {
-    final label = [
+    final identity = [
       if (id?.isNotEmpty == true) id,
       if (title?.isNotEmpty == true && title != id) title,
     ].join(' · ');
-    if (label.isEmpty) return const SizedBox.shrink();
+    if (identity.isEmpty) return const SizedBox.shrink();
+    final l = context.l10n;
+    final label = switch (kind) {
+      'primary' => l.aiAgentIdentityLine(identity, l.aiTopologyPrimary),
+      'permanent' => l.aiAgentIdentityLine(identity, l.aiTopologyPermanent),
+      _ => identity,
+    };
     final navigation = link && id?.isNotEmpty == true
         ? TaskNavigationScope.maybeOf(context)
         : null;

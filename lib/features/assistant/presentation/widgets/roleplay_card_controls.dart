@@ -373,7 +373,7 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
             padding: EdgeInsetsDirectional.fromSTEB(
               leadingInset,
               8,
-              popupMenuOptionsTrailingInset,
+              leadingInset,
               8,
             ),
             child: _header(context, canGoBack: binding != null),
@@ -406,7 +406,7 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
                     padding: EdgeInsetsDirectional.fromSTEB(
                       leadingInset,
                       0,
-                      popupMenuOptionsTrailingInset,
+                      leadingInset,
                       8,
                     ),
                     sliver: binding != null

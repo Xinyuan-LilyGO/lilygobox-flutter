@@ -24,6 +24,67 @@ AiProcessEvent completed(String? id, {bool success = true}) => AiProcessEvent(
 );
 
 void main() {
+  test('only redundant empty reads of the same process collapse', () {
+    AiProcessEvent read(String id, String output) => AiProcessEvent(
+      type: AiProcessEventType.action,
+      elapsed: Duration.zero,
+      action: AiProcessingStep(
+        name: 'read_process',
+        arguments: {'process_id': id},
+        succeeded: true,
+        output: '{"running":true,"output":"$output"}',
+      ),
+    );
+    final raw = [
+      read('p', ''),
+      read('p', ''),
+      read('q', ''),
+      read('p', 'new'),
+      read('p', ''),
+    ];
+    expect(visibleAiProcessTimeline(raw).map((e) => e.id), [
+      'event-0',
+      'event-2',
+      'event-3',
+      'event-4',
+    ]);
+  });
+  test(
+    'visible history removes noise but keeps explicit memory calls and errors',
+    () {
+      AiProcessEvent memory(String? id) => AiProcessEvent(
+        type: AiProcessEventType.action,
+        elapsed: Duration.zero,
+        operationId: id,
+        action: AiProcessingStep(
+          name: 'search_memory',
+          arguments: {'found': 0, 'used': 0},
+          succeeded: true,
+          output: '',
+        ),
+      );
+      final raw = [
+        for (final status in [
+          AiResponseStatus.connecting,
+          AiResponseStatus.thinking,
+          AiResponseStatus.completed,
+        ])
+          AiProcessEvent(
+            type: AiProcessEventType.status,
+            elapsed: Duration.zero,
+            status: status,
+          ),
+        memory(null),
+        memory('manual'),
+        completed('error', success: false),
+      ];
+      expect(visibleAiProcessTimeline(raw).map((e) => e.id), [
+        'operation-manual',
+        'operation-error',
+      ]);
+      expect(buildAiProcessTimeline(raw), hasLength(6));
+    },
+  );
   test('compaction retains the operation result between turn statuses', () {
     const operationId = 'compaction-1';
     final events = [

@@ -122,7 +122,7 @@ void main() {
   });
 
   test(
-    'child leaves thinking after a stalled stream and can reply again',
+    'child stops awaiting a stalled stream and can reply again',
     () async {
       var requests = 0;
       var heartbeats = 0;
@@ -202,7 +202,8 @@ void main() {
       await child.assistant
           .sendMessage('Start')
           .timeout(const Duration(seconds: 3));
-      expect(statuses, contains(AiResponseStatus.thinking));
+      expect(statuses, contains(AiResponseStatus.awaitingReply));
+      expect(statuses, isNot(contains(AiResponseStatus.thinking)));
       expect(heartbeats, greaterThan(1));
       expect(requests, 10);
       expect(child.assistant.busy, isFalse);

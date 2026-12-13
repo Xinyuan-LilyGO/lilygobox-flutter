@@ -173,3 +173,10 @@ AI 正在回复或执行设置操作时，发送补充说明或图片会先加�
 提问操作的等待、回答和取消状态，以及结构化 reasoning 与正文开头思考标签的兼容处理，见[提问卡片与回答回传](assistant-user-input.md)。用时展开后显示可读问题与答案，不显示原始协议 JSON。
 
 用时折叠标题与工作流卡片共用最新过程事件的标题、图标和 fill 状态。运行期间显示正在连接、思考、具体工具操作、等待模型回复或批准等当前步骤，工具完成后沿用过程记录的结果标题；用时标题保留计时。整轮结束后以完成、失败或停止状态为准，不能被较早的工具或思考事件覆盖。
+
+## 对话刻度轨与修改审阅工作区
+
+- **左侧微缩对话刻度轨（`ConversationTurnRail`）**：位于聊天区左侧边缘，严格 1:1 映射用户实际发送的每条消息（过滤智能体间自动通信的 `_isAgentInput`）。短对话（≤ 24 轮）直接显示圆点；超过 24 轮时按自然日分组（单天超过 28 轮时，优先按 ≥ 30 分钟停顿切分且单段上限 24 轮），当前所在段就地以 `AnimatedSize`（`220 ms`, `Curves.easeOutCubic`）展开为圆点，其余段折叠为胶囊。当前所在位置及运行中状态使用主题紫色（`theme.basePrimary`），悬停使用加深中性灰（`theme.textColorSecondary`），不渲染红色错误点；随主窗口滚动实时跟随，并自动调用 `Scrollable.ensureVisible` 保持紫色圆点在刻度轨可视区内。
+- **刻度轨悬浮卡片**：使用 `PopupMenuTransition`（`Alignment.centerLeft`）淡入展开，背景统一为 `theme.popupSurfaceColor`，无外边框，固定小卡片 `16` 圆角（`AppCornerRadius.settingsPanel`）。分段卡片与单轮卡片主标题统一为 **`14.5 px`、`FontWeight.w600`、`textColorPrimary`**；正文摘要与列表项为 `12.5 px`；副标题、轮数与时间（单轮卡片显示完整 `YYYY.MM.DD HH:mm:ss`）复用 `AppDialogStyle.descriptionStyle`（`11 px`）。分段卡片不加分割线，标题区与下方列表之间保持干净留白，列表项复用 `MenuItemSurface`（`hoverColor: theme.basePrimary`、`hoverForegroundColor: onPrimary`、`AppCornerRadius.full`）及 `4 px` 项间纵向间距。
+- **回复末尾文件修改汇总卡（`MessageChangesCard`）**：仅当该条助手回复包含成功的 `write_file` 操作时显示，直接复用记录中的 `expected_content` 与 `content` 计算行级 Diff（统一标准化 `\r\n`）。上方无正文时保留 `10 px` 顶部间距；外框为无边框 `16` 小卡片，`N 个文件已修改 +X -Y >` 复用 `InteractionDecoration.color` 与 `16 px` `chevron_right_rounded`（`150 ms` 旋转）及 `AnimatedSize` 展开；文件行使用 `MenuItemSurface` 全圆角浅灰悬停高亮，右侧 `Review` 胶囊按钮点击通知右侧工作区打开该轮审阅。
+- **右侧「审阅 / 终端」统一工作区（`ChatWorkspace`）**：顶部切换「审阅」与「终端」，支持拖拽调宽及最大化。审阅面板顶部展示 `本轮 / For Turn` 提示条，默认聚焦指定轮次（或最近一次有修改的轮次）的行级红绿 Diff；终端列表采用 `latestMeta` 懒加载状态点，终端画布跟随主题对比度最高的 `theme.primary` 底色与 `theme.textColorPrimary` 前景。

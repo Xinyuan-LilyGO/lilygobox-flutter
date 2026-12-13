@@ -1,0 +1,339 @@
+part of 'provider.dart';
+
+/// 仅保存工具批次之间的执行位置。模型、历史、权限和请求循环仍归同一个智能体。
+class _TaskFlow {
+  _TaskFlow(this.input, this.replyId, this.anchor);
+
+  final Map<String, Object?>? anchor;
+
+  final AiMessage input;
+  String replyId;
+  final segments = <String>{};
+  final processes = <String>{};
+  bool paused = false;
+  final cancellation = Completer<void>();
+  bool get cancelled => cancellation.isCompleted;
+  bool get ready => !paused && waiting.isEmpty;
+  final waiting = <String>{};
+  final exited = <String>{};
+  Duration started = Duration.zero;
+  Duration origin = Duration.zero;
+  Duration suspended = Duration.zero;
+  Duration? parkedAt;
+  DateTime? parkedDate;
+  String? previousReplyId;
+
+  int request = 0;
+  bool attemptedCompaction = false;
+  bool recovered = false;
+  int tokens = 0;
+  Duration outputDuration = Duration.zero;
+  String? memory;
+  String? owner;
+  int revision = -1;
+  bool resumed = false;
+}
+
+class _TaskFlows {
+  _TaskFlow? current;
+  final parked = <_TaskFlow>[];
+  final priority = <String>{};
+  Completer<void>? signal;
+
+  void wake() {
+    final pending = signal;
+    signal = null;
+    pending?.complete();
+  }
+
+  void clear() {
+    wake();
+    current = null;
+    parked.clear();
+    priority.clear();
+  }
+}
+
+extension _TaskSwitching on AiAssistantProvider {
+  Future<void> _stopOwnedProcess(String id) async {
+    try {
+      await _tools.stopFlowProcess(id);
+    } on StateError {
+      // 已结束且从短期缓存回收的进程无需再次停止。
+    }
+  }
+
+  void _watchExit(String id) {
+    final flow = _flows.current;
+    if (flow == null || !flow.waiting.add(id)) return;
+    // 退出通知只是调度信号，不读取输出，也不异步改写已配对的工具历史。
+    unawaited(
+      _tools.waitForProcessExit(id).then((_) {
+        if (_disposed ||
+            _stopRequested ||
+            (_flows.current != flow && !_flows.parked.contains(flow))) {
+          return;
+        }
+        flow.waiting.remove(id);
+        flow.exited.add(id);
+        _flows.wake();
+      }),
+    );
+  }
+
+  String? get _flowInstruction {
+    final flow = _flows.current;
+    if (flow == null) return null;
+
+    return [
+      if (flow.resumed)
+        'Resume the earlier unfinished task in this same conversation. Intervening questions have their own replies. Do not redo completed actions. Use the marked task input or, if compacted, the earlier summary. Respect later corrections and cancellations; this reminder grants no permissions.'
+      else if (_flows.parked.isNotEmpty)
+        'Respond only to the new independent question. Earlier unfinished tasks will resume automatically. Do not continue or change them as part of this reply.',
+      if (flow.exited.isNotEmpty)
+        'Exit notification: ${flow.exited.join(', ')}. Use read_process with the previous cursor to check output and exit status before reporting results.',
+    ].join('\n');
+  }
+
+  void _saveFlow(_TaskFlow flow, {bool park = true}) {
+    _flushActiveReasoning();
+    final i = _messages.indexWhere((m) => m.id == _activeMessageId);
+    flow.parkedAt ??= _turnStopwatch.elapsed;
+    flow.parkedDate ??= DateTime.now();
+    _messages[i] = _withTurnDetails(_messages[i]);
+    flow
+      ..replyId = _activeMessageId!
+      ..started = _segmentStartedAt
+      ..request = _activeRequestNumber
+      ..attemptedCompaction = _attemptedTurnCompaction
+      ..recovered = _contextRecoveryAttempted
+      ..tokens = _streamedOutputTokens
+      ..outputDuration = _streamedOutputDuration
+      ..memory = _turnMemory
+      ..owner = _turnMemoryOwner
+      ..revision = _turnMemoryRevision;
+    if (park) _flows.parked.add(flow);
+  }
+
+  // 只切换展示段。模型历史、已配对的工具调用和审批归属都不重新写入。
+  void _resumeAtBottom(_TaskFlow flow) {
+    final parked = flow.parkedAt;
+    if (parked == null) return;
+    final index = _messages.lastIndexWhere((m) => m.id == flow.replyId);
+    final previous = _messages[index];
+    final now = _turnStopwatch.elapsed;
+    final id = _newId();
+    _messages[index] = previous.copyWith(
+      nextReplyId: id,
+      status: AiResponseStatus.completed,
+      finishedAt: flow.parkedDate,
+    );
+    flow.segments.add(previous.id);
+    flow
+      ..previousReplyId = previous.id
+      ..replyId = id
+      ..resumed = true
+      ..started = now
+      ..suspended += now - parked
+      ..parkedAt = null
+      ..parkedDate = null;
+    _messages.add(
+      AiMessage(
+        id: id,
+        role: 'assistant',
+        content: '',
+        createdAt: DateTime.now(),
+        flowInputId: flow.input.id,
+        previousReplyId: previous.id,
+      ),
+    );
+  }
+
+  void _activateFlow(_TaskFlow flow) {
+    _processNotifyTimer?.cancel();
+    _processNotifyTimer = null;
+    _discardActiveReasoning();
+    _flows.current = flow;
+    if (flow.ready) _resumeAtBottom(flow);
+    final reply = _messages.firstWhere((m) => m.id == flow.replyId);
+    _activeMessageId = reply.id;
+    _activeMessageCreatedAt = reply.createdAt;
+    _segmentStartedAt = flow.started;
+    _activeRequestNumber = flow.request;
+    _attemptedTurnCompaction = flow.attemptedCompaction;
+    _contextRecoveryAttempted = flow.recovered;
+    _streamedOutputTokens = flow.tokens;
+    _streamedOutputDuration = flow.outputDuration;
+    _turnMemory = flow.memory;
+    _turnMemoryOwner = flow.owner;
+    _turnMemoryRevision = flow.revision;
+    _activeProcessingSteps
+      ..clear()
+      ..addAll(reply.processingSteps);
+    _activeProcessEvents
+      ..clear()
+      ..addAll(reply.processEvents);
+    _activeRetries
+      ..clear()
+      ..addAll(reply.retries);
+    _activeStatus = reply.status ?? AiResponseStatus.connecting;
+    _refreshElapsed();
+  }
+
+  void _closeFlow(String id, AiResponseStatus status) {
+    final index = _messages.indexWhere((m) => m.id == id);
+    if (index < 0) return;
+    final reply = _messages[index];
+    final elapsed = reply.elapsed ?? Duration.zero;
+    _messages[index] = reply.copyWith(
+      status: status,
+      finishedAt: DateTime.now(),
+      processEvents: [
+        ...reply.processEvents,
+        AiProcessEvent(
+          type: AiProcessEventType.status,
+          elapsed: elapsed,
+          status: status,
+        ),
+      ],
+    );
+  }
+
+  // 只有唯一的请求循环可以在批次边界切换；等待期间不轮询、不占用模型请求。
+  Future<void> _dispatchFlow({
+    bool completed = false,
+    bool failed = false,
+  }) async {
+    final current = _flows.current;
+    if (current == null) return;
+    if (current.cancelled) completed = true;
+    if (completed) {
+      _flushActiveReasoning();
+      final index = _messages.lastIndexWhere((m) => m.id == current.replyId);
+      if (index >= 0) _messages[index] = _withTurnDetails(_messages[index]);
+      _closeFlow(
+        current.replyId,
+        current.cancelled
+            ? AiResponseStatus.stopped
+            : failed
+            ? AiResponseStatus.failed
+            : AiResponseStatus.completed,
+      );
+      _delegatedApprovals[current.input] = null;
+    }
+    while (!_disposed && !_pendingSteerOrStop) {
+      final inputIndex = _pendingGuidance.indexWhere(
+        (m) => _flows.priority.contains(m.id),
+      );
+      if (inputIndex >= 0 && (completed || _flows.parked.length < 8)) {
+        final input = _pendingGuidance.removeAt(inputIndex);
+        _flows.priority.remove(input.id);
+        if (!completed) _saveFlow(current);
+        _messages.add(input);
+        _recordQueuedInput(input);
+        final next = _TaskFlow(input, _newId(), _history.last)
+          ..started = _turnStopwatch.elapsed;
+        next.origin = next.started;
+        _messages.add(
+          AiMessage(
+            id: next.replyId,
+            role: 'assistant',
+            content: '',
+            createdAt: DateTime.now(),
+          ),
+        );
+        _activateFlow(next);
+        return;
+      }
+      if (current.cancelled && !completed) return;
+      if (!completed && current.ready) {
+        if (current.parkedAt != null) _activateFlow(current);
+        return;
+      }
+      final ready = _flows.parked.lastIndexWhere((f) => f.ready);
+      if (completed || ready >= 0) {
+        final next = _flows.parked.removeAt(
+          ready < 0 ? _flows.parked.length - 1 : ready,
+        );
+        if (!completed) _saveFlow(current);
+        _activateFlow(next);
+        if (!next.ready) await _dispatchFlow();
+        return;
+      }
+      if (current.paused && current.parkedAt == null) {
+        _saveFlow(current, park: false);
+        _refreshElapsed();
+      }
+      _flows.signal = Completer<void>();
+      await _flows.signal!.future;
+    }
+  }
+}
+
+/// 任务控制只接受本智能体当前仍存在的输入 ID；历史记录不可启动或重放。
+typedef AiFlowSnapshot = ({
+  AiMessage input,
+  AiMessage reply,
+  bool paused,
+  bool parked,
+  bool waiting,
+  bool stopping,
+});
+
+extension AiTaskControls on AiAssistantProvider {
+  Iterable<_TaskFlow> get _liveFlows sync* {
+    if (_flows.current case final flow?) yield flow;
+    yield* _flows.parked;
+  }
+
+  List<AiFlowSnapshot> get taskFlows => [
+    for (final flow in _liveFlows)
+      if (_messages.reversed.where((m) => m.id == flow.replyId).firstOrNull
+          case final reply?)
+        (
+          input: flow.input,
+          reply: reply,
+          paused: flow.paused,
+          parked: _flows.current != flow,
+          waiting: flow.waiting.isNotEmpty,
+          stopping: flow.cancelled,
+        ),
+  ];
+
+  bool isFlowPaused(String replyId) =>
+      _liveFlows.any((f) => f.replyId == replyId && f.paused);
+
+  void setFlowPaused(String inputId, bool paused) {
+    if (_disposed || _stopRequested) return;
+    final flow = _liveFlows.where((f) => f.input.id == inputId).firstOrNull;
+    if (flow == null || flow.cancelled || flow.paused == paused) return;
+    flow.paused = paused;
+    _flows.wake();
+    _notify();
+  }
+
+  void stopFlow(String inputId) {
+    if (_disposed || _stopRequested) return;
+    final flow = _liveFlows.where((f) => f.input.id == inputId).firstOrNull;
+    if (flow == null || flow.cancelled) return;
+    flow.cancellation.complete();
+    for (final id in flow.processes) {
+      unawaited(_stopOwnedProcess(id));
+    }
+    if (_flows.parked.remove(flow)) {
+      _closeFlow(flow.replyId, AiResponseStatus.stopped);
+      _delegatedApprovals[flow.input] = null;
+    } else {
+      _cancelApprovals();
+      final abort = _abortModelStep;
+      if (abort != null && !abort.isCompleted) {
+        _activeOutput?.stop();
+        abort.complete();
+      }
+      _pendingTurnSteerId = null;
+      _visibleSteer = null;
+    }
+    _flows.wake();
+    _notify();
+  }
+}

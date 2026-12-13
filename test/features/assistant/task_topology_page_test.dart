@@ -526,7 +526,7 @@ void main() {
     expect(firstBounds.left - popup.left, closeTo(8, .01));
     expect(
       popup.right - firstBounds.right,
-      closeTo(popupMenuOptionsTrailingInset, .01),
+      closeTo(firstBounds.left - popup.left, .01),
     );
     final selectedOption = tester.widget<MenuItemSurface>(noCard);
     expect(selectedOption.borderRadius, BorderRadius.circular(6));
@@ -6410,6 +6410,35 @@ void main() {
       await finish(tester);
     },
   );
+
+  testWidgets('workspace spans the agent header and uses the third surface', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1180, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final session = (await tester.runAsync(
+      () => workspaces.createPrimary(title: 'Workspace', task: 'one'),
+    ))!;
+    await tester.pumpWidget(app());
+    await tick(tester);
+    await tester.tap(find.byKey(ValueKey('topology-open-${session.id}')));
+    await tester.pumpAndSettle();
+    final info = find.byKey(ValueKey('topology-conversation-info-${session.id}'));
+    final original = tester.getRect(info);
+    await tester.tap(find.byKey(const ValueKey('workspace-open')));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('workspace-panel'));
+    for (final mode in [ThemeType.light, ThemeType.dark]) {
+      theme.setTheme(mode);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Material>(panel).color, theme.themeData.tertiary);
+      expect(tester.getRect(info).right, lessThan(tester.getRect(panel).left));
+      expect(tester.getRect(panel).top, lessThan(original.top));
+    }
+    await tester.tap(find.byKey(const ValueKey('workspace-close')));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(info).right, closeTo(original.right, 1));
+  });
 
   testWidgets(
     'chat title uses the canvas rename dialog and updates the same agent',

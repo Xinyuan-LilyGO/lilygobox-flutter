@@ -396,9 +396,9 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
       children: [
         Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
-            model == null ? 8 : 12,
+            model == null ? popupMenuOptionPanelInset : 12,
             8,
-            popupMenuOptionsTrailingInset,
+            model == null ? popupMenuOptionPanelInset : 12,
             8,
           ),
           child: Row(
@@ -459,7 +459,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
                 padding: EdgeInsetsDirectional.fromSTEB(
                   model == null ? popupMenuOptionPanelInset : 12,
                   0,
-                  popupMenuOptionsTrailingInset,
+                  model == null ? popupMenuOptionPanelInset : 12,
                   8,
                 ),
                 child: model == null

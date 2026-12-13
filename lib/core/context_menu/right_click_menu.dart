@@ -204,13 +204,12 @@ class RightClickMenuBuilder {
               (height, item) => height + (item.showDivider ? 9 : 4),
             );
 
-    // 菜单超出窗口时，MenuAnchor 会自行添加滚动视图。
-    // 为滚动条留出空间，避免遮挡菜单项的点击区域和文字。
+    // 菜单超出窗口时，MenuAnchor 会自行添加滚动视图；保持菜单左右对称宽度，滚动条直接悬浮在边缘上方。
     final windowHeight = MediaQuery.sizeOf(context).height;
     final maxHeight = fitHeightToWindow
         ? (windowHeight - 2 * _edgeInset).clamp(0.0, double.infinity)
         : (windowHeight - 48).clamp(0.0, 640.0);
-    double gutterFor(double height) => height > maxHeight ? 20 : 0;
+    double gutterFor(double height) => 0;
     double visibleHeight(double height) => height.clamp(0.0, maxHeight);
     double panelWidthFor(
       BuildContext context,

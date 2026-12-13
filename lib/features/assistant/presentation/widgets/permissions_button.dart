@@ -658,14 +658,16 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
           child: Padding(
             key: ValueKey(_page),
             padding: _subpage
-                ? const EdgeInsets.fromLTRB(8, 8, 4, 12)
+                ? const EdgeInsets.fromLTRB(0, 8, 0, 12)
                 : const EdgeInsets.all(popupMenuOptionPanelInset),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: _subpage
+                      ? const EdgeInsets.fromLTRB(12, 0, 12, 8)
+                      : const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
                       if (_subpage) ...[
@@ -706,7 +708,9 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                 Flexible(
                   child: ScrollbarTheme(
                     data: ScrollbarTheme.of(context).copyWith(
-                      crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
+                      crossAxisMargin: _subpage
+                          ? AppScrollBehavior.scrollbarEdgeInset
+                          : AppScrollBehavior.scrollbarEdgeInset - 4,
                     ),
                     child: Scrollbar(
                       key: const ValueKey('ai-permissions-scrollbar'),
@@ -719,10 +723,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                           key: const ValueKey('ai-permissions-scroll'),
                           controller: _scroll,
                           padding: _subpage
-                              ? const EdgeInsets.only(
-                                  left: 4,
-                                  right: popupMenuOptionsTrailingInset - 2,
-                                )
+                              ? const EdgeInsets.symmetric(horizontal: 12)
                               : EdgeInsets.zero,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -935,10 +936,7 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                               ),
                                               controller: _foldersScroll,
                                               primary: false,
-                                              padding:
-                                                  const EdgeInsetsDirectional.only(
-                                                    end: 20,
-                                                  ),
+                                              padding: EdgeInsets.zero,
                                               child: Column(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [

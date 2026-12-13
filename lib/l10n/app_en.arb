@@ -130,6 +130,9 @@
   "aiAttachFile": "Attach files",
   "aiStop": "Stop generating",
   "aiContinue": "Continue generating",
+  "aiIndependentTurn": "Independent conversation",
+  "aiIndependentHint": "Ask separately without interrupting the current task…",
+  "aiWaitingToResume": "Waiting to resume",
   "aiGuideTurn": "Queue message",
   "aiGuidanceHint": "Add a follow-up message…",
   "aiGuidancePending": "Queued messages",
@@ -241,6 +244,8 @@
   "aiExecutingTools": "Executing tools",
   "aiOperationError": "Error details",
   "aiOperationTarget": "Target",
+  "aiAgentIdentityLine": "{role}: {identity}",
+  "aiAgentMessageContent": "Message content",
   "aiOperationSummary": "Outcome",
   "aiDirectoryListed": "Listed directory · {target}",
   "@aiDirectoryListed": {

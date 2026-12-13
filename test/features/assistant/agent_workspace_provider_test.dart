@@ -1885,6 +1885,35 @@ void main() {
     },
   );
 
+  test('independent human input releases a long agent wait without stopping the child', () async {
+    final root = await workspaces.create(
+      title: 'Root', task: 'Plan', startImmediately: false,
+    );
+    final child = await workspaces.create(
+      title: 'Worker', task: 'Work', parentId: root.id, startImmediately: false,
+    );
+    gate = Completer<void>();
+    final parentTurn = root.assistant.sendMessage('First task');
+    final childTurn = child.assistant.sendMessage('Keep working');
+    try {
+      final pending = root.assistant.workspaceToolHandler!('wait_agents', {
+        'agent_ids': [child.id],
+        'until_change': true,
+      });
+      await Future<void>.delayed(Duration.zero);
+      await root.assistant.sendMessage('Question', independent: true);
+      final result = await pending.timeout(const Duration(seconds: 2));
+      expect((result['agents'] as List).single['status'], 'running');
+      expect(child.busy, isTrue);
+      expect(root.assistant.pendingGuidance.single.content, 'Question');
+    } finally {
+      root.assistant.stopGeneration();
+      child.assistant.stopGeneration();
+      gate!.complete();
+      await Future.wait([parentTurn, childTurn]);
+    }
+  });
+
   test(
     'a child report wakes an active wait without starting a new turn',
     () async {

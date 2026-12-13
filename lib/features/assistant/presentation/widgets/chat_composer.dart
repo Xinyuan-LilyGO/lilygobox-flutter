@@ -1764,7 +1764,8 @@ class _QueuedMessageState extends State<_QueuedMessage> {
       locale: Localizations.maybeLocaleOf(context),
     );
     final radius = capsuleRadiusForHeight(
-      math.max(_actionSize, lineMetrics.preferredLineHeight) + _padding.vertical,
+      math.max(_actionSize, lineMetrics.preferredLineHeight) +
+          _padding.vertical,
     );
     lineMetrics.dispose();
     return Padding(
@@ -1818,7 +1819,9 @@ class _QueuedMessageState extends State<_QueuedMessage> {
                         message.content,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: _messageStyle.copyWith(color: theme.textColorPrimary),
+                        style: _messageStyle.copyWith(
+                          color: theme.textColorPrimary,
+                        ),
                       ),
                     if (waitingToSteer)
                       Semantics(
@@ -1834,6 +1837,18 @@ class _QueuedMessageState extends State<_QueuedMessage> {
                   ],
                 ),
               ),
+              if (message.toolName != 'agent_message')
+                _button(
+                  'independent',
+                  l10n.aiIndependentTurn,
+                  assistant.isIndependentPending(message.id)
+                      ? Symbols.check_circle_rounded
+                      : Symbols.forum_rounded,
+                  assistant.canGuideNow &&
+                          !assistant.isIndependentPending(message.id)
+                      ? () => assistant.promoteIndependent(message.id)
+                      : null,
+                ),
               _button(
                 'steer',
                 l10n.aiSendPendingGuidance,

@@ -409,6 +409,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiContinue => 'Continue generating';
 
   @override
+  String get aiIndependentTurn => 'Independent conversation';
+
+  @override
+  String get aiIndependentHint =>
+      'Ask separately without interrupting the current task…';
+
+  @override
+  String get aiWaitingToResume => 'Waiting to resume';
+
+  @override
   String get aiGuideTurn => 'Queue message';
 
   @override
@@ -628,6 +638,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiOperationTarget => 'Target';
+
+  @override
+  String aiAgentIdentityLine(Object identity, Object role) {
+    return '$role: $identity';
+  }
+
+  @override
+  String get aiAgentMessageContent => 'Message content';
 
   @override
   String get aiOperationSummary => 'Outcome';

@@ -2562,7 +2562,7 @@ void main() {
     expect(entries.first.event.elapsed, Duration.zero);
     expect(entries[1].events.map((event) => event.status), [
       AiResponseStatus.connecting,
-      AiResponseStatus.thinking,
+      AiResponseStatus.awaitingReply,
       AiResponseStatus.streaming,
       null,
     ]);

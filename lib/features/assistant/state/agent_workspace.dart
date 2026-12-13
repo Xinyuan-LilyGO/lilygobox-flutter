@@ -90,6 +90,8 @@ class AiAgentWorkspace implements AiCanvasNode {
       (assistant.pendingApproval != null || assistant.pendingUserInput != null);
 
   AiMessage? get latestProcessMessage {
+    final active = assistant.currentFlowReply;
+    if (busy && active != null && !assistant.compacting.value) return active;
     AiMessage? compaction;
     for (final message in assistant.messages.reversed) {
       if (compaction != null && message.role == 'user') break;
@@ -98,6 +100,10 @@ class AiAgentWorkspace implements AiCanvasNode {
         compaction ??= message;
         if (assistant.compacting.value) return compaction;
       } else if (message.role == 'assistant') {
+        if (compaction == null && active?.finishedAt != null &&
+            message.finishedAt != null && active!.finishedAt!.isAfter(message.finishedAt!)) {
+          return active;
+        }
         if (compaction == null || assistant.isActiveReply(message.id)) {
           return message;
         }
@@ -126,17 +132,18 @@ class AiAgentWorkspace implements AiCanvasNode {
       ? 'running'
       : assistant.error != null
       ? 'failed'
-      : assistant.messages.reversed
+      : (assistant.currentFlowReply ?? assistant.messages.reversed
                 .where((message) => message.role != 'compaction')
-                .firstOrNull
-                ?.status
-                ?.name ==
-            'stopped'
+                .firstOrNull)?.status == AiResponseStatus.stopped
       ? 'stopped'
       : assistant.messages.isEmpty
       ? 'ready'
       : 'completed';
   String get result {
+    final current = assistant.currentFlowReply;
+    if (current != null && current.content.isNotEmpty && !current.continuesReply) {
+      return current.content;
+    }
     final parts = <String>[];
     for (final message in assistant.messages.reversed) {
       if (message.role == 'user' && parts.isNotEmpty) break;

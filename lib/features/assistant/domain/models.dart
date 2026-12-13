@@ -333,6 +333,11 @@ class AiMessage {
     this.toolArguments,
     this.toolDecision,
     this.elapsed,
+    this.flowInputId,
+    this.previousReplyId,
+    this.nextReplyId,
+    this.flowElapsed,
+    this.flowWallElapsed,
     this.model,
     this.reasoningEffort,
     this.protocol,
@@ -355,6 +360,18 @@ class AiMessage {
   final Map<String, Object?>? toolArguments;
   final bool? toolDecision;
   final Duration? elapsed;
+
+  /// 同一任务的原始输入与相邻回复段；历史消息可能没有关联信息。
+  final String? flowInputId;
+  final String? previousReplyId;
+  final String? nextReplyId;
+
+  /// 各段累计执行时间，不含任务暂挂期间。
+  final Duration? flowElapsed;
+
+  /// 从任务开始至当前段的实际经过时间，包含暂挂期间。
+  final Duration? flowWallElapsed;
+
   final String? model;
   final AiReasoningEffort? reasoningEffort;
   final AiApiProtocol? protocol;
@@ -372,6 +389,11 @@ class AiMessage {
     String? content,
     bool? toolDecision,
     Duration? elapsed,
+    String? flowInputId,
+    String? previousReplyId,
+    String? nextReplyId,
+    Duration? flowElapsed,
+    Duration? flowWallElapsed,
     String? model,
     AiReasoningEffort? reasoningEffort,
     AiApiProtocol? protocol,
@@ -393,6 +415,11 @@ class AiMessage {
     toolArguments: toolArguments,
     toolDecision: toolDecision ?? this.toolDecision,
     elapsed: elapsed ?? this.elapsed,
+    flowInputId: flowInputId ?? this.flowInputId,
+    previousReplyId: previousReplyId ?? this.previousReplyId,
+    nextReplyId: nextReplyId ?? this.nextReplyId,
+    flowElapsed: flowElapsed ?? this.flowElapsed,
+    flowWallElapsed: flowWallElapsed ?? this.flowWallElapsed,
     model: model ?? this.model,
     reasoningEffort: reasoningEffort ?? this.reasoningEffort,
     protocol: protocol ?? this.protocol,

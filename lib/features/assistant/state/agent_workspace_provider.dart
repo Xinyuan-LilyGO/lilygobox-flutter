@@ -165,12 +165,12 @@ class AiWorkspaceProvider extends ChangeNotifier {
         !agent.busy &&
         !agent.closed &&
         (result['result'] as String).isNotEmpty) {
-      final reply = agent.assistant.messages
-          .where(
-            (message) =>
-                message.role == 'assistant' && message.content.isNotEmpty,
-          )
-          .last;
+      final current = agent.assistant.currentFlowReply;
+      final reply = current != null && current.content.isNotEmpty
+          ? current
+          : agent.assistant.messages.lastWhere(
+              (message) => message.role == 'assistant' && message.content.isNotEmpty,
+            );
       final revision =
           '${reply.id}:${reply.content.length}:${reply.content.hashCode}';
       final key = (receiverId, agent.id);
@@ -2390,7 +2390,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
     _dirtyConversations.add(session.id);
     var roleplay = assistant.roleplayBinding;
     if (roleplay != null) _rememberRoleplayTemplate(roleplay);
-    AiMessage? latestReply() => assistant.messages.reversed
+    AiMessage? latestReply() => assistant.currentFlowReply?.finishedAt != null
+        ? assistant.currentFlowReply
+        : assistant.messages.reversed
         .where(
           (message) =>
               message.role == 'assistant' && message.finishedAt != null,
@@ -2836,6 +2838,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     }
 
     addListener(listener);
+    caller?.addListener(listener);
     final timer = Timer(Duration(milliseconds: milliseconds), () {
       if (!completer.isCompleted) completer.complete();
     });
@@ -2848,6 +2851,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
       }
     } finally {
       timer.cancel();
+      caller?.removeListener(listener);
       if (!_disposed) removeListener(listener);
     }
   }
@@ -3941,16 +3945,22 @@ class AiWorkspaceProvider extends ChangeNotifier {
             _disposed ||
             (source != null &&
                 (!identical(find(source.id), source) || source.closed));
-        final wait = ((args['wait_ms'] as num?)?.toInt() ?? 1000).clamp(
-          0,
-          5000,
-        );
+        // 只在模型明确让出执行权时延长等待。真人插话会及时返回当前快照。
+        final untilChange = args['until_change'] == true;
+        final running = untilChange
+            ? targets.where((t) => t.busy && !t.needsAttention).toList()
+            : const <AiAgentWorkspace>[];
+        final wait = untilChange
+            ? const Duration(minutes: 5).inMilliseconds
+            : ((args['wait_ms'] as num?)?.toInt() ?? 1000).clamp(0, 5000);
         await _waitFor(
           targets,
           wait,
           caller: caller,
           shouldReturn: () =>
               sourceUnavailable() ||
+              caller?.hasInteractiveWork == true ||
+              running.any((t) => !_sessions.contains(t) || !t.busy || t.needsAttention) ||
               targets.any(
                 (target) => _sessions.contains(target) && !accessible(target),
               ) ||
@@ -4321,6 +4331,7 @@ final _tools = [
   _tool(
     'wait_agents',
     'Wait for direct neighbors or, for a main, any descendants. A message can end the wait early. '
+        'Use until_change=true instead of polling when idle: wait up to five minutes for completion, attention, reports or interactive input. '
         'Reports may be interim; check agent states before claiming completion. Approvals appear in each agent chat.',
     {
       'agent_ids': {
@@ -4329,6 +4340,7 @@ final _tools = [
         'minItems': 1,
       },
       'wait_ms': {'type': 'integer', 'minimum': 0, 'maximum': 5000},
+      'until_change': {'type': 'boolean'},
     },
     ['agent_ids'],
   ),

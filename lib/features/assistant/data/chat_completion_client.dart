@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 
 import '../domain/models.dart';
 import '../domain/reasoning.dart';
+import 'model_request_scheduler.dart';
 import 'reasoning_text_filter.dart';
 
 part 'chat_decoder.dart';
@@ -115,7 +116,7 @@ class ChatCompletionClient {
     void Function(Duration?, int)? onHeaderWait,
     int? maxTokens,
   }) async {
-    final uri = Uri.parse(configuration.baseUrl);
+    final uri = Uri.parse(configuration.baseUrl.trim());
     final abort = _beginRequest(abortTrigger);
     try {
       var attempt = 0;
@@ -139,27 +140,31 @@ class ChatCompletionClient {
           onReasoning: emitReasoning,
         );
         try {
-          final completion = await _completeOnce(
-            configuration: configuration,
-            apiKey: apiKey,
-            messages: messages,
-            tools: tools,
-            abortTrigger: abort.future,
-            maxTokens: maxTokens,
-            onHeaderWait: onHeaderWait,
-            onCacheUsage: onCacheUsage,
-            retryAttempt: attempt,
-            onReasoningDelta: emitReasoning,
-            onStatus: (status) {
-              if (status == AiResponseStatus.preparingTools) {
-                outputStarted = true;
-              }
-              onStatus?.call(status);
-            },
-            onTextDelta: (text) {
-              if (text.isNotEmpty) outputStarted = true;
-              filter.add(text);
-            },
+          final completion = await ModelRequestScheduler.shared.run(
+            uri,
+            abort,
+            () => _completeOnce(
+              configuration: configuration,
+              apiKey: apiKey,
+              messages: messages,
+              tools: tools,
+              abortTrigger: abort.future,
+              maxTokens: maxTokens,
+              onHeaderWait: onHeaderWait,
+              onCacheUsage: onCacheUsage,
+              retryAttempt: attempt,
+              onReasoningDelta: emitReasoning,
+              onStatus: (status) {
+                if (status == AiResponseStatus.preparingTools) {
+                  outputStarted = true;
+                }
+                onStatus?.call(status);
+              },
+              onTextDelta: (text) {
+                if (text.isNotEmpty) outputStarted = true;
+                filter.add(text);
+              },
+            ),
           );
           filter.finish();
           // Normalize the final value too: the provider replaces streamed UI
@@ -289,7 +294,7 @@ class ChatCompletionClient {
     final successful = response.statusCode >= 200 && response.statusCode < 300;
     final contentType = response.headers['content-type']?.toLowerCase() ?? '';
     if (successful) {
-      onStatus?.call(AiResponseStatus.thinking);
+      onStatus?.call(AiResponseStatus.awaitingReply);
     } else if (retryAttempt > 0) {
       onHeaderWait?.call(null, retryAttempt);
     }
@@ -581,6 +586,7 @@ class ChatCompletionClient {
   }) async {
     final base = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     final gemini = protocol == AiApiProtocol.googleGemini;
+    final service = Uri.parse(base);
     final endpoint = Uri.parse('$base/models');
     final request = _beginRequest(abortTrigger);
     final abort = request.future;
@@ -662,7 +668,11 @@ class ChatCompletionClient {
     Future<Map<String, dynamic>> page([String? token]) async {
       while (true) {
         try {
-          return await fetchPage(token);
+          return await ModelRequestScheduler.shared.run(
+            service,
+            request,
+            () => fetchPage(token),
+          );
         } catch (error) {
           if (request.isCompleted || retries >= maxRetries) rethrow;
           final delay = _retryWait(error, retryDelay, retries);

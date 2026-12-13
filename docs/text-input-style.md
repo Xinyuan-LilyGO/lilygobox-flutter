@@ -22,6 +22,7 @@
 | --- | --- | --- | --- |
 | 主标题（字段名称） | 13 px | `theme.textColorSecondary` | 中等字重 `FontWeight.w500`；默认行高 |
 | 次标题（字段说明） | 11 px | `theme.textColorTertiary` | 常规字重，不额外加粗；`height: 1.4` |
+| 输入正文／下拉选中值 | 13 px | `theme.textColorPrimary`（只读态 `theme.textColorSecondary`） | 常规字重 `FontWeight.w400`，不加粗 |
 
 - 两级文字均继承应用当前字体与系统文字缩放；不要固定字体、缩放比例或文本容器高度。
 - 主标题到次标题的间距为 **4 px**；普通纵向表单中，说明到输入控件为 **8 px**，字段组之间为 **16 px**。开关、文件夹操作等同行布局保留自身结构，但文字样式仍遵守本规范。

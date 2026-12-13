@@ -390,6 +390,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiContinue => '继续生成';
 
   @override
+  String get aiIndependentTurn => '独立对话';
+
+  @override
+  String get aiIndependentHint => '独立提问，不打断当前任务…';
+
+  @override
+  String get aiWaitingToResume => '等待恢复';
+
+  @override
   String get aiGuideTurn => '排队发送';
 
   @override
@@ -588,6 +597,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiOperationTarget => '操作目标';
+
+  @override
+  String aiAgentIdentityLine(Object identity, Object role) {
+    return '$role：$identity';
+  }
+
+  @override
+  String get aiAgentMessageContent => '消息内容';
 
   @override
   String get aiOperationSummary => '操作结果';

@@ -9,6 +9,7 @@ import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/features/assistant/data/chat_completion_client.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/domain/reasoning.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/ai_duration.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/command_display.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
@@ -65,6 +66,43 @@ Widget host(
 );
 
 void main() {
+  test('duration units, rounding and precise timeline positions', () {
+    String zh(int ms, {bool live = false}) =>
+        formatAiDuration(Duration(milliseconds: ms), zh: true, live: live);
+    expect(
+      formatAiDuration(const Duration(microseconds: 273), zh: true),
+      '273 微秒',
+    );
+    expect(formatAiDuration(const Duration(microseconds: 1), zh: false), '1μs');
+    expect(
+      formatAiDuration(const Duration(microseconds: 50), zh: true),
+      '50 微秒',
+    );
+    expect(zh(0), '0 秒');
+    expect(zh(1), '1 毫秒');
+    expect(zh(273), '273 毫秒');
+    expect(zh(999), '999 毫秒');
+    expect(zh(1000), '1 秒');
+    expect(zh(2500, live: true), '2 秒');
+    expect(zh(2500), '3 秒');
+    expect(zh(59999, live: true), '59 秒');
+    expect(zh(3601000), '1 小时 1 秒');
+    expect(zh(8352), '8 秒');
+    expect(zh(8352, live: true), '8 秒');
+    expect(zh(10000), '10 秒');
+    expect(zh(59999), '1 分钟');
+    expect(zh(164665), '2 分 45 秒');
+    expect(zh(56797), '57 秒');
+    expect(zh(3599999), '1 小时');
+    const long = Duration(
+      hours: 1,
+      minutes: 25,
+      seconds: 36,
+      milliseconds: 352,
+    );
+    expect(formatAiDuration(long, zh: false), '1h 25m 36s');
+    expect(formatAiElapsed(long), '01:25:36.352');
+  });
   for (final item in [
     (
       'send_agent_message',
@@ -370,11 +408,17 @@ void main() {
         expect(processText(reports.first['message']!), findsNothing);
         await tester.tap(header);
         await tester.pumpAndSettle();
+        final role = locale == 'zh' ? '子智能体：' : 'Child agent: ';
+        expect(processText('agent_reports'), findsNothing);
+        expect(
+          processText(locale == 'zh' ? '消息内容' : 'Message content'),
+          findsNWidgets(2),
+        );
         var bottom = tester.getBottomLeft(header).dy;
         for (final report in reports) {
           expect(processText(report['created_at']!), findsNothing);
           for (final line in [
-            "${report['source_agent_id']} · ${report['source_agent_title']}",
+            "$role${report['source_agent_id']} · ${report['source_agent_title']}",
             report['message']!,
           ]) {
             final text = processText(line);
@@ -543,9 +587,12 @@ void main() {
           ],
         ),
       );
-      expect(find.text('00:03:200'), findsOneWidget);
-      await tester.tap(processText('自动压缩上下文 · 已完成'));
+      expect(find.text('00:00.000'), findsOneWidget);
+      expect(find.text('用时 3 秒'), findsNothing);
+      await tester.tap(processText('自动压缩上下文 · 已完成 · 用时 3 秒'));
       await tester.pumpAndSettle();
+      expect(find.text('用时 3 秒'), findsNothing);
+      expect(processText('自动压缩上下文 · 已完成 · 用时 3 秒'), findsOneWidget);
       expect(find.text('自动压缩模型：summary-model'), findsOneWidget);
       expect(find.text('思考强度：关闭'), findsOneWidget);
     },
@@ -1011,14 +1058,14 @@ void main() {
           await tester.pumpAndSettle();
           expect(processText('Initial thought'), findsNothing);
           final trigger = tester.getRect(find.byType(InkWell));
-          final timestamp = tester.getRect(processText('00:00:000'));
+          final timestamp = tester.getRect(processText('00:00.000'));
           expect(trigger.right, lessThan(timestamp.left));
           await tester.tapAt(
             Offset((trigger.right + timestamp.left) / 2, trigger.center.dy),
           );
           await tester.pumpAndSettle();
           expect(processText('Initial thought'), findsNothing);
-          await tester.tap(processText('00:00:000'));
+          await tester.tap(processText('00:00.000'));
           await tester.pumpAndSettle();
           expect(processText('Initial thought'), findsNothing);
           final selection = tester.state<SelectableRegionState>(
@@ -1092,7 +1139,7 @@ void main() {
       );
       await tester.pumpWidget(host(finish, stages: [start, finish]));
       await tester.pumpAndSettle();
-      expect(processText('Wrote file · a.txt'), findsOneWidget);
+      expect(processText('Wrote file · a.txt · Worked for 1s'), findsOneWidget);
       expect(processText('Writing file · a.txt'), findsNothing);
       expect(processText('Write completed'), findsNothing);
       expect(
@@ -1274,8 +1321,10 @@ void main() {
         find.text('思考强度：关闭'),
         effort == null ? findsNothing : findsOneWidget,
       );
-      expect(find.text('00:01:000'), findsOneWidget);
-      expect(find.text('00:02:000'), findsOneWidget);
+      expect(find.text('00:01.000'), findsNWidgets(2));
+      expect(find.text('00:02.000'), findsOneWidget);
+      expect(find.textContaining(' · 用时 2 秒'), findsOneWidget);
+      expect(find.text('用时 2 秒'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -1376,7 +1425,10 @@ void main() {
       host(finish, stages: [prepare, approval, running, finish]),
     );
     await tester.pumpAndSettle();
-    expect(processText('Accessed webpage docs.example.com'), findsOneWidget);
+    expect(
+      processText('Accessed webpage docs.example.com · Worked for 3s'),
+      findsOneWidget,
+    );
     expect(processText('Preparing tool calls'), findsNothing);
     expect(processText(url), findsNothing);
     await tester.tap(find.byType(InkWell));
@@ -1568,7 +1620,7 @@ void main() {
     final arrow = tester.getRect(find.byIcon(Symbols.chevron_right_rounded));
     expect(arrow.left - end.dx, closeTo(4 * 1.3, .1));
     expect(arrow.center.dy, closeTo(end.dy, 4));
-    final timestamp = tester.getRect(processText('00:01:000'));
+    final timestamp = tester.getRect(processText('00:01.000'));
     expect(arrow.right, lessThan(timestamp.left));
     await tester.tap(find.byIcon(Symbols.chevron_right_rounded));
     await tester.pumpAndSettle();

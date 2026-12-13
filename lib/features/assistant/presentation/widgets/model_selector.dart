@@ -612,7 +612,12 @@ class _ModelSelectorState extends State<ModelSelector> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(6, 0, 12, 8),
+          padding: const EdgeInsets.fromLTRB(
+            _modelListInset + 6,
+            0,
+            _modelListInset + 6,
+            8,
+          ),
           child: Text(
             l10n.aiSelectModel,
             key: const ValueKey('ai-model-menu-title'),
@@ -624,7 +629,7 @@ class _ModelSelectorState extends State<ModelSelector> {
           ),
         ),
         Padding(
-          padding: const EdgeInsetsDirectional.only(end: 6),
+          padding: const EdgeInsets.symmetric(horizontal: _modelListInset),
           child: SettingSearchField(
             fieldKey: const ValueKey('ai-model-search'),
             theme: theme,
@@ -641,18 +646,14 @@ class _ModelSelectorState extends State<ModelSelector> {
           constraints: BoxConstraints(maxHeight: listMaxHeight),
           child: ScrollbarTheme(
             data: ScrollbarTheme.of(context).copyWith(
-              // 菜单右侧已有 4 px 留白，总距离保持全局 6 px。
-              crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
+              crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
             ),
             child: AppScrollDecoration(
               controller: _scroll,
               builder: (context, child) => Scrollbar(
                 key: const ValueKey('ai-model-list-scrollbar'),
                 controller: _scroll,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 16),
-                  child: child,
-                ),
+                child: child,
               ),
               child: ScrollConfiguration(
                 behavior: const AppScrollBehavior(scrollbars: false),
@@ -664,8 +665,8 @@ class _ModelSelectorState extends State<ModelSelector> {
                       if (name != null)
                         Positioned(
                           top: 0,
-                          left: 0,
-                          right: 16,
+                          left: _modelListInset,
+                          right: _modelListInset,
                           child: IgnorePointer(
                             child: _serviceHeading(
                               name,
@@ -720,15 +721,15 @@ class _ModelSelectorState extends State<ModelSelector> {
                                 ),
                               )
                             : SizedBox(
-                                width: (menuWidth - 14.0).clamp(
-                                  0.0,
-                                  double.infinity,
-                                ),
+                                width: menuWidth,
                                 height: math.min(listMaxHeight, cursor),
                                 child: ListView.builder(
                                   key: const ValueKey('ai-model-list-scroll'),
                                   controller: _scroll,
                                   primary: false,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: _modelListInset,
+                                  ),
                                   itemExtentBuilder: (index, _) =>
                                       entries[index].height,
                                   itemCount: entries.length,
@@ -969,7 +970,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                   borderRadius: AppCornerRadius.settingsPanel,
                   padding: showsReasoning
                       ? const EdgeInsets.all(_reasoningPanelInset)
-                      : const EdgeInsets.fromLTRB(_modelListInset, _modelListInset, 4, 8),
+                      : const EdgeInsets.fromLTRB(0, _modelListInset, 0, 8),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: menuMaxHeight),
                     child: ListenableBuilder(

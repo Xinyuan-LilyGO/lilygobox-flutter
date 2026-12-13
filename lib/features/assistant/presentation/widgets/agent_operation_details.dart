@@ -11,6 +11,14 @@ import 'agent_message_source.dart';
 import 'chat_selection_text.dart';
 import 'reasoning_effort_label.dart';
 
+Widget operationDetailTitle(String title, AppTheme theme) => Padding(
+  padding: const EdgeInsets.only(bottom: 4),
+  child: ChatSelectionText(
+    title,
+    style: TextStyle(fontSize: 11, color: theme.textColorTertiary),
+  ),
+);
+
 const agentDetailTools = {
   'spawn_agent',
   'send_agent_message',
@@ -175,6 +183,8 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
           ...lines,
           if (body is String) ...[
             const SizedBox(height: 4),
+            if (name != 'spawn_agent' && body.trim().isNotEmpty)
+              operationDetailTitle(l.aiAgentMessageContent, widget.theme),
             ChatSelectionText(body, style: text),
           ],
         ],

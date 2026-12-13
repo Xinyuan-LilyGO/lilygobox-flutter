@@ -312,6 +312,130 @@ void main() {
     },
   );
 
+  test('wait_for_exit accepts only booleans and remains optional', () async {
+    final args = command('echo hello', root.path);
+    final plain = await tools.prepare('run_command', args);
+    expect(plain.arguments.containsKey('wait_for_exit'), isFalse);
+    final disabled = await tools.prepare('run_command', {
+      ...args,
+      'wait_for_exit': false,
+    });
+    expect(disabled.arguments['wait_for_exit'], isFalse);
+    await expectLater(
+      tools.prepare('run_command', {...args, 'wait_for_exit': 'true'}),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'exit waiters share completion without consuming process output',
+    () async {
+      await tools
+          .waitForProcessExit('unknown')
+          .timeout(const Duration(seconds: 1));
+      final script = Platform.isWindows
+          ? r'$null = [Console]::ReadLine(); [Console]::Write("last-output")'
+          : 'read value; printf last-output';
+      final prepared = await tools.prepare('run_command', {
+        ...command(script, root.path, yieldMs: 0),
+        'wait_for_exit': true,
+      });
+      expect(prepared.arguments['wait_for_exit'], isTrue);
+      final started = jsonDecode(await executeApproved(prepared)) as Map;
+      expect(started['running'], isTrue);
+      final id = started['process_id'] as String;
+      var completed = false;
+      final first = tools.waitForProcessExit(id).then((_) => completed = true);
+      final second = tools.waitForProcessExit(id);
+      await Future<void>.delayed(Duration.zero);
+      expect(completed, isFalse);
+      await executeApproved(
+        await tools.prepare('write_process_input', {
+          'process_id': id,
+          'input': 'continue\n',
+        }),
+      );
+      await second.timeout(const Duration(seconds: 10));
+      await first;
+      expect(completed, isTrue);
+      await tools.waitForProcessExit(id);
+      expect(tools.processSnapshot('process-0', 0), isNull);
+      expect(tools.processSnapshot(id, 0)?['output'], 'last-output');
+      expect(tools.processSnapshot(id, 5)?['output'], 'output');
+      expect(tools.processSnapshot(id, 11)?['output'], isEmpty);
+      expect(tools.processSnapshot(id, 11)?['running'], isFalse);
+      final read = await tools.prepare('read_process', {
+        'process_id': id,
+        'wait_ms': 0,
+        'cursor': started['output_cursor'],
+      });
+      final result = jsonDecode(await executeApproved(read)) as Map;
+      expect(result['running'], isFalse);
+      expect(result['exit_code'], 0);
+      expect(result['output'], 'last-output');
+      expect(jsonDecode(await executeApproved(read)), result);
+    },
+  );
+
+  test(
+    'forgetting a running process releases existing and new waiters',
+    () async {
+      final runner = LocalProcessRunner();
+      addTearDown(runner.dispose);
+      final started = await runner.start(
+        command(
+          Platform.isWindows ? r'$null = [Console]::ReadLine()' : 'read value',
+          root.path,
+          yieldMs: 0,
+        ),
+      );
+      final id = started['process_id'] as String;
+      final waiting = runner.waitForProcessExit(id);
+      await runner.cancelAll(forget: true);
+      await waiting.timeout(const Duration(seconds: 1));
+      await runner.waitForProcessExit(id).timeout(const Duration(seconds: 1));
+      await expectLater(
+        runner.read({'process_id': id, 'wait_ms': 0, 'cursor': 0}),
+        throwsStateError,
+      );
+    },
+  );
+
+  test('chunk eviction preserves absolute cursors and exact tail reads', () async {
+    final runner = LocalProcessRunner();
+    addTearDown(runner.dispose);
+    final script = Platform.isWindows
+        ? r'foreach ($i in 1..1024) { [Console]::Write(("0123456789" * 8)) }; [Console]::Write("end")'
+        : r'i=0; while [ "$i" -lt 1024 ]; do printf "0123456789%.0s" 1 2 3 4 5 6 7 8; i=$((i+1)); done; printf end';
+    final started = await runner.start(command(script, root.path, yieldMs: 0));
+    final id = started['process_id'] as String;
+    await runner.waitForProcessExit(id).timeout(const Duration(seconds: 12));
+    final expected = '${'0123456789' * 8192}end';
+    final start = expected.length - LocalProcessRunner.maxOutputCharacters;
+    for (final cursor in [
+      0,
+      start - 1,
+      start,
+      start + 11,
+      expected.length - 4,
+      expected.length,
+      expected.length + 1,
+    ]) {
+      final result = await runner.read({
+        'process_id': id,
+        'wait_ms': 0,
+        'cursor': cursor,
+      });
+      expect(result['exit_code'], 0);
+      expect(result['output_cursor'], expected.length);
+      expect(result['output_truncated'], cursor < start);
+      expect(
+        result['output'],
+        expected.substring(cursor.clamp(start, expected.length)),
+      );
+    }
+  });
+
   test('output buffer stays bounded and reports truncation', () async {
     final script = Platform.isWindows
         ? "[Console]::Write(('x' * 80000))"

@@ -58,6 +58,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
   (String, double)? _anchor;
   late ChatContentRegistry _content;
   double? _pendingSeek;
+  String? _replyTarget;
   bool _seekScheduled = false;
   bool get _usesLogicalNavigation =>
       _start > 0 || _end < widget.messages.length || hasUnloadedContent;
@@ -102,7 +103,63 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
     return (index + within) / widget.messages.length;
   }
 
+  /// 返回当前视口顶部阅读线对应的用户提问消息 ID，用于左侧刻度轨跟随高亮。
+  String? get currentVisibleTurnId {
+    if (!widget.controller.hasClients ||
+        widget.controller.positions.length != 1 ||
+        _geometry.isEmpty ||
+        widget.messages.isEmpty) {
+      return null;
+    }
+    final position = widget.controller.position;
+    if (!position.hasPixels ||
+        !position.hasViewportDimension ||
+        !position.hasContentDimensions) {
+      return null;
+    }
+    int index;
+    if (position.pixels <= position.minScrollExtent + 1 &&
+        _start == 0 &&
+        !_content.hasEarlierFor(widget.messages.first.id)) {
+      index = 0;
+    } else if (position.extentAfter <= 1 &&
+        _end == widget.messages.length &&
+        !_content.hasLaterFor(widget.messages.last.id)) {
+      index = widget.messages.length - 1;
+    } else {
+      final probe = position.pixels + 72;
+      final entry = _geometry.firstWhere(
+        (entry) => entry.bottom > probe,
+        orElse: () => _geometry.last,
+      );
+      index = entry.index.clamp(0, widget.messages.length - 1);
+    }
+    final current = widget.messages[index];
+    if (current.flowInputId case final inputId?) {
+      return inputId;
+    }
+    for (var i = index; i >= 0; i--) {
+      final m = widget.messages[i];
+      if (m.role == 'user') return m.id;
+    }
+    for (var i = index + 1; i < widget.messages.length; i++) {
+      final m = widget.messages[i];
+      if (m.role == 'user') return m.id;
+    }
+    return null;
+  }
+
+  // 接续回复可能在当前窗口之外。复用滚动条的分段加载，但以消息 ID 而非比例锁定目标。
+  bool showReply(String id) {
+    final index = widget.messages.indexWhere((message) => message.id == id);
+    if (index < 0 || widget.controller.positions.length != 1) return false;
+    _replyTarget = id;
+    _seekIndex(index, index / widget.messages.length);
+    return true;
+  }
+
   void _seek(double fraction, bool logicalNavigation) {
+    _replyTarget = null;
     if (widget.messages.isEmpty) return;
     if (!widget.controller.hasClients ||
         widget.controller.positions.length != 1 ||
@@ -118,6 +175,10 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       0,
       widget.messages.length - 1,
     );
+    _seekIndex(index, fraction);
+  }
+
+  void _seekIndex(int index, double fraction) {
     _pendingSeek = fraction;
     if (index < _start || index >= _end) {
       setState(() {
@@ -153,12 +214,25 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
         0.0,
         widget.messages.length - .000001,
       );
-      final index = target.floor();
+      final replyId = _replyTarget;
+      final index = replyId == null
+          ? target.floor()
+          : widget.messages.indexWhere((message) => message.id == replyId);
+      if (index < 0) {
+        _replyTarget = null;
+        _pendingSeek = null;
+        _scheduleUpdate();
+        return;
+      }
       final message = widget.messages[index];
-      if (_content.revealMessage(message.id, target - index)) {
+      if (_content.revealMessage(
+        message.id,
+        replyId == null ? target - index : 0,
+      )) {
         _scheduleSeek();
         return;
       }
+      _replyTarget = null;
       final entry = _geometry
           .where((entry) => entry.index == index)
           .firstOrNull;
@@ -167,8 +241,12 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
         _scheduleUpdate();
         return;
       }
-      final bodyOffset = _content.messageOffset(message.id, target - index);
-      final offset = bodyOffset == null
+      final bodyOffset = replyId == null
+          ? _content.messageOffset(message.id, target - index)
+          : null;
+      final offset = replyId != null
+          ? entry.top
+          : bodyOffset == null
           ? 16 +
                 entry.top +
                 (entry.bottom - entry.top) * (target - index) -
@@ -253,6 +331,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
   }
 
   void _reset() {
+    _replyTarget = null;
     _pendingSeek = null;
     final messages = widget.messages;
     _knownCount = messages.length;
@@ -279,6 +358,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
 
   void showLatest() {
     if (!mounted) return;
+    _replyTarget = null;
     _pendingSeek = null;
     _content.showLatest();
     if (_end == widget.messages.length) return;

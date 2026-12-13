@@ -822,6 +822,24 @@ abstract class AppLocalizations {
   /// **'Continue generating'**
   String get aiContinue;
 
+  /// No description provided for @aiIndependentTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent conversation'**
+  String get aiIndependentTurn;
+
+  /// No description provided for @aiIndependentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask separately without interrupting the current task…'**
+  String get aiIndependentHint;
+
+  /// No description provided for @aiWaitingToResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to resume'**
+  String get aiWaitingToResume;
+
   /// No description provided for @aiGuideTurn.
   ///
   /// In en, this message translates to:
@@ -1187,6 +1205,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Target'**
   String get aiOperationTarget;
+
+  /// No description provided for @aiAgentIdentityLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{role}: {identity}'**
+  String aiAgentIdentityLine(Object identity, Object role);
+
+  /// No description provided for @aiAgentMessageContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Message content'**
+  String get aiAgentMessageContent;
 
   /// No description provided for @aiOperationSummary.
   ///
