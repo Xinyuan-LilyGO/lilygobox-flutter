@@ -35,8 +35,10 @@ import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
 import 'agent_message_source.dart';
 import 'approval_panel.dart';
+import 'composer_metric_style.dart';
 import 'model_selector.dart';
 import 'permissions_button.dart';
+import 'task_plan_card.dart';
 import 'usage_chart_colors.dart';
 import 'user_input_panel.dart';
 
@@ -313,6 +315,7 @@ class ChatComposer extends StatelessWidget {
       children: [
         Flexible(child: card),
         _ComposerMetrics(
+          key: ObjectKey(assistant),
           theme: theme,
           assistant: assistant,
           onManageContext: onManageContext,
@@ -428,279 +431,276 @@ class ChatComposer extends StatelessWidget {
   Widget _buildInput(BuildContext context) {
     final l10n = context.l10n;
     return _ComposerDropTarget(
-          theme: theme,
-          onDropImages: (dropped) =>
-              onAttachmentsChanged([...attachments, ...dropped]),
-          child: Padding(
-            padding: framePadding,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _attachmentStrip(context),
-                AnimatedBuilder(
-                  animation: focusNode,
-                  builder: (context, child) => TextFieldTapRegion(
-                    // 第一层空白属于输入区，按住时不能被当作框外点击而失焦。
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      onTapDown: (_) => focusNode.requestFocus(),
-                      child: AnimatedContainer(
-                        key: const ValueKey('ai-composer-input-layer'),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        decoration: BoxDecoration(
-                          borderRadius: inputRadius,
-                          border: Border.all(
-                            color: focusNode.hasFocus
-                                ? theme.basePrimary
-                                : Colors.transparent,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: inputRadius,
-                          child: ColoredBox(
-                            key: const ValueKey('ai-composer-input-background'),
-                            color: theme.primary,
-                            child: child,
-                          ),
-                        ),
+      theme: theme,
+      onDropImages: (dropped) =>
+          onAttachmentsChanged([...attachments, ...dropped]),
+      child: Padding(
+        padding: framePadding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _attachmentStrip(context),
+            AnimatedBuilder(
+              animation: focusNode,
+              builder: (context, child) => TextFieldTapRegion(
+                // 第一层空白属于输入区，按住时不能被当作框外点击而失焦。
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTapDown: (_) => focusNode.requestFocus(),
+                  child: AnimatedContainer(
+                    key: const ValueKey('ai-composer-input-layer'),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    decoration: BoxDecoration(
+                      borderRadius: inputRadius,
+                      border: Border.all(
+                        color: focusNode.hasFocus
+                            ? theme.basePrimary
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: inputRadius,
+                      child: ColoredBox(
+                        key: const ValueKey('ai-composer-input-background'),
+                        color: theme.primary,
+                        child: child,
                       ),
                     ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 15, bottom: 10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Focus(
-                          onKeyEvent: (_, event) {
-                            // 不截获输入法候选确认，也不改变 Shift+Enter 换行行为。
-                            if (event is KeyDownEvent &&
-                                event.logicalKey == LogicalKeyboardKey.enter &&
-                                !HardwareKeyboard.instance.isShiftPressed &&
-                                input.value.composing.isCollapsed) {
-                              if (!voiceRecording &&
-                                  assistant.canSendMessage &&
-                                  (input.text.trim().isNotEmpty ||
-                                      attachments.isNotEmpty)) {
-                                onSend(true);
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 15, bottom: 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Focus(
+                      onKeyEvent: (_, event) {
+                        // 不截获输入法候选确认，也不改变 Shift+Enter 换行行为。
+                        if (event is KeyDownEvent &&
+                            event.logicalKey == LogicalKeyboardKey.enter &&
+                            !HardwareKeyboard.instance.isShiftPressed &&
+                            input.value.composing.isCollapsed) {
+                          if (!voiceRecording &&
+                              assistant.canSendMessage &&
+                              (input.text.trim().isNotEmpty ||
+                                  attachments.isNotEmpty)) {
+                            onSend(true);
+                          }
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: Actions(
+                        actions: <Type, Action<Intent>>{
+                          PasteTextIntent: CallbackAction<PasteTextIntent>(
+                            onInvoke: (_) {
+                              if (!voiceRecording) {
+                                unawaited(_pasteImage(context));
                               }
-                              return KeyEventResult.handled;
-                            }
-                            return KeyEventResult.ignored;
-                          },
-                          child: Actions(
-                            actions: <Type, Action<Intent>>{
-                              PasteTextIntent: CallbackAction<PasteTextIntent>(
-                                onInvoke: (_) {
-                                  if (!voiceRecording) {
-                                    unawaited(_pasteImage(context));
-                                  }
-                                  return null;
-                                },
-                              ),
+                              return null;
                             },
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight:
-                                    MediaQuery.textScalerOf(context).scale(14) *
-                                    1.5 *
-                                    8,
+                          ),
+                        },
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight:
+                                MediaQuery.textScalerOf(context).scale(14) *
+                                1.5 *
+                                8,
+                          ),
+                          child: Scrollbar(
+                            key: const ValueKey('ai-input-scrollbar'),
+                            controller: scrollController,
+                            child: ScrollConfiguration(
+                              behavior: const AppScrollBehavior(
+                                scrollbars: false,
                               ),
-                              child: Scrollbar(
-                                key: const ValueKey('ai-input-scrollbar'),
+                              child: SingleChildScrollView(
                                 controller: scrollController,
-                                child: ScrollConfiguration(
-                                  behavior: const AppScrollBehavior(
-                                    scrollbars: false,
+                                primary: false,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: TextField(
+                                  key: const ValueKey('ai-message-input'),
+                                  contextMenuBuilder: (menuContext, editable) =>
+                                      AppTextSelectionMenu.buildWithPaste(
+                                        menuContext,
+                                        editable,
+                                        () => unawaited(_pasteImage(context)),
+                                      ),
+                                  controller: input,
+                                  readOnly: voiceRecording,
+                                  selectionWidthStyle: ui.BoxWidthStyle.tight,
+                                  focusNode: focusNode,
+                                  minLines: 2,
+                                  maxLines: null,
+                                  scrollPhysics:
+                                      const NeverScrollableScrollPhysics(),
+                                  textInputAction: TextInputAction.newline,
+                                  cursorColor: theme.basePrimary,
+                                  style: TextStyle(
+                                    color: theme.textColorPrimary,
+                                    fontSize: 14,
+                                    height: 1.5,
                                   ),
-                                  child: SingleChildScrollView(
-                                    controller: scrollController,
-                                    primary: false,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
+                                  decoration: InputDecoration(
+                                    hintText: assistant.busy
+                                        ? l10n.aiGuidanceHint
+                                        : l10n.aiInputHint,
+                                    hintStyle: TextStyle(
+                                      color: theme.textColorTertiary,
                                     ),
-                                    child: TextField(
-                                      key: const ValueKey('ai-message-input'),
-                                      contextMenuBuilder:
-                                          (menuContext, editable) =>
-                                              AppTextSelectionMenu.buildWithPaste(
-                                                menuContext,
-                                                editable,
-                                                () => unawaited(
-                                                  _pasteImage(context),
-                                                ),
-                                              ),
-                                      controller: input,
-                                      readOnly: voiceRecording,
-                                      selectionWidthStyle:
-                                          ui.BoxWidthStyle.tight,
-                                      focusNode: focusNode,
-                                      minLines: 2,
-                                      maxLines: null,
-                                      scrollPhysics:
-                                          const NeverScrollableScrollPhysics(),
-                                      textInputAction:
-                                          TextInputAction.newline,
-                                      cursorColor: theme.basePrimary,
-                                      style: TextStyle(
-                                        color: theme.textColorPrimary,
-                                        fontSize: 14,
-                                        height: 1.5,
-                                      ),
-                                      decoration: InputDecoration(
-                                        hintText: assistant.busy
-                                            ? l10n.aiGuidanceHint
-                                            : l10n.aiInputHint,
-                                        hintStyle: TextStyle(
-                                          color: theme.textColorTertiary,
-                                        ),
-                                        border: InputBorder.none,
-                                        enabledBorder: InputBorder.none,
-                                        focusedBorder: InputBorder.none,
-                                        disabledBorder: InputBorder.none,
-                                        filled: false,
-                                        isCollapsed: true,
-                                      ),
-                                    ),
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    disabledBorder: InputBorder.none,
+                                    filled: false,
+                                    isCollapsed: true,
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 16, right: 10),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final (:permissionCompact, :modelCompact) =
-                                  _toolbarLayout(context, constraints.maxWidth);
-                              return Row(
-                                children: [
-                                  AppTooltip(
-                                    message: l10n.aiAttachFile,
-                                    child: Semantics(
-                                      label: l10n.aiAttachFile,
-                                      button: true,
-                                      child: MenuItemSurface(
-                                        key: const ValueKey(
-                                          'ai-attach-file-button',
-                                        ),
-                                        theme: theme,
-                                        onPressed: () => _pickImages(context),
-                                        borderRadius: BorderRadius.circular(14),
-                                        child: SizedBox(
-                                          width: _attachmentButtonSize,
-                                          height: _attachmentButtonSize,
-                                          child: Center(
-                                            child: Transform.rotate(
-                                              angle: math.pi / 4,
-                                              child: Icon(
-                                                Symbols.attach_file_rounded,
-                                                size: 16,
-                                                color: theme.textColorSecondary,
-                                              ),
-                                            ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 10),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final (:permissionCompact, :modelCompact) =
+                              _toolbarLayout(context, constraints.maxWidth);
+                          return Row(
+                            children: [
+                              AppTooltip(
+                                message: l10n.aiAttachFile,
+                                child: Semantics(
+                                  label: l10n.aiAttachFile,
+                                  button: true,
+                                  child: MenuItemSurface(
+                                    key: const ValueKey(
+                                      'ai-attach-file-button',
+                                    ),
+                                    theme: theme,
+                                    onPressed: () => _pickImages(context),
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: SizedBox(
+                                      width: _attachmentButtonSize,
+                                      height: _attachmentButtonSize,
+                                      child: Center(
+                                        child: Transform.rotate(
+                                          angle: math.pi / 4,
+                                          child: Icon(
+                                            Symbols.attach_file_rounded,
+                                            size: 16,
+                                            color: theme.textColorSecondary,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: _toolGap),
-                                  AssistantPermissionsButton(
+                                ),
+                              ),
+                              const SizedBox(width: _toolGap),
+                              AssistantPermissionsButton(
+                                theme: theme,
+                                assistant: assistant,
+                                compact: permissionCompact,
+                              ),
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: ModelSelector(
                                     theme: theme,
                                     assistant: assistant,
-                                    compact: permissionCompact,
+                                    compact: modelCompact,
                                   ),
-                                  Expanded(
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: ModelSelector(
+                                ),
+                              ),
+                              if (voiceButton case final button?) ...[
+                                const SizedBox(width: _sendGap),
+                                button,
+                              ],
+                              const SizedBox(width: _sendGap),
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: input,
+                                builder: (context, value, _) =>
+                                    (assistant.busy ||
+                                            assistant.organizingMemory) &&
+                                        value.text.trim().isEmpty &&
+                                        attachments.isEmpty
+                                    ? _actionButton(
                                         theme: theme,
-                                        assistant: assistant,
-                                        compact: modelCompact,
+                                        key: const ValueKey('ai-stop-button'),
+                                        label: l10n.aiStop,
+                                        icon: Symbols.stop_rounded,
+                                        size: _sendButtonSize,
+                                        onPressed: assistant.busy
+                                            ? assistant.stopGeneration
+                                            : assistant.stopMemoryConsolidation,
+                                      )
+                                    : assistant.canContinue &&
+                                          value.text.trim().isEmpty &&
+                                          attachments.isEmpty
+                                    ? _actionButton(
+                                        theme: theme,
+                                        key: const ValueKey(
+                                          'ai-continue-button',
+                                        ),
+                                        label: l10n.aiContinue,
+                                        icon: Symbols.play_arrow_rounded,
+                                        size: _sendButtonSize,
+                                        onPressed: voiceRecording
+                                            ? null
+                                            : () => onSend(false),
+                                      )
+                                    : _actionButton(
+                                        theme: theme,
+                                        key: const ValueKey('ai-send-button'),
+                                        label: assistant.busy
+                                            ? l10n.aiGuideTurn
+                                            : ready
+                                            ? l10n.aiSend
+                                            : l10n.aiSetupAction,
+                                        icon: Symbols.arrow_upward_rounded,
+                                        size: _sendButtonSize,
+                                        onPressed:
+                                            voiceRecording ||
+                                                !assistant.canSendMessage ||
+                                                value.text.trim().isEmpty &&
+                                                    attachments.isEmpty
+                                            ? null
+                                            : () => onSend(false),
                                       ),
-                                    ),
-                                  ),
-                                  if (voiceButton case final button?) ...[
-                                    const SizedBox(width: _sendGap),
-                                    button,
-                                  ],
-                                  const SizedBox(width: _sendGap),
-                                  ValueListenableBuilder<TextEditingValue>(
-                                    valueListenable: input,
-                                    builder: (context, value, _) =>
-                                        (assistant.busy || assistant.organizingMemory) &&
-                                            value.text.trim().isEmpty &&
-                                            attachments.isEmpty
-                                        ? _actionButton(
-                                            theme: theme,
-                                            key: const ValueKey('ai-stop-button'),
-                                            label: l10n.aiStop,
-                                            icon: Symbols.stop_rounded,
-                                            size: _sendButtonSize,
-                                            onPressed: assistant.busy
-                                                ? assistant.stopGeneration
-                                                : assistant.stopMemoryConsolidation,
-                                          )
-                                        : assistant.canContinue &&
-                                              value.text.trim().isEmpty &&
-                                              attachments.isEmpty
-                                        ? _actionButton(
-                                            theme: theme,
-                                            key: const ValueKey(
-                                              'ai-continue-button',
-                                            ),
-                                            label: l10n.aiContinue,
-                                            icon: Symbols.play_arrow_rounded,
-                                            size: _sendButtonSize,
-                                            onPressed: voiceRecording
-                                                ? null
-                                                : () => onSend(false),
-                                          )
-                                        : _actionButton(
-                                            theme: theme,
-                                            key: const ValueKey('ai-send-button'),
-                                            label: assistant.busy
-                                                ? l10n.aiGuideTurn
-                                                : ready
-                                                ? l10n.aiSend
-                                                : l10n.aiSetupAction,
-                                            icon: Symbols.arrow_upward_rounded,
-                                            size: _sendButtonSize,
-                                            onPressed:
-                                                voiceRecording ||
-                                                    !assistant.canSendMessage ||
-                                                    value.text.trim().isEmpty &&
-                                                        attachments.isEmpty
-                                                ? null
-                                                : () => onSend(false),
-                                          ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        );
+          ],
+        ),
+      ),
+    );
   }
 }
 
 class _ComposerMetrics extends StatelessWidget {
   const _ComposerMetrics({
+    super.key,
     required this.theme,
     required this.assistant,
     required this.onManageContext,
@@ -717,14 +717,16 @@ class _ComposerMetrics extends StatelessWidget {
     listenable: assistant,
     builder: (context, _) {
       final l10n = context.l10n;
+      final plan = assistant.viewedPlan;
+      final zh = Localizations.localeOf(context).languageCode == 'zh';
       final cacheUsage = assistant.latestCacheUsage;
       final compacting = assistant.compacting.value;
       return Padding(
         padding: const EdgeInsetsDirectional.only(start: 8, end: 8, top: 5),
         child: Wrap(
           alignment: WrapAlignment.center,
-          spacing: 4,
-          runSpacing: 2,
+          spacing: 6,
+          runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _OutputSpeedMetric(theme: theme, assistant: assistant),
@@ -799,6 +801,26 @@ class _ComposerMetrics extends StatelessWidget {
               ),
               details: _ContextUsageDetails(theme: theme, assistant: assistant),
             ),
+            _ComposerMetric(
+              key: const ValueKey('ai-task-plan-metric'),
+              theme: theme,
+              label: zh ? '任务计划' : 'Task plan',
+              ratio: plan.total == 0 ? null : plan.done / plan.total,
+              reading: plan.total == 0
+                  ? '--'
+                  : '${(plan.done * 100 / plan.total).round()}%',
+              hint: plan.taskHint(zh),
+              detailTitle: plan.tasks.isEmpty ? '' : plan.groupTitle,
+              popupWidth: 540,
+              detailReading: plan.tasks.isEmpty ? '' : plan.progress,
+              trailing: TaskFlowLink(theme: theme, assistant: assistant),
+              progress: TaskSegments(theme: theme, plan: plan),
+              details: TaskPlanDetails(
+                key: ValueKey(plan.groupId),
+                theme: theme,
+                assistant: assistant,
+              ),
+            ),
             if (onManageMemory case final manageMemory?)
               _MemoryMetric(
                 key: const ValueKey('ai-memory-metric'),
@@ -828,20 +850,20 @@ class _OutputSpeedMetric extends StatelessWidget {
       key: const ValueKey('ai-output-speed-metric'),
       message: l10n.aiAverageOutputSpeedHint,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        padding: ComposerMetricStyle.padding,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Symbols.speed_rounded,
-              size: 14,
+              size: 16,
               color: theme.textColorTertiary,
             ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
             Flexible(
               child: Text(
                 l10n.aiAverageOutputSpeed,
-                style: TextStyle(color: theme.textColorTertiary, fontSize: 12),
+                style: ComposerMetricStyle.barLabel(theme),
               ),
             ),
             const SizedBox(width: 4),
@@ -855,11 +877,7 @@ class _OutputSpeedMetric extends StatelessWidget {
                       : l10n.aiOutputTokensPerSecond(
                           '${active ? '~' : ''}${rate.toStringAsFixed(1)}',
                         ),
-                  style: TextStyle(
-                    color: theme.textColorSecondary,
-                    fontSize: 12,
-                    fontFeatures: const [ui.FontFeature.tabularFigures()],
-                  ),
+                  style: ComposerMetricStyle.barValue(theme),
                 );
               },
             ),
@@ -922,6 +940,12 @@ class _ComposerMetric extends StatefulWidget {
     this.figures,
     this.summaryRatio = 0,
     this.detailBarColor,
+    this.reading,
+    this.hint,
+    this.popupWidth = 300,
+    this.detailReading,
+    this.trailing,
+    this.progress,
     this.busyHint,
     this.contextMenuItems,
   });
@@ -934,6 +958,9 @@ class _ComposerMetric extends StatefulWidget {
   final String? figures;
   final double summaryRatio;
   final Color? detailBarColor;
+  final double popupWidth;
+  final String? reading, hint, detailReading;
+  final Widget? trailing, progress;
   final String? busyHint;
   final List<RightClickMenuItem> Function(VoidCallback close)? contextMenuItems;
 
@@ -951,16 +978,21 @@ class _ComposerMetricState extends State<_ComposerMetric> {
     final theme = widget.theme;
     final ratio = widget.ratio;
     final tenthsOfPercent = ratio == null ? null : (ratio * 1000).round();
-    final percentText = switch (tenthsOfPercent) {
-      null => '—',
-      0 when ratio! > 0 => '<0.1%',
-      1000 when ratio! < 1 => '>99.9%',
-      _ => '${(tenthsOfPercent / 10).toStringAsFixed(1)}%',
-    };
+    final percentText =
+        widget.reading ??
+        switch (tenthsOfPercent) {
+          null => '—',
+          0 when ratio! > 0 => '<0.1%',
+          1000 when ratio! < 1 => '>99.9%',
+          _ => '${(tenthsOfPercent / 10).toStringAsFixed(1)}%',
+        };
     final l10n = context.l10n;
-    final reading = ratio == null ? l10n.aiCacheNotReported : percentText;
+    final reading =
+        widget.reading ??
+        (ratio == null ? l10n.aiCacheNotReported : percentText);
     final menuItems = widget.contextMenuItems;
     final tooltip =
+        widget.hint ??
         widget.busyHint ??
         (menuItems == null
             ? l10n.aiMetricDetailsHint
@@ -976,7 +1008,10 @@ class _ComposerMetricState extends State<_ComposerMetric> {
         const inset = 8.0;
         final size = info.overlaySize;
         final anchor = info.anchorRect;
-        final width = math.min(300.0, math.max(0.0, size.width - inset * 2));
+        final width = math.min(
+          widget.popupWidth,
+          math.max(0.0, size.width - inset * 2),
+        );
         final left = (anchor.right - width)
             .clamp(inset, math.max(inset, size.width - width - inset))
             .toDouble();
@@ -1023,7 +1058,16 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                       child: _MetricDetailsFrame(
                         theme: theme,
                         title: widget.detailTitle,
-                        reading: percentText,
+                        reading: widget.detailReading ?? percentText,
+                        prefix: widget.detailReading == null
+                            ? null
+                            : widget.label,
+                        trailing: widget.trailing is TaskFlowLink
+                            ? (widget.trailing as TaskFlowLink).withReturn(() {
+                                if (mounted && !_detailsMenu.isOpen) _detailsMenu.open();
+                              })
+                            : widget.trailing,
+                        progress: widget.progress,
                         figures: widget.figures,
                         ratio: ratio,
                         summaryRatio: widget.summaryRatio,
@@ -1054,7 +1098,7 @@ class _ComposerMetricState extends State<_ComposerMetric> {
             onPressed: () =>
                 controller.isOpen ? controller.close() : controller.open(),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+              padding: ComposerMetricStyle.padding,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1069,25 +1113,18 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                       color: theme.basePrimary,
                     ),
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       widget.label,
-                      style: TextStyle(
-                        color: theme.textColorTertiary,
-                        fontSize: 12,
-                      ),
+                      style: ComposerMetricStyle.barLabel(theme),
                     ),
                   ),
                   if (!busy) ...[
                     const SizedBox(width: 4),
                     Text(
                       percentText,
-                      style: TextStyle(
-                        color: theme.textColorSecondary,
-                        fontSize: 12,
-                        fontFeatures: const [ui.FontFeature.tabularFigures()],
-                      ),
+                      style: ComposerMetricStyle.barValue(theme),
                     ),
                   ],
                 ],
@@ -1239,19 +1276,12 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                                 children: [
                                   Text(
                                     l10n.agentStorageMemories,
-                                    style: TextStyle(
-                                      color: theme.textColorPrimary,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: ComposerMetricStyle.heading(theme),
                                   ),
                                   if (count != null)
                                     Text(
                                       l10n.aiMemorySavedCount(count),
-                                      style: TextStyle(
-                                        color: theme.textColorSecondary,
-                                        fontSize: 12,
-                                      ),
+                                      style: ComposerMetricStyle.value(theme),
                                     ),
                                 ],
                               ),
@@ -1306,30 +1336,26 @@ class _MemoryMetricState extends State<_MemoryMetric> {
             onPressed: () =>
                 controller.isOpen ? controller.close() : controller.open(),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+              padding: ComposerMetricStyle.padding,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     Symbols.memory,
-                    size: 14,
+                    size: 16,
                     color: theme.textColorTertiary,
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    l10n.agentStorageMemories,
-                    style: TextStyle(
-                      color: theme.textColorTertiary,
-                      fontSize: 12,
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      l10n.agentStorageMemories,
+                      style: ComposerMetricStyle.barLabel(theme),
                     ),
                   ),
                   const SizedBox(width: 4),
                   Text(
                     statusText,
-                    style: TextStyle(
-                      color: theme.textColorSecondary,
-                      fontSize: 12,
-                    ),
+                    style: ComposerMetricStyle.barValue(theme),
                   ),
                 ],
               ),
@@ -1368,17 +1394,22 @@ class _MetricDetailsFrame extends StatelessWidget {
     required this.figures,
     required this.ratio,
     required this.summaryRatio,
+    this.prefix,
+    this.trailing,
+    this.progress,
     required this.barColor,
     required this.child,
   });
 
   final AppTheme theme;
+  final String? prefix;
   final String title;
   final String reading;
   final String? figures;
   final double? ratio;
   final double summaryRatio;
   final Widget child;
+  final Widget? trailing, progress;
   final Color barColor;
 
   @override
@@ -1392,41 +1423,46 @@ class _MetricDetailsFrame extends StatelessWidget {
         alignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            '$title  $reading',
-            style: TextStyle(
-              color: theme.textColorPrimary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+            [
+              if (prefix case final label?) ...[
+                label,
+                if (title.isNotEmpty) ' · ',
+              ],
+              title,
+              if (reading.isNotEmpty) '  $reading',
+            ].join(),
+            style: ComposerMetricStyle.heading(theme),
           ),
+          ?trailing,
           if (figures != null)
             Text(
               figures!,
-              style: TextStyle(color: theme.textColorSecondary, fontSize: 12),
+              style: ComposerMetricStyle.value(theme),
             ),
         ],
       ),
-      const SizedBox(height: 7),
-      ClipRRect(
-        borderRadius: AppCornerRadius.linearProgress,
-        child: Stack(
-          children: [
-            LinearProgressIndicator(
-              value: ratio ?? 0,
-              minHeight: 4,
-              color: barColor,
-              backgroundColor: theme.dividerColor,
+      const SizedBox(height: 8),
+      progress ??
+          ClipRRect(
+            borderRadius: AppCornerRadius.linearProgress,
+            child: Stack(
+              children: [
+                LinearProgressIndicator(
+                  value: ratio ?? 0,
+                  minHeight: 4,
+                  color: barColor,
+                  backgroundColor: theme.dividerColor,
+                ),
+                if (summaryRatio > 0)
+                  LinearProgressIndicator(
+                    value: summaryRatio,
+                    minHeight: 4,
+                    color: UsageChartColors.blue,
+                    backgroundColor: Colors.transparent,
+                  ),
+              ],
             ),
-            if (summaryRatio > 0)
-              LinearProgressIndicator(
-                value: summaryRatio,
-                minHeight: 4,
-                color: UsageChartColors.blue,
-                backgroundColor: Colors.transparent,
-              ),
-          ],
-        ),
-      ),
+          ),
       const SizedBox(height: 10),
       child,
     ],
@@ -1455,7 +1491,7 @@ class _CacheUsageDetails extends StatelessWidget {
         if (usage?.cacheHitRatio == null)
           Text(
             l10n.aiCacheNotReportedHint,
-            style: TextStyle(color: theme.textColorSecondary, fontSize: 12),
+            style: ComposerMetricStyle.value(theme),
           ),
         for (final (label, value, swatch) in rows)
           if (value case final count?)
@@ -1567,7 +1603,7 @@ class _MetricDetailRow extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                style: TextStyle(color: theme.textColorTertiary, fontSize: 12),
+                style: ComposerMetricStyle.label(theme),
               ),
             ),
           ],
@@ -1575,7 +1611,7 @@ class _MetricDetailRow extends StatelessWidget {
         Text(
           value,
           textAlign: TextAlign.end,
-          style: TextStyle(color: theme.textColorSecondary, fontSize: 12),
+          style: ComposerMetricStyle.value(theme),
         ),
       ],
     ),
@@ -2139,10 +2175,7 @@ class _ComposerDropTargetState extends State<_ComposerDropTarget> {
     return DecoratedBox(
       key: const ValueKey('ai-composer-context-layer'),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          theme.primary.withValues(alpha: .42),
-          theme.secondary,
-        ),
+        color: theme.assistantFrameColor,
         borderRadius: ChatComposer.outerRadius,
         border: _draggingOver ? Border.all(color: theme.basePrimary) : null,
         boxShadow: PopupMenuSurface.shadowsFor(theme),

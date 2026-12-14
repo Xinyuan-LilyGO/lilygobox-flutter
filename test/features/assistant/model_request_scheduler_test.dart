@@ -30,6 +30,78 @@ http.Response _ok() =>
     http.Response('{"choices":[{"message":{"content":"OK"}}]}', 200);
 
 void main() {
+  testWidgets('adaptive windows grow only under saturated demand', (
+    tester,
+  ) async {
+    final pool = ModelRequestScheduler.adaptive();
+    final hold = Completer<void>();
+    final jobs = [
+      for (var i = 0; i < 32; i++)
+        pool.run(
+          _endpoint,
+          Completer<void>(),
+          () => i < 4 ? Future<void>.value() : hold.future,
+        ),
+    ];
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect(pool.limitFor(_endpoint), 6);
+    expect(pool.runningCount, 6);
+    hold.complete();
+    await Future.wait(jobs);
+    final gate = Completer<void>();
+    final many = [
+      for (var i = 0; i < 30; i++)
+        pool.run(
+          Uri.https('s$i.test', '/'),
+          Completer<void>(),
+          () => i == 0 ? Future<void>.value() : gate.future,
+        ),
+    ];
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect(pool.globalLimit, 24);
+    gate.complete();
+    await Future.wait(many);
+    pool.dispose();
+  });
+  testWidgets(
+    '429 holds only its own lane and cancelled work stays cancelled',
+    (tester) async {
+      final pool = ModelRequestScheduler.adaptive();
+      await expectLater(
+        pool.run<void>(
+          _endpoint,
+          Completer<void>(),
+          () async => throw const AiRequestException(
+            'busy',
+            statusCode: 429,
+            retryAfter: Duration(seconds: 3),
+          ),
+        ),
+        throwsA(isA<AiRequestException>()),
+      );
+      expect(pool.limitFor(_endpoint), 2);
+      final abort = Completer<void>();
+      final cancelled = expectLater(
+        pool.run<void>(_endpoint, abort, () async => fail('cancelled')),
+        _aborted,
+      );
+      final pending = pool.run(_endpoint, Completer<void>(), () async => 1);
+      abort.complete();
+      await cancelled;
+      await pool.run(
+        Uri.parse('http://localhost/'),
+        Completer<void>(),
+        () async {},
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(pool.waitingCount, 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(await pending, 1);
+      pool.dispose();
+    },
+  );
   test(
     'global capacity skips saturated endpoints and exposes live counts',
     () async {

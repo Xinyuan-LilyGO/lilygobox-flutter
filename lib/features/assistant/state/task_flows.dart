@@ -7,6 +7,10 @@ class _TaskFlow {
   final Map<String, Object?>? anchor;
 
   final AiMessage input;
+  String? planGroup;
+  _TaskSchedule? schedule;
+  // Local to this execution, never persisted or shared with another flow.
+  final reportGuard = _ReportGuard();
   String replyId;
   final segments = <String>{};
   final processes = <String>{};
@@ -56,6 +60,15 @@ class _TaskFlows {
 }
 
 extension _TaskSwitching on AiAssistantProvider {
+  bool _atBreakpoint(_TaskFlow? flow) {
+    final schedule = flow?.schedule;
+    return schedule != null &&
+        !schedule.exhausted &&
+        _scheduledPlan(schedule)?.waitingAtBreakpoint == true;
+  }
+
+  bool _canResume(_TaskFlow flow) => flow.ready && !_atBreakpoint(flow);
+
   void _prioritizeQuestion(String id) {
     _flows.priority.putIfAbsent(id, () => (
       reply: AiMessage(
@@ -168,7 +181,7 @@ extension _TaskSwitching on AiAssistantProvider {
     _processNotifyTimer = null;
     _discardActiveReasoning();
     _flows.current = flow;
-    if (flow.ready) _resumeAtBottom(flow);
+    if (_canResume(flow)) _resumeAtBottom(flow);
     final reply = _messages.firstWhere((m) => m.id == flow.replyId);
     _activeMessageId = reply.id;
     _activeMessageCreatedAt = reply.createdAt;
@@ -222,6 +235,9 @@ extension _TaskSwitching on AiAssistantProvider {
     if (current == null) return;
     if (current.cancelled) completed = true;
     if (completed) {
+      if(current.schedule case final schedule?) {
+        _setScheduledStatus(schedule,current.cancelled?'cancelled':'blocked');
+      }
       _flushActiveReasoning();
       final index = _messages.lastIndexWhere((m) => m.id == current.replyId);
       if (index >= 0) _messages[index] = _withTurnDetails(_messages[index]);
@@ -253,21 +269,21 @@ extension _TaskSwitching on AiAssistantProvider {
         return;
       }
       if (current.cancelled && !completed) return;
-      if (!completed && current.ready) {
+      if (!completed && _canResume(current)) {
         if (current.parkedAt != null) _activateFlow(current);
         return;
       }
-      final ready = _flows.parked.lastIndexWhere((f) => f.ready);
+      final ready = _flows.parked.lastIndexWhere(_canResume);
       if (completed || ready >= 0) {
         final next = _flows.parked.removeAt(
           ready < 0 ? _flows.parked.length - 1 : ready,
         );
         if (!completed) _saveFlow(current);
         _activateFlow(next);
-        if (!next.ready) await _dispatchFlow();
+        if (!_canResume(next)) await _dispatchFlow();
         return;
       }
-      if (current.paused && current.parkedAt == null) {
+      if ((current.paused || _atBreakpoint(current)) && current.parkedAt == null) {
         _saveFlow(current, park: false);
         _refreshElapsed();
       }
@@ -308,8 +324,55 @@ extension AiTaskControls on AiAssistantProvider {
   ];
 
   // 等待行仅用于聊天展示。调度器接手时复用同一回复 ID，不写入模型历史。
-  List<AiMessage> get chatMessages {
+  // Fold only completed empty predecessors on a reciprocal continuation chain.
+  // The stored history and tool context retain the original segments and IDs.
+  List<AiMessage> get displaySegments {
     final rows = messages;
+    if (!rows.any((m) => m.nextReplyId != null)) return rows;
+    final pending = <String, List<AiMessage>>{};
+    final result = <AiMessage>[];
+    final byId = {for (final m in rows.reversed) m.id: m};
+    for (final row in rows) {
+      byId.remove(row.id);
+      final parts = pending.remove(row.id);
+      final next = byId[row.nextReplyId];
+      if (row.role == 'assistant' && row.status == AiResponseStatus.completed &&
+          row.content.trim().isEmpty && row.attachments.isEmpty &&
+          row.requestError == null && row.toolName == null &&
+          row.flowInputId != null && next?.role == 'assistant' &&
+          next!.previousReplyId == row.id && next.flowInputId == row.flowInputId) {
+        pending[next.id] = (parts ?? <AiMessage>[])..add(row);
+        continue;
+      }
+      if (parts == null) {
+        result.add(row);
+        continue;
+      }
+      var offset = Duration.zero;
+      final events = <AiProcessEvent>[];
+      for (final part in [...parts, row]) {
+        for (final e in part.processEvents) {
+          events.add(AiProcessEvent(
+            type: e.type, elapsed: offset + e.elapsed, status: e.status,
+            toolName: e.toolName, operationId: e.operationId,
+            toolArguments: e.toolArguments, model: e.model,
+            reasoningEffort: e.reasoningEffort, processingSpeed: e.processingSpeed,
+            text: e.text, action: e.action, retry: e.retry,
+          ));
+        }
+        offset += part.elapsed ?? Duration.zero;
+      }
+      result.add(row.copyWith(
+        elapsed: offset, processEvents: events,
+        processingSteps: [for (final part in parts) ...part.processingSteps, ...row.processingSteps],
+        retries: [for (final part in parts) ...part.retries, ...row.retries],
+      ));
+    }
+    return result;
+  }
+
+  List<AiMessage> get chatMessages {
+    final rows = displaySegments;
     if (_flows.priority.isEmpty) return rows;
     return [
       for (final row in rows) ...[
@@ -356,6 +419,7 @@ extension AiTaskControls on AiAssistantProvider {
     if (_disposed || _stopRequested) return;
     final flow = _liveFlows.where((f) => f.input.id == inputId).firstOrNull;
     if (flow == null || flow.cancelled) return;
+    if(flow.schedule case final schedule?) _setScheduledStatus(schedule,'cancelled');
     flow.cancellation.complete();
     for (final id in flow.processes) {
       unawaited(_stopOwnedProcess(id));

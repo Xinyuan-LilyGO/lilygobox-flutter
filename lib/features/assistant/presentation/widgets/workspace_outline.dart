@@ -176,7 +176,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
 
   // 智能体输入折叠在回复详情中。高亮仍使用任务输入 ID，跳转则定位可见标题。
   final _replyTargets = <String, String>{};
-  final _guidanceOwners = <String, String>{};
+  final _segmentOwners = <String, String>{};
 
   void _jumpToMessage(String id) =>
       widget.onJumpToMessage(_replyTargets[id] ?? id);
@@ -197,33 +197,48 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
     final owner = widget.assistant;
     final turns = <_TurnAnchor>[];
     final seenInputs = <String>{};
-    final history = owner.messages;
+    final history = owner.displaySegments;
     _replyTargets.clear();
-    _guidanceOwners.clear();
-    final inputs = <AiMessage>[];
+    _segmentOwners.clear();
+    // Keep the input as the flow identity, but navigate by display segment.
+    final anchors = <String, AiMessage>{};
+    final latest = <String, String>{};
     final replies = <String, AiMessage>{};
+    final segmentTimes = <String, DateTime?>{};
     String? lastTurn;
     for (var i = 0; i < history.length; i++) {
       final m = history[i];
       if (m.role == 'assistant') {
         final id = m.flowInputId;
-        if (id != null) {
-          final root = _guidanceOwners[id] ?? id;
-          replies[root] = m;
-          lastTurn = root;
+        if (id == null) continue;
+        final previous = latest[id];
+        if (previous == null) continue;
+        var segment = previous;
+        if (m.previousReplyId != null && lastTurn != previous) {
+          segment = m.id;
+          anchors[segment] = anchors[previous]!;
+          segmentTimes[segment] = m.createdAt;
+          latest[id] = segment;
         }
+        _segmentOwners[m.id] = segment;
+        replies[segment] = m;
+        lastTurn = segment;
         continue;
       }
       if (m.role != 'user' || !seenInputs.add(m.id)) continue;
+      if (owner.isIndependentPending(m.id) || m.id == owner.pendingTurnSteerId) {
+        if (lastTurn != null) _segmentOwners[m.id] = lastTurn;
+        continue;
+      }
+      final mode = m.toolArguments?['delivery_mode'];
+      if (lastTurn != null && (mode == 'guide' || m.flowInputId != null)) {
+        _segmentOwners[m.id] = lastTurn;
+        latest[m.id] = lastTurn;
+        continue;
+      }
       final next = i + 1 < history.length ? history[i + 1] : null;
       final reply = next?.role == 'assistant' && !next!.isRoleplayOpening ? next : null;
       if (_isAgentInput(m)) {
-        final mode = m.toolArguments?['delivery_mode'];
-        if (mode == 'guide' && lastTurn != null) {
-          _guidanceOwners[m.id] = lastTurn;
-          continue;
-        }
-        // 未配对的通知、回执不建立轮次；兼容未保存 flowInputId 的旧任务。
         if (reply == null || reply.elapsed == null ||
             (reply.flowInputId != null && reply.flowInputId != m.id) ||
             (mode == null && reply.flowInputId == null)) {
@@ -232,14 +247,18 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
         _replyTargets[m.id] = reply.id;
       }
       lastTurn = m.id;
-      inputs.add(m);
+      latest[m.id] = m.id;
+      anchors[m.id] = m;
       if (reply != null) replies[m.id] = reply;
     }
-    final flows = {for (final flow in owner.taskFlows)
-      _guidanceOwners[flow.input.id] ?? flow.input.id: flow};
-    for (final m in inputs) {
-      final flow = flows[m.id];
-      final reply = flow?.reply ?? replies[m.id];
+    final flows = {
+      for (final flow in owner.taskFlows) latest[flow.input.id]: flow,
+    };
+    for (final entry in anchors.entries) {
+      final key = entry.key;
+      final m = entry.value;
+      final flow = flows[key];
+      final reply = flow?.reply ?? replies[key];
       final status = flow != null
           ? (flow.paused ? 3 : (flow.waiting || flow.parked ? 2 : 1))
           : switch (reply?.status) {
@@ -248,23 +267,13 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
               _ => 4,
             };
       final title = _isAgentInput(m) ? _agentTitle(m) : m.content.trim();
+      final label = title.isEmpty ? (_zh ? '未命名问题' : 'Untitled prompt') : title;
       turns.add((
-        jumpId: m.id,
-        title: title.isEmpty ? (_zh ? '未命名问题' : 'Untitled prompt') : title,
+        jumpId: key,
+        title: key == m.id ? label : '↳ $label',
         replySnippet: reply?.content.trim() ?? '',
-        time: m.createdAt,
+        time: segmentTimes[key] ?? m.createdAt,
         status: status,
-        globalIndex: turns.length,
-      ));
-    }
-    for (final m in owner.pendingGuidance) {
-      if (_isAgentInput(m) || !seenInputs.add(m.id)) continue;
-      turns.add((
-        jumpId: m.id,
-        title: m.content.trim(),
-        replySnippet: _zh ? '等待中…' : 'Queued…',
-        time: m.createdAt,
-        status: 2,
         globalIndex: turns.length,
       ));
     }
@@ -385,7 +394,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
 
     final theme = widget.theme;
     final visibleId = _clickedJumpId ?? widget.activeTurnId?.value ?? turns.last.jumpId;
-    final activeId = _guidanceOwners[visibleId] ?? visibleId;
+    final activeId = _segmentOwners[visibleId] ?? visibleId;
     final segments = _segments;
     final folded = turns.length > _foldThreshold;
 
@@ -458,14 +467,10 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                 height: dotHeight,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
-                  // 外圈只参与绘制，不改变刻度间距、命中区域或阅读定位。
-                  boxShadow: isActive && isRunning
-                      ? [BoxShadow(color: theme.basePrimary, spreadRadius: 2)]
-                      : null,
-                  color: isRunning
-                      ? MaterialPalette.terminalIndicatorGreen
-                      : isActive
+                  color: isActive
                       ? theme.basePrimary
+                      : isRunning
+                      ? MaterialPalette.terminalIndicatorGreen
                       : isHovered
                       ? theme.textColorSecondary.withValues(alpha: 0.85)
                       : theme.textColorTertiary.withValues(alpha: 0.45),

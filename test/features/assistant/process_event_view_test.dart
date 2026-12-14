@@ -66,6 +66,67 @@ Widget host(
 );
 
 void main() {
+  testWidgets('new task groups have distinct bilingual creation labels', (
+    tester,
+  ) async {
+    for (final locale in ['zh', 'en']) {
+      final event = AiProcessEvent(
+        type: AiProcessEventType.action,
+        elapsed: const Duration(seconds: 3),
+        action: AiProcessingStep(
+          name: 'manage_tasks',
+          arguments: const {'newGroupTitle': 'Build'},
+          succeeded: true,
+          output: '{}',
+        ),
+      );
+      await tester.pumpWidget(host(event, locale: locale));
+      final context = tester.element(find.byType(AiProcessEventView));
+      expect(
+        aiProcessEventSummary(context, event).label,
+        locale == 'zh' ? '已创建任务计划' : 'Task plan created',
+      );
+    }
+  });
+  testWidgets('task tool labels reflect status instead of raw names', (
+    tester,
+  ) async {
+    for (final (name, running, done, failed) in const [
+      ('manage_tasks', '正在更新任务计划', '已更新任务计划', '任务计划更新失败'),
+      ('list_tasks', '正在读取任务计划', '已读取任务计划', '任务计划读取失败'),
+      ('control_task_flow', '正在调整任务流', '已调整任务流', '任务流调整失败'),
+    ]) {
+      for (final ok in <bool?>[null, true, false]) {
+        final event = ok == null
+            ? AiProcessEvent(
+                type: AiProcessEventType.status,
+                elapsed: Duration.zero,
+                status: AiResponseStatus.executingTools,
+                toolName: name,
+              )
+            : AiProcessEvent(
+                type: AiProcessEventType.action,
+                elapsed: Duration.zero,
+                action: AiProcessingStep(
+                  name: name,
+                  arguments: const {},
+                  succeeded: ok,
+                  output: '{}',
+                ),
+              );
+        await tester.pumpWidget(host(event, locale: 'zh'));
+        final context = tester.element(find.byType(AiProcessEventView));
+        expect(
+          aiProcessEventSummary(context, event).label,
+          ok == null
+              ? running
+              : ok
+              ? done
+              : failed,
+        );
+      }
+    }
+  });
   testWidgets('compaction header keeps its icon and stages use model icons', (
     tester,
   ) async {

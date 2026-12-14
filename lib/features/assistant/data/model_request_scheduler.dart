@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:http/http.dart' as http;
@@ -15,13 +16,135 @@ _Endpoint _key(Uri base) => (
   base.path.replaceFirst(RegExp(r'/+$'), ''),
 );
 
+abstract interface class RequestPressure {
+  int? get pressureStatus;
+  Duration? get retryAfter;
+}
+
+class _Window {
+  _Window(this.limit);
+  int limit;
+  int successes = 0, failures = 0;
+  Timer? cooldown;
+  DateTime? until;
+  bool recovering = false;
+  void grow(int ceiling) {
+    limit = math.min(ceiling, limit + (recovering ? 1 : (limit / 2).ceil()));
+  }
+}
+
 /// 所有端点共享总额度，单端点还受独立上限约束。仅在 HTTP 尝试期间占用额度。
 class ModelRequestScheduler extends ChangeNotifier {
   ModelRequestScheduler({int globalLimit = 4, int defaultLimit = 4})
     : _globalLimit = _validate(globalLimit),
       _defaultLimit = _validate(defaultLimit);
 
-  static final shared = ModelRequestScheduler();
+  ModelRequestScheduler.adaptive()
+    : _globalLimit = 16,
+      _defaultLimit = 4,
+      _autoGlobal = true,
+      _autoEndpoints = true;
+  static final shared = ModelRequestScheduler.adaptive();
+  bool _autoGlobal = false, _autoEndpoints = false;
+  final _windows = <_Endpoint, _Window>{};
+  Timer? _tick;
+  int _slow = 0;
+  final _clock = Stopwatch();
+  int limitFor(Uri uri) => _capacity(_key(uri));
+  int _capacity(_Endpoint k) =>
+      _limits[k] ??
+      (!_autoEndpoints
+          ? _defaultLimit
+          : _windows
+                .putIfAbsent(
+                  k,
+                  () => _Window(
+                    const {'localhost', '127.0.0.1', '::1'}.contains(k.$2)
+                        ? 1
+                        : 4,
+                  ),
+                )
+                .limit);
+
+  // 仅在有工作时采样；定时器持续迟到表示主 isolate 忙碌。
+  void _sample() {
+    if (_tick != null || (!_autoGlobal && !_autoEndpoints)) return;
+    const period = Duration(seconds: 10);
+    _clock
+      ..reset()
+      ..start();
+    _tick = Timer(period, () {
+      _tick = null;
+      final delayed =
+          _clock.elapsed > period + const Duration(milliseconds: 250);
+      _slow = delayed ? _slow + 1 : 0;
+      final demand = {
+        for (final p in _foreground) p.key,
+        for (final p in _background) p.key,
+      };
+      if (_autoGlobal) {
+        if (_slow >= 2) {
+          _globalLimit = math.max(1, _globalLimit * 4 ~/ 5);
+          _slow = 0;
+        } else if (!delayed &&
+            _active >= _globalLimit &&
+            demand.any(_available) &&
+            _completed > 0) {
+          _globalLimit = math.min(128, (_globalLimit * 1.5).ceil());
+        }
+      }
+      _completed = 0;
+      for (final entry in _windows.entries) {
+        final w = entry.value;
+        if (!delayed &&
+            _autoEndpoints &&
+            !_limits.containsKey(entry.key) &&
+            demand.contains(entry.key) &&
+            (_running[entry.key] ?? 0) >= w.limit &&
+            w.cooldown == null &&
+            w.failures == 0 &&
+            w.successes >= w.limit) {
+          w.grow(64);
+        }
+        w.successes = 0;
+      }
+      _drain();
+    });
+  }
+
+  int _completed = 0;
+  void _pressure(_Window w, Object error) {
+    final status = error is RequestPressure ? error.pressureStatus : null;
+    if (status != 429 && status != 503 && error is! TimeoutException) return;
+    if (++w.failures < 2 && status != 429) return;
+    if (w.cooldown == null) w.limit = math.max(1, w.limit ~/ 2);
+    w.recovering = true;
+    w.successes = 0;
+    final delay = error is RequestPressure ? error.retryAfter : null;
+    final wait = delay != null && delay > Duration.zero
+        ? delay
+        : const Duration(seconds: 10);
+    // 同一批在途失败只减一次，较短的退避不能提前解除已有冷却。
+    final until = DateTime.now().add(wait);
+    if (w.cooldown != null && !until.isAfter(w.until!)) return;
+    w.until = until;
+    w.cooldown?.cancel();
+    w.cooldown = Timer(wait, () {
+      w.cooldown = null;
+      w.failures = 0;
+      _drain();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    for (final w in _windows.values) {
+      w.cooldown?.cancel();
+    }
+    super.dispose();
+  }
+
   static final _priority = Object();
 
   /// 优先级随异步调用链传播，不修改共享客户端，也不抢占正在传输的流。
@@ -44,7 +167,8 @@ class ModelRequestScheduler extends ChangeNotifier {
 
   int get globalLimit => _globalLimit;
   set globalLimit(int value) {
-    if (value == _globalLimit) return;
+    _validate(value);
+    _autoGlobal = false;
     _globalLimit = _validate(value);
     _drain();
   }
@@ -56,7 +180,8 @@ class ModelRequestScheduler extends ChangeNotifier {
 
   int get defaultLimit => _defaultLimit;
   set defaultLimit(int value) {
-    if (value == _defaultLimit) return;
+    _validate(value);
+    _autoEndpoints = false;
     _defaultLimit = _validate(value);
     _drain();
   }
@@ -100,10 +225,24 @@ class ModelRequestScheduler extends ChangeNotifier {
       notifyListeners();
       await pending.ready.future;
     }
+    final window = _autoEndpoints && !_limits.containsKey(key)
+        ? _windows[key]
+        : null;
     // 从队列移出时已预留名额；即使唤醒与取消同时发生也必须归还一次。
     try {
       if (abort.isCompleted) throw http.RequestAbortedException(endpoint);
-      return await attempt();
+      final result = await attempt();
+      if (!abort.isCompleted) {
+        _completed++;
+        if (window != null && window.cooldown == null) {
+          window.successes++;
+          window.failures = 0;
+        }
+      }
+      return result;
+    } catch (error) {
+      if (window != null && !abort.isCompleted) _pressure(window, error);
+      rethrow;
     } finally {
       _active--;
       final count = _running[key]! - 1;
@@ -117,9 +256,13 @@ class ModelRequestScheduler extends ChangeNotifier {
   }
 
   bool _available(_Endpoint key) =>
-      (_running[key] ?? 0) < (_limits[key] ?? _defaultLimit);
+      (_running[key] ?? 0) < _capacity(key) &&
+      (!_autoEndpoints ||
+          _limits.containsKey(key) ||
+          _windows[key]?.cooldown == null);
 
   void _reserve(_Endpoint key) {
+    _sample();
     _active++;
     _running[key] = (_running[key] ?? 0) + 1;
   }
@@ -145,6 +288,17 @@ class ModelRequestScheduler extends ChangeNotifier {
       _streak = serveBackground || background == null ? 0 : _streak + 1;
       _reserve(next.key);
       next.ready.complete();
+    }
+    if (_active == 0 && waitingCount == 0) {
+      _tick?.cancel();
+      _tick = null;
+      _slow = 0;
+      _completed = 0;
+      for (final w in _windows.values) {
+        w.successes = 0;
+      }
+    } else {
+      _sample();
     }
     notifyListeners();
   }

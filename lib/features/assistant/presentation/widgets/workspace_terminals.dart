@@ -146,15 +146,18 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
         return const Color(0xFF3FB950);
       }
 
-      Widget buildTerminal() => ProcessTerminal(
-        key: ValueKey((widget.assistant, chosen.key, chosen.command)),
-        id: chosen.id,
-        initial: chosen.initial,
-        read: widget.assistant.processSnapshot,
-        theme: theme,
-        large: true,
-        embedded: true,
-        workingDirectory: directory is String ? directory : null,
+      Widget buildTerminal() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: ProcessTerminal(
+          key: ValueKey((widget.assistant, chosen.key, chosen.command)),
+          id: chosen.id,
+          initial: chosen.initial,
+          read: widget.assistant.processSnapshot,
+          theme: theme,
+          large: true,
+          embedded: true,
+          workingDirectory: directory is String ? directory : null,
+        ),
       );
 
       return LayoutBuilder(
@@ -165,11 +168,10 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_records.length > 1)
-                  Container(
-                    height: 36,
-                    color: theme.tertiary,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  SizedBox(
+                    height: 40,
                     child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       scrollDirection: Axis.horizontal,
                       itemCount: _records.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 6),
@@ -181,7 +183,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                             key: ValueKey('workspace-command-${entry.key}'),
                             mouseCursor: SystemMouseCursors.click,
                             onTap: () => widget.selected.value = entry.key,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: AppCornerRadius.full,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -189,14 +191,9 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                               ),
                               decoration: BoxDecoration(
                                 color: active
-                                    ? accent.withValues(alpha: 0.14)
+                                    ? theme.primary
                                     : theme.secondary,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: active
-                                      ? accent.withValues(alpha: 0.45)
-                                      : theme.dividerColor,
-                                ),
+                                borderRadius: AppCornerRadius.full,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -219,7 +216,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 11.5,
+                                        fontSize: 12,
                                         fontWeight: active
                                             ? FontWeight.w600
                                             : FontWeight.w400,
@@ -244,32 +241,26 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
+              SizedBox(
                 width: 204,
-                decoration: BoxDecoration(
-                  color: theme.tertiary,
-                  border: Border(
-                    right: BorderSide(color: theme.dividerColor),
-                  ),
-                ),
                 child: ListView.separated(
                   primary: false,
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   itemCount: _records.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 2),
+                  separatorBuilder: (_, _) => const SizedBox(height: 4),
                   itemBuilder: (context, index) {
                     final entry = _records[index];
                     final active = chosen.key == entry.key;
                     return Material(
                       color: active
-                          ? accent.withValues(alpha: 0.12)
+                          ? theme.primary
                           : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: AppCornerRadius.full,
                       child: InkWell(
                         key: ValueKey('workspace-command-${entry.key}'),
                         mouseCursor: SystemMouseCursors.click,
                         onTap: () => widget.selected.value = entry.key,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: AppCornerRadius.full,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -292,8 +283,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 11.5,
+                                    fontSize: 12,
                                     fontWeight: active
                                         ? FontWeight.w600
                                         : FontWeight.w400,

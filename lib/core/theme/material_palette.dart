@@ -200,6 +200,10 @@ extension MaterialThemeRoles on AppTheme {
   Color get deepestControlColor =>
       adaptiveColor(dark: primary, light: iconBackgroundColor);
 
+  /// 聊天输入框外层底板和计划卡共用的表面色。
+  Color get assistantFrameColor =>
+      Color.alphaBlend(primary.withValues(alpha: .42), secondary);
+
   /// 队列与内层文字输入区共用底色，交互色由这个实际背景派生。
   Color get assistantQueueSurfaceColor => primary;
 

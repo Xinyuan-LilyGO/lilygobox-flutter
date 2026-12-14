@@ -20,10 +20,59 @@ import 'error_text.dart';
 import 'process_terminal.dart';
 import 'reasoning_effort_label.dart';
 
+String? _planToolLabel(
+  AppLocalizations l10n,
+  String? name, {
+  bool? succeeded,
+  Map<String, Object?>? args,
+}) {
+  final zh = l10n.localeName.startsWith('zh');
+  final labels = switch (name) {
+    'manage_tasks'
+        when args?['newGroupTitle'] != null ||
+            (args?['revision'] == 0 && args?['operations'] is List) =>
+      zh
+          ? ('正在创建任务计划', '已创建任务计划', '任务计划创建失败')
+          : (
+              'Creating task plan',
+              'Task plan created',
+              'Failed to create task plan',
+            ),
+    'manage_tasks' =>
+      zh
+          ? ('正在更新任务计划', '已更新任务计划', '任务计划更新失败')
+          : (
+              'Updating task plan',
+              'Task plan updated',
+              'Failed to update task plan',
+            ),
+    'list_tasks' =>
+      zh
+          ? ('正在读取任务计划', '已读取任务计划', '任务计划读取失败')
+          : ('Reading task plan', 'Task plan read', 'Failed to read task plan'),
+    'control_task_flow' =>
+      zh
+          ? ('正在调整任务流', '已调整任务流', '任务流调整失败')
+          : (
+              'Adjusting task flow',
+              'Task flow adjusted',
+              'Failed to adjust task flow',
+            ),
+    _ => null,
+  };
+  if (labels == null) return null;
+  return switch (succeeded) {
+    null => labels.$1,
+    true => labels.$2,
+    false => labels.$3,
+  };
+}
+
 String? aiResponseStatusLabel(
   BuildContext context,
   AiResponseStatus? status, {
   String? toolName,
+  Map<String, Object?>? toolArguments,
 }) {
   final l10n = context.l10n;
   return switch (status) {
@@ -83,7 +132,9 @@ String? aiResponseStatusLabel(
       'set_settings_sidebar_width' => l10n.aiExecutingSetSidebarWidth,
       'set_content_split_width' => l10n.aiExecutingSetContentSplitWidth,
       null => l10n.aiExecutingTools,
-      _ => l10n.aiExecutingNamedTool(toolName),
+      _ =>
+        _planToolLabel(l10n, toolName, args: toolArguments) ??
+            l10n.aiExecutingNamedTool(toolName),
     },
     AiResponseStatus.accessingWeb => l10n.aiAccessingWeb,
     AiResponseStatus.awaitingApproval => l10n.aiAwaitingApproval,
@@ -135,7 +186,12 @@ String? aiResponseStatusLabel(
       '${event.toolArguments?['trigger'] == 'auto' ? l10n.aiAutoCompaction : l10n.aiManualCompaction} · '
           '${aiResponseStatusLabel(context, event.status) ?? l10n.aiProcessCompleted}',
     AiProcessEventType.status =>
-      aiResponseStatusLabel(context, event.status, toolName: toolName) ??
+      aiResponseStatusLabel(
+            context,
+            event.status,
+            toolName: toolName,
+            toolArguments: event.toolArguments,
+          ) ??
           l10n.aiProcessCompleted,
     AiProcessEventType.reasoning =>
       isThinking ? l10n.aiAssistantThinking : l10n.aiProcessReasoning,
@@ -370,9 +426,11 @@ aiMessageProcessSummary(BuildContext context, AiMessage message) {
         _ => label,
       };
   return (
-    label: message.toolArguments?['trigger'] == 'auto' &&
+    label:
+        message.toolArguments?['trigger'] == 'auto' &&
             message.status == AiResponseStatus.completed &&
-            message.processingSteps.lastOrNull?.arguments['outcome'] == 'compacted'
+            message.processingSteps.lastOrNull?.arguments['outcome'] ==
+                'compacted'
         ? l10n.aiAutoCompactionCompleted
         : '$trigger · $state',
     icon: summary.icon,
@@ -1039,6 +1097,9 @@ IconData _toolIcon(String name) => switch (name) {
   'web_search' => Symbols.search_rounded,
   'run_command' => Symbols.terminal_rounded,
   'get_execution_environment' => Symbols.computer_rounded,
+  'manage_tasks' => Symbols.checklist_rounded,
+  'list_tasks' => Symbols.list_alt_rounded,
+  'control_task_flow' => Symbols.account_tree_rounded,
   'read_process' => Symbols.article_rounded,
   'write_process_input' => Symbols.keyboard_rounded,
   'stop_process' => Symbols.stop_circle_rounded,
@@ -1331,6 +1392,22 @@ String _operationResultLabel(
     return action.name == 'request_user_input'
         ? l10n.aiQuestionTimedOut
         : l10n.aiApprovalTimedOut;
+  }
+  final planLabel = _planToolLabel(
+    l10n,
+    action.name,
+    args: action.arguments,
+    succeeded: action.succeeded,
+  );
+  if (planLabel != null) {
+    if (action.name == 'control_task_flow' &&
+        !action.succeeded &&
+        action.output.contains('not_confirmed')) {
+      return l10n.localeName.startsWith('zh')
+          ? '任务流未更改'
+          : 'Task flow unchanged';
+    }
+    return planLabel;
   }
   final args = action.arguments;
   if (action.name == 'compact_context') {

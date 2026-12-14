@@ -103,7 +103,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
     return (index + within) / widget.messages.length;
   }
 
-  /// 返回当前视口顶部阅读线对应的用户提问消息 ID，用于左侧刻度轨跟随高亮。
+  /// 返回当前视口顶部阅读线对应的提问或续答消息 ID，用于左侧刻度轨跟随高亮。
   String? get currentVisibleTurnId {
     if (!widget.controller.hasClients ||
         widget.controller.positions.length != 1 ||
@@ -135,6 +135,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       index = entry.index.clamp(0, widget.messages.length - 1);
     }
     final current = widget.messages[index];
+    if (current.previousReplyId != null) return current.id;
     if (current.flowInputId case final inputId?) {
       return inputId;
     }

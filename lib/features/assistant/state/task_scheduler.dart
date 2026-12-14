@@ -1,0 +1,278 @@
+part of 'provider.dart';
+
+// A read or a rewritten note is not a change in execution ownership.
+final class _ReportGuard {
+  (int, String?, String?, String)? _last;
+  int _count = 0;
+  bool get stopped => _count >= 3;
+  void reset() {
+    _count = 0;
+    _last = null;
+  }
+
+  String reject(int revision, _TaskSchedule? schedule, String message) {
+    final key = (revision, schedule?.group, schedule?.active, message);
+    _count = _last == key ? _count + 1 : 1;
+    _last = key;
+    return jsonEncode({
+      'error': message,
+      'revision': revision,
+      'groupId': schedule?.group,
+      'activeTaskId': schedule?.active,
+      'instruction': stopped ? 'Repeated conflict. Stop reporting.' : 'Read list_tasks before correcting the report. Do not replay work or report another task. If no active task is bound, stop reporting.',
+    });
+  }
+}
+
+// Owned by one live flow, never restored from a saved conversation.
+final class _TaskSchedule {
+  _TaskSchedule(this.group);
+  final String group;
+  String? active;
+  int rounds = 0, idle = 0, premature = 0;
+  final pendingProcesses = <String>{};
+  final failures = <String>{};
+  bool get exhausted => rounds >= 120 || idle >= 16 || premature >= 3;
+
+  void start(String? id) {
+    if (active == id) return;
+    active = id;
+    pendingProcesses.clear();
+    failures.clear();
+    premature = 0;
+  }
+
+  void observe(AiProcessingStep step) {
+    if (active == null ||
+        const {
+          'manage_tasks',
+          'list_tasks',
+          'control_task_flow',
+        }.contains(step.name)) {
+      return;
+    }
+    final command = step.name == 'run_command' || step.name == 'read_process';
+    final key = command ? 'process' : step.name;
+    var ok = step.succeeded;
+    if (command && step.output.startsWith('{')) {
+      final data = jsonDecode(step.output) as Map;
+      final id = data['process_id'] ?? step.arguments['process_id'];
+      if (id is String) {
+        if (data['running'] == true) {
+          pendingProcesses.add(id);
+        } else {
+          pendingProcesses.remove(id);
+        }
+      }
+      ok =
+          ok &&
+          data['timed_out'] != true &&
+          data['stopped'] != true &&
+          (data['running'] == true || data['exit_code'] == 0);
+    }
+    if (ok) {
+      failures.remove(key);
+    } else {
+      failures.add(key);
+    }
+  }
+
+  String get instruction =>
+      'Execution scheduler: ${jsonEncode({'groupId': group, 'activeTaskId': active, 'unresolvedTools': failures.toList(), 'pendingProcesses': pendingProcesses.toList(), 'prematureReplies': premature})}${active == null ? ' No runnable item. Summarize results and any outstanding or paused work.' : ' Only work on activeTaskId. Do not repeat completed actions. Report its outcome via manage_tasks before final text. If unable to verify, report blocked with reason.'}';
+}
+
+extension _ScheduleControl on AiAssistantProvider {
+  TaskPlan? _scheduledPlan(_TaskSchedule schedule) {
+    if (!_taskPlan.groups.any((g) => g.groupId == schedule.group)) return null;
+    return _taskPlan.selectGroup(schedule.group);
+  }
+
+  // Scheduler status changes use the same revision checks and protection as
+  // model edits, without bringing a background group to the foreground.
+  void _setScheduledStatus(_TaskSchedule schedule, String status) {
+    final plan = _scheduledPlan(schedule);
+    final id = schedule.active;
+    if (plan == null || id == null) return;
+    final task = plan.tasks.where((t) => t.id == id).firstOrNull;
+    if (task == null || task.status != 'running') return;
+    _taskPlan = _taskPlan
+        .apply(
+          [
+            {'op': 'update', 'id': id, 'status': status},
+          ],
+          groupId: plan.groupId,
+          expectedRevision: plan.revision,
+          user: false,
+        )
+        .selectGroup(_taskPlan.groupId);
+  }
+
+  void _advanceSchedule(_TaskFlow flow) {
+    final schedule = flow.schedule;
+    if (schedule == null ||
+        flow.cancelled ||
+        flow.paused ||
+        _pendingSteerOrStop) {
+      return;
+    }
+    final plan = _scheduledPlan(schedule);
+    if (plan == null) {
+      schedule.start(null);
+      return;
+    }
+    final running = plan.tasks.where((t) => t.status == 'running').firstOrNull;
+    if (running != null) {
+      schedule.start(running.id);
+      return;
+    }
+    final next = plan.nextReady;
+    if (next == null || schedule.exhausted) {
+      schedule.start(null);
+      return;
+    }
+    _taskPlan = plan.apply(
+      [
+        {'op': 'update', 'id': next.id, 'status': 'running'},
+      ],
+      user: false,
+      expectedRevision: plan.revision,
+    );
+    schedule.start(next.id);
+  }
+
+  void _scheduleEdit(_TaskFlow flow, TaskPlan plan, Map<String, Object?> args) {
+    final previous = flow.schedule;
+    final raw = args['operations'];
+    if (raw is! List ||
+        raw.isEmpty ||
+        raw.any((o) => o is! Map<String, dynamic>)) {
+      throw const FormatException('Expected task operations');
+    }
+    final ops = raw.cast<Map<String, dynamic>>();
+    final only = args['planOnly'] ?? false;
+    if (only is! bool || (only && previous != null)) {
+      throw const FormatException('Cannot detach an active schedule');
+    }
+    if (previous != null &&
+        (plan.groupId != previous.group ||
+            args['newGroupTitle'] != null ||
+            (args['groupId'] != null && args['groupId'] != previous.group))) {
+      throw const FormatException('Finish the active group first');
+    }
+    if (flow.paused || flow.cancelled) {
+      throw const FormatException('Flow is not active');
+    }
+    final normalized = <Map<String, dynamic>>[];
+    var reported = false;
+    for (final op in ops) {
+      final kind = op['op'];
+      if (kind == 'report') {
+        final note = op['note'];
+        final status = op['status'];
+        if (reported) throw const FormatException('Only one report per batch');
+        if (previous == null || previous.active == null) {
+          throw const FormatException('No active id bound to this flow');
+        }
+        if (op['id'] != previous.active) {
+          throw const FormatException('Report does not match the active id');
+        }
+        if (!plan.tasks.any(
+          (t) => t.id == previous.active && t.status == 'running',
+        )) {
+          throw const FormatException('The active task is no longer running');
+        }
+        if (!const {'completed', 'blocked', 'failed'}.contains(status)) {
+          throw const FormatException('Expected completed, blocked or failed');
+        }
+        if (note is! String || note.trim().isEmpty) {
+          throw const FormatException('Report requires evidence in note');
+        }
+        if (status == 'completed' &&
+            (previous.failures.isNotEmpty ||
+                previous.pendingProcesses.isNotEmpty)) {
+          throw const FormatException(
+            'Resolve failed tools and pending processes or report blocked',
+          );
+        }
+        normalized.add({
+          'op': 'update',
+          'id': op['id'],
+          'status': status,
+          'note': note,
+        });
+        reported = true;
+        continue;
+      }
+      if (op.containsKey('status') &&
+          !(kind == 'create' && op['status'] == 'pending') &&
+          !(kind == 'update' && op['status'] == 'cancelled' && !only)) {
+        throw const FormatException(
+          'Scheduler owns status. Create pending items and use report for outcomes',
+        );
+      }
+      if (kind == 'retry' &&
+          !plan.tasks.any(
+            (t) =>
+                t.id == op['id'] &&
+                (t.status == 'failed' || t.status == 'blocked'),
+          )) {
+        throw const FormatException('Retry only failed or blocked items');
+      }
+      if (previous != null &&
+          (kind == 'move' && plan.manualOrder ||
+              kind == 'merge' ||
+              kind == 'split' && op['id'] == previous.active ||
+              op['id'] == previous.active && op.containsKey('dependencies'))) {
+        throw const FormatException(
+          'Preserve the active step and manual order',
+        );
+      }
+      normalized.add(op);
+    }
+    final candidate = _applyModelPlan(plan, {
+      ...args,
+      'operations': normalized,
+      if (previous != null) 'groupId': previous.group,
+    }, continuing: previous != null);
+    if (_liveFlows.any(
+      (f) =>
+          f != flow && f.schedule?.group == candidate.groupId && !f.cancelled,
+    )) {
+      throw const FormatException('Group belongs to another active flow');
+    }
+    if (!only &&
+        previous == null &&
+        candidate.tasks.any((t) => t.status == 'running')) {
+      throw const FormatException('Group already has a running task');
+    }
+    if (!_taskPlan.groups.any((g) => g.groupId == candidate.groupId)) {
+      _viewGroup = candidate.groupId;
+    }
+    flow.reportGuard.reset();
+    _taskPlan = candidate;
+    flow.planGroup = candidate.groupId;
+    if (!only) {
+      final schedule = flow.schedule ??= _TaskSchedule(candidate.groupId);
+      if (reported) schedule.idle = 0;
+      _advanceSchedule(flow);
+    }
+  }
+
+  String _unfinishedMessage(_TaskSchedule schedule) {
+    final zh =
+        (_settings.language.locale?.languageCode ??
+            PlatformDispatcher.instance.locale.languageCode) ==
+        'zh';
+    final plan = _scheduledPlan(schedule);
+    final left =
+        plan?.tasks
+            .where((t) => !const {'completed', 'cancelled'}.contains(t.status))
+            .toList() ??
+        [];
+    final reason = schedule.exhausted
+        ? (zh ? '已达到自动调度上限' : 'Automatic scheduling limit reached')
+        : (zh ? '计划尚未完成' : 'Plan incomplete');
+    final details = left.take(5).map((t) => t.title).join(zh ? '、' : ', ');
+    return details.isEmpty ? reason : '$reason${zh ? '：' : ': '}$details';
+  }
+}

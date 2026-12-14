@@ -254,27 +254,20 @@ void main() {
       await tester.binding.setSurfaceSize(Size(width, 650));
       await tester.pumpAndSettle();
       final card = tester.getRect(surface);
-      expect(tester.getTopLeft(speed).dy, greaterThan(card.bottom));
-      expect(
-        tester.getTopRight(speed).dx,
-        lessThan(tester.getTopLeft(cache).dx),
-      );
-      expect(tester.getTopLeft(cache).dy, greaterThan(card.bottom));
-      expect(tester.getTopLeft(metric).dy, greaterThan(card.bottom));
-      final sameRow = tester.getCenter(cache).dy == tester.getCenter(metric).dy;
-      expect(
-        (tester.getTopLeft(speed).dx +
-                tester.getTopRight(sameRow ? metric : cache).dx) /
-            2,
-        closeTo(card.center.dx, 1),
-      );
-      if (sameRow) {
+      final task = find.byKey(const ValueKey('ai-task-plan-metric'));
+      final rows = <double, List<Rect>>{};
+      for (final control in [speed, cache, metric, task]) {
+        final rect = tester.getRect(control);
+        expect(rect.top, greaterThan(card.bottom));
+        final row = rows.putIfAbsent(rect.center.dy, () => []);
+        if (row.isNotEmpty) expect(row.last.right, lessThan(rect.left));
+        row.add(rect);
+      }
+      for (final row in rows.values) {
         expect(
-          tester.getTopRight(cache).dx,
-          lessThan(tester.getTopLeft(metric).dx),
+          (row.first.left + row.last.right) / 2,
+          closeTo(card.center.dx, 1),
         );
-      } else {
-        expect(tester.getCenter(metric).dx, closeTo(card.center.dx, 1));
       }
     }
     expect(

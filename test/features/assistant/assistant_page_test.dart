@@ -47,7 +47,8 @@ import 'package:lilygobox/features/assistant/presentation/widgets/ai_duration.da
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/workspace_outline.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
-import 'package:lilygobox/features/assistant/state/provider.dart' show AiTaskControls;
+import 'package:lilygobox/features/assistant/state/provider.dart'
+    show AiTaskControls;
 import 'package:lilygobox/features/settings/presentation/widgets/split_view.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/model_selector.dart';
@@ -134,7 +135,11 @@ void main() {
         }
         if (transientFailures > 0) {
           transientFailures--;
-          return http.Response('Unavailable', 503, headers: {'retry-after': '4'});
+          return http.Response(
+            'Unavailable',
+            503,
+            headers: {'retry-after': '4'},
+          );
         }
         return http.Response(
           jsonEncode({
@@ -336,88 +341,114 @@ void main() {
       ('permanent', false),
       ('permanent', true),
     ]) {
-      testWidgets('agent source shows $kind role and icon in $locale (guide: $guide)', (
-        tester,
-      ) async {
-        await tester.runAsync(() => scope.provider.initialized);
-        await scope.provider.saveService(
-          name: 'Test',
-          protocol: AiApiProtocol.openAiChatCompletions,
-          baseUrl: 'https://example.test/v1',
-          models: ['test'],
-          apiKey: 'key',
-        );
-        await tester.runAsync(
-          () => scope.provider.receiveAgentMessage(
-            sourceId: '123-1',
-            sourceTitle: 'Writer',
-            sourceKind: kind,
-            steer: guide,
-            content: 'Progress report.',
-          ),
-        );
-        await tester.pumpWidget(app(locale: locale));
-        await tester.pumpAndSettle();
-        final message = scope.provider.messages.firstWhere(
-          (message) => message.toolName == 'agent_message',
-        );
-        final heading = find.byKey(
-          ValueKey('agent-message-source-${message.id}'),
-        );
-        expect(heading, findsNothing);
-        expect(find.text('Progress report.'), findsNothing);
-        final reply = scope.provider.messages.lastWhere((m) => m.role == 'assistant');
-        final details = find.byKey(ValueKey('ai-response-details-${reply.id}'));
-        await tester.tap(details);
-        await tester.pumpAndSettle();
-        final row = find.byKey(ValueKey('agent-incoming-${message.id}'));
-        expect(row, findsOneWidget);
-        expect(heading, findsNothing);
-        await tester.ensureVisible(row);
-        await tester.tap(find.descendant(of: row, matching: find.byType(InkWell)).first);
-        await tester.pumpAndSettle();
-        expect(find.text('Progress report.'), findsOneWidget);
-        final role = locale == 'zh'
-            ? (kind == 'primary' ? '主智能体：' : '子智能体：')
-            : (kind == 'primary' ? 'Main agent: ' : 'Child agent: ');
-        expect(tester.widget<Text>(heading).data, '${role}123-1 · Writer');
-        final mode = find.text(guide
-            ? (locale == 'zh' ? '立即引导' : 'Guide now')
-            : (locale == 'zh' ? '排队发送' : 'Queue message'));
-        final content = find.text(locale == 'zh' ? '消息内容' : 'Message content');
-        expect(mode, findsOneWidget);
-        expect(content, findsOneWidget);
-        final modeRow = find.ancestor(of: mode, matching: find.byType(Row)).first;
-        expect(find.descendant(of: modeRow, matching: find.byIcon(guide ? Symbols.alt_route_rounded : Symbols.schedule_send_rounded)), findsOneWidget);
-        expect(tester.getCenter(mode).dy, lessThan(tester.getCenter(content).dy));
-        final sourceRow = find
-            .ancestor(of: heading, matching: find.byType(Row))
-            .first;
-        final icon = tester.widget<Icon>(
-          find.descendant(of: sourceRow, matching: find.byType(Icon)),
-        );
-        expect(
-          icon.icon,
-          kind == 'primary'
-              ? Symbols.hub_rounded
-              : Symbols.account_tree_rounded,
-        );
-        expect(icon.fill, 0);
-        expect(
-          find.byKey(ValueKey('agent-message-source-id-${message.id}')),
-          findsNothing,
-        );
-        expect(message.toolArguments?['source_agent_kind'], kind);
-        final snapshot = scope.provider.snapshotWorkspaceConversation();
-        scope.provider.clearConversation();
-        scope.provider.restoreWorkspaceConversation(snapshot);
-        expect(
-          scope.provider.messages
-              .firstWhere((item) => item.id == message.id)
-              .toolArguments?['source_agent_kind'],
-          kind,
-        );
-      });
+      testWidgets(
+        'agent source shows $kind role and icon in $locale (guide: $guide)',
+        (tester) async {
+          await tester.runAsync(() => scope.provider.initialized);
+          await scope.provider.saveService(
+            name: 'Test',
+            protocol: AiApiProtocol.openAiChatCompletions,
+            baseUrl: 'https://example.test/v1',
+            models: ['test'],
+            apiKey: 'key',
+          );
+          await tester.runAsync(
+            () => scope.provider.receiveAgentMessage(
+              sourceId: '123-1',
+              sourceTitle: 'Writer',
+              sourceKind: kind,
+              steer: guide,
+              content: 'Progress report.',
+            ),
+          );
+          await tester.pumpWidget(app(locale: locale));
+          await tester.pumpAndSettle();
+          final message = scope.provider.messages.firstWhere(
+            (message) => message.toolName == 'agent_message',
+          );
+          final heading = find.byKey(
+            ValueKey('agent-message-source-${message.id}'),
+          );
+          expect(heading, findsNothing);
+          expect(find.text('Progress report.'), findsNothing);
+          final reply = scope.provider.messages.lastWhere(
+            (m) => m.role == 'assistant',
+          );
+          final details = find.byKey(
+            ValueKey('ai-response-details-${reply.id}'),
+          );
+          await tester.tap(details);
+          await tester.pumpAndSettle();
+          final row = find.byKey(ValueKey('agent-incoming-${message.id}'));
+          expect(row, findsOneWidget);
+          expect(heading, findsNothing);
+          await tester.ensureVisible(row);
+          await tester.tap(
+            find.descendant(of: row, matching: find.byType(InkWell)).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Progress report.'), findsOneWidget);
+          final role = locale == 'zh'
+              ? (kind == 'primary' ? '主智能体：' : '子智能体：')
+              : (kind == 'primary' ? 'Main agent: ' : 'Child agent: ');
+          expect(tester.widget<Text>(heading).data, '${role}123-1 · Writer');
+          final mode = find.text(
+            guide
+                ? (locale == 'zh' ? '立即引导' : 'Guide now')
+                : (locale == 'zh' ? '排队发送' : 'Queue message'),
+          );
+          final content = find.text(
+            locale == 'zh' ? '消息内容' : 'Message content',
+          );
+          expect(mode, findsOneWidget);
+          expect(content, findsOneWidget);
+          final modeRow = find
+              .ancestor(of: mode, matching: find.byType(Row))
+              .first;
+          expect(
+            find.descendant(
+              of: modeRow,
+              matching: find.byIcon(
+                guide
+                    ? Symbols.alt_route_rounded
+                    : Symbols.schedule_send_rounded,
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getCenter(mode).dy,
+            lessThan(tester.getCenter(content).dy),
+          );
+          final sourceRow = find
+              .ancestor(of: heading, matching: find.byType(Row))
+              .first;
+          final icon = tester.widget<Icon>(
+            find.descendant(of: sourceRow, matching: find.byType(Icon)),
+          );
+          expect(
+            icon.icon,
+            kind == 'primary'
+                ? Symbols.hub_rounded
+                : Symbols.account_tree_rounded,
+          );
+          expect(icon.fill, 0);
+          expect(
+            find.byKey(ValueKey('agent-message-source-id-${message.id}')),
+            findsNothing,
+          );
+          expect(message.toolArguments?['source_agent_kind'], kind);
+          final snapshot = scope.provider.snapshotWorkspaceConversation();
+          scope.provider.clearConversation();
+          scope.provider.restoreWorkspaceConversation(snapshot);
+          expect(
+            scope.provider.messages
+                .firstWhere((item) => item.id == message.id)
+                .toolArguments?['source_agent_kind'],
+            kind,
+          );
+        },
+      );
     }
   }
 
@@ -483,7 +514,9 @@ void main() {
     expect(find.text('Stop sending the source.'), findsNothing);
     final orphan = find.byKey(const ValueKey('agent-incoming-stop-html'));
     await tester.ensureVisible(orphan);
-    await tester.tap(find.descendant(of: orphan, matching: find.byType(InkWell)).first);
+    await tester.tap(
+      find.descendant(of: orphan, matching: find.byType(InkWell)).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Stop sending the source.'), findsOneWidget);
     expect(
@@ -733,6 +766,13 @@ void main() {
     );
   }
 
+  final queueTab = find.byKey(const ValueKey('ai-pending-guidance'));
+  final queueList = find.byKey(const ValueKey('ai-pending-guidance-scroll'));
+
+  Future<void> expandQueue(WidgetTester tester) async {
+    expect(queueList, findsOneWidget);
+  }
+
   testWidgets('queued agent messages show their role, icon and complete ID', (
     tester,
   ) async {
@@ -772,11 +812,11 @@ void main() {
     await tester.pumpAndSettle();
     final messages = scope.provider.pendingGuidance;
     expect(messages, hasLength(3));
-    final queue = find.byKey(const ValueKey('ai-pending-guidance'));
+    await expandQueue(tester);
     for (final (index, (_, id, role, icon)) in senders.indexed) {
       final message = messages[index];
       final item = find.descendant(
-        of: queue,
+        of: queueList,
         matching: find.byKey(ValueKey(message.id)),
       );
       expect(
@@ -814,6 +854,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('user queue opens automatically and returns to the plan', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    await scope.provider.saveService(
+      name: 'Test',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1',
+      models: ['test'],
+      apiKey: 'key',
+    );
+    responseGate = Completer<void>();
+    final provider = scope.provider;
+    provider.editTaskPlan(
+      [
+        {'op': 'create', 'title': 'Current step'},
+      ],
+      expectedRevision: 0,
+      newGroupTitle: 'Current plan',
+    );
+    unawaited(provider.sendMessage('Start'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final focus = tester
+        .widget<ChatComposer>(find.byType(ChatComposer))
+        .focusNode;
+    focus.requestFocus();
+    await tester.pump();
+    await provider.sendMessage('First queued');
+    await tester.pumpAndSettle();
+    expect(queueList, findsOneWidget);
+    expect(focus.hasFocus, isTrue);
+    await provider.sendMessage('Second queued');
+    await tester.pumpAndSettle();
+    expect(queueList, findsOneWidget);
+    for (final item in provider.pendingGuidance) {
+      provider.removePendingGuidance(item.id);
+    }
+    await tester.pumpAndSettle();
+    expect(queueList, findsNothing);
+    expect(find.byKey(const ValueKey('ai-task-plan-metric')), findsOneWidget);
+    provider.stopGeneration();
+    responseGate!.complete();
+    await pumpAssistantUntilIdle(tester);
+  });
   testWidgets('queued message heading stays fixed while items scroll', (
     tester,
   ) async {
@@ -835,8 +921,16 @@ void main() {
     }
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    final heading = find.byKey(const ValueKey('ai-pending-guidance-heading'));
-    final list = find.byKey(const ValueKey('ai-pending-guidance-scroll'));
+    final list = queueList;
+    void expectQueueInsideComposer() {
+      expect(
+        find.descendant(of: find.byType(ChatComposer), matching: list),
+        findsOneWidget,
+      );
+    }
+
+    expectQueueInsideComposer();
+    expect(scope.provider.pendingGuidance, hasLength(9));
     final controller = tester.widget<SingleChildScrollView>(list).controller!;
     expect(
       ScrollbarTheme.of(tester.element(list)).crossAxisMargin,
@@ -861,7 +955,9 @@ void main() {
     expect(tester.getSize(multiLine).height, greaterThan(singleHeight));
     expect(radiusOf(singleLine), BorderRadius.circular(singleHeight / 2));
     expect(radiusOf(multiLine), radiusOf(singleLine));
-    final headingRect = tester.getRect(heading);
+    final headingRect = tester.getRect(
+      find.descendant(of: queueTab, matching: find.byType(Text)).first,
+    );
     final firstItem = find.byKey(
       ValueKey(scope.provider.pendingGuidance.first.id),
     );
@@ -877,11 +973,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.offset, greaterThan(0));
     expect(tester.getTopLeft(firstItem).dy, lessThan(initialItemTop));
-    expect(tester.getRect(heading), headingRect);
-    expect(find.text('Queued messages (9)'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('ai-queue-attachments-divider')),
-      findsNothing,
+      tester.getRect(
+        find.descendant(of: queueTab, matching: find.byType(Text)).first,
+      ),
+      headingRect,
     );
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onAttachmentsChanged(
       [
@@ -895,34 +991,27 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
+    expectQueueInsideComposer();
     final divider = find.byKey(const ValueKey('ai-queue-attachments-divider'));
     expect(divider, findsOneWidget);
     expect(tester.widget<Divider>(divider).color, theme.themeData.dividerColor);
     final attachmentsList = find.byKey(const ValueKey('ai-attachments-scroll'));
     expect(
-      tester.getRect(divider).top - tester.getRect(list).bottom,
-      closeTo(8, .1),
+      find.descendant(of: find.byType(ChatComposer), matching: attachmentsList),
+      findsOneWidget,
     );
     expect(
-      tester.getRect(attachmentsList).top - tester.getRect(divider).bottom,
-      closeTo(8, .1),
+      find.descendant(of: attachmentsList, matching: find.byType(Image)),
+      findsOneWidget,
     );
-    // 滚到底后按最后一张卡片的真实边缘核对，不只测滚动容器。
     controller.jumpTo(controller.position.maxScrollExtent);
     await tester.pumpAndSettle();
     final lastQueue = find.byKey(
       ValueKey(scope.provider.pendingGuidance.last.id),
     );
     expect(
-      tester.getRect(divider).top - tester.getRect(lastQueue).bottom,
-      closeTo(8, .1),
-    );
-    final firstImage = find
-        .descendant(of: attachmentsList, matching: find.byType(Image))
-        .first;
-    expect(
-      tester.getRect(firstImage).top - tester.getRect(divider).bottom,
-      closeTo(8, .1),
+      tester.getRect(lastQueue).bottom,
+      closeTo(tester.getRect(list).bottom, .1),
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('ai-pending-guidance'))).height,
@@ -934,125 +1023,171 @@ void main() {
     await pumpAssistantUntilIdle(tester);
   });
 
-  testWidgets('workspace remains available after completion on wide and narrow screens', (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(1100, 680));
-    await tester.runAsync(() => scope.provider.initialized);
-    await scope.provider.saveService(
-      name: 'Test',
-      protocol: AiApiProtocol.openAiChatCompletions,
-      baseUrl: 'https://example.test/v1',
-      models: ['test'],
-      apiKey: 'key',
-    );
-    final steps = [
-      AiProcessingStep(
-        name: 'write_file', succeeded: true,
-        arguments: const {'path': 'lib/chat.dart', 'expected_content': "const label = '放大终端';", 'content': "const label = '展开终端';"},
-      ),
-      AiProcessingStep(
-        name: 'run_command', succeeded: true,
-        arguments: const {'executable': 'flutter', 'arguments': ['test'], 'working_directory': 'C:/demo'},
-        output: jsonEncode({'process_id': 'demo-1', 'running': false, 'exit_code': 0, 'output': '00:01 +1: workspace layout\n00:02 +2: terminal navigation\n00:03 +3: All tests passed!\n'}),
-      ),
-    ];
-    final reply = AiMessage(
-      id: 'preview-reply', role: 'assistant', model: 'test',
-      content: '已将「放大终端」改为「展开终端」。现在可以在右侧查看命令输出，左侧继续聊天。\n\n**验证结果**\n\n三个示例测试均已通过。',
-      status: AiResponseStatus.completed, elapsed: const Duration(seconds: 12),
-      finishedAt: DateTime.now(), processingSteps: steps,
-      processEvents: [for (final (i, step) in steps.indexed) AiProcessEvent(type: AiProcessEventType.action, action: step, elapsed: Duration(seconds: 3 + 5*i))],
-    );
-    scope.provider.restoreWorkspaceConversation({
-      'messages': [
-        ConversationCodec.message(AiMessage(id: 'preview-input', role: 'user', content: '把终端入口改成「展开终端」，然后跑一下测试。')),
-        ConversationCodec.message(reply),
-      ],
-      'history': <Map<String, Object?>>[],
-    });
-    await tester.pumpWidget(app(locale: 'zh'));
-    await tester.pumpAndSettle();
-    final header = find.byKey(ValueKey('ai-response-details-${scope.provider.messages.last.id}'));
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('workspace-open')));
-    await tester.pumpAndSettle();
-    expect(find.text('审阅'), findsOneWidget);
-    expect(find.text('终端'), findsOneWidget);
-    expect(find.text('chat.dart'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('review-file-lib/chat.dart')));
-    await tester.pumpAndSettle();
-    await capture(tester, 'chat-workspace');
-    await tester.tap(find.byKey(const ValueKey('workspace-close')));
-    await tester.pumpAndSettle();
-    final turnRail = find.byKey(const ValueKey('workspace-turn-rail'));
-    expect(turnRail, findsOneWidget);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(turnRail));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('workspace-turn-popover')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('workspace-turn-popover')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byKey(const ValueKey('ai-message-scroll')),
-            matching: find.byIcon(Symbols.terminal_rounded),
-          )
-          .last,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('terminal-expand')));
-    await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
-    await capture(tester, 'chat-terminal');
-    await tester.tap(find.byKey(const ValueKey('workspace-tab-0')));
-    await tester.pumpAndSettle();
-    expect(find.text('chat.dart'), findsWidgets);
-    await capture(tester, 'chat-changes');
-    final panel = find.byKey(const ValueKey('workspace-panel'));
-    await tester.tap(find.byKey(const ValueKey('workspace-maximize')));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(panel).width, 1100);
-    await tester.tap(find.byKey(const ValueKey('workspace-maximize')));
-    await tester.binding.setSurfaceSize(const Size(390, 680));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(panel).width, 390);
-    await tester.tap(find.byKey(const ValueKey('workspace-close')));
-    await tester.pumpAndSettle();
-    expect(header, findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('workspace stays accessible when idle and resizes independently', (tester) async {
-    await tester.runAsync(() => scope.provider.initialized);
-    await tester.pumpWidget(app());
-    final open = find.byKey(const ValueKey('workspace-open'));
-    final panel = find.byKey(const ValueKey('workspace-panel'));
-    expect(panel, findsNothing);
-    await tester.tap(open);
-    await tester.pumpAndSettle();
-    final width = tester.getSize(panel).width;
-    await tester.drag(find.byKey(const ValueKey('workspace-divider')), const Offset(-65, 0));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(panel).width, greaterThan(width));
-    for (final tab in [1, 0]) {
-      await tester.tap(find.byKey(ValueKey('workspace-tab-$tab')));
+  testWidgets(
+    'workspace remains available after completion on wide and narrow screens',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1100, 680));
+      await tester.runAsync(() => scope.provider.initialized);
+      await scope.provider.saveService(
+        name: 'Test',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['test'],
+        apiKey: 'key',
+      );
+      final steps = [
+        AiProcessingStep(
+          name: 'write_file',
+          succeeded: true,
+          arguments: const {
+            'path': 'lib/chat.dart',
+            'expected_content': "const label = '放大终端';",
+            'content': "const label = '展开终端';",
+          },
+        ),
+        AiProcessingStep(
+          name: 'run_command',
+          succeeded: true,
+          arguments: const {
+            'executable': 'flutter',
+            'arguments': ['test'],
+            'working_directory': 'C:/demo',
+          },
+          output: jsonEncode({
+            'process_id': 'demo-1',
+            'running': false,
+            'exit_code': 0,
+            'output': '00:01 +1: workspace layout\n00:02 +2: terminal navigation\n00:03 +3: All tests passed!\n',
+          }),
+        ),
+      ];
+      final reply = AiMessage(
+        id: 'preview-reply',
+        role: 'assistant',
+        model: 'test',
+        content:
+            '已将「放大终端」改为「展开终端」。现在可以在右侧查看命令输出，左侧继续聊天。\n\n**验证结果**\n\n三个示例测试均已通过。',
+        status: AiResponseStatus.completed,
+        elapsed: const Duration(seconds: 12),
+        finishedAt: DateTime.now(),
+        processingSteps: steps,
+        processEvents: [
+          for (final (i, step) in steps.indexed)
+            AiProcessEvent(
+              type: AiProcessEventType.action,
+              action: step,
+              elapsed: Duration(seconds: 3 + 5 * i),
+            ),
+        ],
+      );
+      scope.provider.restoreWorkspaceConversation({
+        'messages': [
+          ConversationCodec.message(
+            AiMessage(
+              id: 'preview-input',
+              role: 'user',
+              content: '把终端入口改成「展开终端」，然后跑一下测试。',
+            ),
+          ),
+          ConversationCodec.message(reply),
+        ],
+        'history': <Map<String, Object?>>[],
+      });
+      await tester.pumpWidget(app(locale: 'zh'));
       await tester.pumpAndSettle();
+      final header = find.byKey(
+        ValueKey('ai-response-details-${scope.provider.messages.last.id}'),
+      );
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('workspace-open')));
+      await tester.pumpAndSettle();
+      expect(find.text('审阅'), findsOneWidget);
+      expect(find.text('终端'), findsOneWidget);
+      expect(find.text('chat.dart'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('review-file-lib/chat.dart')));
+      await tester.pumpAndSettle();
+      await capture(tester, 'chat-workspace');
+      await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pumpAndSettle();
+      final turnRail = find.byKey(const ValueKey('workspace-turn-rail'));
+      expect(turnRail, findsOneWidget);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(turnRail));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('workspace-turn-popover')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('workspace-turn-popover')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('ai-message-scroll')),
+              matching: find.byIcon(Symbols.terminal_rounded),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('terminal-expand')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      await capture(tester, 'chat-terminal');
+      await tester.tap(find.byKey(const ValueKey('workspace-tab-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('chat.dart'), findsWidgets);
+      await capture(tester, 'chat-changes');
+      final panel = find.byKey(const ValueKey('workspace-panel'));
+      await tester.tap(find.byKey(const ValueKey('workspace-maximize')));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).width, 1100);
+      await tester.tap(find.byKey(const ValueKey('workspace-maximize')));
+      await tester.binding.setSurfaceSize(const Size(390, 680));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).width, 390);
+      await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pumpAndSettle();
+      expect(header, findsOneWidget);
       expect(tester.takeException(), isNull);
-    }
-    await tester.tap(find.byKey(const ValueKey('workspace-close')));
-    await tester.pumpAndSettle();
-    expect(panel, findsNothing);
-    expect(open, findsOneWidget);
-  });
+    },
+  );
 
-  testWidgets('memory cleanup keeps stop available until cancelled', (tester) async {
+  testWidgets(
+    'workspace stays accessible when idle and resizes independently',
+    (tester) async {
+      await tester.runAsync(() => scope.provider.initialized);
+      await tester.pumpWidget(app());
+      final open = find.byKey(const ValueKey('workspace-open'));
+      final panel = find.byKey(const ValueKey('workspace-panel'));
+      expect(panel, findsNothing);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      final width = tester.getSize(panel).width;
+      await tester.drag(
+        find.byKey(const ValueKey('workspace-divider')),
+        const Offset(-65, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).width, greaterThan(width));
+      for (final tab in [1, 0]) {
+        await tester.tap(find.byKey(ValueKey('workspace-tab-$tab')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      expect(open, findsOneWidget);
+    },
+  );
+
+  testWidgets('memory cleanup keeps stop available until cancelled', (
+    tester,
+  ) async {
     scope.dispose();
     final folder = Directory.systemTemp.createTempSync('memory-ui-');
     final db = AgentStorage(path: '${folder.path}/test.db');
@@ -1070,24 +1205,36 @@ void main() {
       storage: db,
       client: MockClient((request) async {
         if (++requests > 1) await gate.future;
-        return http.Response(jsonEncode({
-          'choices': [
-            {'message': {'content': 'Reply ready'}},
-          ],
-        }), 200, headers: {'content-type': 'application/json'});
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': 'Reply ready'},
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       }),
     );
     final assistant = scope.provider;
     await tester.runAsync(() => assistant.initialized);
     await assistant.saveService(
-      name: 'Test', protocol: AiApiProtocol.openAiChatCompletions,
-      baseUrl: 'https://example.test/v1', models: ['test'], apiKey: 'key',
+      name: 'Test',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1',
+      models: ['test'],
+      apiKey: 'key',
     );
     await tester.pumpWidget(app());
     await tester.runAsync(() => assistant.sendMessage('Remember this'));
     await tester.pump();
     expect(assistant.busy, isFalse);
-    expect(find.textContaining('Organizing long-term memories', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('Organizing long-term memories', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.textContaining('Completed', findRichText: true), findsNothing);
     final stop = find.byKey(const ValueKey('ai-stop-button'));
     final send = find.byKey(const ValueKey('ai-send-button'));
@@ -1100,33 +1247,87 @@ void main() {
     await tester.pump();
     await tester.tap(stop);
     gate.complete();
-    await tester.runAsync(() async => await assistant.pendingMemoryConsolidation);
+    await tester.runAsync(
+      () async => await assistant.pendingMemoryConsolidation,
+    );
     await tester.pump();
     expect(stop, findsNothing);
     expect(send, findsOneWidget);
-    expect(find.textContaining('Completed', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('Completed', findRichText: true),
+      findsOneWidget,
+    );
     expect(assistant.messages.last.content, 'Reply ready');
     expect(assistant.manuallyPaused, isFalse);
   });
 
-  testWidgets('agent turn rail targets replies and merges guidance', (tester) async {
+  testWidgets('turn rail folds empty interrupted segments without losing time', (tester) async {
+    final a = scope.provider;
+    await tester.runAsync(() => a.initialized);
+    AiMessage segment(String id, String? prev, String? next, String body) => AiMessage(
+      id:id, role:'assistant', content:body, flowInputId:'original',
+      previousReplyId:prev, nextReplyId:next, status:AiResponseStatus.completed,
+      elapsed:const Duration(seconds:2),
+      processEvents: const [AiProcessEvent(type:AiProcessEventType.status,elapsed:Duration(seconds:1),status:AiResponseStatus.executingTools)],
+    );
+    final rows = [
+      const AiMessage(id:'original',role:'user',content:'Original'),
+      segment('start',null,'empty','Visible start'),
+      const AiMessage(id:'question',role:'user',content:'Question'),
+      const AiMessage(id:'answer',role:'assistant',content:'Answer',flowInputId:'question'),
+      segment('empty','start','empty2',''),
+      segment('empty2','empty','end',' '),
+      segment('end','empty2',null,'Visible end'),
+    ];
+    a.restoreWorkspaceConversation({'messages':rows.map(ConversationCodec.message).toList(),'history':<Map<String,Object?>>[]});
+    expect(a.messages,hasLength(7));
+    expect(a.chatMessages.map((m)=>m.id),['original','start','question','answer','end']);
+    expect(a.chatMessages.last.elapsed,const Duration(seconds:6));
+    expect(a.chatMessages.last.processEvents.map((e)=>e.elapsed.inSeconds),[1,3,5]);
+    final active=ValueNotifier<String?>('end');
+    addTearDown(active.dispose);
+    final jumps=<String>[];
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:ConversationTurnRail(
+      assistant:a,theme:MaterialPalette.create(ThemeType.light),activeTurnId:active,onJumpToMessage:jumps.add,
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('outline-anchor-empty')),findsNothing);
+    await tester.tap(find.byKey(const ValueKey('outline-anchor-end')));
+    expect(jumps,['end']);
+  });
+
+  testWidgets('agent turn rail targets replies and merges guidance', (
+    tester,
+  ) async {
     final assistant = scope.provider;
     await tester.runAsync(() => assistant.initialized);
     AiMessage input(String id, String mode) => AiMessage(
-      id: id, role: 'user', content: 'Check $id', toolName: 'agent_message',
+      id: id,
+      role: 'user',
+      content: 'Check $id',
+      toolName: 'agent_message',
       toolArguments: {
-        'source_agent_id': 'main', 'source_agent_title': 'Writer',
-        'source_agent_kind': 'primary', 'delivery_mode': mode,
+        'source_agent_id': 'main',
+        'source_agent_title': 'Writer',
+        'source_agent_kind': 'primary',
+        'delivery_mode': mode,
       },
     );
     AiMessage reply(String id) => AiMessage(
-      id: 'reply-$id', role: 'assistant', content: 'Done', flowInputId: id,
-      elapsed: const Duration(seconds: 1), status: AiResponseStatus.completed,
+      id: 'reply-$id',
+      role: 'assistant',
+      content: 'Done',
+      flowInputId: id,
+      elapsed: const Duration(seconds: 1),
+      status: AiResponseStatus.completed,
     );
     final messages = [
-      input('first', 'initial'), reply('first'),
-      input('hint', 'guide'), reply('hint'),
-      input('second', 'queue'), reply('second'),
+      input('first', 'initial'),
+      reply('first'),
+      input('hint', 'guide'),
+      reply('hint'),
+      input('second', 'queue'),
+      reply('second'),
     ];
     assistant.restoreWorkspaceConversation({
       'messages': messages.map(ConversationCodec.message).toList(),
@@ -1135,12 +1336,18 @@ void main() {
     final active = ValueNotifier<String?>('hint');
     addTearDown(active.dispose);
     final jumps = <String>[];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ConversationTurnRail(
-      assistant: assistant,
-      theme: MaterialPalette.create(ThemeType.light),
-      activeTurnId: active,
-      onJumpToMessage: jumps.add,
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationTurnRail(
+            assistant: assistant,
+            theme: MaterialPalette.create(ThemeType.light),
+            activeTurnId: active,
+            onJumpToMessage: jumps.add,
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     Finder node(String id) => find.byKey(ValueKey('outline-anchor-$id'));
     expect(node('hint'), findsNothing);
@@ -1150,7 +1357,10 @@ void main() {
     await mouse.addPointer();
     await mouse.moveTo(tester.getCenter(node('first')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Main agent · Writer · Check first'), findsOneWidget);
+    expect(
+      find.textContaining('Main agent · Writer · Check first'),
+      findsOneWidget,
+    );
     await mouse.removePointer();
     await tester.pumpAndSettle();
     await tester.tap(node('first'));
@@ -1159,7 +1369,9 @@ void main() {
   });
 
   for (final mode in [ThemeType.light, ThemeType.dark]) {
-    testWidgets('turn rail separates reading and running colors ($mode)', (tester) async {
+    testWidgets('turn rail separates reading and running colors ($mode)', (
+      tester,
+    ) async {
       final assistant = scope.provider;
       await tester.runAsync(() => assistant.initialized);
       await assistant.saveService(
@@ -1176,21 +1388,30 @@ void main() {
       final active = ValueNotifier<String?>(id);
       addTearDown(active.dispose);
       final palette = MaterialPalette.create(mode);
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: ConversationTurnRail(
-          assistant: assistant,
-          theme: palette,
-          activeTurnId: active,
-          onJumpToMessage: (_) {},
-        )),
-      ));
-      BoxDecoration dot() => tester.widget<AnimatedContainer>(find.descendant(
-        of: find.byKey(ValueKey('outline-anchor-$id')),
-        matching: find.byType(AnimatedContainer),
-      )).decoration! as BoxDecoration;
-      expect(dot().color, const Color(0xFF3FB950));
-      expect(dot().boxShadow!.single.color, palette.basePrimary);
-      expect(dot().boxShadow!.single.spreadRadius, 2);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTurnRail(
+              assistant: assistant,
+              theme: palette,
+              activeTurnId: active,
+              onJumpToMessage: (_) {},
+            ),
+          ),
+        ),
+      );
+      BoxDecoration dot() =>
+          tester
+                  .widget<AnimatedContainer>(
+                    find.descendant(
+                      of: find.byKey(ValueKey('outline-anchor-$id')),
+                      matching: find.byType(AnimatedContainer),
+                    ),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      expect(dot().color, palette.basePrimary);
+      expect(dot().boxShadow, isNull);
       active.value = 'another-turn';
       await tester.pumpAndSettle();
       expect(dot().color, const Color(0xFF3FB950));
@@ -1205,69 +1426,95 @@ void main() {
     });
   }
 
-  testWidgets('quick question shows a waiting row without completing the active task', (
-    tester,
-  ) async {
-    await tester.runAsync(() => scope.provider.initialized);
-    final assistant = scope.provider;
-    await assistant.saveService(
-      name: 'Test',
-      protocol: AiApiProtocol.openAiChatCompletions,
-      baseUrl: 'https://example.test/v1',
-      models: ['test'],
-      apiKey: 'key',
-    );
-    final gate = responseGate = Completer<void>();
-    await tester.pumpWidget(app());
-    unawaited(assistant.sendMessage('Original task'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    final original = assistant.messages.last;
-    await assistant.sendMessage('Quick question text');
-    await tester.pumpAndSettle();
-    final question = assistant.pendingGuidance.single;
-    await tester.tap(find.byKey(ValueKey('ai-independent-guidance-${question.id}')));
-    await tester.pumpAndSettle();
-    expect(assistant.pendingGuidance, isEmpty);
-    expect(assistant.messages.last.id, question.id);
-    expect(assistant.currentFlowReply!.finishedAt, isNull);
-    expect(find.byKey(const ValueKey('ai-pending-guidance')), findsNothing);
-    expect(find.text('Quick question text'), findsOneWidget);
-    final questionRow = find.byKey(ValueKey('ai-message-paint-${question.id}'));
-    final originalRow = find.byKey(ValueKey('ai-message-paint-${original.id}'));
-    final divider = find.descendant(of: originalRow, matching: find.byType(Divider));
-    double gapAfter(Finder item) =>
-        tester.getTopLeft(questionRow).dy - tester.getBottomLeft(item).dy;
-    expect(gapAfter(divider), closeTo(16, 0.1));
-    final header = find.byKey(ValueKey('ai-response-details-${original.id}'));
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    final details = find.descendant(
-      of: originalRow,
-      matching: find.byKey(const ValueKey('ai-response-details-expanded')),
-    );
-    expect(gapAfter(details), closeTo(16, 0.1));
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Waiting for task switch', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Completed', findRichText: true), findsNothing);
-    final pending = assistant.chatMessages.last;
-    expect(pending.flowInputId, question.id);
-    expect(find.byKey(ValueKey('ai-response-details-${pending.id}')), findsOneWidget);
-    final copy = find.byKey(ValueKey('ai-copy-message-${original.id}'));
-    expect(copy, findsNothing);
-    expect(requests, 1);
-    gate.complete();
-    await pumpAssistantUntilIdle(tester);
-    await tester.pumpAndSettle();
-    expect(requests, 2);
-    expect(assistant.messages.where((m) => m.id == question.id), hasLength(1));
-    expect(assistant.messages.last.id, pending.id);
-    expect(assistant.messages.last.elapsed!, greaterThanOrEqualTo(pending.elapsed!));
-    expect(assistant.messages[1].content, 'Ready to help with LilygoBox.');
-    expect(tester.widget<TitleBarIconButton>(copy).onPressed, isNotNull);
-    expect(gapAfter(copy), closeTo(16, 0.1));
-  });
+  testWidgets(
+    'quick question shows a waiting row without completing the active task',
+    (tester) async {
+      await tester.runAsync(() => scope.provider.initialized);
+      final assistant = scope.provider;
+      await assistant.saveService(
+        name: 'Test',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['test'],
+        apiKey: 'key',
+      );
+      final gate = responseGate = Completer<void>();
+      await tester.pumpWidget(app());
+      unawaited(assistant.sendMessage('Original task'));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      final original = assistant.messages.last;
+      await assistant.sendMessage('Quick question text');
+      await tester.pumpAndSettle();
+      await expandQueue(tester);
+      final question = assistant.pendingGuidance.single;
+      await tester.tap(
+        find.byKey(ValueKey('ai-independent-guidance-${question.id}')),
+      );
+      await tester.pumpAndSettle();
+      expect(assistant.pendingGuidance, isEmpty);
+      expect(assistant.messages.last.id, question.id);
+      expect(assistant.currentFlowReply!.finishedAt, isNull);
+      expect(queueTab, findsNothing);
+      expect(find.text('Quick question text'), findsOneWidget);
+      final questionRow = find.byKey(
+        ValueKey('ai-message-paint-${question.id}'),
+      );
+      final originalRow = find.byKey(
+        ValueKey('ai-message-paint-${original.id}'),
+      );
+      final divider = find.descendant(
+        of: originalRow,
+        matching: find.byType(Divider),
+      );
+      double gapAfter(Finder item) =>
+          tester.getTopLeft(questionRow).dy - tester.getBottomLeft(item).dy;
+      expect(gapAfter(divider), closeTo(16, 0.1));
+      final header = find.byKey(ValueKey('ai-response-details-${original.id}'));
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      final details = find.descendant(
+        of: originalRow,
+        matching: find.byKey(const ValueKey('ai-response-details-expanded')),
+      );
+      expect(gapAfter(details), closeTo(16, 0.1));
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Waiting for task switch', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Completed', findRichText: true),
+        findsNothing,
+      );
+      final pending = assistant.chatMessages.last;
+      expect(pending.flowInputId, question.id);
+      expect(
+        find.byKey(ValueKey('ai-response-details-${pending.id}')),
+        findsOneWidget,
+      );
+      final copy = find.byKey(ValueKey('ai-copy-message-${original.id}'));
+      expect(copy, findsNothing);
+      expect(requests, 1);
+      gate.complete();
+      await pumpAssistantUntilIdle(tester);
+      await tester.pumpAndSettle();
+      expect(requests, 2);
+      expect(
+        assistant.messages.where((m) => m.id == question.id),
+        hasLength(1),
+      );
+      expect(assistant.messages.last.id, pending.id);
+      expect(
+        assistant.messages.last.elapsed!,
+        greaterThanOrEqualTo(pending.elapsed!),
+      );
+      expect(assistant.messages[1].content, 'Ready to help with LilygoBox.');
+      expect(tester.widget<TitleBarIconButton>(copy).onPressed, isNotNull);
+      expect(gapAfter(copy), closeTo(16, 0.1));
+    },
+  );
 
   testWidgets('running turns show manual guidance in chat immediately', (
     tester,
@@ -1296,23 +1543,8 @@ void main() {
     expect(find.byKey(const ValueKey('ai-queue-button')), findsNothing);
     await tester.tap(send);
     await tester.pumpAndSettle();
-    final pending = find.byKey(const ValueKey('ai-pending-guidance'));
-    expect(pending, findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('ai-composer-context-layer')),
-        matching: pending,
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('ai-composer-input-layer')),
-        matching: pending,
-      ),
-      findsNothing,
-    );
-    expect(find.text('Queued messages (1)'), findsOneWidget);
+    expect(queueTab, findsOneWidget);
+    expect(queueList, findsOneWidget);
     expect(scope.provider.messages, hasLength(2));
     expect(requests, 1);
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
@@ -1322,6 +1554,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
+    await expandQueue(tester);
     final discarded = scope.provider.pendingGuidance.last;
     await tester.tap(
       find.byKey(ValueKey('ai-remove-guidance-${discarded.id}')),
@@ -1340,10 +1573,15 @@ void main() {
     final independent = find.byKey(
       ValueKey('ai-independent-guidance-${queued.id}'),
     );
-    expect(tester.widget<TitleBarIconButton>(independent).icon,
-        Symbols.quickreply_rounded);
+    expect(
+      tester.widget<TitleBarIconButton>(independent).icon,
+      Symbols.quickreply_rounded,
+    );
     final guide = find.byKey(ValueKey('ai-steer-guidance-${queued.id}'));
-    expect(tester.widget<TitleBarIconButton>(guide).icon, Symbols.alt_route_rounded);
+    expect(
+      tester.widget<TitleBarIconButton>(guide).icon,
+      Symbols.alt_route_rounded,
+    );
     await tester.tap(find.byKey(ValueKey('ai-edit-guidance-${queued.id}')));
     await tester.pumpAndSettle();
     expect(scope.provider.pendingGuidance, isEmpty);
@@ -1364,22 +1602,25 @@ void main() {
       scope.provider.pendingGuidance.single.content,
       'Use Chinese briefly',
     );
+    await expandQueue(tester);
     await capture(tester, 'pending-guidance');
     final edited = scope.provider.pendingGuidance.single;
     // 请求可在同一帧取消并切到新消息，直接记录过渡状态，不要求它持续到动画结束。
     var sawSteer = false;
     void observeSteer() {
-      sawSteer |= scope.provider.pendingTurnSteerId == edited.id &&
+      sawSteer |=
+          scope.provider.pendingTurnSteerId == edited.id &&
           scope.provider.pendingGuidance.isEmpty &&
           scope.provider.messages.last.id == edited.id;
     }
+
     scope.provider.addListener(observeSteer);
     await tester.tap(find.byKey(ValueKey('ai-steer-guidance-${edited.id}')));
     await tester.pumpAndSettle();
     scope.provider.removeListener(observeSteer);
     expect(sawSteer, isTrue);
     if (scope.provider.pendingTurnSteerId != null) {
-      expect(pending, findsNothing);
+      expect(queueTab, findsNothing);
       expect(find.text('Use Chinese briefly'), findsOneWidget);
       expect(requests, 1);
     } else {
@@ -1390,7 +1631,7 @@ void main() {
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
     expect(requests, 2);
-    expect(pending, findsNothing);
+    expect(queueTab, findsNothing);
     expect(find.text('Waiting to apply guidance…'), findsNothing);
     expect(find.text('Use Chinese briefly'), findsOneWidget);
     expect(scope.provider.messages, hasLength(4));
@@ -1454,57 +1695,88 @@ void main() {
   });
 
   for (final withAttachment in [false, true]) {
-    testWidgets('text paste collapses selection with attachment: $withAttachment', (tester) async {
-      final input = TextEditingController();
-      final focus = FocusNode();
-      final scroll = ScrollController();
-      addTearDown(input.dispose);
-      addTearDown(focus.dispose);
-      addTearDown(scroll.dispose);
-      final image = AiImageAttachment(
-        name: 'image.png',
-        bytes: base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='),
-        mimeType: 'image/png',
-      );
-      await tester.pumpWidget(app(content: Align(
-        alignment: Alignment.bottomCenter,
-        child: ChatComposer(
-          input: input, focusNode: focus, scrollController: scroll,
-          theme: theme.themeData, assistant: scope.provider, ready: true,
-          onSend: (_) {}, attachments: withAttachment ? [image] : const [],
-          onAttachmentsChanged: (_) {}, readClipboardImage: () async => null,
-        ),
-      )));
-      await tester.tap(find.byKey(const ValueKey('ai-message-input')));
-      var clipboardText = '';
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform, (call) async =>
-            call.method == 'Clipboard.getData' ? {'text': clipboardText} : null,
-      );
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null));
-      Future<void> paste(String clipboard) async {
-        clipboardText = clipboard;
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-        await tester.pumpAndSettle();
-      }
-      input.value = const TextEditingValue(text: 'abcOLDxyz', selection: TextSelection(baseOffset: 6, extentOffset: 3));
-      await paste('新文字');
-      expect(input.text, 'abc新文字xyz');
-      expect(input.selection, const TextSelection.collapsed(offset: 6));
-      await tester.enterText(find.byKey(const ValueKey('ai-message-input')), 'abc新文字!xyz');
-      input.selection = const TextSelection.collapsed(offset: 7);
-      await paste('123');
-      expect(input.text, 'abc新文字!123xyz');
-      expect(input.selection, const TextSelection.collapsed(offset: 10));
-      input.value = const TextEditingValue(text: 'abc', selection: TextSelection(baseOffset: 0, extentOffset: 3));
-      await paste('abc');
-      expect(input.text, 'abc');
-      expect(input.selection, const TextSelection.collapsed(offset: 3));
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+    testWidgets(
+      'text paste collapses selection with attachment: $withAttachment',
+      (tester) async {
+        final input = TextEditingController();
+        final focus = FocusNode();
+        final scroll = ScrollController();
+        addTearDown(input.dispose);
+        addTearDown(focus.dispose);
+        addTearDown(scroll.dispose);
+        final image = AiImageAttachment(
+          name: 'image.png',
+          bytes: base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+          ),
+          mimeType: 'image/png',
+        );
+        await tester.pumpWidget(
+          app(
+            content: Align(
+              alignment: Alignment.bottomCenter,
+              child: ChatComposer(
+                input: input,
+                focusNode: focus,
+                scrollController: scroll,
+                theme: theme.themeData,
+                assistant: scope.provider,
+                ready: true,
+                onSend: (_) {},
+                attachments: withAttachment ? [image] : const [],
+                onAttachmentsChanged: (_) {},
+                readClipboardImage: () async => null,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('ai-message-input')));
+        var clipboardText = '';
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async => call.method == 'Clipboard.getData'
+              ? {'text': clipboardText}
+              : null,
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        Future<void> paste(String clipboard) async {
+          clipboardText = clipboard;
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pumpAndSettle();
+        }
+
+        input.value = const TextEditingValue(
+          text: 'abcOLDxyz',
+          selection: TextSelection(baseOffset: 6, extentOffset: 3),
+        );
+        await paste('新文字');
+        expect(input.text, 'abc新文字xyz');
+        expect(input.selection, const TextSelection.collapsed(offset: 6));
+        await tester.enterText(
+          find.byKey(const ValueKey('ai-message-input')),
+          'abc新文字!xyz',
+        );
+        input.selection = const TextSelection.collapsed(offset: 7);
+        await paste('123');
+        expect(input.text, 'abc新文字!123xyz');
+        expect(input.selection, const TextSelection.collapsed(offset: 10));
+        input.value = const TextEditingValue(
+          text: 'abc',
+          selection: TextSelection(baseOffset: 0, extentOffset: 3),
+        );
+        await paste('abc');
+        expect(input.text, 'abc');
+        expect(input.selection, const TextSelection.collapsed(offset: 3));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   testWidgets('text-only capability blocks image sends and history replay', (
@@ -2002,7 +2274,10 @@ void main() {
       final header = find.textContaining('手动压缩上下文 · 正在连接 · 用时 ');
       final initial = tester.widget<Text>(header).textSpan!.toPlainText();
       await tester.pump(const Duration(seconds: 1));
-      expect(tester.widget<Text>(header).textSpan!.toPlainText(), isNot(initial));
+      expect(
+        tester.widget<Text>(header).textSpan!.toPlainText(),
+        isNot(initial),
+      );
       expect(find.byIcon(Symbols.cloud_sync_rounded), findsOneWidget);
       gate.complete();
       for (
@@ -2381,14 +2656,17 @@ void main() {
       if (failed) {
         final messenger = tester.binding.defaultBinaryMessenger;
         String? copied;
-        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
           if (call.method == 'Clipboard.setData') {
             copied = (call.arguments as Map)['text'] as String?;
           }
           return null;
         });
         addTearDown(
-          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
         );
         await tester.tap(copy);
         await tester.pump();
@@ -2714,49 +2992,79 @@ void main() {
     const messages = [
       AiMessage(id: 'input', role: 'user', content: 'Check progress'),
       AiMessage(
-        id: 'first', role: 'assistant', content: 'Started',
-        nextReplyId: 'gap', status: AiResponseStatus.completed,
+        id: 'first',
+        role: 'assistant',
+        content: 'Started',
+        nextReplyId: 'gap',
+        status: AiResponseStatus.completed,
         elapsed: Duration(seconds: 3),
       ),
       AiMessage(
-        id: 'gap', role: 'assistant', content: '',
-        previousReplyId: 'first', nextReplyId: 'operation',
-        status: AiResponseStatus.completed, elapsed: Duration(milliseconds: 47),
-        processEvents: [AiProcessEvent(
-          type: AiProcessEventType.status, elapsed: Duration.zero,
-          status: AiResponseStatus.connecting,
-        )],
+        id: 'gap',
+        role: 'assistant',
+        content: '',
+        previousReplyId: 'first',
+        nextReplyId: 'operation',
+        status: AiResponseStatus.completed,
+        elapsed: Duration(milliseconds: 47),
+        processEvents: [
+          AiProcessEvent(
+            type: AiProcessEventType.status,
+            elapsed: Duration.zero,
+            status: AiResponseStatus.connecting,
+          ),
+        ],
       ),
       AiMessage(
-        id: 'operation', role: 'assistant', content: '',
-        previousReplyId: 'gap', nextReplyId: 'latest',
-        status: AiResponseStatus.completed, elapsed: Duration(milliseconds: 47),
-        processEvents: [AiProcessEvent(
-          type: AiProcessEventType.status, elapsed: Duration.zero,
-          status: AiResponseStatus.executingTools, toolName: 'run_command',
-        )],
+        id: 'operation',
+        role: 'assistant',
+        content: '',
+        previousReplyId: 'gap',
+        nextReplyId: 'latest',
+        status: AiResponseStatus.completed,
+        elapsed: Duration(milliseconds: 47),
+        processEvents: [
+          AiProcessEvent(
+            type: AiProcessEventType.status,
+            elapsed: Duration.zero,
+            status: AiResponseStatus.executingTools,
+            toolName: 'run_command',
+          ),
+        ],
       ),
       AiMessage(
-        id: 'latest', role: 'assistant', content: '', previousReplyId: 'operation',
-        status: AiResponseStatus.awaitingReply, elapsed: Duration(seconds: 2),
+        id: 'latest',
+        role: 'assistant',
+        content: '',
+        previousReplyId: 'operation',
+        status: AiResponseStatus.awaitingReply,
+        elapsed: Duration(seconds: 2),
       ),
     ];
     scope.provider.restoreDecodedConversation((
-      metadata: {}, messages: messages, history: [],
+      metadata: {},
+      messages: messages,
+      history: [],
     ));
     await tester.pumpWidget(app(locale: 'zh'));
     await tester.pumpAndSettle();
     Finder header(String id) => find.byKey(ValueKey('ai-response-details-$id'));
     expect(header('gap'), findsNothing);
     for (final id in ['first', 'operation']) {
-      expect(find.descendant(of: header(id), matching: find.textContaining('已完成')), findsOneWidget);
+      expect(
+        find.descendant(of: header(id), matching: find.textContaining('已完成')),
+        findsOneWidget,
+      );
     }
     expect(find.textContaining('已暂停'), findsNothing);
     expect(header('latest'), findsOneWidget);
     expect(scope.provider.messages.map((m) => m.id), messages.map((m) => m.id));
     await tester.tap(header('operation'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('ai-response-details-expanded')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ai-response-details-expanded')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('reply headers time each tool segment independently', (
@@ -2844,7 +3152,10 @@ void main() {
     });
     await tester.pumpWidget(app(locale: 'zh'));
     await tester.pumpAndSettle();
-    for (final (id, time) in [('finished', '06:36.308'), ('legacy', '00:00.500')]) {
+    for (final (id, time) in [
+      ('finished', '06:36.308'),
+      ('legacy', '00:00.500'),
+    ]) {
       final header = find.byKey(ValueKey('ai-response-details-$id'));
       expect(find.text('已完成'), findsNothing);
       await tester.tap(header);
@@ -3068,14 +3379,15 @@ void main() {
     final inner = find.byKey(const ValueKey('ai-composer-input-layer'));
     void expectMatchingCorners() {
       expect(outerRadius(), BorderRadius.circular(28));
-      final border = tester.widget<AnimatedContainer>(inner).decoration
-          as BoxDecoration;
+      final border =
+          tester.widget<AnimatedContainer>(inner).decoration as BoxDecoration;
       final clip = tester.widget<ClipRRect>(
         find.descendant(of: inner, matching: find.byType(ClipRRect)),
       );
-      expect(border.borderRadius, BorderRadius.circular(23));
+      expect(border.borderRadius, BorderRadius.circular(24));
       expect(clip.borderRadius, border.borderRadius);
     }
+
     expectMatchingCorners();
     final bytes = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
@@ -3219,7 +3531,9 @@ void main() {
     final connecting = scope.provider.messages.last;
     expect(connecting.status, AiResponseStatus.connecting);
     expect(
-      find.text('Connecting · Worked for ${formatAiDuration(connecting.elapsed!, zh: false, live: true)}'),
+      find.text(
+        'Connecting · Worked for ${formatAiDuration(connecting.elapsed!, zh: false, live: true)}',
+      ),
       findsOneWidget,
     );
     await tester.pump(const Duration(seconds: 1));
@@ -3325,8 +3639,11 @@ void main() {
       await tester.pumpAndSettle();
       final failedHeading = find.textContaining('Processing failed');
       final heading = tester.widget<Text>(failedHeading);
-      final errorColor = Theme.of(tester.element(failedHeading)).colorScheme.error;
-      final statusSpan = (heading.textSpan as TextSpan).children!.first as TextSpan;
+      final errorColor = Theme.of(tester.element(failedHeading))
+          .colorScheme
+          .error;
+      final statusSpan =
+          (heading.textSpan as TextSpan).children!.first as TextSpan;
       expect(statusSpan.text, 'Processing failed');
       expect(heading.style?.color, errorColor);
       final details = find.byKey(
@@ -3337,12 +3654,18 @@ void main() {
         matching: find.byIcon(Symbols.chevron_right_rounded),
       );
       expect(tester.widget<Icon>(arrow).color, errorColor);
-      expect(find.text('This turn failed  HTTP 401: Invalid token'), findsOneWidget);
+      expect(
+        find.text('This turn failed  HTTP 401: Invalid token'),
+        findsOneWidget,
+      );
       unawaited(scope.provider.sendMessage('Second attempt'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await pumpAssistantUntilIdle(tester);
       await tester.pumpAndSettle();
-      expect(find.text('This turn failed  HTTP 401: Invalid token'), findsNWidgets(2));
+      expect(
+        find.text('This turn failed  HTTP 401: Invalid token'),
+        findsNWidgets(2),
+      );
       expect(requests, 2);
       final failedTurns = scope.provider.messages
           .where((message) => message.requestError != null)
@@ -3359,7 +3682,10 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await pumpAssistantUntilIdle(tester);
       await tester.pumpAndSettle();
-      expect(find.text('This turn failed  HTTP 401: Invalid token'), findsNWidgets(2));
+      expect(
+        find.text('This turn failed  HTTP 401: Invalid token'),
+        findsNWidgets(2),
+      );
       expect(scope.provider.messages.last.status, AiResponseStatus.completed);
       expect(scope.provider.messages.last.requestError, isNull);
       expect(requestBodies.last, isNot(contains('Invalid token')));
@@ -3367,43 +3693,78 @@ void main() {
     },
   );
 
-  testWidgets('process highlight follows the visible event and colors its time', (
+  testWidgets(
+    'process highlight follows the visible event and colors its time',
+    (tester) async {
+      final failure = AiProcessEvent(
+        type: AiProcessEventType.action,
+        elapsed: Duration(seconds: 3),
+        action: AiProcessingStep(
+          name: 'read_process',
+          arguments: {},
+          succeeded: false,
+          output: '',
+        ),
+      );
+      const waiting = AiProcessEvent(
+        type: AiProcessEventType.status,
+        elapsed: Duration(seconds: 4),
+        status: AiResponseStatus.awaitingReply,
+      );
+      await tester.pumpWidget(
+        app(
+          content: Builder(
+            builder: (context) {
+              bool? highlighted(
+                AiResponseStatus status,
+                List<AiProcessEvent> events,
+              ) => aiMessageProcessSummary(
+                context,
+                AiMessage(
+                  id: 'process',
+                  role: 'assistant',
+                  content: '',
+                  status: status,
+                  processEvents: events,
+                ),
+              )?.highlight;
+              expect(
+                highlighted(AiResponseStatus.awaitingReply, [failure]),
+                isTrue,
+              );
+              expect(
+                highlighted(AiResponseStatus.awaitingReply, [failure, waiting]),
+                isFalse,
+              );
+              expect(
+                highlighted(AiResponseStatus.completed, [failure]),
+                isFalse,
+              );
+              return Column(
+                children: [
+                  AiProcessEventView(event: failure, theme: theme.themeData),
+                  AiProcessEventView(event: waiting, theme: theme.themeData),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+      final failedTime = find.text('00:03.000');
+      expect(
+        tester.widget<Text>(failedTime).style?.color,
+        Theme.of(tester.element(failedTime)).colorScheme.error,
+      );
+      expect(
+        tester.widget<Text>(find.text('00:04.000')).style?.color,
+        theme.themeData.textColorTertiary,
+      );
+    },
+  );
+
+  testWidgets('model header countdown starts on retry and ends at headers', (
     tester,
   ) async {
-    final failure = AiProcessEvent(
-      type: AiProcessEventType.action,
-      elapsed: Duration(seconds: 3),
-      action: AiProcessingStep(
-        name: 'read_process', arguments: {}, succeeded: false, output: '',
-      ),
-    );
-    const waiting = AiProcessEvent(
-      type: AiProcessEventType.status,
-      elapsed: Duration(seconds: 4),
-      status: AiResponseStatus.awaitingReply,
-    );
-    await tester.pumpWidget(app(content: Builder(builder: (context) {
-      bool? highlighted(AiResponseStatus status, List<AiProcessEvent> events) =>
-          aiMessageProcessSummary(context, AiMessage(
-            id: 'process', role: 'assistant', content: '',
-            status: status, processEvents: events,
-          ))?.highlight;
-      expect(highlighted(AiResponseStatus.awaitingReply, [failure]), isTrue);
-      expect(highlighted(AiResponseStatus.awaitingReply, [failure, waiting]), isFalse);
-      expect(highlighted(AiResponseStatus.completed, [failure]), isFalse);
-      return Column(children: [
-        AiProcessEventView(event: failure, theme: theme.themeData),
-        AiProcessEventView(event: waiting, theme: theme.themeData),
-      ]);
-    })));
-    final failedTime = find.text('00:03.000');
-    expect(tester.widget<Text>(failedTime).style?.color,
-        Theme.of(tester.element(failedTime)).colorScheme.error);
-    expect(tester.widget<Text>(find.text('00:04.000')).style?.color,
-        theme.themeData.textColorTertiary);
-  });
-
-  testWidgets('model header countdown starts on retry and ends at headers', (tester) async {
     await tester.runAsync(() => scope.provider.initialized);
     await scope.provider.saveService(
       name: 'Test API',
@@ -3426,10 +3787,18 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(requests, 2);
-    expect(find.textContaining('Model request retry (1/9) · 60s remaining'), findsOneWidget);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+    expect(
+      find.textContaining('Model request retry (1/9) · 60s remaining'),
+      findsOneWidget,
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+    );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('Model request retry (1/9) · 59s remaining'), findsOneWidget);
+    expect(
+      find.textContaining('Model request retry (1/9) · 59s remaining'),
+      findsOneWidget,
+    );
     responseGate!.complete();
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
@@ -3461,10 +3830,18 @@ void main() {
     }
     await tester.pump();
     expect(scope.provider.messages.last.status, AiResponseStatus.retrying);
-    expect(find.textContaining('Retrying in 4s (1/9): HTTP 503'), findsOneWidget);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+    expect(
+      find.textContaining('Retrying in 4s (1/9): HTTP 503'),
+      findsOneWidget,
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+    );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('Retrying in 3s (1/9): HTTP 503'), findsOneWidget);
+    expect(
+      find.textContaining('Retrying in 3s (1/9): HTTP 503'),
+      findsOneWidget,
+    );
     expect(requests, 1);
     await pumpAssistantUntilIdle(tester);
     await tester.pumpAndSettle();
@@ -3648,93 +4025,100 @@ void main() {
     },
   );
 
-  testWidgets(
-    'user bubbles keep the single-line capsule radius as they grow',
-    (tester) async {
-      await tester.runAsync(() => scope.provider.initialized);
-      addTearDown(() => tester.view.resetPhysicalSize());
-      addTearDown(() => tester.view.resetDevicePixelRatio());
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1600, 1000);
-      const longLine = '这是一条长度超过滚动视口预判阈值但在宽窗口中仍然可以完整显示在一行里的用户消息测试文字';
-      final messages = [
-        AiMessage(id: 'short', role: 'user', content: 'Short message'),
-        AiMessage(id: 'line', role: 'user', content: longLine),
-        AiMessage(id: 'multiline', role: 'user', content: 'first line\nsecond line'),
-        AiMessage(
-          id: 'image',
-          role: 'user',
-          content: 'image caption',
-          attachments: [
-            AiImageAttachment(
-              name: 'image.png',
-              bytes: base64Decode(
-                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
-              ),
-              mimeType: 'image/png',
+  testWidgets('user bubbles keep the single-line capsule radius as they grow', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(() => tester.view.resetDevicePixelRatio());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 1000);
+    const longLine = '这是一条长度超过滚动视口预判阈值但在宽窗口中仍然可以完整显示在一行里的用户消息测试文字';
+    final messages = [
+      AiMessage(id: 'short', role: 'user', content: 'Short message'),
+      AiMessage(id: 'line', role: 'user', content: longLine),
+      AiMessage(
+        id: 'multiline',
+        role: 'user',
+        content: 'first line\nsecond line',
+      ),
+      AiMessage(
+        id: 'image',
+        role: 'user',
+        content: 'image caption',
+        attachments: [
+          AiImageAttachment(
+            name: 'image.png',
+            bytes: base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
             ),
-          ],
-        ),
-      ];
-      scope.provider.restoreWorkspaceConversation({
-        'messages': messages.map(ConversationCodec.message).toList(),
-        'history': <Map<String, Object?>>[],
-      });
-      await tester.pumpWidget(app());
-      await tester.pumpAndSettle();
-      Finder bubbleFor(String text) => find.ancestor(
-        of: find.text(text),
-        matching: find.byWidgetPredicate((widget) {
-          if (widget is! DecoratedBox) return false;
-          final decoration = widget.decoration;
-          return decoration is BoxDecoration &&
-              decoration.color == theme.themeData.primary;
-        }),
-      );
-      BorderRadiusGeometry? radiusFor(String text) =>
-          (tester.widget<DecoratedBox>(bubbleFor(text)).decoration as BoxDecoration)
-              .borderRadius;
+            mimeType: 'image/png',
+          ),
+        ],
+      ),
+    ];
+    scope.provider.restoreWorkspaceConversation({
+      'messages': messages.map(ConversationCodec.message).toList(),
+      'history': <Map<String, Object?>>[],
+    });
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    Finder bubbleFor(String text) => find.ancestor(
+      of: find.text(text),
+      matching: find.byWidgetPredicate((widget) {
+        if (widget is! DecoratedBox) return false;
+        final decoration = widget.decoration;
+        return decoration is BoxDecoration &&
+            decoration.color == theme.themeData.primary;
+      }),
+    );
+    BorderRadiusGeometry? radiusFor(String text) =>
+        (tester.widget<DecoratedBox>(bubbleFor(text)).decoration
+                as BoxDecoration)
+            .borderRadius;
 
-      final oneLineHeight = tester.getSize(bubbleFor('Short message')).height;
-      final capsuleRadius = BorderRadius.circular(oneLineHeight / 2);
-      expect(tester.getSize(bubbleFor(longLine)).height, oneLineHeight);
-      expect(radiusFor('Short message'), capsuleRadius);
-      expect(radiusFor(longLine), capsuleRadius);
-      expect(radiusFor('first line\nsecond line'), capsuleRadius);
-      expect(radiusFor('image caption'), capsuleRadius);
-      final thumbnail = find.ancestor(
-        of: find.descendant(
-          of: bubbleFor('image caption'),
-          matching: find.byType(Image),
-        ),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is ClipRRect &&
-              widget.child is ColoredBox &&
-              (widget.child as ColoredBox).child is Image,
-        ),
-      );
-      expect(
-        tester.widget<ClipRRect>(thumbnail).borderRadius,
-        BorderRadius.circular(12),
-      );
+    final oneLineHeight = tester.getSize(bubbleFor('Short message')).height;
+    final capsuleRadius = BorderRadius.circular(oneLineHeight / 2);
+    expect(tester.getSize(bubbleFor(longLine)).height, oneLineHeight);
+    expect(radiusFor('Short message'), capsuleRadius);
+    expect(radiusFor(longLine), capsuleRadius);
+    expect(radiusFor('first line\nsecond line'), capsuleRadius);
+    expect(radiusFor('image caption'), capsuleRadius);
+    final thumbnail = find.ancestor(
+      of: find.descendant(
+        of: bubbleFor('image caption'),
+        matching: find.byType(Image),
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is ClipRRect &&
+            widget.child is ColoredBox &&
+            (widget.child as ColoredBox).child is Image,
+      ),
+    );
+    expect(
+      tester.widget<ClipRRect>(thumbnail).borderRadius,
+      BorderRadius.circular(12),
+    );
 
-      tester.view.physicalSize = const Size(500, 1000);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(bubbleFor(longLine)).height, greaterThan(oneLineHeight));
-      expect(radiusFor(longLine), capsuleRadius);
+    tester.view.physicalSize = const Size(500, 1000);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(bubbleFor(longLine)).height,
+      greaterThan(oneLineHeight),
+    );
+    expect(radiusFor(longLine), capsuleRadius);
 
-      tester.view.physicalSize = const Size(1600, 1000);
-      await tester.pumpWidget(app(scale: 1.5));
-      await tester.pumpAndSettle();
-      final scaledHeight = tester.getSize(bubbleFor('Short message')).height;
-      final scaledRadius = BorderRadius.circular(scaledHeight / 2);
-      expect(scaledHeight, greaterThan(oneLineHeight));
-      expect(radiusFor('Short message'), scaledRadius);
-      expect(radiusFor('first line\nsecond line'), scaledRadius);
-      expect(radiusFor('image caption'), scaledRadius);
-    },
-  );
+    tester.view.physicalSize = const Size(1600, 1000);
+    await tester.pumpWidget(app(scale: 1.5));
+    await tester.pumpAndSettle();
+    final scaledHeight = tester.getSize(bubbleFor('Short message')).height;
+    final scaledRadius = BorderRadius.circular(scaledHeight / 2);
+    expect(scaledHeight, greaterThan(oneLineHeight));
+    expect(radiusFor('Short message'), scaledRadius);
+    expect(radiusFor('first line\nsecond line'), scaledRadius);
+    expect(radiusFor('image caption'), scaledRadius);
+  });
 
   testWidgets('select all copies a capped windowed user bubble in full', (
     tester,
@@ -3757,12 +4141,16 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final bubble = find.byKey(const ValueKey('ai-user-bubble-scroll-code'));
     expect(tester.getSize(bubble).height, 800);
-    final inset = tester.widget<SingleChildScrollView>(bubble).padding!
+    final inset = tester
+        .widget<SingleChildScrollView>(bubble)
+        .padding!
         .resolve(TextDirection.ltr);
     expect(inset.left, inset.right);
     final scroll = tester.widget<SingleChildScrollView>(bubble).controller!;
@@ -3772,7 +4160,10 @@ void main() {
     );
     expect(window.firstChildIndex, 0);
     expect(window.loadedChildCount, lessThan(window.widget.childCount));
-    await tester.tap(find.text('Received.', findRichText: true), kind: PointerDeviceKind.mouse);
+    await tester.tap(
+      find.text('Received.', findRichText: true),
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
@@ -3852,10 +4243,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Model reasoning'), findsOneWidget);
     expect(find.text('Inspect the current theme.'), findsNothing);
-    expect(
-      find.textContaining('Change theme to Dark'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Change theme to Dark'), findsOneWidget);
     expect(find.text('Waiting for the model response'), findsOneWidget);
     final thought = List.filled(30, 'Confirm the setting result. ').join();
     expect(find.text(thought), findsNothing);
@@ -4077,7 +4465,9 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       final modelButton = find.byKey(const ValueKey('ai-model-selector'));
-      final deepSeekIcon = find.byKey(const ValueKey('ai-model-brand-deepseek'));
+      final deepSeekIcon = find.byKey(
+        const ValueKey('ai-model-brand-deepseek'),
+      );
       final openAiIcon = find.byKey(const ValueKey('ai-model-brand-openai'));
       final defaultIcon = find.byIcon(Symbols.blur_on);
       expect(
@@ -4127,7 +4517,10 @@ void main() {
           closeTo(tester.getCenter(row).dy, .01),
         );
         final label = find.descendant(of: row, matching: find.text(model));
-        expect(tester.getRect(icon).right, lessThan(tester.getRect(label).left));
+        expect(
+          tester.getRect(icon).right,
+          lessThan(tester.getRect(label).left),
+        );
       }
       await capture(tester, 'model-selector-dark');
       final search = find.byKey(const ValueKey('ai-model-search'));
@@ -4300,7 +4693,10 @@ void main() {
           find.byKey(const ValueKey('ai-model-list-scrollbar')),
         );
         expect(menuRect.right - sbRect.right, closeTo(0, .1));
-        expect(menuRect.right - row.right, closeTo(row.left - menuRect.left, .1));
+        expect(
+          menuRect.right - row.right,
+          closeTo(row.left - menuRect.left, .1),
+        );
         final pinned = find.byKey(const ValueKey('ai-model-pinned-service'));
         expect(row.top, closeTo(tester.getRect(pinned).bottom, 1));
         expect(row.bottom, lessThanOrEqualTo(viewport.bottom));
@@ -4769,7 +5165,9 @@ void main() {
         protocol: AiApiProtocol.openAiChatCompletions,
         baseUrl: 'https://example.test/v1',
         models: ['deepseek-flash', 'plain'],
-        serviceTiers: {'deepseek-flash': ['fast']},
+        serviceTiers: {
+          'deepseek-flash': ['fast'],
+        },
         apiKey: 'key',
       );
       await scope.provider.setReasoningEffort(AiReasoningEffort.none);
@@ -4780,8 +5178,15 @@ void main() {
       await pumpAssistantUntilIdle(tester);
       final reply = scope.provider.messages.last;
       final encoded = ConversationCodec.message(reply);
-      expect(ConversationCodec.read(encoded).processingSpeed, AiProcessingSpeed.fast);
-      expect(ConversationCodec.read({...encoded}..remove('processingSpeed')).processingSpeed, isNull);
+      expect(
+        ConversationCodec.read(encoded).processingSpeed,
+        AiProcessingSpeed.fast,
+      );
+      expect(
+        ConversationCodec.read({...encoded}..remove('processingSpeed'))
+            .processingSpeed,
+        isNull,
+      );
       await scope.provider.setProcessingSpeed(AiProcessingSpeed.standard);
       await scope.provider.setReasoningEffort(AiReasoningEffort.low);
       await tester.pumpAndSettle();

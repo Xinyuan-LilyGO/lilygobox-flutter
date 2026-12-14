@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
@@ -300,7 +301,6 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
     final error = state['timed_out'] == true || (code is int && code != 0);
     final embedded = widget.embedded;
     final surface = embedded ? theme.primary : theme.secondary;
-    final headerSurface = embedded ? theme.secondary : theme.secondary;
     final fgPrimary = theme.textColorPrimary;
     final fgSecondary = theme.textColorSecondary;
     final border = theme.dividerColor;
@@ -324,22 +324,25 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
         );
     final style = TextStyle(
       fontFamily: 'monospace',
-      fontSize: embedded ? 12.5 : (widget.large ? 14 : 12),
-      height: embedded ? 1.45 : 1.4,
+      fontSize: embedded ? 13 : (widget.large ? 14 : 12),
+      height: embedded ? 1.55 : 1.4,
       color: fgPrimary,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: embedded ? null : BorderRadius.circular(10),
+        borderRadius: embedded
+            ? AppCornerRadius.settingsPanel
+            : BorderRadius.circular(10),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            height: embedded ? 34 : null,
-            color: embedded ? headerSurface : null,
-            padding: EdgeInsets.fromLTRB(10, embedded ? 0 : 4, 6, embedded ? 0 : 4),
+            height: embedded ? 40 : null,
+            padding: embedded
+                ? const EdgeInsets.symmetric(horizontal: 12)
+                : const EdgeInsets.fromLTRB(10, 4, 6, 4),
             child: Row(
               children: [
                 Container(
@@ -377,34 +380,40 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                       ),
                       if (embedded && dirBase != null) ...[
                         const SizedBox(width: 8),
-                        AppTooltip(
-                          message: dir!,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.tertiary,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Symbols.folder_rounded,
-                                  size: 12,
-                                  color: fgSecondary,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  dirBase,
-                                  style: TextStyle(
-                                    fontSize: 11,
+                        Flexible(
+                          child: AppTooltip(
+                            message: dir!,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.tertiary,
+                                borderRadius: AppCornerRadius.full,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Symbols.folder_rounded,
+                                    size: 12,
                                     color: fgSecondary,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      dirBase,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: fgSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -470,7 +479,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
               ],
             ),
           ),
-          Divider(height: 1, color: border),
+          if (!embedded) Divider(height: 1, color: border),
           Flexible(
             fit: widget.large ? FlexFit.tight : FlexFit.loose,
             child: ConstrainedBox(

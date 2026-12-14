@@ -22,7 +22,10 @@ part 'responses_decoder.dart';
 
 enum AiRetryStop { output, limit, serverDelay, notTransient }
 
-class AiRequestException implements Exception {
+class AiRequestException implements Exception, RequestPressure {
+  @override
+  int? get pressureStatus =>
+      isContextLimit || code == 'insufficient_quota' ? null : statusCode;
   const AiRequestException(
     this.message, {
     this.statusCode,
@@ -41,6 +44,7 @@ class AiRequestException implements Exception {
   );
   final String message;
   final int? statusCode;
+  @override
   final Duration? retryAfter;
   final String? code;
 

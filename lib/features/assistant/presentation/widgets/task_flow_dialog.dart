@@ -9,9 +9,11 @@ import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../data/model_request_scheduler.dart';
 import '../../domain/models.dart';
 import '../../domain/process_timeline.dart';
+import '../../domain/task_plan.dart';
 import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
 import 'ai_duration.dart';
+import 'composer_metric_style.dart';
 import 'process_event_view.dart';
 
 String taskFlowLabel(BuildContext context) =>
@@ -20,6 +22,7 @@ String taskFlowLabel(BuildContext context) =>
 Future<void> showTaskFlows(
   BuildContext context,
   AppTheme theme, {
+  VoidCallback? onPicked,
   AiWorkspaceProvider? workspace,
   AiAssistantProvider? assistant,
   ValueChanged<AiAgentWorkspace>? open,
@@ -43,6 +46,7 @@ Future<void> showTaskFlows(
       height: MediaQuery.sizeOf(context).height * .62,
       child: _FlowPanel(
         theme: theme,
+        onPicked: onPicked,
         workspace: workspace,
         assistant: assistant,
         open: open,
@@ -81,8 +85,10 @@ class _FlowPanel extends StatefulWidget {
     this.workspace,
     this.assistant,
     this.open,
+    this.onPicked,
     this.embedded = false,
   });
+  final VoidCallback? onPicked;
   final bool embedded;
   final AppTheme theme;
   final AiWorkspaceProvider? workspace;
@@ -240,20 +246,53 @@ class _FlowPanelState extends State<_FlowPanel> {
             'Stopped',
           ];
     final theme = widget.theme;
-    final list = [
-      if (widget.assistant case final owner?) ...rows(owner, null),
-      for (final session
-          in widget.workspace?.sessions ?? const <AiAgentWorkspace>[])
-        if (!session.closed) ...rows(session.assistant, session),
+    final list = <_Row>[if (widget.embedded) ...rows(widget.assistant!, null)];
+    final owner = widget.assistant;
+    final groups =
+        <
+          ({
+            TaskPlan plan,
+            int status,
+            AiAssistantProvider source,
+            AiAgentWorkspace? agent,
+          })
+        >[];
+    void collect(AiAssistantProvider source, AiAgentWorkspace? agent) {
+      for (final g in source.taskPlan.groups) {
+        final states = g.tasks.map((t) => t.status).toSet();
+        final status = states.contains('running')
+            ? 1
+            : g.finished
+            ? (states.contains('completed') ? 4 : 6)
+            : states.contains('paused')
+            ? 3
+            : states.contains('failed')
+            ? 5
+            : states.contains('blocked')
+            ? 7
+            : 2;
+        groups.add((plan: g, status: status, source: source, agent: agent));
+      }
+    }
+
+    if (!widget.embedded) {
+      labels.add(zh ? '受阻' : 'Blocked');
+      if (owner != null) collect(owner, null);
+      for (final a
+          in widget.workspace?.sessions ?? const <AiAgentWorkspace>[]) {
+        if (!a.closed) collect(a.assistant, a);
+      }
+    }
+    final matches = groups.where(
+      (r) =>
+          (filter == 0 || filter == r.status) &&
+          (r.plan.groupTitle.toLowerCase().contains(search) ||
+              r.plan.tasks.any((t) => t.title.toLowerCase().contains(search))),
+    );
+    final plans = [
+      ...matches.where((r) => !r.plan.finished),
+      ...matches.where((r) => r.plan.finished),
     ];
-    list.sort((a, b) {
-      final order = (a.status <= 3 ? 0 : 1).compareTo(b.status <= 3 ? 0 : 1);
-      if (order != 0) return order;
-      return (b.reply.finishedAt ?? b.reply.createdAt)?.compareTo(
-            a.reply.finishedAt ?? a.reply.createdAt ?? DateTime(0),
-          ) ??
-          0;
-    });
     final visible = list
         .where(
           (r) =>
@@ -267,7 +306,10 @@ class _FlowPanelState extends State<_FlowPanel> {
     final embedded = widget.embedded;
     final inset = EdgeInsets.symmetric(horizontal: embedded ? 0 : 24);
     final counts = List.filled(labels.length, 0);
-    counts[0] = list.length;
+    counts[0] = list.length + groups.length;
+    for (final g in groups) {
+      counts[g.status]++;
+    }
     for (final row in list) {
       counts[row.status]++;
     }
@@ -283,7 +325,7 @@ class _FlowPanelState extends State<_FlowPanel> {
               prefixIcon: const Icon(Symbols.search_rounded),
               hintText: embedded
                   ? (zh ? '搜索任务' : 'Search tasks')
-                  : (zh ? '搜索智能体、ID 或任务' : 'Find agent, ID or task'),
+                  : (zh ? '搜索任务计划' : 'Search task plans'),
               suffixIcon: embedded
                   ? PopupMenuButton<int>(
                       tooltip: zh ? '按状态筛选' : 'Filter by status',
@@ -322,7 +364,7 @@ class _FlowPanelState extends State<_FlowPanel> {
             padding: inset,
             child: Row(
               children: [
-                for (var i = 0; i < labels.length; i++)
+                for (final i in const [0, 1, 2, 3, 7, 4, 5, 6])
                   TextButton(
                     onPressed: () => setState(() => filter = i),
                     child: Text(
@@ -339,13 +381,66 @@ class _FlowPanelState extends State<_FlowPanel> {
             ),
           ),
         Expanded(
-          child: visible.isEmpty
+          child: visible.isEmpty && plans.isEmpty
               ? Center(child: Text(zh ? '暂无任务' : 'No tasks'))
               : AppLazyListView(
                   padding: inset,
                   primary: false,
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) {
+                  itemCount: visible.length + plans.length,
+                  itemBuilder: (context, position) {
+                    if (position < plans.length) {
+                      final (:plan, :status, :source, :agent) = plans[position];
+                      final selectedPlan =
+                          agent == null &&
+                          plan.groupId == source.viewedPlan.groupId;
+                      final total = plan.tasks
+                          .where((t) => t.status != 'cancelled')
+                          .length;
+                      final done = plan.tasks
+                          .where((t) => t.status == 'completed')
+                          .length;
+                      return ListTile(
+                        key: ValueKey(
+                          'flow-plan-${agent?.id ?? ''}-${plan.groupId}',
+                        ),
+                        selected: selectedPlan,
+                        leading: const Icon(Symbols.assignment_rounded),
+                        title: Text(
+                          plan.groupTitle.isEmpty
+                              ? (zh ? '任务计划' : 'Task plan')
+                              : plan.groupTitle,
+                          style:
+                              ComposerMetricStyle.taskTitle(
+                                theme,
+                                running: status == 1,
+                              ).copyWith(
+                                color: selectedPlan
+                                    ? Theme.of(context).colorScheme.primary
+                                    : theme.textColorPrimary,
+                              ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            if (agent != null) agent.title,
+                            labels[status],
+                            '$done/$total',
+                          ].join(' · '),
+                          style: ComposerMetricStyle.label(theme),
+                        ),
+                        trailing: selectedPlan
+                            ? Text(zh ? '当前' : 'Current')
+                            : const Icon(Symbols.chevron_right_rounded),
+                        onTap: () {
+                          source.viewPlanGroup(plan.groupId);
+                          if (agent != null) widget.open?.call(agent);
+                          widget.onPicked?.call();
+                          Navigator.pop(context);
+                        },
+                      );
+                    }
+                    final index = position - plans.length;
                     final r = visible[index];
                     final flow = r.flow;
                     final m = r.reply;
@@ -539,46 +634,12 @@ class _FlowPanelState extends State<_FlowPanel> {
           ListenableBuilder(
             listenable: pool,
             builder: (context, _) {
-              Widget limit(String label, int value, ValueChanged<int> change) =>
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(label),
-                      IconButton(
-                        tooltip: '$label −',
-                        onPressed: value <= 1 ? null : () => change(value - 1),
-                        icon: const Icon(Symbols.remove_rounded),
-                      ),
-                      Text('$value'),
-                      IconButton(
-                        tooltip: '$label +',
-                        onPressed: value >= 32 ? null : () => change(value + 1),
-                        icon: const Icon(Symbols.add_rounded),
-                      ),
-                    ],
-                  );
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+              return Padding(
                 padding: inset,
-                child: Row(
-                  children: [
-                    Text(
-                      zh
-                          ? '模型请求：运行 ${pool.runningCount} · 排队 ${pool.waitingCount}'
-                          : 'Requests: ${pool.runningCount} running · ${pool.waitingCount} queued',
-                    ),
-                    const SizedBox(width: 16),
-                    limit(
-                      zh ? '全局上限' : 'Global limit',
-                      pool.globalLimit,
-                      (n) => pool.globalLimit = n,
-                    ),
-                    limit(
-                      zh ? '单端点上限' : 'Per endpoint',
-                      pool.defaultLimit,
-                      (n) => pool.defaultLimit = n,
-                    ),
-                  ],
+                child: Text(
+                  zh
+                      ? '模型请求：运行 ${pool.runningCount} · 排队 ${pool.waitingCount} · 自动上限 ${pool.globalLimit}'
+                      : 'Requests: ${pool.runningCount} running · ${pool.waitingCount} queued · Auto limit ${pool.globalLimit}',
                 ),
               );
             },

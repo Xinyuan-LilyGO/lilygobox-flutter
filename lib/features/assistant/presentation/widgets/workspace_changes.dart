@@ -492,8 +492,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
                 color: theme.primary,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(color: theme.dividerColor),
+                borderRadius: AppCornerRadius.settingsPanel,
               ),
               child: Row(
                 children: [
@@ -504,7 +503,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                     ),
                     decoration: BoxDecoration(
                       color: theme.secondary,
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: AppCornerRadius.full,
                     ),
                     child: Text(
                       zh ? '本轮' : 'For Turn',
@@ -531,7 +530,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                     key: const ValueKey('review-clear-turn'),
                     mouseCursor: SystemMouseCursors.click,
                     onTap: widget.onClearFilter,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: AppCornerRadius.full,
                     child: Padding(
                       padding: const EdgeInsets.all(2),
                       child: Icon(
@@ -564,7 +563,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                   ),
                   decoration: BoxDecoration(
                     color: theme.secondary,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppCornerRadius.full,
                   ),
                   child: Text(
                     '${changes.length}',
@@ -601,9 +600,8 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
               decoration: BoxDecoration(
-                color: theme.secondary.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: theme.dividerColor),
+                color: theme.primary,
+                borderRadius: AppCornerRadius.settingsPanel,
               ),
               child: Text(
                 zh
@@ -661,11 +659,10 @@ class _ReviewFileCard extends StatelessWidget {
         : '';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: theme.primary,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: theme.dividerColor),
+        borderRadius: AppCornerRadius.settingsPanel,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -673,9 +670,9 @@ class _ReviewFileCard extends StatelessWidget {
           InkWell(
             mouseCursor: SystemMouseCursors.click,
             onTap: onToggle,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppCornerRadius.settingsPanel,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
                   Icon(
@@ -695,7 +692,7 @@ class _ReviewFileCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: theme.textColorPrimary,
                           ),
@@ -747,7 +744,6 @@ class _ReviewFileCard extends StatelessWidget {
             ),
           ),
           if (expanded) ...[
-            Divider(height: 1, color: theme.dividerColor),
             _DiffPreview(lines: change.lines, theme: theme, zh: zh),
           ],
         ],
@@ -785,13 +781,13 @@ class _DiffPreview extends StatelessWidget {
       child: SelectionArea(
         child: AppLazyListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.only(bottom: 12),
           itemCount: visible.length,
           itemBuilder: (context, index) {
             final entry = visible[index];
             if (entry.collapsedCount > 0) {
               return Container(
-                color: theme.secondary.withValues(alpha: 0.45),
+                color: theme.secondary.withValues(alpha: 0.65),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 3,
@@ -816,8 +812,8 @@ class _DiffPreview extends StatelessWidget {
 
   Widget _buildLine(_DiffLine line) {
     final bg = switch (line.kind) {
-      _DiffKind.added => const Color(0x223FB950),
-      _DiffKind.removed => const Color(0x22F85149),
+      _DiffKind.added => const Color(0x103FB950),
+      _DiffKind.removed => const Color(0x12F85149),
       _DiffKind.context => const Color(0x00000000),
     };
     final prefix = switch (line.kind) {
@@ -832,19 +828,26 @@ class _DiffPreview extends StatelessWidget {
     };
     final lineNo = '${line.newLine ?? line.oldLine ?? ''}';
     return Container(
-      color: bg,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(left: BorderSide(
+          width: 2,
+          color: line.kind == _DiffKind.context ? Colors.transparent : prefixColor,
+        )),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 28,
+            width: 36,
             child: Text(
               lineNo,
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontFamily: 'monospace',
-                fontSize: 11,
+                fontSize: 12,
+                height: 1.55,
                 color: theme.textColorTertiary,
               ),
             ),
@@ -854,25 +857,62 @@ class _DiffPreview extends StatelessWidget {
             prefix,
             style: TextStyle(
               fontFamily: 'monospace',
-              fontSize: 11.5,
+              fontSize: 12,
+              height: 1.55,
               fontWeight: FontWeight.w600,
               color: prefixColor,
             ),
           ),
           const SizedBox(width: 4),
           Expanded(
-            child: Text(
-              line.text,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11.5,
-                height: 1.4,
-                color: theme.textColorPrimary,
-              ),
+            child: _DiffCode(
+              key: ValueKey((line.oldLine, line.newLine, line.text)),
+              text: line.text,
+              theme: theme,
+              zh: zh,
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+// Keep minified source from occupying the entire review pane.
+class _DiffCode extends StatefulWidget {
+  const _DiffCode({super.key, required this.text, required this.theme, required this.zh});
+  final String text;
+  final AppTheme theme;
+  final bool zh;
+
+  @override
+  State<_DiffCode> createState() => _DiffCodeState();
+}
+
+class _DiffCodeState extends State<_DiffCode> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final long = widget.text.length > 180;
+    final code = Text(
+      widget.text,
+      maxLines: long && !expanded ? 2 : null,
+      overflow: long && !expanded ? TextOverflow.ellipsis : null,
+      style: TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.55, color: widget.theme.textColorPrimary),
+    );
+    if (!long) return code;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        code,
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: widget.theme.textColorSecondary, textStyle: const TextStyle(fontSize: 11), visualDensity: VisualDensity.compact),
+          onPressed: () => setState(() => expanded = !expanded),
+          icon: Icon(expanded ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 14),
+          label: Text(expanded ? (widget.zh ? '收起长行' : 'Collapse line') : (widget.zh ? '展开长行' : 'Expand line')),
+        ),
+      ],
     );
   }
 }

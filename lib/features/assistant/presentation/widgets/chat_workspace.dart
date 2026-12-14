@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/storage/preferences.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
@@ -120,12 +121,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             key: ValueKey('workspace-$id'),
             theme: widget.theme,
             isFocused: true,
-            surfaceColor: id == 'open'
-                ? widget.theme.secondary
-                : widget.theme.tertiary,
-            backgroundColor: id == 'open'
-                ? widget.theme.secondary
-                : widget.theme.tertiary,
+            surfaceColor: widget.theme.secondary,
+            backgroundColor: widget.theme.secondary,
             size: 30,
             iconSize: 18,
             icon: icon,
@@ -137,17 +134,16 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   Widget _panel(bool narrow) {
     final theme = widget.theme;
     final labels = _zh ? ['审阅', '终端'] : ['Review', 'Terminal'];
-    final accent = Theme.of(context).colorScheme.primary;
     return Material(
       key: const ValueKey('workspace-panel'),
-      color: theme.tertiary,
+      color: theme.secondary,
       child: Column(
         children: [
           SizedBox(
-            height: 42,
+            height: 48,
             child: Row(
               children: [
-                const SizedBox(width: 6),
+                const SizedBox(width: 12),
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -161,32 +157,28 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                               key: ValueKey('workspace-tab-$i'),
                               mouseCursor: SystemMouseCursors.click,
                               onTap: () => setState(() => _tab = i),
-                              child: Container(
-                                height: 42,
-                                alignment: Alignment.center,
+                              borderRadius: AppCornerRadius.full,
+                              child: Ink(
+                                height: 30,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                 ),
                                 decoration: BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      width: 2,
-                                      color: _tab == i
-                                          ? accent
-                                          : const Color(0x00000000),
-                                    ),
-                                  ),
+                                  color: _tab == i ? theme.primary : null,
+                                  borderRadius: AppCornerRadius.full,
                                 ),
-                                child: Text(
-                                  labels[i],
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: _tab == i
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: _tab == i
-                                        ? accent
-                                        : theme.textColorSecondary,
+                                child: Center(
+                                  child: Text(
+                                    labels[i],
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: _tab == i
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: _tab == i
+                                          ? theme.textColorPrimary
+                                          : theme.textColorSecondary,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -216,10 +208,6 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                 const SizedBox(width: 6),
               ],
             ),
-          ),
-          ColoredBox(
-            color: theme.dividerColor,
-            child: const SizedBox(height: 1, width: double.infinity),
           ),
           Expanded(
             child: PageStorage(
@@ -354,7 +342,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                           onHorizontalDragEnd: (_) => _saveWidth(),
                           child: Center(
                             child: ColoredBox(
-                              color: widget.theme.dividerColor,
+                              color: widget.theme.textColorPrimary.withValues(alpha: 0.09),
                               child: const SizedBox(
                                 width: 1,
                                 height: double.infinity,
