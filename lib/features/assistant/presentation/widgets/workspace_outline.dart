@@ -62,6 +62,12 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
   static const _dayChunkSize = 24;
   static const _daySessionGap = Duration(minutes: 30);
 
+  // 页面保活后，切页和悬停不必重新整理全部历史；只在显示浮卡时压缩空白。
+  static final _whitespace = RegExp(r'\s+');
+  (AiAssistantProvider, int, bool)? _outlineKey;
+  List<_TurnAnchor> _turns = const [];
+  List<_TurnSegment> _segments = const [];
+
   final _railScroll = ScrollController();
   final _activeItemKey = GlobalKey();
   Timer? _refresh;
@@ -168,57 +174,94 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
       message.toolArguments?['source_agent_id'] != 'manual' &&
       message.attachments.isEmpty;
 
+  // 智能体输入折叠在回复详情中。高亮仍使用任务输入 ID，跳转则定位可见标题。
+  final _replyTargets = <String, String>{};
+  final _guidanceOwners = <String, String>{};
+
+  void _jumpToMessage(String id) =>
+      widget.onJumpToMessage(_replyTargets[id] ?? id);
+
+  String _agentTitle(AiMessage input) {
+    final args = input.toolArguments;
+    final role = switch (args?['source_agent_kind']) {
+      'primary' => _zh ? '主智能体' : 'Main agent',
+      'permanent' => _zh ? '子智能体' : 'Child agent',
+      _ => _zh ? '智能体' : 'Agent',
+    };
+    final name = args?['source_agent_title']?.toString().trim() ?? '';
+    return [role, if (name.isNotEmpty && name != role) name,
+      if (input.content.trim().isNotEmpty) input.content.trim()].join(' · ');
+  }
+
   List<_TurnAnchor> _collectTurns() {
     final owner = widget.assistant;
     final turns = <_TurnAnchor>[];
     final seenInputs = <String>{};
     final history = owner.messages;
-
+    _replyTargets.clear();
+    _guidanceOwners.clear();
+    final inputs = <AiMessage>[];
+    final replies = <String, AiMessage>{};
+    String? lastTurn;
     for (var i = 0; i < history.length; i++) {
       final m = history[i];
-      if (m.role != 'user' || _isAgentInput(m) || !seenInputs.add(m.id)) {
+      if (m.role == 'assistant') {
+        final id = m.flowInputId;
+        if (id != null) {
+          final root = _guidanceOwners[id] ?? id;
+          replies[root] = m;
+          lastTurn = root;
+        }
         continue;
       }
-
-      var status = 4;
-      var replySnippet = '';
-      for (final f in owner.taskFlows) {
-        if (f.input.id == m.id) {
-          status = f.paused ? 3 : (f.waiting || f.parked ? 2 : 1);
-          replySnippet = f.reply.content.trim().replaceAll(RegExp(r'\s+'), ' ');
-          break;
+      if (m.role != 'user' || !seenInputs.add(m.id)) continue;
+      final next = i + 1 < history.length ? history[i + 1] : null;
+      final reply = next?.role == 'assistant' && !next!.isRoleplayOpening ? next : null;
+      if (_isAgentInput(m)) {
+        final mode = m.toolArguments?['delivery_mode'];
+        if (mode == 'guide' && lastTurn != null) {
+          _guidanceOwners[m.id] = lastTurn;
+          continue;
         }
+        // 未配对的通知、回执不建立轮次；兼容未保存 flowInputId 的旧任务。
+        if (reply == null || reply.elapsed == null ||
+            (reply.flowInputId != null && reply.flowInputId != m.id) ||
+            (mode == null && reply.flowInputId == null)) {
+          continue;
+        }
+        _replyTargets[m.id] = reply.id;
       }
-      if (replySnippet.isEmpty && i + 1 < history.length) {
-        final next = history[i + 1];
-        if (next.role == 'assistant') {
-          replySnippet = next.content.trim().replaceAll(RegExp(r'\s+'), ' ');
-          if (status == 4) {
-            status = switch (next.status) {
+      lastTurn = m.id;
+      inputs.add(m);
+      if (reply != null) replies[m.id] = reply;
+    }
+    final flows = {for (final flow in owner.taskFlows)
+      _guidanceOwners[flow.input.id] ?? flow.input.id: flow};
+    for (final m in inputs) {
+      final flow = flows[m.id];
+      final reply = flow?.reply ?? replies[m.id];
+      final status = flow != null
+          ? (flow.paused ? 3 : (flow.waiting || flow.parked ? 2 : 1))
+          : switch (reply?.status) {
               AiResponseStatus.failed => 5,
               AiResponseStatus.stopped => 6,
               _ => 4,
             };
-          }
-        }
-      }
-      final title = m.content.trim().replaceAll(RegExp(r'\s+'), ' ');
+      final title = _isAgentInput(m) ? _agentTitle(m) : m.content.trim();
       turns.add((
         jumpId: m.id,
         title: title.isEmpty ? (_zh ? '未命名问题' : 'Untitled prompt') : title,
-        replySnippet: replySnippet,
+        replySnippet: reply?.content.trim() ?? '',
         time: m.createdAt,
         status: status,
         globalIndex: turns.length,
       ));
     }
-
     for (final m in owner.pendingGuidance) {
-      if (!seenInputs.add(m.id)) continue;
-      final title = m.content.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (_isAgentInput(m) || !seenInputs.add(m.id)) continue;
       turns.add((
         jumpId: m.id,
-        title: title,
+        title: m.content.trim(),
         replySnippet: _zh ? '等待中…' : 'Queued…',
         time: m.createdAt,
         status: 2,
@@ -331,13 +374,19 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
 
   @override
   Widget build(BuildContext context) {
-    final turns = _collectTurns();
+    final key = (widget.assistant, widget.assistant.revision, _zh);
+    if (key != _outlineKey) {
+      _turns = _collectTurns();
+      _segments = _buildSegments(_turns);
+      _outlineKey = key;
+    }
+    final turns = _turns;
     if (turns.isEmpty) return const SizedBox.shrink();
 
     final theme = widget.theme;
-    final activeId =
-        _clickedJumpId ?? widget.activeTurnId?.value ?? turns.last.jumpId;
-    final segments = _buildSegments(turns);
+    final visibleId = _clickedJumpId ?? widget.activeTurnId?.value ?? turns.last.jumpId;
+    final activeId = _guidanceOwners[visibleId] ?? visibleId;
+    final segments = _segments;
     final folded = turns.length > _foldThreshold;
 
     final activeSegIdx = segments.indexWhere(
@@ -409,7 +458,13 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                 height: dotHeight,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
-                  color: isRunning || isActive
+                  // 外圈只参与绘制，不改变刻度间距、命中区域或阅读定位。
+                  boxShadow: isActive && isRunning
+                      ? [BoxShadow(color: theme.basePrimary, spreadRadius: 2)]
+                      : null,
+                  color: isRunning
+                      ? MaterialPalette.terminalIndicatorGreen
+                      : isActive
                       ? theme.basePrimary
                       : isHovered
                       ? theme.textColorSecondary.withValues(alpha: 0.85)
@@ -487,7 +542,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                                   final segRunning = seg.turns.any(
                                     (t) => t.status == 1,
                                   );
-                                  final pillWidget = buildRailDot(
+                                  Widget buildPill() => buildRailDot(
                                     nodeKey: -(segIdx + 1),
                                     isPill: true,
                                     isActive: segActive,
@@ -503,10 +558,10 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                                         _hoveredNodeKey = null;
                                         _hoveredY = null;
                                       });
-                                      widget.onJumpToMessage(target);
+                                      _jumpToMessage(target);
                                     },
                                   );
-                                  final dotsWidget = Column(
+                                  Widget buildDots() => Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       for (final turn in seg.turns)
@@ -526,19 +581,19 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                                               _hoveredNodeKey = null;
                                               _hoveredY = null;
                                             });
-                                            widget.onJumpToMessage(target);
+                                            _jumpToMessage(target);
                                           },
                                         ),
                                     ],
                                   );
                                   if (!folded || seg.turns.length == 1) {
-                                    return dotsWidget;
+                                    return buildDots();
                                   }
                                   return AnimatedSize(
                                     duration: const Duration(milliseconds: 240),
                                     curve: Curves.easeOutCubic,
                                     alignment: Alignment.topCenter,
-                                    child: expanded ? dotsWidget : pillWidget,
+                                    child: expanded ? buildDots() : buildPill(),
                                   );
                                 },
                               ),
@@ -596,7 +651,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
       _hoveredY = null;
       _popoverHovered = false;
     });
-    widget.onJumpToMessage(jumpId);
+    _jumpToMessage(jumpId);
   }
 
   Widget _singleTurnCard({
@@ -628,7 +683,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            turn.title,
+            turn.title.replaceAll(_whitespace, ' '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -641,7 +696,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
           if (turn.replySnippet.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              turn.replySnippet,
+              turn.replySnippet.replaceAll(_whitespace, ' '),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -776,7 +831,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              turn.title,
+                              turn.title.replaceAll(_whitespace, ' '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

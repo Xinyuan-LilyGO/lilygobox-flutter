@@ -230,6 +230,10 @@ void main() {
             find.byKey(const ValueKey('ai-user-input-scrollbar')),
           );
           expect(ScrollbarTheme.of(scrollbarContext).crossAxisMargin, 6);
+          expect(
+            tester.widget<SingleChildScrollView>(scroll).padding,
+            const EdgeInsets.symmetric(horizontal: 16),
+          );
           await tester.tap(
             find.byKey(const ValueKey('ai-question-option-scope-0')),
           );

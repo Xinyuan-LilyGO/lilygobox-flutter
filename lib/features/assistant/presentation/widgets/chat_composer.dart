@@ -472,7 +472,7 @@ class ChatComposer extends StatelessWidget {
                     ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 15, 10, 10),
+                    padding: const EdgeInsets.only(top: 15, bottom: 10),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -515,59 +515,57 @@ class ChatComposer extends StatelessWidget {
                               child: Scrollbar(
                                 key: const ValueKey('ai-input-scrollbar'),
                                 controller: scrollController,
-                                child: Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    end: 14,
+                                child: ScrollConfiguration(
+                                  behavior: const AppScrollBehavior(
+                                    scrollbars: false,
                                   ),
-                                  child: ScrollConfiguration(
-                                    behavior: const AppScrollBehavior(
-                                      scrollbars: false,
+                                  child: SingleChildScrollView(
+                                    controller: scrollController,
+                                    primary: false,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
                                     ),
-                                    child: SingleChildScrollView(
-                                      controller: scrollController,
-                                      primary: false,
-                                      child: TextField(
-                                        key: const ValueKey('ai-message-input'),
-                                        contextMenuBuilder:
-                                            (menuContext, editable) =>
-                                                AppTextSelectionMenu.buildWithPaste(
-                                                  menuContext,
-                                                  editable,
-                                                  () => unawaited(
-                                                    _pasteImage(context),
-                                                  ),
+                                    child: TextField(
+                                      key: const ValueKey('ai-message-input'),
+                                      contextMenuBuilder:
+                                          (menuContext, editable) =>
+                                              AppTextSelectionMenu.buildWithPaste(
+                                                menuContext,
+                                                editable,
+                                                () => unawaited(
+                                                  _pasteImage(context),
                                                 ),
-                                        controller: input,
-                                        readOnly: voiceRecording,
-                                        selectionWidthStyle:
-                                            ui.BoxWidthStyle.tight,
-                                        focusNode: focusNode,
-                                        minLines: 2,
-                                        maxLines: null,
-                                        scrollPhysics:
-                                            const NeverScrollableScrollPhysics(),
-                                        textInputAction:
-                                            TextInputAction.newline,
-                                        cursorColor: theme.basePrimary,
-                                        style: TextStyle(
-                                          color: theme.textColorPrimary,
-                                          fontSize: 14,
-                                          height: 1.5,
+                                              ),
+                                      controller: input,
+                                      readOnly: voiceRecording,
+                                      selectionWidthStyle:
+                                          ui.BoxWidthStyle.tight,
+                                      focusNode: focusNode,
+                                      minLines: 2,
+                                      maxLines: null,
+                                      scrollPhysics:
+                                          const NeverScrollableScrollPhysics(),
+                                      textInputAction:
+                                          TextInputAction.newline,
+                                      cursorColor: theme.basePrimary,
+                                      style: TextStyle(
+                                        color: theme.textColorPrimary,
+                                        fontSize: 14,
+                                        height: 1.5,
+                                      ),
+                                      decoration: InputDecoration(
+                                        hintText: assistant.busy
+                                            ? l10n.aiGuidanceHint
+                                            : l10n.aiInputHint,
+                                        hintStyle: TextStyle(
+                                          color: theme.textColorTertiary,
                                         ),
-                                        decoration: InputDecoration(
-                                          hintText: assistant.busy
-                                              ? l10n.aiGuidanceHint
-                                              : l10n.aiInputHint,
-                                          hintStyle: TextStyle(
-                                            color: theme.textColorTertiary,
-                                          ),
-                                          border: InputBorder.none,
-                                          enabledBorder: InputBorder.none,
-                                          focusedBorder: InputBorder.none,
-                                          disabledBorder: InputBorder.none,
-                                          filled: false,
-                                          isCollapsed: true,
-                                        ),
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        disabledBorder: InputBorder.none,
+                                        filled: false,
+                                        isCollapsed: true,
                                       ),
                                     ),
                                   ),
@@ -577,113 +575,118 @@ class ChatComposer extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final (:permissionCompact, :modelCompact) =
-                                _toolbarLayout(context, constraints.maxWidth);
-                            return Row(
-                              children: [
-                                AppTooltip(
-                                  message: l10n.aiAttachFile,
-                                  child: Semantics(
-                                    label: l10n.aiAttachFile,
-                                    button: true,
-                                    child: MenuItemSurface(
-                                      key: const ValueKey(
-                                        'ai-attach-file-button',
-                                      ),
-                                      theme: theme,
-                                      onPressed: () => _pickImages(context),
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: SizedBox(
-                                        width: _attachmentButtonSize,
-                                        height: _attachmentButtonSize,
-                                        child: Center(
-                                          child: Transform.rotate(
-                                            angle: math.pi / 4,
-                                            child: Icon(
-                                              Symbols.attach_file_rounded,
-                                              size: 16,
-                                              color: theme.textColorSecondary,
+                        Padding(
+                          padding: const EdgeInsets.only(left: 16, right: 10),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final (:permissionCompact, :modelCompact) =
+                                  _toolbarLayout(context, constraints.maxWidth);
+                              return Row(
+                                children: [
+                                  AppTooltip(
+                                    message: l10n.aiAttachFile,
+                                    child: Semantics(
+                                      label: l10n.aiAttachFile,
+                                      button: true,
+                                      child: MenuItemSurface(
+                                        key: const ValueKey(
+                                          'ai-attach-file-button',
+                                        ),
+                                        theme: theme,
+                                        onPressed: () => _pickImages(context),
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: SizedBox(
+                                          width: _attachmentButtonSize,
+                                          height: _attachmentButtonSize,
+                                          child: Center(
+                                            child: Transform.rotate(
+                                              angle: math.pi / 4,
+                                              child: Icon(
+                                                Symbols.attach_file_rounded,
+                                                size: 16,
+                                                color: theme.textColorSecondary,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: _toolGap),
-                                AssistantPermissionsButton(
-                                  theme: theme,
-                                  assistant: assistant,
-                                  compact: permissionCompact,
-                                ),
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.centerRight,
-                                    child: ModelSelector(
-                                      theme: theme,
-                                      assistant: assistant,
-                                      compact: modelCompact,
+                                  const SizedBox(width: _toolGap),
+                                  AssistantPermissionsButton(
+                                    theme: theme,
+                                    assistant: assistant,
+                                    compact: permissionCompact,
+                                  ),
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: ModelSelector(
+                                        theme: theme,
+                                        assistant: assistant,
+                                        compact: modelCompact,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                if (voiceButton case final button?) ...[
+                                  if (voiceButton case final button?) ...[
+                                    const SizedBox(width: _sendGap),
+                                    button,
+                                  ],
                                   const SizedBox(width: _sendGap),
-                                  button,
-                                ],
-                                const SizedBox(width: _sendGap),
-                                ValueListenableBuilder<TextEditingValue>(
-                                  valueListenable: input,
-                                  builder: (context, value, _) =>
-                                      assistant.busy &&
-                                          value.text.trim().isEmpty &&
-                                          attachments.isEmpty
-                                      ? _actionButton(
-                                          theme: theme,
-                                          key: const ValueKey('ai-stop-button'),
-                                          label: l10n.aiStop,
-                                          icon: Symbols.stop_rounded,
-                                          size: _sendButtonSize,
-                                          onPressed: assistant.stopGeneration,
-                                        )
-                                      : assistant.canContinue &&
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: input,
+                                    builder: (context, value, _) =>
+                                        (assistant.busy || assistant.organizingMemory) &&
                                             value.text.trim().isEmpty &&
                                             attachments.isEmpty
-                                      ? _actionButton(
-                                          theme: theme,
-                                          key: const ValueKey(
-                                            'ai-continue-button',
+                                        ? _actionButton(
+                                            theme: theme,
+                                            key: const ValueKey('ai-stop-button'),
+                                            label: l10n.aiStop,
+                                            icon: Symbols.stop_rounded,
+                                            size: _sendButtonSize,
+                                            onPressed: assistant.busy
+                                                ? assistant.stopGeneration
+                                                : assistant.stopMemoryConsolidation,
+                                          )
+                                        : assistant.canContinue &&
+                                              value.text.trim().isEmpty &&
+                                              attachments.isEmpty
+                                        ? _actionButton(
+                                            theme: theme,
+                                            key: const ValueKey(
+                                              'ai-continue-button',
+                                            ),
+                                            label: l10n.aiContinue,
+                                            icon: Symbols.play_arrow_rounded,
+                                            size: _sendButtonSize,
+                                            onPressed: voiceRecording
+                                                ? null
+                                                : () => onSend(false),
+                                          )
+                                        : _actionButton(
+                                            theme: theme,
+                                            key: const ValueKey('ai-send-button'),
+                                            label: assistant.busy
+                                                ? l10n.aiGuideTurn
+                                                : ready
+                                                ? l10n.aiSend
+                                                : l10n.aiSetupAction,
+                                            icon: Symbols.arrow_upward_rounded,
+                                            size: _sendButtonSize,
+                                            onPressed:
+                                                voiceRecording ||
+                                                    !assistant.canSendMessage ||
+                                                    value.text.trim().isEmpty &&
+                                                        attachments.isEmpty
+                                                ? null
+                                                : () => onSend(false),
                                           ),
-                                          label: l10n.aiContinue,
-                                          icon: Symbols.play_arrow_rounded,
-                                          size: _sendButtonSize,
-                                          onPressed: voiceRecording
-                                              ? null
-                                              : () => onSend(false),
-                                        )
-                                      : _actionButton(
-                                          theme: theme,
-                                          key: const ValueKey('ai-send-button'),
-                                          label: assistant.busy
-                                              ? l10n.aiGuideTurn
-                                              : ready
-                                              ? l10n.aiSend
-                                              : l10n.aiSetupAction,
-                                          icon: Symbols.arrow_upward_rounded,
-                                          size: _sendButtonSize,
-                                          onPressed:
-                                              voiceRecording ||
-                                                  !assistant.canSendMessage ||
-                                                  value.text.trim().isEmpty &&
-                                                      attachments.isEmpty
-                                              ? null
-                                              : () => onSend(false),
-                                        ),
-                                ),
-                              ],
-                            );
-                          },
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ],
                     ),
@@ -1724,14 +1727,16 @@ class _QueuedMessageState extends State<_QueuedMessage> {
     String action,
     String label,
     IconData icon,
-    VoidCallback? onPressed,
-  ) {
+    VoidCallback? onPressed, {
+    String? hint,
+  }) {
     final theme = widget.theme;
     final background = theme.assistantQueueSurfaceColor;
     return AppTooltip(
-      message: label,
+      message: hint == null ? label : '$label\n$hint',
       child: Semantics(
         label: label,
+        hint: hint,
         button: true,
         child: TitleBarIconButton(
           key: ValueKey('ai-$action-guidance-${widget.message.id}'),
@@ -1842,21 +1847,20 @@ class _QueuedMessageState extends State<_QueuedMessage> {
                 _button(
                   'independent',
                   l10n.aiIndependentTurn,
-                  assistant.isIndependentPending(message.id)
-                      ? Symbols.check_circle_rounded
-                      : Symbols.forum_rounded,
-                  assistant.canGuideNow &&
-                          !assistant.isIndependentPending(message.id)
+                  Symbols.quickreply_rounded,
+                  assistant.canGuideNow
                       ? () => assistant.promoteIndependent(message.id)
                       : null,
+                  hint: l10n.aiIndependentTurnHint,
                 ),
               _button(
                 'steer',
                 l10n.aiSendPendingGuidance,
-                Symbols.arrow_upward_rounded,
+                Symbols.alt_route_rounded,
                 assistant.canGuideNow
                     ? () => unawaited(assistant.steerPendingMessage(message.id))
                     : null,
+                hint: l10n.aiGuideNowHint,
               ),
               _button(
                 'edit',

@@ -21,6 +21,7 @@ class _TaskFlow {
   Duration suspended = Duration.zero;
   Duration? parkedAt;
   DateTime? parkedDate;
+
   String? previousReplyId;
 
   int request = 0;
@@ -37,7 +38,7 @@ class _TaskFlow {
 class _TaskFlows {
   _TaskFlow? current;
   final parked = <_TaskFlow>[];
-  final priority = <String>{};
+  final priority = <String, ({AiMessage reply, Stopwatch wait})>{};
   Completer<void>? signal;
 
   void wake() {
@@ -46,15 +47,26 @@ class _TaskFlows {
     pending?.complete();
   }
 
-  void clear() {
+  void clear({bool keepPriority = false}) {
     wake();
     current = null;
     parked.clear();
-    priority.clear();
+    if (!keepPriority) priority.clear();
   }
 }
 
 extension _TaskSwitching on AiAssistantProvider {
+  void _prioritizeQuestion(String id) {
+    _flows.priority.putIfAbsent(id, () => (
+      reply: AiMessage(
+        id: _newId(), role: 'assistant', content: '',
+        flowInputId: id, createdAt: DateTime.now(),
+      ),
+      wait: Stopwatch()..start(),
+    ));
+    _flows.wake();
+  }
+
   Future<void> _stopOwnedProcess(String id) async {
     try {
       await _tools.stopFlowProcess(id);
@@ -112,7 +124,9 @@ extension _TaskSwitching on AiAssistantProvider {
       ..memory = _turnMemory
       ..owner = _turnMemoryOwner
       ..revision = _turnMemoryRevision;
-    if (park) _flows.parked.add(flow);
+    if (park) {
+      _flows.parked.add(flow);
+    }
   }
 
   // 只切换展示段。模型历史、已配对的工具调用和审批归属都不重新写入。
@@ -223,25 +237,18 @@ extension _TaskSwitching on AiAssistantProvider {
     }
     while (!_disposed && !_pendingSteerOrStop) {
       final inputIndex = _pendingGuidance.indexWhere(
-        (m) => _flows.priority.contains(m.id),
+        (m) => _flows.priority.containsKey(m.id),
       );
       if (inputIndex >= 0 && (completed || _flows.parked.length < 8)) {
         final input = _pendingGuidance.removeAt(inputIndex);
-        _flows.priority.remove(input.id);
+        final pending = _flows.priority.remove(input.id)!;
         if (!completed) _saveFlow(current);
         _messages.add(input);
         _recordQueuedInput(input);
-        final next = _TaskFlow(input, _newId(), _history.last)
-          ..started = _turnStopwatch.elapsed;
-        next.origin = next.started;
-        _messages.add(
-          AiMessage(
-            id: next.replyId,
-            role: 'assistant',
-            content: '',
-            createdAt: DateTime.now(),
-          ),
-        );
+        final next = _TaskFlow(input, pending.reply.id, _history.last)
+          ..origin = _turnStopwatch.elapsed;
+        next.started = next.origin - pending.wait.elapsed;
+        _messages.add(pending.reply);
         _activateFlow(next);
         return;
       }
@@ -299,6 +306,39 @@ extension AiTaskControls on AiAssistantProvider {
           stopping: flow.cancelled,
         ),
   ];
+
+  // 等待行仅用于聊天展示。调度器接手时复用同一回复 ID，不写入模型历史。
+  List<AiMessage> get chatMessages {
+    final rows = messages;
+    if (_flows.priority.isEmpty) return rows;
+    return [
+      for (final row in rows) ...[
+        row,
+        if (_flows.priority[row.id] case final pending?)
+          pending.reply.copyWith(elapsed: pending.wait.elapsed),
+      ],
+    ];
+  }
+
+  AiMessage chatSegment(AiMessage message) {
+    if (message.status == AiResponseStatus.completed && message.finishedAt != null) {
+      final timing = _memoryTiming[message.id];
+      if (timing != null) {
+        return message.copyWith(
+          status: AiResponseStatus.executingTools,
+          clearFinishedAt: true,
+          elapsed: timing.start + timing.clock.elapsed,
+        );
+      }
+    }
+    if (message.role != 'assistant' || message.finishedAt != null) return message;
+    for (final flow in _liveFlows) {
+      if (flow.replyId == message.id && flow.parkedDate != null) {
+        return message.copyWith(finishedAt: flow.parkedDate);
+      }
+    }
+    return message;
+  }
 
   bool isFlowPaused(String replyId) =>
       _liveFlows.any((f) => f.replyId == replyId && f.paused);

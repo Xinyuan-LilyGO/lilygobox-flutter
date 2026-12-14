@@ -63,6 +63,7 @@ class AssistantPage extends StatefulWidget {
     this.initialDraft = '',
     this.onManageContext,
     this.onManageMemory,
+    this.loadingMessages,
   });
 
   final Widget? header;
@@ -71,6 +72,7 @@ class AssistantPage extends StatefulWidget {
   final String initialDraft;
   final VoidCallback? onManageContext;
   final VoidCallback? onManageMemory;
+  final Widget? loadingMessages;
 
   @override
   State<AssistantPage> createState() => _AssistantPageState();
@@ -127,7 +129,7 @@ class _AssistantPageState extends State<AssistantPage> {
   bool? _continuousDenoise;
   bool? _continuousEchoCancellation;
   final _messageViews =
-      <String, (AiMessage, AppTheme, Widget, List<AiMessage>, bool)>{};
+      <String, (AiMessage, AppTheme, Widget, List<AiMessage>, bool, bool)>{};
 
   SpeechEchoPolicy _echoPolicy({required bool echoCancellation}) =>
       SpeechEchoPolicy.forDevices(
@@ -158,13 +160,15 @@ class _AssistantPageState extends State<AssistantPage> {
     AiMessage message,
     AppTheme theme,
     List<AiMessage> incoming, {
-    required bool parked,
+    required bool paused,
+    required bool beforeUser,
   }) {
     final cached = _messageViews[message.id];
     if (cached != null &&
         identical(cached.$1, message) &&
         identical(cached.$2, theme) &&
-        cached.$5 == parked &&
+        cached.$5 == paused &&
+        cached.$6 == beforeUser &&
         listEquals(cached.$4, incoming)) {
       return cached.$3;
     }
@@ -179,7 +183,8 @@ class _AssistantPageState extends State<AssistantPage> {
             value: _speechConversation,
             child: _MessageView(
               incoming: incoming,
-              parked: parked,
+              paused: paused,
+              beforeUser: beforeUser,
               key: ValueKey(message.id),
               message: message,
               theme: theme,
@@ -188,7 +193,7 @@ class _AssistantPageState extends State<AssistantPage> {
         ),
       ),
     );
-    _messageViews[message.id] = (message, theme, view, incoming, parked);
+    _messageViews[message.id] = (message, theme, view, incoming, paused, beforeUser);
     return view;
   }
 
@@ -854,7 +859,7 @@ class _AssistantPageState extends State<AssistantPage> {
       (workspaces) =>
           visible || speechActive ? workspaces?.runningCount ?? 0 : -1,
     );
-    final (messages, incoming) = _chatRows(assistant.messages);
+    final (messages, incoming, beforeUser) = _chatRows(assistant.chatMessages);
     final l10n = context.l10n;
     final ready = assistant.credentialLoaded && assistant.hasApiKey;
     final recognitionId = recognitionReady ? assistant.speechRecognitionId : null;
@@ -1290,9 +1295,11 @@ class _AssistantPageState extends State<AssistantPage> {
             children: [
               LayoutId(
                 id: _ConversationSlot.messages,
-                child: messages.isEmpty
-                    ? _Welcome(theme: theme)
-                    : TextFieldTapRegion(
+                child: _ConversationMessages(
+                  loading: widget.loadingMessages,
+                  child: messages.isEmpty
+                      ? _Welcome(theme: theme)
+                      : TextFieldTapRegion(
                         onTapOutside: (event) {
                           if (event.buttons == kPrimaryMouseButton &&
                               _conversationSelectionFocus.hasFocus) {
@@ -1337,11 +1344,11 @@ class _AssistantPageState extends State<AssistantPage> {
                                 _updateVisibleTurn();
                               },
                               itemBuilder: (message) => _messageView(
-                                message,
+                                assistant.chatSegment(message),
                                 theme,
                                 incoming[message.id] ?? const [],
-                                parked:
-                                    assistant.isParkedReply(message.id) ||
+                                beforeUser: beforeUser.contains(message.id),
+                                paused: assistant.isParkedReply(message.id) ||
                                     assistant.isFlowPaused(message.id),
                               ),
                               onRangeChanged: (ids) =>
@@ -1375,6 +1382,7 @@ class _AssistantPageState extends State<AssistantPage> {
                           ),
                         ),
                       ),
+                ),
               ),
               LayoutId(
                 id: _ConversationSlot.composer,
@@ -1398,7 +1406,7 @@ class _AssistantPageState extends State<AssistantPage> {
                               scrollController: _inputScroll,
                               theme: theme,
                               assistant: assistant,
-                              ready: ready,
+                              ready: ready && widget.loadingMessages == null,
                               onManageContext: widget.onManageContext,
                               onManageMemory: widget.onManageMemory,
                               voiceButton: voiceButton,
@@ -1417,7 +1425,7 @@ class _AssistantPageState extends State<AssistantPage> {
                           ),
                         ),
                       ),
-              ),
+                ),
               if (messages.isNotEmpty)
                 LayoutId(
                   id: _ConversationSlot.latest,
@@ -1759,6 +1767,95 @@ class _RenderMessageRepaintBoundary extends RenderRepaintBoundary {
   bool get isRepaintBoundary => _enabled;
 }
 
+/// 仅在异步读取完成时交接进度提示和正文。已缓存的会话只播放外层切页动画。
+class _ConversationMessages extends StatefulWidget {
+  const _ConversationMessages({required this.loading, required this.child});
+
+  final Widget? loading;
+  final Widget child;
+
+  @override
+  State<_ConversationMessages> createState() => _ConversationMessagesState();
+}
+
+class _ConversationMessagesState extends State<_ConversationMessages>
+    with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 180);
+  late final AnimationController _fade;
+  Timer? _delay;
+  Widget? _indicator;
+
+  @override
+  void initState() {
+    super.initState();
+    _fade = AnimationController(vsync: this, duration: _duration, value: 1);
+    if (widget.loading != null) _waitForMessages();
+  }
+
+  void _waitForMessages() {
+    // 快读不显示进度条，防止数据到达后才闪出提示。
+    _delay = Timer(const Duration(milliseconds: 120), () {
+      setState(() => _indicator = widget.loading);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_ConversationMessages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.loading != null) {
+      if (oldWidget.loading == null) _waitForMessages();
+      if (_indicator != null) _indicator = widget.loading;
+    } else if (oldWidget.loading != null) {
+      _delay?.cancel();
+      if (!_animate) {
+        _indicator = null;
+        return;
+      }
+      _fade.value = 0;
+      // 首次排版 Markdown 和恢复滚动位置不应消耗正文渐变的时间。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.loading != null) return;
+        if (_indicator != null) setState(() => _indicator = null);
+        if (!_fade.isCompleted) _fade.forward();
+      });
+    }
+  }
+
+  bool get _animate =>
+      TickerMode.valuesOf(context).enabled &&
+      !MediaQuery.disableAnimationsOf(context);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_animate && !_fade.isCompleted) _fade.value = 1;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (widget.loading == null)
+          FadeTransition(opacity: _fade, child: widget.child),
+        if (_animate)
+          IgnorePointer(
+            child: AnimatedSwitcher(duration: _duration, child: _indicator),
+          )
+        else if (widget.loading != null && _indicator != null)
+          IgnorePointer(child: _indicator),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _fade.dispose();
+    super.dispose();
+  }
+}
+
 enum _ConversationSlot { messages, composer, latest }
 
 /// 先布局输入区，使渐变范围跟随输入区的实际可变高度。
@@ -1874,13 +1971,50 @@ class _Welcome extends StatelessWidget {
   }
 }
 
+// 续接关系不是暂停状态。仅隐藏已被续接且没有实质内容的调度段，
+// 不按耗时过滤：很短的工具操作、重试及审批也必须能展开查看。
+bool _emptySwitchSegment(AiMessage item) =>
+    item.nextReplyId != null &&
+    item.role == 'assistant' &&
+    item.status == AiResponseStatus.completed &&
+    !item.isRoleplayOpening &&
+    item.content.trim().isEmpty &&
+    item.attachments.isEmpty &&
+    item.processingSteps.isEmpty &&
+    item.retries.isEmpty &&
+    item.requestError == null &&
+    item.toolName == null &&
+    item.processEvents.every(
+      (e) =>
+          e.type == AiProcessEventType.status &&
+          e.operationId == null &&
+          e.toolName == null &&
+          e.text.isEmpty &&
+          (e.status == AiResponseStatus.connecting ||
+              e.status == AiResponseStatus.awaitingReply ||
+              e.status == AiResponseStatus.completed),
+    );
+
 // 仅投影聊天窗口，不改变模型上下文、历史消息或授权归属。未配对的记录单独折叠。
-(List<AiMessage>, Map<String, List<AiMessage>>) _chatRows(List<AiMessage> source) {
+(List<AiMessage>, Map<String, List<AiMessage>>, Set<String>) _chatRows(
+  List<AiMessage> source,
+) {
+  Set<String>? beforeUser;
   List<AiMessage>? rows;
   final incoming = <String, List<AiMessage>>{};
   var start = -1;
   for (var i = 0; i < source.length; i++) {
     final item = source[i];
+    if (start < 0 && _emptySwitchSegment(item)) {
+      rows ??= source.sublist(0, i);
+      continue;
+    }
+    if (i > 0 && item.role == 'user' && !_isAgentInput(item)) {
+      final previous = rows == null ? source[i - 1] : rows.lastOrNull;
+      if (previous?.role == 'assistant') {
+        (beforeUser ??= <String>{}).add(previous!.id);
+      }
+    }
     if (_isAgentInput(item)) {
       if (start < 0) start = i;
       continue;
@@ -1897,7 +2031,7 @@ class _Welcome extends StatelessWidget {
     rows?.add(item);
   }
   if (start >= 0) rows?.addAll(source.skip(start));
-  return (rows ?? source, incoming);
+  return (rows ?? source, incoming, beforeUser ?? const <String>{});
 }
 
 bool _isAgentInput(AiMessage message) =>
@@ -1910,10 +2044,12 @@ class _MessageView extends StatefulWidget {
     required this.message,
     required this.theme,
     required this.incoming,
-    required this.parked,
+    required this.paused,
+    required this.beforeUser,
   });
 
-  final bool parked;
+  final bool paused;
+  final bool beforeUser;
 
   final List<AiMessage> incoming;
 
@@ -1931,7 +2067,6 @@ class _MessageViewState extends State<_MessageView> {
   bool _detailsHovered = false;
   bool _detailsFocused = false;
   bool _detailsRestored = false;
-  bool _userBubbleHasOverflow = false;
   ConversationScrollController? _userBubbleScrollController;
   ChatContentRegistry? _bubbleRegistry;
   ChatContentRegistry? _historyRegistry;
@@ -2032,13 +2167,30 @@ class _MessageViewState extends State<_MessageView> {
           : events,
     );
     final turnFinished =
-        !widget.parked &&
+        !widget.paused &&
         switch (message.status) {
           AiResponseStatus.completed ||
           AiResponseStatus.failed ||
           AiResponseStatus.stopped => true,
           _ => false,
         };
+    // 普通过程列表会隐藏完成状态。聊天详情单独在末尾展示一次，
+    // 没有结束事件的旧记录和暂挂分段使用本段已保存的用时。
+    Duration? completedAt;
+    if (_detailsExpanded &&
+        message.role == 'assistant' &&
+        !widget.paused &&
+        message.status == AiResponseStatus.completed) {
+      completedAt = message.elapsed;
+      for (final event in events.reversed) {
+        if (event.type == AiProcessEventType.status &&
+            event.operationId == null &&
+            event.status == AiResponseStatus.completed) {
+          completedAt = event.elapsed;
+          break;
+        }
+      }
+    }
     const singleLineVerticalPadding = 10.0;
     final verticalPadding = message.attachments.isNotEmpty
         ? 12.0
@@ -2120,38 +2272,22 @@ class _MessageViewState extends State<_MessageView> {
                 constraints: const BoxConstraints(
                   maxHeight: _maxUserBubbleHeight,
                 ),
-                child: NotificationListener<ScrollMetricsNotification>(
-                  onNotification: (notification) {
-                    final overflow = notification.metrics.maxScrollExtent > 0;
-                    if (overflow != _userBubbleHasOverflow) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && overflow != _userBubbleHasOverflow) {
-                          setState(() => _userBubbleHasOverflow = overflow);
-                        }
-                      });
-                    }
-                    return false;
-                  },
-                  child: ScrollbarTheme(
-                    data: ScrollbarTheme.of(context).copyWith(
-                      crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                    ),
-                    child: ScrollableSelectionGuard(
-                      child: Scrollbar(
+                child: ScrollbarTheme(
+                  data: ScrollbarTheme.of(context).copyWith(
+                    crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                  ),
+                  child: ScrollableSelectionGuard(
+                    child: Scrollbar(
+                      controller: _ensureUserBubbleScrollController(),
+                      child: SingleChildScrollView(
+                        key: ValueKey('ai-user-bubble-scroll-${message.id}'),
                         controller: _ensureUserBubbleScrollController(),
-                        child: SingleChildScrollView(
-                          key: ValueKey('ai-user-bubble-scroll-${message.id}'),
-                          controller: _ensureUserBubbleScrollController(),
-                          padding: EdgeInsets.only(
-                            left: horizontalPadding,
-                            right: _userBubbleHasOverflow
-                                ? 24.0
-                                : horizontalPadding,
-                          ),
-                          child: ChatMessageBody.usesContentSegments(message)
-                              ? _windowBubbleContent(bubbleContent)
-                              : bubbleContent,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: horizontalPadding,
                         ),
+                        child: ChatMessageBody.usesContentSegments(message)
+                            ? _windowBubbleContent(bubbleContent)
+                            : bubbleContent,
                       ),
                     ),
                   ),
@@ -2178,9 +2314,10 @@ class _MessageViewState extends State<_MessageView> {
       explicitChildNodes: true,
       child: messageContent,
     );
-    final elapsed = message.flowElapsed ?? message.elapsed;
+    // 聊天标题与展开的时间轴都从本段开始计时。
+    final elapsed = message.elapsed;
     if (isUser ||
-        (!widget.parked &&
+        (!widget.paused &&
             !isCompaction &&
             elapsed == null &&
             message.previousReplyId == null &&
@@ -2200,10 +2337,29 @@ class _MessageViewState extends State<_MessageView> {
         ],
       );
     }
-    final processSummary = widget.parked
+    final waiting = message.flowInputId != null && message.status == null &&
+        context.read<AiAssistantProvider>().isIndependentPending(message.flowInputId!);
+    final resuming = message.previousReplyId != null && !turnFinished &&
+        message.processEvents.isEmpty && message.content.isEmpty;
+    final processSummary = widget.paused
         ? (
-            label: l10n.aiWaitingToResume,
+            label: l10n.aiTaskPaused,
             icon: Symbols.pause_circle_rounded,
+            fill: 0.0,
+            highlight: false,
+          )
+        : message.status == AiResponseStatus.executingTools &&
+              context.read<AiAssistantProvider>().organizingReply(message.id)
+        ? (
+            label: l10n.agentStorageOrganizing,
+            icon: Symbols.memory,
+            fill: 0.0,
+            highlight: false,
+          )
+        : waiting || resuming
+        ? (
+            label: waiting ? l10n.aiTaskSwitchWaiting : l10n.aiTaskResuming,
+            icon: waiting ? Symbols.hourglass_empty_rounded : Symbols.play_circle_rounded,
             fill: 0.0,
             highlight: false,
           )
@@ -2267,7 +2423,7 @@ class _MessageViewState extends State<_MessageView> {
                               aiDuration(
                                 context,
                                 elapsed ?? Duration.zero,
-                                live: !turnFinished && !widget.parked,
+                                live: !turnFinished && !widget.paused,
                               ),
                             ),
                           ),
@@ -2349,13 +2505,29 @@ class _MessageViewState extends State<_MessageView> {
                             ),
                           ),
                         ),
+                      if (message.processingSpeed case final speed?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: ChatSelectionText(
+                            l10n.aiResponseProcessingSpeed(
+                              processingSpeedLabel(l10n, speed),
+                            ),
+                            key: ValueKey('ai-response-speed-${message.id}'),
+                            style: TextStyle(
+                              color: widget.theme.textColorSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 8),
-                      if (events.isNotEmpty || widget.incoming.isNotEmpty)
+                      if (events.isNotEmpty ||
+                          widget.incoming.isNotEmpty ||
+                          completedAt != null)
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 300),
                           child: ScrollableSelectionGuard(
                             child: ProcessDetailsScrollView(
-                              active: !turnFinished && !widget.parked,
+                              active: !turnFinished && !widget.paused,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -2380,7 +2552,7 @@ class _MessageViewState extends State<_MessageView> {
                                         operationEvents: entry.events,
                                         reasoningEnd: entry.reasoningEnd,
                                         liveElapsed: !turnFinished &&
-                                                !widget.parked &&
+                                                !widget.paused &&
                                                 identical(entry.event, events.last)
                                             ? message.elapsed
                                             : null,
@@ -2388,9 +2560,19 @@ class _MessageViewState extends State<_MessageView> {
                                         isThinking:
                                             message.status ==
                                                 AiResponseStatus.thinking &&
-                                            !widget.parked &&
+                                            !widget.paused &&
                                             identical(entry.event, events.last),
                                       ),
+                                  if (completedAt != null)
+                                    AiProcessEventView(
+                                      key: ValueKey('ai-completed-${message.id}'),
+                                      event: AiProcessEvent(
+                                        type: AiProcessEventType.status,
+                                        status: AiResponseStatus.completed,
+                                        elapsed: completedAt,
+                                      ),
+                                      theme: widget.theme,
+                                    ),
                                 ],
                               ),
                             ),
@@ -2443,12 +2625,15 @@ class _MessageViewState extends State<_MessageView> {
             theme: widget.theme,
             topSpacing: message.content.isEmpty && errorText == null ? 10 : 4,
           ),
-        if (turnFinished)
+        if (turnFinished || (widget.paused && message.finishedAt != null))
           ChatMessageActions(
             message: message,
             theme: widget.theme,
             visibleError: errorText,
-          ),
+          )
+        // 暂未显示操作栏时，沿用操作栏下方的留白，避免下一条气泡贴住分割线。
+        else if (widget.beforeUser)
+          const SizedBox(height: 16),
       ],
     );
   }

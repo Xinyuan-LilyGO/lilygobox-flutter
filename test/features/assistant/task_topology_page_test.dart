@@ -36,6 +36,7 @@ import 'package:lilygobox/core/widgets/search_clear_button.dart';
 import 'package:lilygobox/core/widgets/settings/select.dart';
 import 'package:lilygobox/core/widgets/tilt_card.dart';
 import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
+import 'package:lilygobox/features/assistant/data/agent_package.dart';
 import 'package:lilygobox/features/assistant/data/agent_storage.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
 import 'package:lilygobox/features/assistant/data/roleplay_card_package.dart';
@@ -140,8 +141,16 @@ class _TextureFailureCanvas extends TestRecordingCanvas {
 class _GatedWorkflowStorage extends AgentStorage {
   _GatedWorkflowStorage() : super(path: ':memory:');
   final workflow = Completer<Object?>();
+  final conversation = Completer<DecodedConversation>();
+  int conversationReads = 0;
   Completer<void>? saveGate;
   int workflowSaveRequests = 0;
+
+  @override
+  Future<DecodedConversation> readConversationForRestore(String id) {
+    conversationReads++;
+    return conversation.future;
+  }
 
   @override
   Future<Object?> request(
@@ -4827,6 +4836,139 @@ void main() {
       await finish(tester);
     },
   );
+
+  testWidgets('fast reads, reduced motion and disposal skip stale loading UI', (
+    tester,
+  ) async {
+    const loading = Text('Reading history');
+    Widget page({required bool pending, bool reduced = false}) => app(
+      disableAnimations: reduced,
+      content: AssistantPage(loadingMessages: pending ? loading : null),
+    );
+
+    await tester.pumpWidget(page(pending: true));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpWidget(page(pending: false));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byWidget(loading), findsNothing);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(page(pending: true, reduced: true));
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(find.byWidget(loading), findsOneWidget);
+    await tester.pumpWidget(page(pending: false, reduced: true));
+    expect(find.byWidget(loading), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(page(pending: true));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('long lazy chat fades in, back to canvas and in again', (
+    tester,
+  ) async {
+    final storage = _GatedWorkflowStorage();
+    addTearDown(storage.close);
+    final local = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: split,
+      storage: storage,
+    );
+    final package = (await tester.runAsync(
+      () => AgentPackage.read(
+        File('artifacts/lilygobox-long-chat-10000.tar.zst').absolute.path,
+      ),
+    ))!;
+    final workflow = package['workflow'] as Map;
+    final record = (workflow['sessions'] as List).single as Map;
+    final conversation = record['conversation'] as Map;
+    final id = record['id'] as String;
+    record['conversation'] = {
+      '@conversation': id,
+      'lazy': true,
+      'serviceId': '',
+      'model': '',
+    };
+    storage.workflow.complete(workflow);
+    final restored = AiWorkspaceProvider(local.provider);
+    await restored.initialized;
+    final canvas = find.byKey(const ValueKey('task-topology-canvas'));
+    final open = find.byKey(ValueKey('topology-open-$id'));
+    final chat = find.byKey(ValueKey('topology-chat-$id'));
+    final history = find.byKey(const ValueKey('ai-message-scroll'));
+    final progress = find.byType(LinearProgressIndicator);
+    FadeTransition fade(Finder item) => tester.widget<FadeTransition>(
+      find.ancestor(of: item, matching: find.byType(FadeTransition)).first,
+    );
+    try {
+      await tester.pumpWidget(app(restored: restored));
+      await tester.pumpAndSettle();
+      final originalCanvas = tester.element(canvas);
+      expect(storage.conversationReads, 0);
+      await tester.tap(open);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(fade(chat).opacity.value, inExclusiveRange(0, 1));
+      expect(progress, findsNothing);
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(fade(progress).opacity.value, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(history, findsNothing);
+      storage.conversation.complete(
+        ConversationCodec.decodeSnapshot(conversation),
+      );
+      await tester.pump();
+      expect(restored.sessions.single.assistant.messages, hasLength(10000));
+      expect(fade(history).opacity.value, 0);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(fade(history).opacity.value, inExclusiveRange(0, 1));
+      expect(fade(progress).opacity.value, inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(progress, findsNothing);
+      expect(fade(history).opacity.value, 1);
+      final originalHistory = tester.element(history);
+      final controller = tester
+          .widget<SingleChildScrollView>(history)
+          .controller!;
+      controller.jumpTo(controller.offset - 200);
+      await tester.pumpAndSettle();
+      final offset = controller.offset;
+      await tester.tap(find.byKey(const ValueKey('topology-back')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.element(canvas), same(originalCanvas));
+      expect(fade(canvas).opacity.value, inExclusiveRange(0, 1));
+      expect(
+        (fade(canvas).child! as ColoredBox).color,
+        theme.themeData.secondary,
+      );
+      await tester.pumpAndSettle();
+      expect(chat, findsNothing);
+      await tester.tap(open);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(fade(chat).opacity.value, inExclusiveRange(0, 1));
+      expect(fade(history).opacity.value, 1);
+      expect(progress, findsNothing);
+      expect(tester.element(history), same(originalHistory));
+      expect(controller.offset, closeTo(offset, .01));
+      expect(storage.conversationReads, 1);
+      await tester.pumpAndSettle();
+      expect(fade(chat).opacity.value, 1);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      restored.dispose();
+      local.dispose();
+    }
+  });
 
   testWidgets(
     'source links and model navigation retain drafts and return history',

@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/definition.dart';
+import '../../../../core/widgets/app_lazy_list_view.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../data/model_request_scheduler.dart';
 import '../../domain/models.dart';
@@ -28,6 +29,7 @@ Future<void> showTaskFlows(
     theme: theme,
     title: taskFlowLabel(context),
     constraints: const BoxConstraints(maxWidth: 820),
+    contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
@@ -37,7 +39,7 @@ Future<void> showTaskFlows(
       ),
     ],
     content: SizedBox(
-      width: 760,
+      width: 808,
       height: MediaQuery.sizeOf(context).height * .62,
       child: _FlowPanel(
         theme: theme,
@@ -155,7 +157,7 @@ class _FlowPanelState extends State<_FlowPanel> {
             : 1,
       );
     }
-    for (final m in owner.pendingGuidance) {
+    for (final m in owner.queuedTasks) {
       yield (
         owner: owner,
         agent: agent,
@@ -263,6 +265,7 @@ class _FlowPanelState extends State<_FlowPanel> {
         .toList();
     final pool = ModelRequestScheduler.shared;
     final embedded = widget.embedded;
+    final inset = EdgeInsets.symmetric(horizontal: embedded ? 0 : 24);
     final counts = List.filled(labels.length, 0);
     counts[0] = list.length;
     for (final row in list) {
@@ -271,34 +274,37 @@ class _FlowPanelState extends State<_FlowPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
-          decoration: InputDecoration(
-            isDense: true,
-            prefixIcon: const Icon(Symbols.search_rounded),
-            hintText: embedded
-                ? (zh ? '搜索任务' : 'Search tasks')
-                : (zh ? '搜索智能体、ID 或任务' : 'Find agent, ID or task'),
-            suffixIcon: embedded
-                ? PopupMenuButton<int>(
-                    tooltip: zh ? '按状态筛选' : 'Filter by status',
-                    initialValue: filter,
-                    onSelected: (value) => setState(() => filter = value),
-                    itemBuilder: (_) => [
-                      for (var i = 0; i < labels.length; i++)
-                        PopupMenuItem(
-                          value: i,
-                          child: Text('${labels[i]} ${counts[i]}'),
-                        ),
-                    ],
-                    icon: Icon(
-                      Symbols.filter_list_rounded,
-                      color: filter == 0
-                          ? theme.textColorSecondary
-                          : Theme.of(context).colorScheme.primary,
-                    ),
-                  )
-                : null,
+        Padding(
+          padding: inset,
+          child: TextField(
+            onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Symbols.search_rounded),
+              hintText: embedded
+                  ? (zh ? '搜索任务' : 'Search tasks')
+                  : (zh ? '搜索智能体、ID 或任务' : 'Find agent, ID or task'),
+              suffixIcon: embedded
+                  ? PopupMenuButton<int>(
+                      tooltip: zh ? '按状态筛选' : 'Filter by status',
+                      initialValue: filter,
+                      onSelected: (value) => setState(() => filter = value),
+                      itemBuilder: (_) => [
+                        for (var i = 0; i < labels.length; i++)
+                          PopupMenuItem(
+                            value: i,
+                            child: Text('${labels[i]} ${counts[i]}'),
+                          ),
+                      ],
+                      icon: Icon(
+                        Symbols.filter_list_rounded,
+                        color: filter == 0
+                            ? theme.textColorSecondary
+                            : Theme.of(context).colorScheme.primary,
+                      ),
+                    )
+                  : null,
+            ),
           ),
         ),
         if (embedded && filter != 0)
@@ -313,6 +319,7 @@ class _FlowPanelState extends State<_FlowPanel> {
         if (!embedded)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: inset,
             child: Row(
               children: [
                 for (var i = 0; i < labels.length; i++)
@@ -334,7 +341,8 @@ class _FlowPanelState extends State<_FlowPanel> {
         Expanded(
           child: visible.isEmpty
               ? Center(child: Text(zh ? '暂无任务' : 'No tasks'))
-              : ListView.builder(
+              : AppLazyListView(
+                  padding: inset,
                   primary: false,
                   itemCount: visible.length,
                   itemBuilder: (context, index) {
@@ -551,6 +559,7 @@ class _FlowPanelState extends State<_FlowPanel> {
                   );
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                padding: inset,
                 child: Row(
                   children: [
                     Text(

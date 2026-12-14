@@ -10,6 +10,59 @@ import 'package:lilygobox/core/widgets/retained_page_stack.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
+    testWidgets(
+      'tooltip keeps single-line corners when wrapping on $platform',
+      (tester) async {
+        final radius = appTooltipRadius(platform);
+        final decoration = BoxDecoration(
+          color: Colors.black,
+          borderRadius: radius,
+        );
+        for (final message in [
+          'Guide now',
+          'Guide now\nAdjust the current task',
+          'One\nTwo\nThree',
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(
+                platform: platform,
+                tooltipTheme: TooltipThemeData(decoration: decoration),
+              ),
+              home: Scaffold(
+                body: Center(
+                  child: AppTooltip(
+                    key: ValueKey(message),
+                    message: message,
+                    child: const Text('Target'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          tester
+              .state<TooltipState>(find.byType(Tooltip))
+              .ensureTooltipVisible();
+          await tester.pumpAndSettle();
+          final box = find.byWidgetPredicate(
+            (w) => w is DecoratedBox && w.decoration == decoration,
+          );
+          final size = tester.getSize(box);
+          final r = radius.toRRect(Offset.zero & size).scaleRadii().tlRadiusX;
+          if (message.contains('\n')) {
+            expect(r, radius.topLeft.x);
+            expect(r, lessThan(size.height / 2));
+          } else {
+            expect(r, closeTo(size.height / 2, 0.01));
+          }
+          Tooltip.dismissAllToolTips();
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  }
+
   testWidgets('shared route scope preserves idle tooltip widget identities', (
     tester,
   ) async {

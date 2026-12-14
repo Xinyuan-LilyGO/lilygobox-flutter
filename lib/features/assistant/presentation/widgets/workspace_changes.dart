@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/widgets/app_lazy_list_view.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../domain/models.dart';
@@ -781,34 +782,33 @@ class _DiffPreview extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 320),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: SelectionArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final entry in visible)
-                if (entry.collapsedCount > 0)
-                  Container(
-                    color: theme.secondary.withValues(alpha: 0.45),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    child: Text(
-                      zh
-                          ? '⋯ 省略 ${entry.collapsedCount} 行未修改内容'
-                          : '⋯ ${entry.collapsedCount} unchanged lines',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: theme.textColorTertiary,
-                      ),
-                    ),
-                  )
-                else
-                  _buildLine(entry.line!),
-            ],
-          ),
+      child: SelectionArea(
+        child: AppLazyListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          itemCount: visible.length,
+          itemBuilder: (context, index) {
+            final entry = visible[index];
+            if (entry.collapsedCount > 0) {
+              return Container(
+                color: theme.secondary.withValues(alpha: 0.45),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                child: Text(
+                  zh
+                      ? '⋯ 省略 ${entry.collapsedCount} 行未修改内容'
+                      : '⋯ ${entry.collapsedCount} unchanged lines',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.textColorTertiary,
+                  ),
+                ),
+              );
+            }
+            return _buildLine(entry.line!);
+          },
         ),
       ),
     );

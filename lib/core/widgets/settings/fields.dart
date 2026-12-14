@@ -164,9 +164,7 @@ class SettingControlledTextField extends StatelessWidget {
           _inputDecoration(
             context,
             theme,
-            contentPadding: maxLines > 1
-                ? _multilinePadding(contentPadding)
-                : contentPadding,
+            contentPadding: contentPadding,
             disableHover: true,
             borderRadius: radius,
           ).copyWith(
@@ -195,13 +193,6 @@ class SettingControlledTextField extends StatelessWidget {
           ? _SettingTextScrollRegion(builder: field)
           : field(null),
     );
-  }
-
-  EdgeInsetsGeometry _multilinePadding(EdgeInsetsGeometry? padding) {
-    final resolved =
-        (padding ?? _formContentPadding)
-            .resolve(TextDirection.ltr);
-    return resolved.copyWith(right: resolved.right + 14);
   }
 }
 
@@ -278,7 +269,7 @@ InputDecoration _inputDecoration(
   );
 }
 
-/// 滚动条以完整输入框为承载区，正文的独立通道不挤动滑块。
+/// 滚动条悬浮在输入框上方，单行和多行共用原有的正文边距。
 class _SettingTextScrollRegion extends StatefulWidget {
   const _SettingTextScrollRegion({required this.builder});
   final Widget Function(ScrollController) builder;

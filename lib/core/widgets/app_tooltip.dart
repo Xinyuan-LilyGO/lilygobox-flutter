@@ -6,6 +6,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_corner_radius.dart';
+
+// 单行按正文行高及上下各 4 的内边距取整，移动端保留 Material 最小高度。
+// 使用固定的单行参考高度，避免提示换行后圆角随总高度增大。
+BorderRadius appTooltipRadius(
+  TargetPlatform platform,
+) => capsuleRadiusForHeight(switch (platform) {
+  TargetPlatform.windows || TargetPlatform.linux || TargetPlatform.macOS => 26,
+  TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => 32,
+});
+
 class AppTooltipScope extends StatefulWidget {
   const AppTooltipScope({super.key, required this.child});
 

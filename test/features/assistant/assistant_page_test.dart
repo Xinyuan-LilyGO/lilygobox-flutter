@@ -33,6 +33,7 @@ import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/data/agent_package.dart';
+import 'package:lilygobox/features/assistant/data/agent_storage.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
 import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 import 'package:lilygobox/features/assistant/presentation/pages/page.dart';
@@ -44,7 +45,9 @@ import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dar
 import 'package:lilygobox/features/assistant/presentation/widgets/message_content.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/ai_duration.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/workspace_outline.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
+import 'package:lilygobox/features/assistant/state/provider.dart' show AiTaskControls;
 import 'package:lilygobox/features/settings/presentation/widgets/split_view.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/model_selector.dart';
@@ -327,8 +330,13 @@ void main() {
   }
 
   for (final locale in ['en', 'zh']) {
-    for (final kind in ['primary', 'permanent']) {
-      testWidgets('agent source shows $kind role and icon in $locale', (
+    for (final (kind, guide) in [
+      ('primary', false),
+      ('primary', true),
+      ('permanent', false),
+      ('permanent', true),
+    ]) {
+      testWidgets('agent source shows $kind role and icon in $locale (guide: $guide)', (
         tester,
       ) async {
         await tester.runAsync(() => scope.provider.initialized);
@@ -344,6 +352,7 @@ void main() {
             sourceId: '123-1',
             sourceTitle: 'Writer',
             sourceKind: kind,
+            steer: guide,
             content: 'Progress report.',
           ),
         );
@@ -372,8 +381,15 @@ void main() {
             ? (kind == 'primary' ? '主智能体：' : '子智能体：')
             : (kind == 'primary' ? 'Main agent: ' : 'Child agent: ');
         expect(tester.widget<Text>(heading).data, '${role}123-1 · Writer');
-        expect(find.text(locale == 'zh' ? '消息内容' : 'Message content'), findsOneWidget);
-        expect(find.text(locale == 'zh' ? '排队发送' : 'Queue message'), findsOneWidget);
+        final mode = find.text(guide
+            ? (locale == 'zh' ? '立即引导' : 'Guide now')
+            : (locale == 'zh' ? '排队发送' : 'Queue message'));
+        final content = find.text(locale == 'zh' ? '消息内容' : 'Message content');
+        expect(mode, findsOneWidget);
+        expect(content, findsOneWidget);
+        final modeRow = find.ancestor(of: mode, matching: find.byType(Row)).first;
+        expect(find.descendant(of: modeRow, matching: find.byIcon(guide ? Symbols.alt_route_rounded : Symbols.schedule_send_rounded)), findsOneWidget);
+        expect(tester.getCenter(mode).dy, lessThan(tester.getCenter(content).dy));
         final sourceRow = find
             .ancestor(of: heading, matching: find.byType(Row))
             .first;
@@ -1036,6 +1052,223 @@ void main() {
     expect(open, findsOneWidget);
   });
 
+  testWidgets('memory cleanup keeps stop available until cancelled', (tester) async {
+    scope.dispose();
+    final folder = Directory.systemTemp.createTempSync('memory-ui-');
+    final db = AgentStorage(path: '${folder.path}/test.db');
+    final gate = Completer<void>();
+    addTearDown(() async {
+      if (!gate.isCompleted) gate.complete();
+      await db.close();
+      folder.deleteSync(recursive: true);
+    });
+    scope = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: splitView,
+      storage: db,
+      client: MockClient((request) async {
+        if (++requests > 1) await gate.future;
+        return http.Response(jsonEncode({
+          'choices': [
+            {'message': {'content': 'Reply ready'}},
+          ],
+        }), 200, headers: {'content-type': 'application/json'});
+      }),
+    );
+    final assistant = scope.provider;
+    await tester.runAsync(() => assistant.initialized);
+    await assistant.saveService(
+      name: 'Test', protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1', models: ['test'], apiKey: 'key',
+    );
+    await tester.pumpWidget(app());
+    await tester.runAsync(() => assistant.sendMessage('Remember this'));
+    await tester.pump();
+    expect(assistant.busy, isFalse);
+    expect(find.textContaining('Organizing long-term memories', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Completed', findRichText: true), findsNothing);
+    final stop = find.byKey(const ValueKey('ai-stop-button'));
+    final send = find.byKey(const ValueKey('ai-send-button'));
+    final field = find.byKey(const ValueKey('ai-message-input'));
+    expect(stop, findsOneWidget);
+    await tester.enterText(field, 'Next');
+    await tester.pump();
+    expect(send, findsOneWidget);
+    await tester.enterText(field, '');
+    await tester.pump();
+    await tester.tap(stop);
+    gate.complete();
+    await tester.runAsync(() async => await assistant.pendingMemoryConsolidation);
+    await tester.pump();
+    expect(stop, findsNothing);
+    expect(send, findsOneWidget);
+    expect(find.textContaining('Completed', findRichText: true), findsOneWidget);
+    expect(assistant.messages.last.content, 'Reply ready');
+    expect(assistant.manuallyPaused, isFalse);
+  });
+
+  testWidgets('agent turn rail targets replies and merges guidance', (tester) async {
+    final assistant = scope.provider;
+    await tester.runAsync(() => assistant.initialized);
+    AiMessage input(String id, String mode) => AiMessage(
+      id: id, role: 'user', content: 'Check $id', toolName: 'agent_message',
+      toolArguments: {
+        'source_agent_id': 'main', 'source_agent_title': 'Writer',
+        'source_agent_kind': 'primary', 'delivery_mode': mode,
+      },
+    );
+    AiMessage reply(String id) => AiMessage(
+      id: 'reply-$id', role: 'assistant', content: 'Done', flowInputId: id,
+      elapsed: const Duration(seconds: 1), status: AiResponseStatus.completed,
+    );
+    final messages = [
+      input('first', 'initial'), reply('first'),
+      input('hint', 'guide'), reply('hint'),
+      input('second', 'queue'), reply('second'),
+    ];
+    assistant.restoreWorkspaceConversation({
+      'messages': messages.map(ConversationCodec.message).toList(),
+      'history': <Map<String, Object?>>[],
+    });
+    final active = ValueNotifier<String?>('hint');
+    addTearDown(active.dispose);
+    final jumps = <String>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ConversationTurnRail(
+      assistant: assistant,
+      theme: MaterialPalette.create(ThemeType.light),
+      activeTurnId: active,
+      onJumpToMessage: jumps.add,
+    ))));
+    await tester.pumpAndSettle();
+    Finder node(String id) => find.byKey(ValueKey('outline-anchor-$id'));
+    expect(node('hint'), findsNothing);
+    expect(node('first'), findsOneWidget);
+    expect(node('second'), findsOneWidget);
+    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(node('first')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Main agent · Writer · Check first'), findsOneWidget);
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    await tester.tap(node('first'));
+    await tester.tap(node('second'));
+    expect(jumps, ['reply-first', 'reply-second']);
+  });
+
+  for (final mode in [ThemeType.light, ThemeType.dark]) {
+    testWidgets('turn rail separates reading and running colors ($mode)', (tester) async {
+      final assistant = scope.provider;
+      await tester.runAsync(() => assistant.initialized);
+      await assistant.saveService(
+        name: 'Test',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['test'],
+        apiKey: 'key',
+      );
+      final gate = responseGate = Completer<void>();
+      unawaited(assistant.sendMessage('Running task'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      final id = assistant.taskFlows.single.input.id;
+      final active = ValueNotifier<String?>(id);
+      addTearDown(active.dispose);
+      final palette = MaterialPalette.create(mode);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: ConversationTurnRail(
+          assistant: assistant,
+          theme: palette,
+          activeTurnId: active,
+          onJumpToMessage: (_) {},
+        )),
+      ));
+      BoxDecoration dot() => tester.widget<AnimatedContainer>(find.descendant(
+        of: find.byKey(ValueKey('outline-anchor-$id')),
+        matching: find.byType(AnimatedContainer),
+      )).decoration! as BoxDecoration;
+      expect(dot().color, const Color(0xFF3FB950));
+      expect(dot().boxShadow!.single.color, palette.basePrimary);
+      expect(dot().boxShadow!.single.spreadRadius, 2);
+      active.value = 'another-turn';
+      await tester.pumpAndSettle();
+      expect(dot().color, const Color(0xFF3FB950));
+      expect(dot().boxShadow, isNull);
+      gate.complete();
+      await pumpAssistantUntilIdle(tester);
+      await tester.pump(const Duration(milliseconds: 250));
+      active.value = id;
+      await tester.pumpAndSettle();
+      expect(dot().color, palette.basePrimary);
+      expect(dot().boxShadow, isNull);
+    });
+  }
+
+  testWidgets('quick question shows a waiting row without completing the active task', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    final assistant = scope.provider;
+    await assistant.saveService(
+      name: 'Test',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://example.test/v1',
+      models: ['test'],
+      apiKey: 'key',
+    );
+    final gate = responseGate = Completer<void>();
+    await tester.pumpWidget(app());
+    unawaited(assistant.sendMessage('Original task'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    final original = assistant.messages.last;
+    await assistant.sendMessage('Quick question text');
+    await tester.pumpAndSettle();
+    final question = assistant.pendingGuidance.single;
+    await tester.tap(find.byKey(ValueKey('ai-independent-guidance-${question.id}')));
+    await tester.pumpAndSettle();
+    expect(assistant.pendingGuidance, isEmpty);
+    expect(assistant.messages.last.id, question.id);
+    expect(assistant.currentFlowReply!.finishedAt, isNull);
+    expect(find.byKey(const ValueKey('ai-pending-guidance')), findsNothing);
+    expect(find.text('Quick question text'), findsOneWidget);
+    final questionRow = find.byKey(ValueKey('ai-message-paint-${question.id}'));
+    final originalRow = find.byKey(ValueKey('ai-message-paint-${original.id}'));
+    final divider = find.descendant(of: originalRow, matching: find.byType(Divider));
+    double gapAfter(Finder item) =>
+        tester.getTopLeft(questionRow).dy - tester.getBottomLeft(item).dy;
+    expect(gapAfter(divider), closeTo(16, 0.1));
+    final header = find.byKey(ValueKey('ai-response-details-${original.id}'));
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    final details = find.descendant(
+      of: originalRow,
+      matching: find.byKey(const ValueKey('ai-response-details-expanded')),
+    );
+    expect(gapAfter(details), closeTo(16, 0.1));
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Waiting for task switch', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Completed', findRichText: true), findsNothing);
+    final pending = assistant.chatMessages.last;
+    expect(pending.flowInputId, question.id);
+    expect(find.byKey(ValueKey('ai-response-details-${pending.id}')), findsOneWidget);
+    final copy = find.byKey(ValueKey('ai-copy-message-${original.id}'));
+    expect(copy, findsNothing);
+    expect(requests, 1);
+    gate.complete();
+    await pumpAssistantUntilIdle(tester);
+    await tester.pumpAndSettle();
+    expect(requests, 2);
+    expect(assistant.messages.where((m) => m.id == question.id), hasLength(1));
+    expect(assistant.messages.last.id, pending.id);
+    expect(assistant.messages.last.elapsed!, greaterThanOrEqualTo(pending.elapsed!));
+    expect(assistant.messages[1].content, 'Ready to help with LilygoBox.');
+    expect(tester.widget<TitleBarIconButton>(copy).onPressed, isNotNull);
+    expect(gapAfter(copy), closeTo(16, 0.1));
+  });
+
   testWidgets('running turns show manual guidance in chat immediately', (
     tester,
   ) async {
@@ -1107,9 +1340,10 @@ void main() {
     final independent = find.byKey(
       ValueKey('ai-independent-guidance-${queued.id}'),
     );
-    await tester.tap(independent);
-    await tester.pump();
-    expect(scope.provider.isIndependentPending(queued.id), isTrue);
+    expect(tester.widget<TitleBarIconButton>(independent).icon,
+        Symbols.quickreply_rounded);
+    final guide = find.byKey(ValueKey('ai-steer-guidance-${queued.id}'));
+    expect(tester.widget<TitleBarIconButton>(guide).icon, Symbols.alt_route_rounded);
     await tester.tap(find.byKey(ValueKey('ai-edit-guidance-${queued.id}')));
     await tester.pumpAndSettle();
     expect(scope.provider.pendingGuidance, isEmpty);
@@ -1570,7 +1804,7 @@ void main() {
     },
   );
 
-  testWidgets('composer keeps selection tight and reserves a scrollbar gutter', (
+  testWidgets('composer keeps selection tight with symmetric overlay scrolling', (
     tester,
   ) async {
     await tester.pumpWidget(app());
@@ -1605,10 +1839,10 @@ void main() {
       find.descendant(of: scrollbar, matching: find.byType(Scrollbar)),
       findsNothing,
     );
-    expect(
-      tester.getRect(scrollbar).right - tester.getRect(field).right,
-      closeTo(14, .1),
-    );
+    final viewport = tester.getRect(scrollbar);
+    final editor = tester.getRect(field);
+    expect(editor.left - viewport.left, closeTo(16, .1));
+    expect(viewport.right - editor.right, closeTo(16, .1));
     final controller = tester.widget<Scrollbar>(scrollbar).controller!;
     expect(controller.position.maxScrollExtent, greaterThan(0));
     final original = input.controller!.text;
@@ -1766,9 +2000,9 @@ void main() {
       final pending = scope.provider.compactContext();
       await tester.pump();
       final header = find.textContaining('手动压缩上下文 · 正在连接 · 用时 ');
-      final initial = tester.widget<Text>(header).data;
+      final initial = tester.widget<Text>(header).textSpan!.toPlainText();
       await tester.pump(const Duration(seconds: 1));
-      expect(tester.widget<Text>(header).data, isNot(initial));
+      expect(tester.widget<Text>(header).textSpan!.toPlainText(), isNot(initial));
       expect(find.byIcon(Symbols.cloud_sync_rounded), findsOneWidget);
       gate.complete();
       for (
@@ -1808,6 +2042,7 @@ void main() {
             },
         ],
       });
+      scope.provider.compactionFollowsChat = false;
       scope.provider.selectCompactionModel((
         serviceId: serviceId,
         model: 'summary-gpt-5.4',
@@ -1906,7 +2141,7 @@ void main() {
       expect(scope.provider.compacting.value, isFalse);
       expect(compactionTiming, findsOneWidget);
       expect(replyTiming, findsOneWidget);
-      expect(find.textContaining('自动压缩上下文 · 已完成'), findsOneWidget);
+      expect(find.textContaining('已完成自动压缩上下文'), findsOneWidget);
 
       guidedReplyGate.complete();
       await pumpAssistantUntilIdle(tester);
@@ -1999,7 +2234,7 @@ void main() {
         await tester.pumpWidget(app(locale: 'zh'));
         await tester.pumpAndSettle();
         final title = find.text(
-          '${automatic ? "自动" : "手动"}压缩上下文 · 已完成 · 用时 3 秒',
+          automatic ? '已完成自动压缩上下文 · 用时 3 秒' : '手动压缩上下文 · 已完成 · 用时 3 秒',
         );
         final detail = find.text('估算 token 数：1200 → 300');
         expect(find.text('2026.11.20 10:00:03'), findsOneWidget);
@@ -2435,19 +2670,19 @@ void main() {
         final next = locale == 'zh' ? '查看后续回复' : 'View next reply';
         Finder link(String action, int part) =>
             find.byKey(ValueKey('ai-$action-reply-part-$part'));
-        expect(find.text(previous), findsOneWidget);
-        expect(link('next', 2), findsNothing);
-        expect(link('next', 0), findsNothing);
-        final total = formatAiDuration(
-          const Duration(seconds: 3),
+        final segment = formatAiDuration(
+          const Duration(seconds: 1),
           zh: locale == 'zh',
         );
         expect(
           find.textContaining(
-            locale == 'zh' ? '用时 $total' : 'Worked for $total',
+            locale == 'zh' ? '用时 $segment' : 'Worked for $segment',
           ),
           findsOneWidget,
         );
+        expect(find.text(previous), findsOneWidget);
+        expect(link('next', 2), findsNothing);
+        expect(link('next', 0), findsNothing);
         for (final (direction, from, to) in [
           ('previous', 2, 1),
           ('previous', 1, 0),
@@ -2473,6 +2708,160 @@ void main() {
       },
     );
   }
+
+  testWidgets('resumed tasks hide only empty switch segments', (tester) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    const messages = [
+      AiMessage(id: 'input', role: 'user', content: 'Check progress'),
+      AiMessage(
+        id: 'first', role: 'assistant', content: 'Started',
+        nextReplyId: 'gap', status: AiResponseStatus.completed,
+        elapsed: Duration(seconds: 3),
+      ),
+      AiMessage(
+        id: 'gap', role: 'assistant', content: '',
+        previousReplyId: 'first', nextReplyId: 'operation',
+        status: AiResponseStatus.completed, elapsed: Duration(milliseconds: 47),
+        processEvents: [AiProcessEvent(
+          type: AiProcessEventType.status, elapsed: Duration.zero,
+          status: AiResponseStatus.connecting,
+        )],
+      ),
+      AiMessage(
+        id: 'operation', role: 'assistant', content: '',
+        previousReplyId: 'gap', nextReplyId: 'latest',
+        status: AiResponseStatus.completed, elapsed: Duration(milliseconds: 47),
+        processEvents: [AiProcessEvent(
+          type: AiProcessEventType.status, elapsed: Duration.zero,
+          status: AiResponseStatus.executingTools, toolName: 'run_command',
+        )],
+      ),
+      AiMessage(
+        id: 'latest', role: 'assistant', content: '', previousReplyId: 'operation',
+        status: AiResponseStatus.awaitingReply, elapsed: Duration(seconds: 2),
+      ),
+    ];
+    scope.provider.restoreDecodedConversation((
+      metadata: {}, messages: messages, history: [],
+    ));
+    await tester.pumpWidget(app(locale: 'zh'));
+    await tester.pumpAndSettle();
+    Finder header(String id) => find.byKey(ValueKey('ai-response-details-$id'));
+    expect(header('gap'), findsNothing);
+    for (final id in ['first', 'operation']) {
+      expect(find.descendant(of: header(id), matching: find.textContaining('已完成')), findsOneWidget);
+    }
+    expect(find.textContaining('已暂停'), findsNothing);
+    expect(header('latest'), findsOneWidget);
+    expect(scope.provider.messages.map((m) => m.id), messages.map((m) => m.id));
+    await tester.tap(header('operation'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-response-details-expanded')), findsOneWidget);
+  });
+
+  testWidgets('reply headers time each tool segment independently', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    const messages = [
+      AiMessage(id: 'input', role: 'user', content: 'Check progress'),
+      AiMessage(
+        id: 'progress',
+        role: 'assistant',
+        content: 'Still checking',
+        flowInputId: 'input',
+        status: AiResponseStatus.completed,
+        elapsed: Duration(minutes: 18, seconds: 15),
+        flowElapsed: Duration(minutes: 37, seconds: 58),
+      ),
+      AiMessage(
+        id: 'current',
+        role: 'assistant',
+        content: '',
+        flowInputId: 'input',
+        status: AiResponseStatus.thinking,
+        elapsed: Duration(minutes: 2, seconds: 46, milliseconds: 900),
+        flowElapsed: Duration(minutes: 40, seconds: 44, milliseconds: 900),
+      ),
+    ];
+    scope.provider.restoreDecodedConversation((
+      metadata: {},
+      messages: messages,
+      history: [],
+    ));
+    await tester.pumpWidget(app(locale: 'zh'));
+    await tester.pumpAndSettle();
+    for (final (id, duration) in [
+      ('progress', '18 分 15 秒'),
+      ('current', '2 分 46 秒'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('ai-response-details-$id')),
+          matching: find.textContaining('用时 $duration'),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('expanded reply ends with one segment completion timestamp', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    const messages = [
+      AiMessage(
+        id: 'finished',
+        role: 'assistant',
+        content: 'Done',
+        status: AiResponseStatus.completed,
+        elapsed: Duration(minutes: 6, seconds: 36, milliseconds: 310),
+        flowElapsed: Duration(minutes: 44, seconds: 35),
+        processEvents: [
+          AiProcessEvent(
+            type: AiProcessEventType.reasoning,
+            text: 'Checking',
+            elapsed: Duration(minutes: 6, seconds: 30),
+          ),
+          AiProcessEvent(
+            type: AiProcessEventType.status,
+            status: AiResponseStatus.completed,
+            elapsed: Duration(minutes: 6, seconds: 36, milliseconds: 308),
+          ),
+        ],
+      ),
+      AiMessage(
+        id: 'legacy',
+        role: 'assistant',
+        content: 'Older reply',
+        status: AiResponseStatus.completed,
+        elapsed: Duration(milliseconds: 500),
+      ),
+    ];
+    scope.provider.restoreWorkspaceConversation({
+      'messages': messages.map(ConversationCodec.message).toList(),
+      'history': <Map<String, Object?>>[],
+    });
+    await tester.pumpWidget(app(locale: 'zh'));
+    await tester.pumpAndSettle();
+    for (final (id, time) in [('finished', '06:36.308'), ('legacy', '00:00.500')]) {
+      final header = find.byKey(ValueKey('ai-response-details-$id'));
+      expect(find.text('已完成'), findsNothing);
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(find.text('已完成'), findsOneWidget);
+      expect(find.text(time), findsOneWidget);
+      if (id == 'finished') {
+        expect(
+          tester.getTopLeft(find.text(time)).dy,
+          greaterThan(tester.getTopLeft(find.text('06:30.000')).dy),
+        );
+      }
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(find.text(time), findsNothing);
+    }
+  });
 
   testWidgets('one latest click reaches the end of mixed image messages', (
     tester,
@@ -3373,6 +3762,9 @@ void main() {
     await tester.pumpAndSettle();
     final bubble = find.byKey(const ValueKey('ai-user-bubble-scroll-code'));
     expect(tester.getSize(bubble).height, 800);
+    final inset = tester.widget<SingleChildScrollView>(bubble).padding!
+        .resolve(TextDirection.ltr);
+    expect(inset.left, inset.right);
     final scroll = tester.widget<SingleChildScrollView>(bubble).controller!;
     expect(scroll.offset, 0);
     final window = tester.state<ChatContentWindowState>(
@@ -3461,7 +3853,7 @@ void main() {
     expect(find.textContaining('Model reasoning'), findsOneWidget);
     expect(find.text('Inspect the current theme.'), findsNothing);
     expect(
-      find.textContaining('Executed: Change theme to Dark'),
+      find.textContaining('Change theme to Dark'),
       findsOneWidget,
     );
     expect(find.text('Waiting for the model response'), findsOneWidget);
@@ -4377,14 +4769,20 @@ void main() {
         protocol: AiApiProtocol.openAiChatCompletions,
         baseUrl: 'https://example.test/v1',
         models: ['deepseek-flash', 'plain'],
+        serviceTiers: {'deepseek-flash': ['fast']},
         apiKey: 'key',
       );
       await scope.provider.setReasoningEffort(AiReasoningEffort.none);
+      await scope.provider.setProcessingSpeed(AiProcessingSpeed.fast);
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       await tester.runAsync(() => scope.provider.sendMessage('Hello'));
       await pumpAssistantUntilIdle(tester);
       final reply = scope.provider.messages.last;
+      final encoded = ConversationCodec.message(reply);
+      expect(ConversationCodec.read(encoded).processingSpeed, AiProcessingSpeed.fast);
+      expect(ConversationCodec.read({...encoded}..remove('processingSpeed')).processingSpeed, isNull);
+      await scope.provider.setProcessingSpeed(AiProcessingSpeed.standard);
       await scope.provider.setReasoningEffort(AiReasoningEffort.low);
       await tester.pumpAndSettle();
       expect(
@@ -4398,6 +4796,9 @@ void main() {
       expect(find.text('Reasoning effort: Low'), findsNothing);
       final modelRect = tester.getRect(find.text('Model: deepseek-flash'));
       final effortRect = tester.getRect(find.text('Reasoning effort: Off'));
+      final speedRect = tester.getRect(find.text('Processing speed: Fast'));
+      expect(speedRect.left, modelRect.left);
+      expect(speedRect.top, greaterThan(effortRect.bottom));
       expect(effortRect.left, modelRect.left);
       expect(effortRect.top, greaterThan(modelRect.bottom));
       expect(tester.takeException(), isNull);

@@ -369,7 +369,7 @@ void main() {
   );
 
   testWidgets(
-    'overflowing menu reserves scrollbar space outside item targets',
+    'overflowing menu overlays its scrollbar without widening items',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(880, 1100));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -393,7 +393,8 @@ void main() {
             )
             .first,
       );
-      expect(firstItem.right, lessThanOrEqualTo(panel.right - 20));
+      expect(panel.width, 150);
+      expect(firstItem.left - panel.left, closeTo(panel.right - firstItem.right, .01));
       expect(tester.takeException(), isNull);
     },
   );

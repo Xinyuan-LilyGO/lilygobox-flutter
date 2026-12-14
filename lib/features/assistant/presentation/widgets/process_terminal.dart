@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
+import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../data/local_process_runner.dart';
 import '../../domain/models.dart';
@@ -349,7 +351,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                         ? errorFg
                         : running
                         ? Theme.of(context).colorScheme.primary
-                        : const Color(0xFF3FB950),
+                        : MaterialPalette.terminalIndicatorGreen,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -488,23 +490,26 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                   },
                   child: Scrollbar(
                     controller: _scroll,
-                    child: ListView.builder(
-                      key: const ValueKey('terminal-output'),
-                      controller: _scroll,
-                      primary: false,
-                      shrinkWrap: !widget.large,
-                      padding: EdgeInsets.fromLTRB(
-                        embedded ? 12 : 10,
-                        embedded ? 10 : 10,
-                        embedded ? 12 : 10,
-                        embedded ? 12 : 10,
-                      ),
-                      itemCount: _buffer.length == 0 ? 1 : _buffer.length,
-                      itemBuilder: (_, index) => Text(
-                        _buffer.length == 0
-                            ? (zh ? '暂无输出' : 'No output yet')
-                            : _buffer[index],
-                        style: style,
+                    child: ScrollConfiguration(
+                      behavior: const AppScrollBehavior(scrollbars: false),
+                      child: ListView.builder(
+                        key: const ValueKey('terminal-output'),
+                        controller: _scroll,
+                        primary: false,
+                        shrinkWrap: !widget.large,
+                        padding: EdgeInsets.fromLTRB(
+                          embedded ? 12 : 10,
+                          embedded ? 10 : 10,
+                          embedded ? 12 : 10,
+                          embedded ? 12 : 10,
+                        ),
+                        itemCount: _buffer.length == 0 ? 1 : _buffer.length,
+                        itemBuilder: (_, index) => Text(
+                          _buffer.length == 0
+                              ? (zh ? '暂无输出' : 'No output yet')
+                              : _buffer[index],
+                          style: style,
+                        ),
                       ),
                     ),
                   ),

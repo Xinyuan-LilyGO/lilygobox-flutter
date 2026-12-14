@@ -200,9 +200,11 @@ class _SpeechModelDialogState extends State<SpeechModelDialog> {
         theme: theme,
         title: l10n.speechTitle,
         constraints: const BoxConstraints(maxWidth: 480),
+        contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
         content: SizedBox(
-          width: 432,
+          width: 480,
           child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,

@@ -222,6 +222,8 @@ void main() {
     expect(w.unavailableAgentCount, 0);
     expect(w.sessions, hasLength(8));
     expect(w.sessions.where((s) => s.parentId == '1-0'), hasLength(5));
+    expect(w.find('1-0')!.conversationLoaded, isFalse);
+    await w.ensureConversationLoaded('1-0');
     final reply = w.find('1-0')!.assistant.messages.single;
     expect(reply.processEvents.map((e) => e.elapsed.inMicroseconds), [
       23,
@@ -235,6 +237,7 @@ void main() {
     final reopened = await open();
     expect(reopened.sessions, hasLength(9));
     expect(reopened.find(added.id)?.title, '新卡片');
+    await reopened.ensureConversationLoaded('1-0');
     expect(reopened.find('1-0')!.assistant.messages.single.content, '原始消息');
     expect(reopened.isConnected('1-3', '1-4'), isTrue);
     expect(reopened.persistenceError, isNull);

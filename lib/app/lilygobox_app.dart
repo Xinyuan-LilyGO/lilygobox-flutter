@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -16,6 +17,7 @@ import '../core/theme/app_corner_radius.dart';
 import '../core/theme/material_palette.dart';
 import '../core/theme/provider.dart';
 import '../core/widgets/app_scroll_behavior.dart';
+import '../core/widgets/app_tooltip.dart';
 import '../core/window/provider.dart';
 import '../features/settings/presentation/widgets/about_content.dart';
 import '../generated/l10n/app_localizations.dart';
@@ -57,7 +59,7 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
           decoration: BoxDecoration(
             color: MaterialPalette.create(type).noticeBackgroundColor
                 .withValues(alpha: .8),
-            borderRadius: AppCornerRadius.full,
+            borderRadius: appTooltipRadius(defaultTargetPlatform),
           ),
         ),
         snackBarTheme: SnackBarThemeData(

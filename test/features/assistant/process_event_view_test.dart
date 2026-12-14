@@ -66,6 +66,360 @@ Widget host(
 );
 
 void main() {
+  testWidgets('compaction header keeps its icon and stages use model icons', (
+    tester,
+  ) async {
+    const icons = {
+      AiResponseStatus.connecting: Symbols.cloud_sync_rounded,
+      AiResponseStatus.awaitingReply: Symbols.hourglass_top_rounded,
+      AiResponseStatus.thinking: Symbols.neurology_rounded,
+      AiResponseStatus.streaming: Symbols.edit_note_rounded,
+    };
+    for (final stage in icons.entries) {
+      final event = AiProcessEvent(
+        type: AiProcessEventType.status,
+        elapsed: Duration.zero,
+        toolName: 'compact_context',
+        status: stage.key,
+        toolArguments: const {'trigger': 'auto'},
+      );
+      await tester.pumpWidget(host(event));
+      expect(find.byIcon(Symbols.compress), findsOneWidget);
+      await tester.pumpWidget(host(event, inlineCompaction: false));
+      expect(find.byIcon(stage.value), findsOneWidget);
+      expect(find.byIcon(Symbols.compress), findsNothing);
+    }
+  });
+
+  const retrievalStart = AiProcessEvent(
+    type: AiProcessEventType.status,
+    status: AiResponseStatus.executingTools,
+    operationId: 'retrieval',
+    toolName: 'search_memory',
+    elapsed: Duration(milliseconds: 3),
+  );
+  AiProcessEvent retrieval({
+    required String output,
+    Map<String, Object?> arguments = const {},
+    bool succeeded = true,
+  }) => AiProcessEvent(
+    type: AiProcessEventType.action,
+    operationId: 'retrieval',
+    elapsed: const Duration(milliseconds: 11),
+    action: AiProcessingStep(
+      name: 'search_memory',
+      arguments: arguments,
+      succeeded: succeeded,
+      output: output,
+    ),
+  );
+
+  AiProcessEvent memoryEvent(
+    String tool, {
+    int? saved,
+    bool succeeded = true,
+  }) => AiProcessEvent(
+    type: AiProcessEventType.action,
+    elapsed: const Duration(milliseconds: 11),
+    operationId: 'memory',
+    model: tool == 'consolidate_memory' ? 'memory-model' : null,
+    toolArguments: const {
+      'memory_entries': [
+        {
+          'id': 'memory-12345678901234567890',
+          'content': 'first\n[m3] continuation',
+        },
+        {'id': 'm2', 'content': 'second', 'previous': 'old'},
+      ],
+    },
+    action: AiProcessingStep(
+      name: tool,
+      arguments: {'saved': ?saved},
+      succeeded: succeeded,
+      output: succeeded ? 'hidden-output' : 'memory failed',
+    ),
+  );
+
+  for (final (tool, title, heading) in [
+    ('save_memory', 'Memory saved', 'Added memories'),
+    ('delete_memory', 'Memory deleted', 'Deleted memories'),
+  ]) {
+    testWidgets('$tool displays only snapshot entries when expanded', (
+      tester,
+    ) async {
+      final event = memoryEvent(tool);
+      await tester.pumpWidget(host(event, width: 600));
+      expect(processText(title), findsOneWidget);
+      const first = 'memory-12345678901234567890 · first\n[m3] continuation';
+      expect(processText(first), findsNothing);
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+      expect(processText(heading), findsOneWidget);
+      expect(processText(first), findsOneWidget);
+      final span =
+          tester.widget<Text>(processText(first)).textSpan! as TextSpan;
+      expect(
+        span.children!.first.style!.color,
+        MaterialPalette.create(ThemeType.light).textColorSecondary,
+      );
+      if (tool == 'save_memory') {
+        expect(processText('Updated memories'), findsOneWidget);
+        expect(
+          processText('m2 · Previous content: old\nNew content: second'),
+          findsOneWidget,
+        );
+      } else {
+        expect(processText('m2 · second'), findsOneWidget);
+        expect(
+          tester.getTopLeft(processText('m2 · second')).dy -
+              tester.getBottomLeft(processText(first)).dy,
+          closeTo(6, 0.01),
+        );
+      }
+      expect(processText('Outcome'), findsNothing);
+      expect(
+        find.textContaining('hidden-output', findRichText: true),
+        findsNothing,
+      );
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+      expect(processText(first), findsNothing);
+    });
+  }
+
+  testWidgets('only an explicit empty save snapshot means no changes', (
+    tester,
+  ) async {
+    for (final duplicate in [true, false]) {
+      final event = AiProcessEvent(
+        type: AiProcessEventType.action,
+        elapsed: const Duration(milliseconds: 11),
+        toolArguments: duplicate ? const {'memory_entries': []} : null,
+        action: AiProcessingStep(
+          name: 'save_memory',
+          arguments: const {},
+          succeeded: true,
+          output: '',
+        ),
+      );
+      await tester.pumpWidget(host(event));
+      expect(
+        processText('No changes'),
+        duplicate ? findsOneWidget : findsNothing,
+      );
+      expect(
+        processText('Memory saved'),
+        duplicate ? findsNothing : findsOneWidget,
+      );
+      expect(find.byType(InkWell), findsNothing);
+    }
+  });
+
+  testWidgets(
+    'unchanged consolidation cannot expand even with model metadata',
+    (tester) async {
+      await tester.pumpWidget(
+        host(memoryEvent('consolidate_memory', saved: 0)),
+      );
+      expect(
+        processText('Organize long-term memories · No changes'),
+        findsOneWidget,
+      );
+      expect(find.byType(InkWell), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'successful background result closes expanded model and keeps timing',
+    (tester) async {
+      const start = AiProcessEvent(
+        type: AiProcessEventType.status,
+        status: AiResponseStatus.executingTools,
+        toolName: 'consolidate_memory',
+        operationId: 'memory',
+        model: 'memory-model',
+        elapsed: Duration(milliseconds: 3),
+      );
+      await tester.pumpWidget(host(start, stages: [start], locale: 'zh'));
+      expect(processText('正在整理长期记忆'), findsOneWidget);
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+      final result = memoryEvent('consolidate_memory', saved: 2);
+      await tester.pumpWidget(
+        host(result, stages: [start, result], locale: 'zh'),
+      );
+      await tester.pumpAndSettle();
+      expect(processText('整理长期记忆 · 新增 2 条 · 用时 8 毫秒'), findsOneWidget);
+      expect(find.byType(InkWell), findsNothing);
+      expect(
+        find.textContaining('memory-model', findRichText: true),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('failed consolidation shows error instead of snapshot', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(memoryEvent('consolidate_memory', saved: 0, succeeded: false)),
+    );
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(processText('memory failed'), findsOneWidget);
+    expect(processText('Added memories'), findsNothing);
+  });
+
+  testWidgets('memory retrieval shows hits, misses and measured time', (
+    tester,
+  ) async {
+    for (final (locale, found, title) in [
+      ('zh', 0, '检索记忆 · 未命中 · 用时 8 毫秒'),
+      ('zh', 3, '检索记忆 · 命中 3 条 · 用时 8 毫秒'),
+      ('en', 1, 'Retrieve memories · 1 match · Worked for 8ms'),
+      ('en', 2, 'Retrieve memories · 2 matches · Worked for 8ms'),
+    ]) {
+      final result = retrieval(
+        arguments: {'found': found, 'used': found},
+        output: '',
+      );
+      await tester.pumpWidget(
+        host(
+          result,
+          locale: locale,
+          stages: [retrievalStart, result],
+          width: 600,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(processText(title), findsOneWidget);
+      expect(find.text('00:00.003'), findsOneWidget);
+      expect(find.byIcon(Symbols.chevron_right_rounded), findsNothing);
+      expect(find.byType(InkWell), findsNothing);
+    }
+  });
+
+  for (final (locale, title) in [
+    ('zh', '检索记忆 · 命中 9 条 · 采用 2 条 · 用时 8 毫秒'),
+    ('en', 'Retrieve memories · 9 matches · 2 used · Worked for 8ms'),
+  ]) {
+    testWidgets('legacy automatic retrieval shows only counts: $locale', (
+      tester,
+    ) async {
+      final result = retrieval(
+        arguments: {'query': 'private query', 'found': 9, 'used': 2},
+        output: '[m1] first line\n[not an ID] continuation\n\n[m2] second',
+      );
+      await tester.pumpWidget(
+        host(result, locale: locale, stages: [retrievalStart, result]),
+      );
+      expect(processText(title), findsOneWidget);
+      expect(find.byType(InkWell), findsNothing);
+      for (final secret in ['private query', 'm1', 'first line', 'second']) {
+        expect(find.textContaining(secret, findRichText: true), findsNothing);
+      }
+    });
+  }
+
+  testWidgets(
+    'manual retrieval prefers found and counts legacy rows without reading content',
+    (tester) async {
+      for (final (found, expected) in [(null, 2), (7, 7)]) {
+        final result = retrieval(
+          arguments: {'query': 'private query', 'found': ?found},
+          output: jsonEncode([
+            {'id': 'private-id', 'content': 'private body'},
+            {'owner': 'private owner'},
+          ]),
+        );
+        await tester.pumpWidget(host(result, stages: [retrievalStart, result]));
+        expect(
+          processText('Retrieve memories · $expected matches · Worked for 8ms'),
+          findsOneWidget,
+        );
+        expect(find.byType(InkWell), findsNothing);
+        expect(
+          find.textContaining('private', findRichText: true),
+          findsNothing,
+        );
+      }
+    },
+  );
+
+  testWidgets('successful memory snapshots cannot expand', (tester) async {
+    for (final (tool, title) in [
+      ('search_memory', 'Retrieve memories · 2 matches'),
+      ('consolidate_memory', 'Organize long-term memories · 2 added'),
+    ]) {
+      final result = memoryEvent(
+        tool,
+        saved: tool == 'consolidate_memory' ? 2 : null,
+      );
+      await tester.pumpWidget(host(result));
+      expect(processText(title), findsOneWidget);
+      expect(find.byType(InkWell), findsNothing);
+      for (final secret in ['memory-', 'first', 'second', 'hidden-output']) {
+        expect(find.textContaining(secret, findRichText: true), findsNothing);
+      }
+    }
+  });
+
+  testWidgets('legacy consolidation uses saved count from output', (
+    tester,
+  ) async {
+    final result = AiProcessEvent(
+      type: AiProcessEventType.action,
+      elapsed: Duration.zero,
+      action: AiProcessingStep(
+        name: 'consolidate_memory',
+        arguments: {},
+        succeeded: true,
+        output: '{"saved":3,"duplicates":1}',
+      ),
+    );
+    await tester.pumpWidget(host(result));
+    expect(
+      processText('Organize long-term memories · 3 added'),
+      findsOneWidget,
+    );
+    expect(find.byType(InkWell), findsNothing);
+  });
+
+  testWidgets(
+    'empty or malformed manual memory results have no empty details',
+    (tester) async {
+      for (final output in ['[]', '[{"content":', '[{"owner":"hidden"}]']) {
+        final result = retrieval(arguments: {'query': 'topic'}, output: output);
+        await tester.pumpWidget(host(result, stages: [retrievalStart, result]));
+        if (output == '[]') {
+          expect(
+            processText('Retrieve memories · No matches · Worked for 8ms'),
+            findsOneWidget,
+          );
+        }
+        expect(find.byType(InkWell), findsNothing);
+        expect(find.textContaining(output), findsNothing);
+      }
+    },
+  );
+
+  testWidgets('failed memory retrieval keeps the actual error, not a match', (
+    tester,
+  ) async {
+    final result = retrieval(succeeded: false, output: 'Memory unavailable');
+    await tester.pumpWidget(host(result, stages: [retrievalStart, result]));
+    expect(
+      processText('Failed: Retrieve memories · Worked for 8ms'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(processText('Error details'), findsOneWidget);
+    expect(processText('Memory unavailable'), findsOneWidget);
+    expect(processText('Matching memories'), findsNothing);
+    expect(find.byType(AiProcessEventView), findsOneWidget);
+  });
+
   test('duration units, rounding and precise timeline positions', () {
     String zh(int ms, {bool live = false}) =>
         formatAiDuration(Duration(milliseconds: ms), zh: true, live: live);
@@ -103,6 +457,76 @@ void main() {
     expect(formatAiDuration(long, zh: false), '1h 25m 36s');
     expect(formatAiElapsed(long), '01:25:36.352');
   });
+  for (final (tool, label, status, stateLabel, icon) in [
+    ('list_agents', '查看子智能体', 'completed', '已完成', Symbols.check_circle_rounded),
+    (
+      'spawn_agent',
+      '创建子智能体',
+      'running',
+      '进行中',
+      Symbols.progress_activity_rounded,
+    ),
+    ('resume_agent', '恢复智能体', null, null, null),
+  ]) {
+    testWidgets('show agent identity without duplicate execution for $tool', (
+      tester,
+    ) async {
+      final target = {
+        'agent_id': 'agent-1',
+        'title': '测试助手',
+        'kind': 'permanent',
+        'status': status,
+      };
+      final stage = AiProcessEvent(
+        type: AiProcessEventType.status,
+        status: AiResponseStatus.executingTools,
+        toolName: tool,
+        operationId: 'op',
+        elapsed: const Duration(seconds: 2),
+      );
+      final event = AiProcessEvent(
+        type: AiProcessEventType.action,
+        operationId: 'op',
+        elapsed: const Duration(seconds: 3),
+        action: AiProcessingStep(
+          name: tool,
+          arguments: const {},
+          succeeded: true,
+          output: jsonEncode(
+            tool == 'list_agents'
+                ? {
+                    'agents': [target],
+                  }
+                : target,
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        host(event, locale: 'zh', stages: [stage, event]),
+      );
+      await tester.tap(find.byType(InkWell).first);
+      await tester.pumpAndSettle();
+      expect(processText('$label：agent-1 · 测试助手'), findsNothing);
+      expect(processText('子智能体：agent-1 · 测试助手'), findsOneWidget);
+      expect(processText(label), findsNothing);
+      expect(processText('00:02.000'), findsOneWidget);
+      if (icon != null && stateLabel != null) {
+        expect(processText(stateLabel), findsOneWidget);
+        final resultTime = processText('00:03.000');
+        expect(resultTime, findsOneWidget);
+        expect(
+          tester.getTopRight(resultTime).dx,
+          closeTo(tester.getTopRight(processText('00:02.000')).dx, 1),
+        );
+        expect(
+          tester.getTopRight(resultTime).dy,
+          closeTo(tester.getTopRight(processText(stateLabel)).dy, 1),
+        );
+        expect(find.byIcon(icon), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final item in [
     (
       'send_agent_message',
@@ -148,10 +572,14 @@ void main() {
       await tester.tap(find.byType(InkWell).first);
       await tester.pumpAndSettle();
       for (final text in [
-        item.$3,
+        switch (item.$3) {
+          '已送达' => '立即引导 · 已送达',
+          '重复消息，未再次投递' => '排队发送 · 重复消息，未再次投递',
+          _ => item.$3,
+        },
         'agent-long-id · 历史名称',
         body,
-        if (item.$1 == 'send_agent_message') item.$3 == '已送达' ? '立即引导' : '排队发送',
+        if (item.$1 == 'send_agent_message') '消息内容',
       ]) {
         expect(processText(text), findsOneWidget, reason: text);
       }
@@ -164,9 +592,65 @@ void main() {
       ]) {
         expect(processText(hidden), findsNothing);
       }
-      if (item.$3 != '已送达') expect(processText('已送达'), findsNothing);
+      if (item.$1 == 'send_agent_message') {
+        expect(processText('00:00.000'), findsNWidgets(2));
+      }
+      if (item.$3 == '已排队') {
+        expect(find.byIcon(Symbols.schedule_rounded), findsOneWidget);
+        expect(find.textContaining('排队发送'), findsNothing);
+      }
+      if (item.$3 != '已送达') expect(find.textContaining('已送达'), findsNothing);
     });
   }
+  for (final (tool, zh, en) in [
+    ('list_agents', '已查看子智能体', 'Viewed child agents'),
+    ('wait_agents', '已结束等待子智能体', 'Finished waiting for child agents'),
+    ('spawn_agent', '已创建子智能体: Writer', 'Created child agent: Writer'),
+    ('resume_agent', '已恢复智能体', 'Resumed agent'),
+  ]) {
+    testWidgets(
+      'completed $tool describes the operation, not the child state',
+      (tester) async {
+        final event = AiProcessEvent(
+          type: AiProcessEventType.action,
+          elapsed: Duration.zero,
+          action: AiProcessingStep(
+            name: tool,
+            arguments: const {'title': 'Writer'},
+            succeeded: true,
+            output: '{"status":"running"}',
+          ),
+        );
+        for (final (locale, expected) in [('zh', zh), ('en', en)]) {
+          await tester.pumpWidget(host(event, locale: locale));
+          await tester.pumpAndSettle();
+          expect(processText(expected), findsOneWidget);
+        }
+      },
+    );
+  }
+
+  for (final (kind, title) in [
+    ('primary', '已发送消息给主智能体'),
+    ('permanent', '已发送消息给子智能体'),
+    (null, '已发送智能体消息'),
+  ]) {
+    testWidgets('send title uses recipient role: $kind', (tester) async {
+      final event = AiProcessEvent(
+        type: AiProcessEventType.action,
+        elapsed: Duration.zero,
+        action: AiProcessingStep(
+          name: 'send_agent_message',
+          arguments: const {'message': 'hello'},
+          succeeded: true,
+          output: jsonEncode({'kind': kind, 'delivered': true}),
+        ),
+      );
+      await tester.pumpWidget(host(event, locale: 'zh'));
+      expect(processText(title), findsOneWidget);
+    });
+  }
+
   testWidgets('agent operation details failed send retains original text', (
     tester,
   ) async {
@@ -183,7 +667,7 @@ void main() {
     await tester.pumpWidget(host(event));
     await tester.tap(find.byType(InkWell).first);
     await tester.pumpAndSettle();
-    expect(processText('Delivery failed'), findsOneWidget);
+    expect(processText('Queue message · Delivery failed'), findsOneWidget);
     expect(processText('Original message'), findsOneWidget);
     expect(processText('Delivered'), findsNothing);
   });
@@ -213,6 +697,7 @@ void main() {
     expect(processText('a · Alpha'), findsOneWidget);
     expect(processText('b · Beta'), findsOneWidget);
     expect(processText('Deleted'), findsNWidgets(2));
+    expect(processText('00:00.000'), findsNWidgets(3));
   });
 
   const retry = AiProcessEvent(
@@ -582,6 +1067,7 @@ void main() {
               toolArguments: {'trigger': 'auto'},
               model: 'summary-model',
               reasoningEffort: AiReasoningEffort.none,
+              processingSpeed: AiProcessingSpeed.ultrafast,
             ),
             event,
           ],
@@ -589,12 +1075,13 @@ void main() {
       );
       expect(find.text('00:00.000'), findsOneWidget);
       expect(find.text('用时 3 秒'), findsNothing);
-      await tester.tap(processText('自动压缩上下文 · 已完成 · 用时 3 秒'));
+      await tester.tap(processText('已完成自动压缩上下文 · 用时 3 秒'));
       await tester.pumpAndSettle();
       expect(find.text('用时 3 秒'), findsNothing);
-      expect(processText('自动压缩上下文 · 已完成 · 用时 3 秒'), findsOneWidget);
+      expect(processText('已完成自动压缩上下文 · 用时 3 秒'), findsOneWidget);
       expect(find.text('自动压缩模型：summary-model'), findsOneWidget);
       expect(find.text('思考强度：关闭'), findsOneWidget);
+      expect(find.text('处理速度：超快速'), findsOneWidget);
     },
   );
   testWidgets('compaction details preserve the service error and HTTP status', (
@@ -719,6 +1206,12 @@ void main() {
   }
 
   for (final (tool, label, output, summary) in [
+    (
+      'search_chat_history',
+      '搜索原始聊天记录',
+      '{"matches":[{},{},{},{}],"total":50}',
+      '返回了 4 条匹配消息',
+    ),
     ('search_chat_history', '搜索原始聊天记录', '{"matches":[]}', '返回了 0 条匹配消息'),
     (
       'read_chat_history',
@@ -749,14 +1242,57 @@ void main() {
           output: output,
         ),
       );
-      await tester.pumpWidget(host(action, locale: 'zh', stages: [stage]));
-      expect(processText('已执行：$label'), findsOneWidget);
+      final search = tool == 'search_chat_history';
+      await tester.pumpWidget(
+        host(action, locale: 'zh', stages: [stage, if (search) action]),
+      );
+      final title = search ? '$label · $summary · 用时 1 秒' : label;
+      expect(processText(title), findsOneWidget);
+      if (search) {
+        expect(find.byType(InkWell), findsNothing);
+        return;
+      }
       await tester.tap(find.byType(InkWell).first);
       await tester.pumpAndSettle();
       expect(processText(label), findsOneWidget);
       expect(processText(summary), findsOneWidget);
     });
   }
+  testWidgets(
+    'keeps pagination but omits character counts for history and files',
+    (tester) async {
+      for (final (name, output, expected) in [
+        (
+          'read_chat_history',
+          '{"message":{"message_id":"m","content":"测试文","next_offset":12}}',
+          '读取聊天原文 · 还有更多',
+        ),
+        (
+          'read_chat_history',
+          '{"message":{"message_id":"m","content":"abc"}}',
+          '读取聊天原文',
+        ),
+        ('read_file', 'abc', 'Read file · a.txt'),
+      ]) {
+        final event = AiProcessEvent(
+          type: AiProcessEventType.action,
+          elapsed: Duration.zero,
+          action: AiProcessingStep(
+            name: name,
+            arguments: const {'path': 'a.txt'},
+            succeeded: true,
+            output: output,
+          ),
+        );
+        await tester.pumpWidget(
+          host(event, locale: name == 'read_file' ? 'en' : 'zh'),
+        );
+        await tester.pumpAndSettle();
+        expect(processText(expected), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets(
     'latest process summary follows steps and final status overrides stale steps',
     (tester) async {
@@ -1108,7 +1644,7 @@ void main() {
   }
 
   testWidgets(
-    'open operation stays open when its running row becomes a result',
+    'open operation loses disclosure when completion has no extra detail',
     (tester) async {
       const start = AiProcessEvent(
         type: AiProcessEventType.status,
@@ -1144,9 +1680,9 @@ void main() {
       expect(processText('Write completed'), findsNothing);
       expect(
         processText('Wrote the content to the target file.'),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.byType(InkWell), findsOneWidget);
+      expect(find.byType(InkWell), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1205,6 +1741,28 @@ void main() {
     },
   );
 
+  testWidgets('short file title keeps the full path in details', (
+    tester,
+  ) async {
+    const path = '/workspace/notes/example.txt';
+    final event = AiProcessEvent(
+      type: AiProcessEventType.action,
+      elapsed: Duration.zero,
+      action: AiProcessingStep(
+        name: 'read_file',
+        arguments: {'path': path},
+        succeeded: true,
+        output: 'abc',
+      ),
+    );
+    await tester.pumpWidget(host(event));
+    expect(processText(path), findsNothing);
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(processText(path), findsOneWidget);
+    expect(processText('Read the file content.'), findsNothing);
+  });
+
   testWidgets('file content is not used as the operation description', (
     tester,
   ) async {
@@ -1220,11 +1778,7 @@ void main() {
     );
     await tester.pumpWidget(host(event));
     await tester.pumpAndSettle();
-    expect(processText('A short note.'), findsNothing);
-    expect(find.byType(InkWell), findsOneWidget);
-    await tester.tap(find.byType(InkWell));
-    await tester.pumpAndSettle();
-    expect(processText('Read the file content.'), findsOneWidget);
+    expect(find.byType(InkWell), findsNothing);
     expect(processText('A short note.'), findsNothing);
   });
 
@@ -1273,6 +1827,7 @@ void main() {
         toolName: 'read_file',
         model: model,
         reasoningEffort: effort,
+        processingSpeed: effort == null ? null : AiProcessingSpeed.standard,
       );
       final outcome = AiProcessEvent(
         type: AiProcessEventType.status,
@@ -1301,7 +1856,12 @@ void main() {
       expect(find.textContaining('模型：'), findsNothing);
       await tester.tap(find.byType(InkWell));
       await tester.pumpAndSettle();
-      expect(processText(stageLabel), findsOneWidget);
+      expect(
+        processText(stageLabel),
+        stageStatus == AiResponseStatus.preparingTools
+            ? findsNothing
+            : findsOneWidget,
+      );
       expect(processText(label), findsOneWidget);
       if (status == AiResponseStatus.permissionReviewDenied ||
           status == AiResponseStatus.manualApprovalDenied) {
@@ -1318,10 +1878,19 @@ void main() {
         expect(find.textContaining('模型：'), findsNothing);
       }
       expect(
+        find.text('处理速度：标准'),
+        effort == null ? findsNothing : findsOneWidget,
+      );
+      expect(
         find.text('思考强度：关闭'),
         effort == null ? findsNothing : findsOneWidget,
       );
-      expect(find.text('00:01.000'), findsNWidgets(2));
+      expect(
+        find.text('00:01.000'),
+        stageStatus == AiResponseStatus.preparingTools
+            ? findsOneWidget
+            : findsNWidgets(2),
+      );
       expect(find.text('00:02.000'), findsOneWidget);
       expect(find.textContaining(' · 用时 2 秒'), findsOneWidget);
       expect(find.text('用时 2 秒'), findsNothing);
@@ -1433,11 +2002,11 @@ void main() {
     expect(processText(url), findsNothing);
     await tester.tap(find.byType(InkWell));
     await tester.pumpAndSettle();
-    expect(processText('Preparing tool calls'), findsOneWidget);
+    expect(processText('Preparing tool calls'), findsNothing);
     expect(processText('Waiting for approval'), findsOneWidget);
-    expect(processText('Accessing webpage'), findsOneWidget);
+    expect(processText('Accessing webpage'), findsNothing);
     expect(processText(url), findsOneWidget);
-    expect(processText('Read the webpage content.'), findsOneWidget);
+    expect(processText('Read the webpage content.'), findsNothing);
     expect(find.textContaining('RAW_HTTP_MARKER'), findsNothing);
     expect(find.textContaining('"url"'), findsNothing);
     expect(
@@ -1554,7 +2123,8 @@ void main() {
     (tester) async {
       final event = AiProcessEvent(
         type: AiProcessEventType.action,
-        elapsed: Duration.zero,
+        elapsed: const Duration(seconds: 3),
+        operationId: 'read',
         action: AiProcessingStep(
           name: 'read_process',
           arguments: {'process_id': 'process-0'},
@@ -1566,12 +2136,35 @@ void main() {
           }),
         ),
       );
-      await tester.pumpWidget(host(event));
+      await tester.pumpWidget(
+        host(
+          event,
+          stages: [
+            for (final status in [
+              AiResponseStatus.preparingTools,
+              AiResponseStatus.executingTools,
+            ])
+              AiProcessEvent(
+                type: AiProcessEventType.status,
+                status: status,
+                toolName: 'read_process',
+                elapsed: const Duration(seconds: 2),
+                operationId: 'read',
+              ),
+            event,
+          ],
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(processText('Read process output · process-0'), findsOneWidget);
+      expect(
+        processText('Read process output · process-0 · Worked for 1s'),
+        findsOneWidget,
+      );
       await tester.tap(find.byType(InkWell));
       await tester.pumpAndSettle();
-      expect(processText('process-0'), findsOneWidget);
+      expect(processText('00:02.000'), findsOneWidget);
+      expect(processText('Preparing tool calls'), findsNothing);
+      expect(processText('process-0'), findsNothing);
       expect(processText('The process exited with code 0.'), findsOneWidget);
       expect(processText('Read process output: process-0'), findsNothing);
       expect(tester.takeException(), isNull);

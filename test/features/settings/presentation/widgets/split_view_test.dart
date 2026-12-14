@@ -82,6 +82,12 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
+      final navigation = find.ancestor(
+        of: find.byKey(const ValueKey('settings-category-general')),
+        matching: find.byType(ListView),
+      );
+      final inset = tester.widget<ListView>(navigation).padding!.resolve(TextDirection.ltr);
+      expect(inset.left, inset.right);
       final handle = find.byKey(const ValueKey('settings-resize-handle'));
       final sidebar = find.byKey(const ValueKey('settings-sidebar'));
       await tester.drag(handle, const Offset(-500, 0));

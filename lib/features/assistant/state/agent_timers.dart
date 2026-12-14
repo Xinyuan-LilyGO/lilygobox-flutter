@@ -229,7 +229,8 @@ extension _AiTimers on AiWorkspaceProvider {
     final waiter = Completer<void>();
     timer.waiters.add(waiter);
     try {
-      final completed = await source!.assistant.waitForWorkspaceSignal(
+      await ensureConversationLoaded(source!.id);
+      final completed = await source.assistant.waitForWorkspaceSignal(
         waiter.future,
       );
       if (!completed || _disposed) {

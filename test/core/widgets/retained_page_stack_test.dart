@@ -77,6 +77,66 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('slow first frame, reverse and reopen retain both page states', (
+    tester,
+  ) async {
+    final active = ValueNotifier('graph');
+    addTearDown(active.dispose);
+    final pages = {
+      for (final id in ['graph', 'chat']) id: _RetainedPage(key: ValueKey(id)),
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: active,
+            builder: (_, id, _) =>
+                RetainedPageStack(pages: pages, activeKey: id),
+          ),
+        ),
+      ),
+    );
+    Finder page(String id) => find.byWidget(pages[id]!);
+    double opacity(String id) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(of: page(id), matching: find.byType(FadeTransition))
+              .first,
+        )
+        .opacity
+        .value;
+    final graph = tester.state(page('graph'));
+    active.value = 'chat';
+    await tester.pump();
+    final chat = tester.state<_RetainedPageState>(page('chat'));
+    expect(opacity('chat'), 0);
+    expect(graph.mounted, isTrue);
+    // Simulate an expensive first layout before the next vsync.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 80));
+    final partial = opacity('chat');
+    expect(partial, inExclusiveRange(0, 1));
+    expect(page('graph').hitTestable(), findsNothing);
+    active.value = 'graph';
+    await tester.pump();
+    expect(opacity('graph'), closeTo(1 - partial, .01));
+    expect(tester.state(page('graph')), same(graph));
+    expect(chat.focus.canRequestFocus, isFalse);
+    await tester.pumpAndSettle();
+    expect(page('chat'), findsNothing);
+    expect(chat.mounted, isTrue);
+    active.value = 'chat';
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(opacity('chat'), inExclusiveRange(0, 1));
+    expect(tester.state(page('chat')), same(chat));
+    await tester.pumpAndSettle();
+    expect(opacity('chat'), 1);
+    expect(page('graph'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'resize lays out only the active page and activation synchronizes size',
     (tester) async {

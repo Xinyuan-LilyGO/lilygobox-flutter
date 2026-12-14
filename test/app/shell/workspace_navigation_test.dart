@@ -222,27 +222,40 @@ void main() {
       await tester.pumpAndSettle();
       final inputElement = tester.element(input);
       final shellStack = find.byType(RetainedPageStack).first;
-      final fade = find
-          .descendant(of: shellStack, matching: find.byType(FadeTransition))
-          .first;
+      final devicesPage = find.byType(HomePageContent);
+      Future<void> expectTransition(Finder incoming, Finder outgoing) async {
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final fade = find.ancestor(
+          of: incoming,
+          matching: find.descendant(
+            of: shellStack,
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        expect(
+          tester.widget<FadeTransition>(fade.first).opacity.value,
+          inExclusiveRange(0, 1),
+        );
+        expect(outgoing.hitTestable(), findsNothing);
+        await tester.pumpAndSettle();
+        expect(outgoing, findsNothing);
+        expect(incoming, findsOneWidget);
+      }
 
       for (var attempt = 0; attempt < 2; attempt++) {
         await tester.tap(find.byKey(const ValueKey('sidebar-devices')));
-        await tester.pump();
-        expect(find.byType(HomePageContent), findsOneWidget);
+        await expectTransition(devicesPage, topology);
         expect(input, findsNothing);
         expect(workspaces.activeConversationId, isNull);
-        expect(tester.widget<FadeTransition>(fade).opacity.value, 1);
 
         await tester.tap(find.byKey(const ValueKey('sidebar-home')));
-        await tester.pump();
-        expect(find.byType(HomePageContent), findsNothing);
+        await expectTransition(topology, devicesPage);
         expect(tester.element(input), same(inputElement));
         expect(find.text('Unsent draft'), findsOneWidget);
-        expect(tester.widget<FadeTransition>(fade).opacity.value, 1);
         expect(workspaces.activeConversationId, agent.id);
       }
-      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

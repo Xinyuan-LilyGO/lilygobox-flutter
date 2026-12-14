@@ -156,7 +156,6 @@ class _ProcessDetailsScrollViewState extends State<ProcessDetailsScrollView> {
           key: const ValueKey('ai-process-details-scroll'),
           controller: _scroll,
           primary: false,
-          padding: const EdgeInsetsDirectional.only(end: 20),
           child: widget.child,
         ),
       ),

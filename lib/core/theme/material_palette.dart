@@ -7,6 +7,8 @@ import 'definition.dart';
 
 /// 保留产品原有颜色种类；Material 3 负责角色组织，不替换品牌和灰阶。
 class MaterialPalette {
+  static const terminalIndicatorGreen = Color(0xFF3FB950);
+
   static final Map<ThemeType, AppTheme> _themes = {
     ThemeType.dark: AppTheme(
       type: ThemeType.dark,

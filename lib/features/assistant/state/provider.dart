@@ -163,6 +163,7 @@ AiMessage _copyForkMessage(AiMessage message, [Map<String, String>? ids]) =>
       elapsed: message.elapsed,
       model: message.model,
       reasoningEffort: message.reasoningEffort,
+      processingSpeed: message.processingSpeed,
       protocol: message.protocol,
       status: _forkStatus(message.status),
       requestError: message.requestError,
@@ -181,6 +182,7 @@ AiMessage _copyForkMessage(AiMessage message, [Map<String, String>? ids]) =>
                 : _copyConversationMap(event.toolArguments!),
             model: event.model,
             reasoningEffort: event.reasoningEffort,
+            processingSpeed: event.processingSpeed,
             text: event.text,
             action: event.action == null ? null : _copyForkStep(event.action!),
             retry: event.retry,
@@ -885,7 +887,49 @@ class AiAssistantProvider extends ChangeNotifier {
   Future<void>? _pendingMemoryConsolidation;
   Future<void>? get pendingMemoryConsolidation => _pendingMemoryConsolidation;
 
+  // 前台可以接收下一轮。每条回复独立计时，排队时间计入总耗时而非整理操作。
+  final _memoryTiming = <String, ({Duration start, Stopwatch clock})>{};
+  bool get organizingMemory => _memoryTiming.isNotEmpty;
+  bool organizingReply(String id) => _memoryTiming.containsKey(id);
+
+  void stopMemoryConsolidation() {
+    if (_disposed || !organizingMemory) return;
+    _cancelMemoryConsolidation();
+    _notify();
+  }
+
+  void _finishMemoryTiming(String id) {
+    final timing = _memoryTiming.remove(id);
+    if (timing == null || _disposed) return;
+    if (!_busy && !organizingMemory) {
+      _elapsedTimer?.cancel();
+      _elapsedTimer = null;
+    }
+    final index = _messages.lastIndexWhere((m) => m.id == id);
+    if (index < 0) return;
+    final reply = _messages[index];
+    // 若前台尚在压缩或收尾，由前台正常写入完成时间。
+    if (reply.status != AiResponseStatus.completed || reply.finishedAt == null) return;
+    final elapsed = timing.start + timing.clock.elapsed;
+    _messages[index] = reply.copyWith(
+      elapsed: elapsed,
+      finishedAt: DateTime.now(),
+      processEvents: [
+        for (final e in reply.processEvents)
+          if (e.status != AiResponseStatus.completed || e.operationId != null) e,
+        AiProcessEvent(
+          type: AiProcessEventType.status,
+          status: AiResponseStatus.completed,
+          elapsed: elapsed,
+        ),
+      ],
+    );
+  }
+
   void _cancelMemoryConsolidation() {
+    for (final id in _memoryTiming.keys.toList()) {
+      _finishMemoryTiming(id);
+    }
     _memoryQueue.clear();
     final abort = _memoryConsolidationAbort;
     if (abort != null && !abort.isCompleted) abort.complete();
@@ -897,7 +941,14 @@ class AiAssistantProvider extends ChangeNotifier {
         final id = _memoryQueue.keys.first;
         _runningMemoryTurn = id;
         final abort = _memoryConsolidationAbort = Completer<void>();
-        await _memoryQueue.remove(id)!(abort);
+        try {
+          await _memoryQueue.remove(id)!(abort);
+        } finally {
+          if (organizingReply(id)) {
+            _finishMemoryTiming(id);
+            _notify();
+          }
+        }
       }
     } finally {
       _runningMemoryTurn = null;
@@ -992,6 +1043,9 @@ class AiAssistantProvider extends ChangeNotifier {
   // 旧会话未单独保存统计，从聊天过程中的成功压缩事件恢复。
   ({int before, int after})? _findLastCompaction(List<AiMessage> messages) {
     for (final message in messages.reversed) {
+      if (message.processEvents.isEmpty && message.processingSteps.isEmpty) {
+        continue;
+      }
       final steps = [
         ...message.processEvents.reversed
             .map((event) => event.action)
@@ -1014,30 +1068,25 @@ class AiAssistantProvider extends ChangeNotifier {
     return null;
   }
 
-  void restoreWorkspaceConversation(Map<String, dynamic> snapshot) {
+  void _checkConversationEmpty() {
     if (_busy || _messages.isNotEmpty || _history.isNotEmpty) {
       throw StateError('Conversation is active');
     }
-    if (snapshot['messages'] is! List || snapshot['history'] is! List) {
-      throw const FormatException('Invalid conversation snapshot');
-    }
-    final ids = <String>{};
-    for (final raw in snapshot['messages'] as List) {
-      if (raw is! Map ||
-          raw['id'] is! String ||
-          (raw['id'] as String).isEmpty ||
-          !ids.add(raw['id'] as String)) {
-        throw const FormatException('Invalid conversation message ID');
-      }
-    }
-    final messages = [
-      for (final raw in snapshot['messages'] as List)
-        ConversationCodec.read(Map<String, Object?>.from(raw as Map)),
-    ];
-    final history = [
-      for (final raw in snapshot['history'] as List)
-        Map<String, Object?>.from(raw as Map),
-    ];
+  }
+
+  void restoreWorkspaceConversation(Map<String, dynamic> snapshot) {
+    _checkConversationEmpty();
+    _restoreConversation(ConversationCodec.decodeSnapshot(snapshot));
+  }
+
+  void restoreDecodedConversation(DecodedConversation conversation) {
+    _checkConversationEmpty();
+    _restoreConversation(conversation);
+  }
+
+  void _restoreConversation(DecodedConversation conversation) {
+    final snapshot = conversation.metadata;
+    final messages = conversation.messages;
     _reports.restore(snapshot['agentReports']);
     // 恢复收件箱不改变工作区原有的空闲状态，待显式启动后再交付。
     _deferReportWake = _reports.isNotEmpty;
@@ -1052,7 +1101,7 @@ class AiAssistantProvider extends ChangeNotifier {
       }
     }
     _lastCompaction = _findLastCompaction(messages);
-    _history.addAll(history);
+    _history.addAll(conversation.history);
     _historyTokens = null;
     final pending = <String>{};
     for (final message in _history) {
@@ -1074,6 +1123,18 @@ class AiAssistantProvider extends ChangeNotifier {
       });
     }
     _setContextSummary(snapshot['summary'] as String? ?? '');
+    restoreWorkspaceMetadata(snapshot, notify: false);
+    _notify();
+  }
+
+  /// 仅恢复模型、记忆预算与语音等轻量配置，不反序列化聊天正文与历史。
+  AiMessage? restoreWorkspaceMetadata(
+    Map<String, dynamic> snapshot, {
+    bool notify = true,
+  }) {
+    if (snapshot['summary'] is String) {
+      _setContextSummary(snapshot['summary'] as String);
+    }
     _workspaceRelationship = snapshot['workspaceRelationship'] as String?;
     useMemory = snapshot['useMemory'] != false;
     autoSaveMemory = snapshot['autoSaveMemory'] != false;
@@ -1182,25 +1243,36 @@ class AiAssistantProvider extends ChangeNotifier {
         );
     _speechContinuousPaused = snapshot['speechContinuousPaused'] == true;
     _speechWakeActive = false;
-    _notify();
+    if (notify) _notify();
+    if (snapshot['lastProcessMessage'] case final Map rawLast) {
+      try {
+        return ConversationCodec.read(Map<String, Object?>.from(rawLast));
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
   }
 
   void _memoryEvent(
     String name,
     Map<String, Object?> arguments,
     String output, {
+    Duration? elapsed,
     bool succeeded = true,
     String? messageId,
     String? operationId,
     String? model,
     AiReasoningEffort? reasoningEffort,
+    AiProcessingSpeed? processingSpeed,
   }) {
     final event = AiProcessEvent(
       type: AiProcessEventType.action,
-      elapsed: _segmentElapsed,
+      elapsed: elapsed ?? _segmentElapsed,
       operationId: operationId,
       model: model,
       reasoningEffort: reasoningEffort,
+      processingSpeed: processingSpeed,
       action: AiProcessingStep(
         name: name,
         arguments: arguments,
@@ -1208,8 +1280,11 @@ class AiAssistantProvider extends ChangeNotifier {
         output: output,
       ),
     );
-    if (messageId == null && _activeMessageId != null ||
-        messageId == _activeMessageId && messageId != null) {
+    _appendMemoryEvent(messageId, event);
+  }
+
+  void _appendMemoryEvent(String? messageId, AiProcessEvent event) {
+    if (_activeMessageId != null && (messageId == null || messageId == _activeMessageId)) {
       _flushActiveReasoning();
       _activeProcessEvents.add(event);
       _refreshElapsed();
@@ -1221,7 +1296,9 @@ class AiAssistantProvider extends ChangeNotifier {
         final message = _messages[index];
         _messages[index] = message.copyWith(
           processEvents: [...message.processEvents, event],
-          processingSteps: [...message.processingSteps, event.action!],
+          processingSteps: event.action == null
+              ? message.processingSteps
+              : [...message.processingSteps, event.action!],
         );
         _notify();
       }
@@ -1292,8 +1369,14 @@ class AiAssistantProvider extends ChangeNotifier {
       return;
     }
     if (_memoryQueue.length >= _maxQueuedMemoryTurns) {
-      _memoryQueue.remove(_memoryQueue.keys.first);
+      final oldest = _memoryQueue.keys.first;
+      _memoryQueue.remove(oldest);
+      _finishMemoryTiming(oldest);
     }
+    _memoryTiming[targetMessage] = (
+      start: _segmentElapsed,
+      clock: Stopwatch()..start(),
+    );
     _memoryQueue[targetMessage] = (abort) => _consolidateLongTermMemory(
       database: database,
       owner: owner,
@@ -1325,16 +1408,21 @@ class AiAssistantProvider extends ChangeNotifier {
         memoryOwner == owner &&
         _messages.any((m) => m.id == targetMessage);
     if (!current()) return;
+    final timing = _memoryTiming[targetMessage]!;
+    final started = timing.start + timing.clock.elapsed;
+    final clock = Stopwatch()..start();
+    final startEvent = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: started,
+      status: AiResponseStatus.executingTools,
+      toolName: 'consolidate_memory',
+      operationId: operationId,
+      model: configuration.model,
+      reasoningEffort: configuration.effectiveReasoningEffort,
+      processingSpeed: configuration.effectiveProcessingSpeed,
+    );
+    _appendMemoryEvent(targetMessage, startEvent);
     try {
-      if (_activeMessageId == targetMessage) {
-        _recordStatus(
-          AiResponseStatus.executingTools,
-          toolName: 'consolidate_memory',
-          operationId: operationId,
-          model: configuration.model,
-          reasoningEffort: configuration.effectiveReasoningEffort,
-        );
-      }
       final query = transcript.first['content']!;
       final existing = await database.memories(owner, query: query, limit: 32);
       if (!current()) return;
@@ -1398,11 +1486,13 @@ class AiAssistantProvider extends ChangeNotifier {
       _memoryEvent(
         'consolidate_memory',
         {'saved': saved, 'duplicates': duplicates},
-        jsonEncode({'saved': saved, 'duplicates': duplicates}),
+        '',
+        elapsed: started + clock.elapsed,
         messageId: targetMessage,
         operationId: operationId,
         model: configuration.model,
         reasoningEffort: configuration.effectiveReasoningEffort,
+        processingSpeed: configuration.effectiveProcessingSpeed,
       );
     } catch (error) {
       if (current()) {
@@ -1412,12 +1502,32 @@ class AiAssistantProvider extends ChangeNotifier {
           'consolidate_memory',
           {},
           error.toString(),
+          elapsed: started + clock.elapsed,
           succeeded: false,
           messageId: targetMessage,
           operationId: operationId,
           model: configuration.model,
           reasoningEffort: configuration.effectiveReasoningEffort,
+          processingSpeed: configuration.effectiveProcessingSpeed,
         );
+      }
+    } finally {
+      clock.stop();
+      // 取消不是“无变更”。撤去没有结果的占位行，不留下永久运行状态。
+      if (!_disposed && !current()) {
+        final index = _messages.lastIndexWhere((m) => m.id == targetMessage);
+        if (index >= 0) {
+          final message = _messages[index];
+          final events = message.processEvents;
+          if (events.contains(startEvent) &&
+              !events.any((e) => e.operationId == operationId && e.action != null)) {
+            _activeProcessEvents.remove(startEvent);
+            _messages[index] = message.copyWith(
+              processEvents: [...events]..remove(startEvent),
+            );
+            _notify();
+          }
+        }
       }
     }
   }
@@ -1476,6 +1586,12 @@ class AiAssistantProvider extends ChangeNotifier {
         _turnMemoryRevision == storage!.memoryRevision) {
       memory = _turnMemory ?? '';
     } else if (useMemory && storage != null) {
+      final operationId = _newId();
+      _appendStatusEvent(
+        AiResponseStatus.executingTools,
+        toolName: 'search_memory',
+        operationId: operationId,
+      );
       try {
         final revision = storage!.memoryRevision;
         final owner = memoryOwner;
@@ -1489,14 +1605,21 @@ class AiAssistantProvider extends ChangeNotifier {
         _turnMemory = memory;
         _turnMemoryOwner = owner;
         _turnMemoryRevision = revision;
-        _memoryEvent('search_memory', {
-          'query': query,
-          'found': found.length,
-          'used': selected.length,
-        }, memory);
+        _memoryEvent(
+          'search_memory',
+          {'found': found.length, 'used': selected.length},
+          '',
+          operationId: operationId,
+        );
       } catch (e) {
         _checkTurn();
-        _memoryEvent('search_memory', {}, e.toString(), succeeded: false);
+        _memoryEvent(
+          'search_memory',
+          {},
+          e.toString(),
+          succeeded: false,
+          operationId: operationId,
+        );
       }
     }
     if (_workspaceRelationship case final relationship?) {
@@ -1673,6 +1796,7 @@ class AiAssistantProvider extends ChangeNotifier {
       toolArguments: inline ? {'trigger': trigger} : null,
       model: configuration.model,
       reasoningEffort: configuration.effectiveReasoningEffort,
+      processingSpeed: configuration.effectiveProcessingSpeed,
     );
     if (inline) {
       _flushActiveReasoning();
@@ -1696,6 +1820,7 @@ class AiAssistantProvider extends ChangeNotifier {
           processEvents: [initialEvent],
           model: initialEvent.model,
           reasoningEffort: initialEvent.reasoningEffort,
+          processingSpeed: initialEvent.processingSpeed,
           protocol: configuration.protocol,
         ),
       );
@@ -1710,6 +1835,7 @@ class AiAssistantProvider extends ChangeNotifier {
       AiRequestRetry? retry,
       Duration? headerWait,
       int? headerRetryAttempt,
+      bool firstBatch = false,
       bool force = false,
     }) {
       if (_disposed || abort.isCompleted) return;
@@ -1727,7 +1853,10 @@ class AiAssistantProvider extends ChangeNotifier {
               type: retry == null
                   ? AiProcessEventType.status
                   : AiProcessEventType.retry,
-              elapsed: duration,
+              elapsed: firstBatch ? initialEvent.elapsed : duration,
+              model: firstBatch ? initialEvent.model : null,
+              reasoningEffort: firstBatch ? initialEvent.reasoningEffort : null,
+              processingSpeed: firstBatch ? initialEvent.processingSpeed : null,
               operationId: operationId,
               status: status,
               retry: retry,
@@ -1752,7 +1881,11 @@ class AiAssistantProvider extends ChangeNotifier {
       if (inline) {
         if (event != null) {
           if (retry != null) _activeRetries.add(retry);
-          _activeProcessEvents.add(event);
+          if (firstBatch && identical(_activeProcessEvents.lastOrNull, initialEvent)) {
+            _activeProcessEvents.last = event;
+          } else {
+            _activeProcessEvents.add(event);
+          }
           _activeStatus = currentStatus;
           _refreshElapsed();
         }
@@ -1766,7 +1899,11 @@ class AiAssistantProvider extends ChangeNotifier {
       _messages[index] = current.copyWith(
         elapsed: duration,
         status: status,
-        processEvents: event == null ? null : [...current.processEvents, event],
+        processEvents: event == null
+            ? null
+            : firstBatch
+            ? [event]
+            : [...current.processEvents, event],
         retries: retry == null ? null : [...current.retries, retry],
       );
       _notify(elapsedOnly: status == null);
@@ -1794,9 +1931,15 @@ class AiAssistantProvider extends ChangeNotifier {
               deepSeekThinking: deepSeekThinking,
               requiresSavings: force || !manual,
               onBatch: (index, total) {
+                // 首次规划只补齐初始连接的批次信息。同一批重试仍是新请求。
+                final firstBatch = batchIndex == 0;
                 batchIndex = index;
                 batchTotal = total;
-                update(status: AiResponseStatus.connecting, force: true);
+                update(
+                  status: AiResponseStatus.connecting,
+                  firstBatch: firstBatch,
+                  force: true,
+                );
               },
               onStatus: (status) {
                 if (status != AiResponseStatus.connecting) {
@@ -2587,6 +2730,7 @@ class AiAssistantProvider extends ChangeNotifier {
         toolArguments: call.arguments,
         model: configuration.model,
         reasoningEffort: configuration.effectiveReasoningEffort,
+        processingSpeed: configuration.effectiveProcessingSpeed,
       );
       reviewing();
       if (cancelled()) return const _AutomaticApprovalFailure.cancelled();
@@ -2815,13 +2959,14 @@ class AiAssistantProvider extends ChangeNotifier {
   String _forkStreamingContent = '';
   int _forkStreamingHistoryLength = -1;
   AiServiceConfiguration? _activeConfiguration;
+  AiProcessingSpeed? _activeProcessingSpeed;
   String? _activeServiceId;
   String? _activeApiKey;
   final Stopwatch _turnStopwatch = Stopwatch();
   Duration _segmentStartedAt = Duration.zero;
   Duration get _segmentElapsed => (_flows.current?.parkedAt ?? _turnStopwatch.elapsed) - _segmentStartedAt;
 
-  // 事件时间以当前段为零点；标题累计同一任务的各段，不包含其它任务占用的时间。
+  // 聊天标题和事件时间以当前段为零点；任务列表累计各段执行时间，不包含暂挂时间。
   AiMessage _withFlowTime(AiMessage message) {
     final flow = _flows.current;
     final segment = _segmentElapsed;
@@ -2915,15 +3060,24 @@ class AiAssistantProvider extends ChangeNotifier {
     processingSpeed: processingSpeed,
     serviceTiers: selectedService?.serviceTiers[selectedModel],
   );
-  // 手动引导立即上屏，工具批次结束后才写入协议历史。交接被停止时恢复原队列位置。
+  // 引导和插问立即上屏，到安全边界才写入协议历史。停止交接时恢复原队列位置。
   AiMessage? get _outgoingSteer =>
       _visibleSteer?.id == _pendingTurnSteerId ? _visibleSteer : null;
-  List<AiMessage> get messages => switch (_outgoingSteer) {
-    null => _messageListView,
-    final message => List<AiMessage>.unmodifiable([..._messages, message]),
-  };
+  Iterable<AiMessage> get queuedTasks =>
+      _pendingGuidance.where((item) => item.id != _outgoingSteer?.id);
+  List<AiMessage> get messages {
+    final steer = _outgoingSteer;
+    if (steer == null && _flows.priority.isEmpty) return _messageListView;
+    return List.unmodifiable([
+      ..._messages,
+      ?steer,
+      for (final item in _pendingGuidance)
+        if (isIndependentPending(item.id)) item,
+    ]);
+  }
+
   List<AiMessage> get pendingGuidance => List.unmodifiable(
-    _pendingGuidance.where((item) => item.id != _outgoingSteer?.id),
+    queuedTasks.where((item) => !isIndependentPending(item.id)),
   );
   String? get pendingTurnSteerId => _pendingTurnSteerId;
   bool get canGuideNow => canSendMessage && _pendingTurnSteerId == null;
@@ -2959,7 +3113,7 @@ class AiAssistantProvider extends ChangeNotifier {
   Map<String, Object?>? processSnapshot(String id, int cursor) =>
       _disposed ? null : _tools.processSnapshot(id, cursor);
 
-  bool isIndependentPending(String id) => _flows.priority.contains(id);
+  bool isIndependentPending(String id) => _flows.priority.containsKey(id);
   void promoteIndependent(String id) {
     if (!canGuideNow ||
         !_pendingGuidance.any(
@@ -2971,8 +3125,7 @@ class AiAssistantProvider extends ChangeNotifier {
       unawaited(sendMessage('', queuedMessageId: id));
       return;
     }
-    _flows.priority.add(id);
-    _flows.wake();
+    _prioritizeQuestion(id);
     _notify();
   }
 
@@ -3423,8 +3576,7 @@ class AiAssistantProvider extends ChangeNotifier {
       final queued = newInput();
       _pendingGuidance.add(queued);
       if (independent && !steer && sourceAgentId == null && _busy) {
-        _flows.priority.add(queued.id);
-        _flows.wake();
+        _prioritizeQuestion(queued.id);
       }
       if (steer) {
         await _steerPendingMessage(queued.id, manual: false);
@@ -3458,6 +3610,7 @@ class AiAssistantProvider extends ChangeNotifier {
     _stoppedCompaction = null;
     _contextRecoveryAttempted = false;
     _activeConfiguration = configuration;
+    _activeProcessingSpeed = _activeConfiguration!.effectiveProcessingSpeed;
     _activeRoleplayBinding = _enabledRoleplayBinding;
     _activeServiceId = selectedService?.id;
     _activeAcceptsImages = canAcceptImages();
@@ -3471,9 +3624,9 @@ class AiAssistantProvider extends ChangeNotifier {
     _turnStopwatch
       ..reset()
       ..start();
-    _segmentStartedAt = Duration.zero;
-    _activeMessageId = _newId();
-    _elapsedTimer?.cancel();
+    final pending = queued == null ? null : _flows.priority.remove(queued.id);
+    _segmentStartedAt = -(pending?.wait.elapsed ?? Duration.zero);
+    _activeMessageId = pending?.reply.id ?? _newId();
     _abortRequest = Completer<void>();
     _lastModelUsage = null;
     _busy = true;
@@ -3491,7 +3644,7 @@ class AiAssistantProvider extends ChangeNotifier {
     if (_approvalInput case final input?) {
       _flows.current = _TaskFlow(input, _activeMessageId!, _history.lastOrNull);
     }
-    _activeMessageCreatedAt = DateTime.now();
+    _activeMessageCreatedAt = pending?.reply.createdAt ?? DateTime.now();
     if (!_stopRequested && _error == null) {
       _appendStatusEvent(AiResponseStatus.connecting);
     }
@@ -3504,10 +3657,7 @@ class AiAssistantProvider extends ChangeNotifier {
       _finishTurn();
       return;
     }
-    _elapsedTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _refreshElapsed(elapsedOnly: true),
-    );
+    _startElapsedTimer();
     _notify();
     await _requestAssistant();
   }
@@ -3585,6 +3735,7 @@ class AiAssistantProvider extends ChangeNotifier {
     _attemptedTurnCompaction = false;
     _contextRecoveryAttempted = false;
     _activeConfiguration = configuration;
+    _activeProcessingSpeed = _activeConfiguration!.effectiveProcessingSpeed;
     _activeRoleplayBinding = _enabledRoleplayBinding;
     _activeServiceId = selectedService?.id;
     _activeAcceptsImages = canAcceptImages();
@@ -3608,10 +3759,7 @@ class AiAssistantProvider extends ChangeNotifier {
         AiResponseStatus.stopped) {
       _activeProcessEvents.removeLast();
     }
-    _elapsedTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _refreshElapsed(elapsedOnly: true),
-    );
+    _startElapsedTimer();
     _refreshElapsed();
     await _requestAssistant(
       prefix: prefix,
@@ -3941,7 +4089,7 @@ class AiAssistantProvider extends ChangeNotifier {
         if (_applyPendingTurnSteer()) continue;
         if (_flows.parked.isEmpty) {
           final priority = _pendingGuidance.indexWhere(
-            (m) => _flows.priority.contains(m.id),
+            (m) => _flows.priority.containsKey(m.id),
           );
           if (priority > 0) {
             final next = _pendingGuidance.removeAt(priority);
@@ -4598,6 +4746,7 @@ class AiAssistantProvider extends ChangeNotifier {
         );
         String result;
         Map<String, Object?>? displaySnapshot;
+        int? memoryMatches;
         var succeeded = true;
         AiWebFailure? webFailure;
         try {
@@ -4686,48 +4835,37 @@ class AiAssistantProvider extends ChangeNotifier {
           } else if (memoryTool) {
             final content = call.arguments['content'] as String? ?? '';
             if (call.name == 'search_memory') {
-              result = jsonEncode(
-                await _awaitTurn(
-                  storage!.memories(
-                    memoryOwner,
-                    query: call.arguments['query'] as String? ?? '',
-                    limit: 32,
-                  ),
+              final matches = await _awaitTurn(
+                storage!.memories(
+                  memoryOwner,
+                  query: call.arguments['query'] as String? ?? '',
+                  limit: 32,
                 ),
               );
-            } else if (call.name == 'save_memory') {
-              if (content.trim().isEmpty) {
+              memoryMatches = matches.length;
+              result = jsonEncode(matches);
+            } else {
+              final deleting = call.name == 'delete_memory';
+              if (!deleting && content.trim().isEmpty) {
                 throw const FormatException('Memory content is required');
               }
-              final id = call.arguments['id'] as String? ?? newMemoryId();
-              final existing = await _awaitTurn(storage!.memories(memoryOwner));
-              _checkTurn();
-              if (call.arguments['id'] != null &&
-                  !existing.any(
-                    (m) => m['id'] == id && m['owner'] == memoryOwner,
-                  )) {
-                throw StateError('Memory is outside the agent scope');
+              final supplied = call.arguments['id'] as String?;
+              if (deleting && supplied == null) {
+                throw const FormatException('Memory ID is required');
               }
-              await _awaitTurn(
-                storage!.putMemory(
-                  id: id,
+              final id = supplied ?? newMemoryId();
+              _checkTurn();
+              final entry = await _awaitTurn(
+                storage!.changeOwnedMemory(
                   owner: memoryOwner,
-                  content: content.trim(),
+                  id: id,
+                  content: deleting ? null : content,
+                  requireExisting: supplied != null,
                   source: _activeMessageId ?? '',
                 ),
               );
-              result = jsonEncode({'saved': true, 'id': id});
-            } else {
-              final id = call.arguments['id'] as String;
-              final existing = await _awaitTurn(storage!.memories(memoryOwner));
-              _checkTurn();
-              if (!existing.any(
-                (m) => m['id'] == id && m['owner'] == memoryOwner,
-              )) {
-                throw StateError('Memory is outside the agent scope');
-              }
-              await _awaitTurn(storage!.deleteMemory(id));
-              result = jsonEncode({'deleted': true});
+              displaySnapshot = {'memory_entries': [?entry]};
+              result = jsonEncode(deleting ? {'deleted': true} : {'saved': true, 'id': id});
             }
           } else if (workspaceTool) {
             _recordStatus(
@@ -4940,10 +5078,11 @@ class AiAssistantProvider extends ChangeNotifier {
         }
         final step = AiProcessingStep(
           name: call.name,
-          arguments: call.arguments,
+          // 工具协议仍返回完整结果，聊天时间线只保存记忆检索数量。
+          arguments: memoryMatches == null ? call.arguments : {'found': memoryMatches},
           succeeded: succeeded,
           webFailure: webFailure,
-          output: result,
+          output: memoryMatches == null ? result : '',
         );
         _activeProcessingSteps.add(step);
         _flushActiveReasoning();
@@ -5128,7 +5267,7 @@ class AiAssistantProvider extends ChangeNotifier {
       _flows.current = _TaskFlow(input, _activeMessageId!, _history.lastOrNull)
         ..origin = _segmentStartedAt
         ..processes.addAll(previous?.processes ?? const <String>{});
-      _resetTurnMemory();
+      // 引导只调整当前工作，沿用自动检索快照；归属或版本变化仍由检索入口校验。
     } else if (_flows.current case final flow?) {
       if (previousId != null) flow.segments.add(previousId);
       flow.previousReplyId = null;
@@ -5176,8 +5315,10 @@ class AiAssistantProvider extends ChangeNotifier {
     _busy = false;
     _abortRequest = null;
     _turnStopwatch.stop();
-    _elapsedTimer?.cancel();
-    _elapsedTimer = null;
+    if (!organizingMemory) {
+      _elapsedTimer?.cancel();
+      _elapsedTimer = null;
+    }
     _processNotifyTimer?.cancel();
     _processNotifyTimer = null;
     _flushActiveReasoning();
@@ -5223,7 +5364,8 @@ class AiAssistantProvider extends ChangeNotifier {
     if (finishedIndex >= 0) {
       _messages[finishedIndex] = _withTurnDetails(_messages[finishedIndex]);
     }
-    _flows.clear();
+    _flows.clear(keepPriority: !_disposed && !_manuallyPaused &&
+        (_activeStatus == AiResponseStatus.completed || singleStop));
     // 静默收尾合并完成后再通知，避免工作区误报一条新的未读回复。
     if (!_silentReport && finishedIndex >= 0) _notify();
     _discardActiveReasoning();
@@ -5288,6 +5430,7 @@ class AiAssistantProvider extends ChangeNotifier {
     _activeMessageId = null;
     _clearStreamedContext();
     _activeConfiguration = null;
+    _activeProcessingSpeed = null;
     _activeRoleplayBinding = null;
     _activeServiceId = null;
     _activeApiKey = null;
@@ -5351,6 +5494,7 @@ class AiAssistantProvider extends ChangeNotifier {
     Map<String, Object?>? toolArguments,
     String? model,
     AiReasoningEffort? reasoningEffort,
+    AiProcessingSpeed? processingSpeed,
   }) {
     _flushActiveReasoning();
     _discardActiveReasoning();
@@ -5366,6 +5510,7 @@ class AiAssistantProvider extends ChangeNotifier {
             : Map.unmodifiable(toolArguments),
         model: model,
         reasoningEffort: reasoningEffort,
+        processingSpeed: processingSpeed,
       ),
     );
   }
@@ -5392,6 +5537,7 @@ class AiAssistantProvider extends ChangeNotifier {
     Map<String, Object?>? toolArguments,
     String? model,
     AiReasoningEffort? reasoningEffort,
+    AiProcessingSpeed? processingSpeed,
   }) {
     if (operationId == null &&
         _activeStatus == status &&
@@ -5407,6 +5553,7 @@ class AiAssistantProvider extends ChangeNotifier {
       toolArguments: toolArguments,
       model: model,
       reasoningEffort: reasoningEffort,
+      processingSpeed: processingSpeed,
     );
     _refreshElapsed();
   }
@@ -5486,6 +5633,17 @@ class AiAssistantProvider extends ChangeNotifier {
   void _discardActiveReasoning() {
     _activeReasoningBuffer = null;
     _activeReasoningIndex = null;
+  }
+
+  void _startElapsedTimer() {
+    _elapsedTimer?.cancel();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_busy) {
+        _refreshElapsed(elapsedOnly: true);
+      } else if (organizingMemory) {
+        _notify(elapsedOnly: true);
+      }
+    });
   }
 
   void _refreshElapsed({bool elapsedOnly = false}) {
@@ -5622,6 +5780,8 @@ class AiAssistantProvider extends ChangeNotifier {
     createdAt: message.createdAt ?? _activeMessageCreatedAt,
     model: _activeConfiguration?.model,
     reasoningEffort: _activeConfiguration?.effectiveReasoningEffort,
+    processingSpeed: _activeProcessingSpeed,
+    clearProcessingSpeed: _activeProcessingSpeed == null,
     protocol: _activeConfiguration?.protocol,
     processingSteps: List.unmodifiable(_activeProcessingSteps),
     status: _activeStatus,

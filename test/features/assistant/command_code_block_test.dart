@@ -106,7 +106,7 @@ void main() {
       final textRect = tester.getRect(find.text('Write-Output hello'));
       expect(textRect.left - card.left, 12);
       expect(card.right - textRect.right, 12);
-      expect(card.bottom - textRect.bottom, 20);
+      expect(card.bottom - textRect.bottom, 12);
       expect(find.byType(SelectableText), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -136,7 +136,7 @@ void main() {
   });
 
   testWidgets(
-    'bounded multiline command keeps header fixed and uses independent scrollbar gutters',
+    'bounded multiline command keeps header fixed and overlays both scrollbars',
     (tester) async {
       final text = List.generate(
         45,
@@ -187,14 +187,14 @@ void main() {
         expect(cardRect.right - (scrollbar.right - margin), 6);
         expect(cardRect.bottom - (scrollbar.bottom - margin), 6);
       }
-      expect(bodyRect.bottom - codeContentRect(tester).bottom, 20);
-      expect(bodyRect.right - codeContentRect(tester).right, 20);
+      expect(bodyRect.bottom - codeContentRect(tester).bottom, 12);
+      expect(bodyRect.right - codeContentRect(tester).right, 12);
       final before = tester.getRect(find.byKey(const ValueKey('ai-copy-code')));
       vertical.jumpTo(vertical.position.maxScrollExtent);
       horizontal.jumpTo(horizontal.position.maxScrollExtent);
       await tester.pumpAndSettle();
-      expect(bodyRect.bottom - codeContentRect(tester).bottom, 20);
-      expect(bodyRect.right - codeContentRect(tester).right, 20);
+      expect(bodyRect.bottom - codeContentRect(tester).bottom, 12);
+      expect(bodyRect.right - codeContentRect(tester).right, 12);
       expect(
         tester.getRect(find.byKey(const ValueKey('ai-copy-code'))),
         before,
@@ -276,10 +276,9 @@ void main() {
         final scroll = tester
             .widget<SingleChildScrollView>(scrollFinder)
             .controller!;
-        // The thumb sits 6 px from the card edge, inside a separate 20 px
-        // gutter that keeps the text and its selection away from the thumb.
+        // The code uses the same padding whether or not the thumb is visible.
         final clip = codeContentRect(tester);
-        expect(card.bottom - clip.bottom, 20);
+        expect(card.bottom - clip.bottom, 12);
         expect(clip.left - card.left, 12);
         expect(card.right - clip.right, 12);
         expect(scroll.position.maxScrollExtent, greaterThan(0));
@@ -326,8 +325,8 @@ void main() {
     expect(thumbContains(5.9), isFalse);
     expect(thumbContains(6.1), isTrue);
     final scrollRect = codeContentRect(tester);
-    expect(card.right - scrollRect.right, 20);
-    expect(card.bottom - scrollRect.bottom, 20);
+    expect(card.right - scrollRect.right, 12);
+    expect(card.bottom - scrollRect.bottom, 12);
     final scroll = tester
         .widget<SingleChildScrollView>(
           find.byKey(const ValueKey('ai-code-vertical-scroll')),
@@ -376,7 +375,7 @@ void main() {
         );
         final content = codeContentRect(tester);
         expect(content.left - longCard.left, 12);
-        expect(longCard.right - content.right, 20);
+        expect(longCard.right - content.right, 12);
         final scrollbar = find.byKey(
           const ValueKey('ai-code-vertical-scrollbar'),
         );

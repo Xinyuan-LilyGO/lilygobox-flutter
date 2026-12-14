@@ -10,8 +10,10 @@ final class _ResponsesDecoder {
     required this.onTools,
     required this.onProgress,
     required this.parseUsage,
+    required this.retryAfter,
   });
 
+  final Duration? retryAfter;
   final void Function(String) onText, onReasoning;
   final void Function() onTools, onProgress;
   final AiTokenUsage? Function(Object?) parseUsage;
@@ -28,10 +30,11 @@ final class _ResponsesDecoder {
     final error = response['error'];
     if (error != null) {
       if (error is! Map) _invalid();
-      final code = error['code']?.toString();
+      final code = _modelErrorCode(error);
       throw AiRequestException(
         error['message']?.toString() ?? code ?? 'Response failed',
         code: code,
+        retryAfter: retryAfter,
       );
     }
     for (final status in [eventStatus, response['status']]) {

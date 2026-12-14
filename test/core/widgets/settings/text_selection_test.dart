@@ -143,6 +143,8 @@ void main() {
       final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(bar.controller, same(field.scrollController));
+      final padding = field.decoration!.contentPadding!.resolve(TextDirection.ltr);
+      expect(padding.left, padding.right);
       final barTheme = ScrollbarTheme.of(
         tester.element(find.byType(Scrollbar)),
       );

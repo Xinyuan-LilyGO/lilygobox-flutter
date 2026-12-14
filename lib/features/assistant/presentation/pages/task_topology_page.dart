@@ -557,6 +557,9 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   void _open(AiWorkspaceProvider workspaces, AiAgentWorkspace session) {
     if (_openId == session.id) return;
+    if (!session.conversationLoaded) {
+      unawaited(workspaces.ensureConversationLoaded(session.id));
+    }
     _conversationHistory.add(_openId);
     workspaces.activeConversationId = session.id;
     workspaces.select(session.id);
@@ -2223,7 +2226,30 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     );
     // 图层顺序不依赖会话内容，故障卡与普通卡共用单卡置顶操作。
     if (session is! AiAgentWorkspace || includesUnavailable) {
-      return [?bringToFront, deleteItem];
+      final reloadItem =
+          !multipleTargets &&
+              session is AiUnavailableAgent &&
+              !session.waitingForParent
+          ? RightClickMenuItem(
+              key: const ValueKey('topology-context-reload'),
+              label: l10n.workspaceCardReload,
+              icon: Symbols.refresh_rounded,
+              isEnabled:
+                  !session.retrying &&
+                  !workspaces.restoreFailed &&
+                  !workspaces.recycleBusy,
+              onTap:
+                  session.retrying ||
+                      workspaces.restoreFailed ||
+                      workspaces.recycleBusy
+                  ? null
+                  : () {
+                      closeMenu();
+                      unawaited(workspaces.retryUnavailableAgent(session.id));
+                    },
+            )
+          : null;
+      return [?reloadItem, ?bringToFront, deleteItem];
     }
     final canMakeMain =
         session.kind != AiWorkspaceKind.primary &&
@@ -2888,13 +2914,22 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label),
+          Text(
+            label,
+            style: TextStyle(color: theme.textColorSecondary, fontSize: 13),
+          ),
           const SizedBox(height: 12),
-          LinearProgressIndicator(
-            key: const ValueKey('topology-loading-progress'),
-            value: progress,
-            semanticsLabel: label,
-            semanticsValue: percentage,
+          ClipRRect(
+            borderRadius: AppCornerRadius.linearProgress,
+            child: LinearProgressIndicator(
+              key: const ValueKey('topology-loading-progress'),
+              value: progress,
+              minHeight: 4,
+              backgroundColor: theme.dividerColor,
+              color: theme.basePrimary,
+              semanticsLabel: label,
+              semanticsValue: percentage,
+            ),
           ),
           if (percentage != null) ...[
             const SizedBox(height: 8),
@@ -2973,7 +3008,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         ),
       );
     }
-    if (_importCommitting) {
+    if (_importCommitting && workspaces.sessions.isEmpty) {
       return ColoredBox(
         color: theme.secondary,
         child: Center(
@@ -3177,13 +3212,31 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   ) {
     final voiceSessionIds = _resolveVoiceSessionIds(workspaces);
     _visitedChats.addAll(voiceSessionIds);
+    // 网格只画点线，画布底色也必须跟着画布淡入，才能逐渐覆盖旧聊天。
+    final canvas = ColoredBox(color: theme.secondary, child: graph);
     final content = ColoredBox(
       color: theme.secondary,
       child: RetainedPageStack(
         activeKey: _openId ?? _graphKey,
         eagerKeys: voiceSessionIds,
         pages: {
-          _graphKey: graph,
+          _graphKey: !_importCommitting
+              ? canvas
+              : Stack(
+                  children: [
+                    AbsorbPointer(absorbing: true, child: canvas),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Center(
+                          child: _canvasLoading(
+                            theme,
+                            context.l10n.agentStorageTransferCommitting,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
           for (final id in _visitedChats)
             if (workspaces.find(id) case final session?)
               session.id: ChangeNotifierProvider<AiAssistantProvider>.value(
@@ -4783,11 +4836,7 @@ class _TaskTitleScrollState extends State<_TaskTitleScroll> {
                   widget.title,
                   maxWidth: constraints.maxWidth,
                 );
-                final scrollbarInset = content.height > height ? 20.0 : 0.0;
-                final width = math.min(
-                  constraints.maxWidth,
-                  content.width + scrollbarInset,
-                );
+                final width = math.min(constraints.maxWidth, content.width);
                 content.dispose();
                 return ConstrainedBox(
                   constraints: BoxConstraints.tightFor(width: width)
@@ -4805,9 +4854,6 @@ class _TaskTitleScrollState extends State<_TaskTitleScroll> {
                         child: SingleChildScrollView(
                           controller: _scroll,
                           primary: false,
-                          padding: EdgeInsetsDirectional.only(
-                            end: scrollbarInset,
-                          ),
                           child: Text(widget.title, style: titleStyle),
                         ),
                       ),
@@ -5509,6 +5555,17 @@ class _TopologyConversation extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>().themeData;
     final l10n = context.l10n;
+    final conversationLoaded = context.select(
+      (AiWorkspaceProvider? workspaces) =>
+          workspaces?.find(session.id)?.conversationLoaded ??
+          session.conversationLoaded,
+    );
+    if (!conversationLoaded) {
+      final workspaces = context.read<AiWorkspaceProvider?>();
+      if (workspaces != null) {
+        scheduleMicrotask(() => workspaces.ensureConversationLoaded(session.id));
+      }
+    }
     final speech = context.read<SpeechProvider?>();
     final bindings = context.select(
       (AiAssistantProvider assistant) => assistant.speechBindings,
@@ -5689,15 +5746,53 @@ class _TopologyConversation extends StatelessWidget {
     return AssistantPage(
       header: header,
       speechActive: speechActive,
+      loadingMessages: conversationLoaded
+          ? null
+          : _ConversationLoading(label: l10n.aiTopologyLoading, theme: theme),
       initialDraft:
-          session.assistant.messages.every(
-            (message) => message.isRoleplayOpening,
-          )
-          ? session.task
-          : '',
+          !conversationLoaded ||
+              !session.assistant.messages.every(
+                (message) => message.isRoleplayOpening,
+              )
+          ? ''
+          : session.task,
       onManageContext: () =>
           showAgentContextStorage(context, theme, session.id),
       onManageMemory: () => showAgentStorage(context, theme, session.id),
+    );
+  }
+}
+
+class _ConversationLoading extends StatelessWidget {
+  const _ConversationLoading({required this.label, required this.theme});
+
+  final String label;
+  final AppTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(color: theme.textColorSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: 180,
+            child: ClipRRect(
+              borderRadius: AppCornerRadius.linearProgress,
+              child: LinearProgressIndicator(
+                minHeight: 4,
+                backgroundColor: theme.dividerColor,
+                color: theme.basePrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

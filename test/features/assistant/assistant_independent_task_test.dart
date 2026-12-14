@@ -246,6 +246,10 @@ void main() {
       expect(provider.messages[2].content, '新问题');
       final parked = reply(originalId);
       expect(parked.status, isNot(AiResponseStatus.completed));
+      final closed = provider.chatSegment(parked);
+      expect(closed.status, isNot(AiResponseStatus.completed));
+      expect(closed.finishedAt, isNotNull);
+      expect(provider.taskFlows.singleWhere((f) => f.parked).reply.finishedAt, isNull);
       expect(parked.previousReplyId, isNull);
       expect(parked.nextReplyId, isNull);
       expect(parked.processEvents, isNotEmpty);
@@ -284,7 +288,8 @@ void main() {
       expect(provider.messages[3].id, newId);
       expect(reply(originalId).content, parked.content);
       expect(reply(originalId).createdAt, parked.createdAt);
-      expect(reply(originalId).elapsed, parked.elapsed);
+      expect(reply(originalId).elapsed, closed.elapsed);
+      expect(reply(originalId).finishedAt, closed.finishedAt);
       expect(reply(originalId).processEvents, parked.processEvents);
       final tail = expectContinuation(originalId, 'Third response');
       expect(provider.currentFlowReply?.id, tail.id);

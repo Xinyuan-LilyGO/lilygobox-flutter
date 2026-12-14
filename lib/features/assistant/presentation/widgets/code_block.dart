@@ -69,9 +69,9 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     return text.substring(0, end);
   }
 
-  // 与竖向滚动条一样预留独立通道，换行前后保持底部留白一致。
+  // 与卡片顶部留白一致；省略末尾换行时仍保留相应的行间距。
   double _bottomPadding() {
-    final base = 20.0;
+    const base = 12.0;
     if (!widget.omitFinalLineBreak || !widget.text.endsWith('\n')) return base;
     final desired = 6.0 + MediaQuery.textScalerOf(context).scale(13) * 1.5 / 2;
     return desired < base ? base : desired;
@@ -368,42 +368,28 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     required double textHeight,
   }) {
     // 视口延伸至卡片边缘；正文留白在内侧，不能叠加到滚动条靠边距离。
-    bool vertical;
-    bool horizontal;
-    if (_softWrap) {
+    final padding = EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding());
+    final availableWidth = (maxWidth - padding.horizontal).clamp(0.0, double.infinity);
+    if (_softWrap && maxHeight != null) {
       final painter = TextPainter(
         text: TextSpan(text: _displayText, style: style),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: (maxWidth - 24).clamp(0, double.infinity));
-      vertical =
-          maxHeight != null &&
-          painter.height + _bottomPadding() > maxHeight;
+      )..layout(maxWidth: availableWidth);
+      textHeight = painter.height;
       painter.dispose();
-      horizontal = false;
-    } else {
-      vertical =
-          maxHeight != null && textHeight + _bottomPadding() > maxHeight;
-      horizontal = textWidth > maxWidth - 12 - (vertical ? 20 : 12);
-      vertical =
-          maxHeight != null &&
-          textHeight + _bottomPadding() > maxHeight;
-      horizontal = textWidth > maxWidth - 12 - (vertical ? 20 : 12);
     }
+    final vertical = maxHeight != null && textHeight + padding.vertical > maxHeight;
+    final horizontal = !_softWrap && textWidth > availableWidth;
     if (!vertical && !horizontal) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
+        padding: padding,
         child: ChatSelectionText(_displayText, style: style),
       );
     }
 
-    final gutter = EdgeInsets.only(
-      left: 12,
-      right: vertical ? 20 : 12,
-      bottom: _bottomPadding(),
-    );
     Widget body = Padding(
-      padding: gutter,
+      padding: padding,
       child: ChatSelectionText(_displayText, style: style, softWrap: _softWrap),
     );
     if (horizontal) {
@@ -434,10 +420,10 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       }
     }
     // 滚动视口与卡片等宽，保证轨道两端的 6 px 按真实边缘计算。
-    // 固定裁剪区在滚动后仍保留正文通道，避免文字滑入滚动条下方。
+    // 无论滚动到哪里都保留卡片自身的对称内边距。
     body = ClipRect(
       key: const ValueKey('ai-code-scroll-gutter'),
-      clipper: _CodeBodyClipper(gutter),
+      clipper: _CodeBodyClipper(padding),
       child: body,
     );
     body = ConstrainedBox(

@@ -65,6 +65,8 @@ class AiAgentWorkspace implements AiCanvasNode {
     this.firstAutoName = false,
     this.firstDialogueSeen = false,
     this.kind = AiWorkspaceKind.permanent,
+    this.conversationLoaded = true,
+    this.lazyLastProcessMessage,
   });
   @override
   final String id;
@@ -77,6 +79,8 @@ class AiAgentWorkspace implements AiCanvasNode {
   @override
   AiWorkspaceKind kind;
   bool closed = false;
+  bool conversationLoaded;
+  AiMessage? lazyLastProcessMessage;
   AiResponseStatus? unreadTurnResult;
   String get model =>
       assistant.selectedModel ?? assistant.workspaceSavedModel ?? '';
@@ -90,6 +94,7 @@ class AiAgentWorkspace implements AiCanvasNode {
       (assistant.pendingApproval != null || assistant.pendingUserInput != null);
 
   AiMessage? get latestProcessMessage {
+    if (!conversationLoaded) return lazyLastProcessMessage;
     final active = assistant.currentFlowReply;
     if (busy && active != null && !assistant.compacting.value) return active;
     AiMessage? compaction;

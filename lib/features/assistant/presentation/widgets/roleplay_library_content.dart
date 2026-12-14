@@ -390,7 +390,9 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
         theme: theme,
         title: l10n.aiRoleplayCard,
         constraints: const BoxConstraints(maxWidth: 480),
+        contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
         content: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: RoleplayCardDetails(card: card, theme: theme),
         ),
         actions: [

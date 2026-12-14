@@ -130,9 +130,13 @@
   "aiAttachFile": "Attach files",
   "aiStop": "Stop generating",
   "aiContinue": "Continue generating",
-  "aiIndependentTurn": "Independent conversation",
+  "aiIndependentTurn": "Quick question",
+  "aiIndependentTurnHint": "Answer this question first, then resume the original task automatically.",
+  "aiGuideNowHint": "Adjust the current task and continue with these instructions.",
   "aiIndependentHint": "Ask separately without interrupting the current task…",
-  "aiWaitingToResume": "Waiting to resume",
+  "aiTaskSwitchWaiting": "Waiting for task switch",
+  "aiTaskResuming": "Resuming task",
+  "aiTaskPaused": "Paused",
   "aiGuideTurn": "Queue message",
   "aiGuidanceHint": "Add a follow-up message…",
   "aiGuidancePending": "Queued messages",
@@ -161,14 +165,6 @@
   "@aiAgentReports": {"placeholders": {"count": {"type": "int"}}},
   "aiProcessCompleted": "Completed",
   "aiProcessReasoning": "Model reasoning",
-  "aiProcessActionSucceeded": "Executed: {action}",
-  "@aiProcessActionSucceeded": {
-    "placeholders": {
-      "action": {
-        "type": "String"
-      }
-    }
-  },
   "aiProcessActionFailed": "Failed: {action}",
   "@aiProcessActionFailed": {
     "placeholders": {
@@ -304,6 +300,10 @@
   "aiModelConnectionInterrupted": "The connection to the model service was interrupted. Check your network or try again later.",
   "aiRetryWithReason": "{status}: {reason}",
   "@aiRetryWithReason": {"placeholders": {"status": {"type": "String"}, "reason": {"type": "String"}}},
+  "aiRetryStopOutput": "Output already started. Automatic retry was skipped to avoid duplicate work.",
+  "aiRetryStopLimit": "Automatic retry limit reached.",
+  "aiRetryStopServerDelay": "The server requested a wait longer than 5 minutes. No automatic retry.",
+  "aiRetryStopNotTransient": "This error was not recognized as temporary. No automatic retry.",
   "aiRetryTimeout": "The model service timed out.",
   "aiRetryConnection": "The connection to the model service was interrupted.",
   "aiRetryCountdown": "Retrying in {seconds}s ({attempt}/{total})",
@@ -411,6 +411,23 @@
   "aiActionUnknown": "Tool operation",
   "aiSearchChatHistory": "Search original chat history",
   "aiReadChatHistory": "Read original chat message",
+  "aiReturnedMessages": "Messages returned: {count}",
+  "@aiReturnedMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiReturnedAgents": "Agents returned: {count}",
+  "@aiReturnedAgents": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiMoreAvailable": "More available",
   "aiHistoryMatches": "Matching messages returned: {count}",
   "@aiHistoryMatches": {"placeholders": {"count": {"type": "int"}}},
   "aiHistoryMessageMissing": "Message not found in this conversation.",
@@ -1264,6 +1281,7 @@
   "aiDisableCodeWrap": "Disable word wrap",
   "aiPlainText": "Plain text",
   "aiScrollToLatest": "Scroll to latest message",
+  "aiResponseProcessingSpeed": "Processing speed: {speed}",
   "aiResponseReasoningEffort": "Reasoning effort: {effort}",
   "@aiResponseReasoningEffort": {
     "placeholders": {
@@ -1499,6 +1517,28 @@
   "aiWorkspaceConfigureAction": "Configure child agent model",
   "aiAgentDetailResume": "Resume agent",
   "aiAgentDetailHistory": "Read agent history",
+  "aiAgentListed": "Viewed child agents",
+  "aiAgentWaited": "Finished waiting for child agents",
+  "aiAgentCreated": "Created child agent",
+  "aiAgentResumed": "Resumed agent",
+  "aiAgentOpened": "Opened agent",
+  "aiAgentHistoryRead": "Read agent history",
+  "aiAgentConfigured": "Finished agent configuration",
+  "aiAgentRenameDone": "Finished rename request",
+  "aiAgentStopRequested": "Requested agent stop",
+  "aiAgentDeleteDone": "Finished agent deletion request",
+  "aiAgentConnected": "Connected agents",
+  "aiAgentDisconnected": "Disconnected agents",
+  "aiAgentReparented": "Updated parent agent",
+  "aiAgentArranged": "Arranged workflow",
+  "aiAgentTopologyRead": "Read agent topology",
+  "aiAgentModelsListed": "Viewed available models",
+  "aiAgentTransferred": "Transferred leadership",
+  "aiAgentTransferUndone": "Reversed leadership transfer",
+  "aiAgentNamed": "Completed initial automatic naming",
+  "aiAgentSent": "Sent agent message",
+  "aiAgentSendMain": "Sent message to main agent",
+  "aiAgentSendChild": "Sent message to child agent",
   "aiAgentReceivedMain": "Message from main agent",
   "aiAgentReceivedChild": "Message from child agent",
   "aiAgentReceivedOther": "Message from agent",
@@ -1855,6 +1895,7 @@
   "aiContextCompactionThreshold": "Auto-compaction threshold",
   "aiContextLastCompaction": "Last compaction",
   "aiManualCompaction": "Manual context compaction",
+  "aiAutoCompactionCompleted": "Completed automatic context compaction",
   "aiAutoCompaction": "Automatic context compaction",
   "aiPermissionReviewNoReason": "The approval model denied the operation without giving a reason.",
   "aiPermissionReviewProtectedTarget": "The target is protected by application policy. The operation was not sent for review.",
@@ -1927,6 +1968,35 @@
   "agentStoragePackageType": "LilygoBox data package (.tar.zst)",
   "agentStorageCompact": "Compact context",
   "agentStorageRetrieving": "Retrieve memories",
+  "agentStorageAddedCount": "{count} added",
+  "agentStorageUnchanged": "No changes",
+  "agentStorageAddedEntries": "Added memories",
+  "agentStorageUpdatedEntries": "Updated memories",
+  "agentStorageDeletedEntries": "Deleted memories",
+  "agentStorageOldContent": "Previous content",
+  "agentStorageNewContent": "New content",
+  "agentStorageSavedLabel": "Memory saved",
+  "agentStorageDeletedLabel": "Memory deleted",
+  "@agentStorageAddedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentStorageUsedCount": "{count} used",
+  "@agentStorageUsedCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "agentStorageNoMatches": "No matches",
+  "agentStorageMatches": "{count, plural, =1{1 match} other{{count} matches}}",
+  "@agentStorageMatches": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "agentStorageSaving": "Save memory",
   "agentStorageDeleting": "Delete memory",
   "agentStorageMemoryEnabled": "Retrieve memories every turn",
@@ -2105,6 +2175,8 @@
   "agentStorageChangePackage": "Choose another package",
   "agentStorageAutoMemoryTitle": "Organize memories every turn",
   "agentStorageAutoMemoryHint": "After each completed turn, select useful lasting information in the background, compare it with existing memories, and save new items.",
+  "agentStorageOrganizing": "Organizing long-term memories",
+  "agentStorageOrganizeFailed": "Failed",
   "agentStorageAutoMemoryAction": "Organize long-term memories",
   "agentStorageAutoMemoryResult": "Saved {saved} long-term memories; skipped {duplicates} duplicates.",
   "@agentStorageAutoMemoryResult": {

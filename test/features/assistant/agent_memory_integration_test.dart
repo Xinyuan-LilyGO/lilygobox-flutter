@@ -46,6 +46,7 @@ void main() {
   var requestMemoryTool = false;
   var contextErrorOnce = false;
   var topologyRounds = 0;
+  Future<void> Function()? beforeFirstResponse;
   Completer<void>? consolidationGate;
   Completer<void>? consolidationStarted;
   Completer<void>? summaryGate;
@@ -61,6 +62,7 @@ void main() {
     shell = AppShellProvider();
     split = SplitViewProvider();
     requests.clear();
+    beforeFirstResponse = null;
     routes.clear();
     summary = 'Retained goals and unresolved work.';
     summarySequence.clear();
@@ -87,6 +89,7 @@ void main() {
       client: MockClient((request) async {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         requests.add(body);
+        if (requests.length == 1) await beforeFirstResponse?.call();
         routes.add((
           host: request.url.host,
           authorization: request.headers['authorization'],
@@ -253,6 +256,75 @@ void main() {
       )
       .toList();
 
+  test('memory timeline follows the per-turn retrieval setting', () async {
+    final agent = await create('Memory timeline');
+    final assistant = agent.assistant..autoSaveMemory = false;
+    List<AiProcessEntry> searches() => assistant.messages
+        .expand((message) => visibleAiProcessTimeline(message.processEvents))
+        .where((entry) => entry.event.action?.name == 'search_memory')
+        .toList();
+
+    assistant.useMemory = false;
+    await assistant.sendMessage('First turn');
+    expect(searches(), isEmpty);
+    assistant.useMemory = true;
+    await assistant.sendMessage('Check for preferences');
+    final miss = searches().single;
+    expect(miss.event.action!.arguments['found'], 0);
+    expect(miss.events, hasLength(2));
+    expect(miss.events.first.toolName, 'search_memory');
+    expect(miss.events.first.elapsed, lessThanOrEqualTo(miss.event.elapsed));
+    await storage.putMemory(
+      id: 'preference',
+      owner: agent.id,
+      content: 'Use filled icons',
+    );
+    await assistant.sendMessage('Use filled icons');
+    expect(searches(), hasLength(2));
+    expect(searches().last.event.action!.arguments['found'], 1);
+    final hit = searches().last.event;
+    expect(hit.toolArguments, isNull);
+    expect(hit.action!.arguments, {'found': 1, 'used': 1});
+    expect(hit.action!.output, isEmpty);
+    expect(jsonEncode(requests.last), contains('[preference] Use filled icons'));
+    assistant.useMemory = false;
+    await assistant.sendMessage('Check again');
+    expect(searches(), hasLength(2));
+  });
+
+  for (final changed in [false, true]) {
+    test('guidance reuses memory unless storage changed: $changed', () async {
+      final agent = await create('Guidance memory');
+      final assistant = agent.assistant..autoSaveMemory = false;
+      await storage.putMemory(
+        owner: agent.id,
+        id: 'original',
+        content: 'Use filled icons',
+      );
+      beforeFirstResponse = () async {
+        if (changed) {
+          await storage.putMemory(
+            owner: agent.id,
+            id: 'updated',
+            content: 'Prefer shorter answers',
+          );
+        }
+        await assistant.sendMessage('Prefer shorter answers');
+        await assistant.steerPendingMessage(assistant.pendingGuidance.single.id);
+      };
+      await assistant.sendMessage('Use filled icons');
+      expect(requests, hasLength(2));
+      final searches = assistant.messages
+          .expand((m) => m.processEvents)
+          .where((event) => event.action?.name == 'search_memory');
+      expect(searches, hasLength(changed ? 2 : 1));
+      expect(jsonEncode(requests.last['messages']),
+          contains(changed ? '[updated] Prefer shorter answers' : '[original] Use filled icons'));
+      await assistant.sendMessage('New turn');
+      expect(searches, hasLength(changed ? 3 : 2));
+    });
+  }
+
   test(
     'automatic memory retrieval is reused across tool continuations',
     () async {
@@ -315,6 +387,18 @@ void main() {
     expect(action.succeeded, isTrue);
     expect(action.arguments['saved'], 1);
     expect(action.arguments['duplicates'], 2);
+    final event = agent.assistant.messages.last.processEvents.singleWhere(
+      (e) => e.action == action,
+    );
+    expect(event.toolArguments, isNull);
+    expect(action.output, isEmpty);
+    final restored = ConversationCodec.read(
+      jsonDecode(jsonEncode(ConversationCodec.message(agent.assistant.messages.last))) as Map,
+    );
+    expect(
+      restored.processEvents.singleWhere((e) => e.action?.name == 'consolidate_memory').toolArguments,
+      event.toolArguments,
+    );
     await agent.assistant.sendMessage('Remember those same preferences.');
     await agent.assistant.pendingMemoryConsolidation;
     expect(await storage.memories(agent.id), hasLength(2));
@@ -330,6 +414,12 @@ void main() {
     expect(requests, hasLength(3));
     expect(await storage.memories(agent.id), hasLength(1));
     expect(agent.assistant.messages.last.content, 'Done');
+    final save = agent.assistant.messages.expand((m) => m.processEvents)
+        .singleWhere((e) => e.action?.name == 'save_memory');
+    expect(save.toolArguments?['memory_entries'], [
+      {'id': (await storage.memories(agent.id)).single['id'], 'content': 'Use filled icons'},
+    ]);
+    expect(jsonEncode(requests), isNot(contains('memory_entries')));
     final event = agent.assistant.messages.last.processEvents
         .where((e) => e.action?.name == 'consolidate_memory')
         .single;
@@ -409,6 +499,27 @@ void main() {
     return payload['transcript'].first['content'] as String;
   }).toList();
 
+  test('memory-only stop leaves the reply and conversation usable', () async {
+    final assistant = (await create('Stop memory only')).assistant;
+    final gate = consolidationGate = Completer<void>();
+    consolidationStarted = Completer<void>();
+    await assistant.sendMessage('Remember this preference');
+    await consolidationStarted!.future;
+    expect(assistant.busy, isFalse);
+    expect(assistant.organizingMemory, isTrue);
+    expect(assistant.chatSegment(assistant.messages.last).finishedAt, isNull);
+    final pending = assistant.pendingMemoryConsolidation;
+    assistant.stopMemoryConsolidation();
+    gate.complete();
+    await pending;
+    expect(assistant.organizingMemory, isFalse);
+    expect(assistant.manuallyPaused, isFalse);
+    expect(assistant.messages.last.content, 'Done');
+    expect(assistant.messages.last.status, AiResponseStatus.completed);
+    expect(assistant.messages.last.finishedAt, isNotNull);
+    expect(assistant.canSendMessage, isTrue);
+  });
+
   test(
     'automatic memory drains each turn once and waits for queued saves',
     () async {
@@ -427,9 +538,17 @@ void main() {
       expect(assistant.busy, isFalse);
       expect(assistant.pendingMemoryConsolidation, same(pending));
       expect(queuedTurns(), ['First preference']);
+      expect(assistant.organizingMemory, isTrue);
+      final first = assistant.messages[1];
+      final live = assistant.chatSegment(first);
+      expect(live.status, AiResponseStatus.executingTools);
+      expect(live.finishedAt, isNull);
+      expect(assistant.chatSegment(assistant.messages.last).finishedAt, isNull);
       gate.complete();
       await pending;
       expect(assistant.pendingMemoryConsolidation, isNull);
+      expect(assistant.organizingMemory, isFalse);
+      expect(assistant.messages[1].elapsed!, greaterThanOrEqualTo(live.elapsed!));
       expect(queuedTurns(), [
         'First preference',
         'Second preference',
@@ -442,6 +561,17 @@ void main() {
                 .singleWhere((e) => e.action?.name == 'consolidate_memory')
                 .action!,
           );
+      for (final reply in assistant.messages.where((m) => m.role == 'assistant')) {
+        final row = visibleAiProcessTimeline(reply.processEvents).singleWhere(
+          (entry) => entry.event.action?.name == 'consolidate_memory',
+        );
+        expect(reply.processEvents.last.status, AiResponseStatus.completed);
+        expect(reply.processEvents.last.elapsed, reply.elapsed);
+        expect(reply.elapsed!, greaterThanOrEqualTo(row.event.elapsed));
+        expect(row.events, hasLength(2));
+        expect(row.events.first.toolName, 'consolidate_memory');
+        expect(row.event.elapsed, greaterThan(row.events.first.elapsed));
+      }
       expect(actions.map((a) => a.arguments['saved']), [1, 0, 0]);
       expect(actions.map((a) => a.arguments['duplicates']), [0, 1, 1]);
       expect(await storage.memories(agent.id), hasLength(1));
@@ -508,6 +638,10 @@ void main() {
       expect(agent.assistant.pendingMemoryConsolidation, isNull);
       expect(queuedTurns(), ['A durable preference']);
       expect(await storage.memories(agent.id), isEmpty);
+      if (interrupt != 'delete agent') {
+        expect(agent.assistant.messages.expand((m) => m.processEvents)
+            .where((e) => e.toolName == 'consolidate_memory'), isEmpty);
+      }
       if (interrupt == 'clear') {
         expect(agent.assistant.messages, isEmpty);
       } else {
@@ -1789,7 +1923,7 @@ void main() {
         {'role': 'user', 'content': 'CURRENT_REQUEST'},
       ],
     });
-    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null));
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: AiReasoningEffort.none));
     assistant.compactionFollowsChat = false;
     assistant.compactionModelContextWindowTokens = 8192;
     assistant.compactionModelContextPercent = 80;
@@ -1999,7 +2133,8 @@ void main() {
     expect(response.content, reply);
     expect(response.status, AiResponseStatus.completed);
     expect(record.events.first.model, 'gpt-6.1-sol');
-    expect(record.events.first.toolArguments, {'trigger': 'auto'});
+    expect(record.events.first.toolArguments?['trigger'], 'auto');
+    expect(record.events.first.toolArguments?['batchIndex'], 1);
     expect(record.event.elapsed, greaterThan(Duration.zero));
     expect(response.elapsed, greaterThanOrEqualTo(record.event.elapsed));
     final restored = (await create('Restore auto compaction')).assistant;
@@ -2131,7 +2266,8 @@ void main() {
 
         expect(requests.map((request) => request['model']), [
           'deepseek-flash',
-          if (issue == AiCompactionIssue.outputLimit) 'deepseek-flash',
+          if (issue == AiCompactionIssue.outputLimit ||
+              issue == AiCompactionIssue.reasoningOnly) 'deepseek-flash',
           if (issue == null) 'gpt-6.1-sol',
         ]);
         expect(routes.first.host, 'summary.example.test');
@@ -2168,10 +2304,7 @@ void main() {
               containsPair('compactionIssue', issue.name),
               containsPair('finishReason', finishReason),
               containsPair('outputTokens', 12),
-              containsPair(
-                'outputLimit',
-                issue == AiCompactionIssue.outputLimit ? 4096 : 2048,
-              ),
+              containsPair('outputLimit', 4096),
             ),
           );
           expect(snapshot['summary'], isEmpty);
@@ -2191,6 +2324,7 @@ void main() {
         protocol: AiApiProtocol.openAiChatCompletions,
         baseUrl: 'https://summary.example.test/v1',
         models: ['summary-gpt-5.4'],
+        serviceTiers: {'summary-gpt-5.4': ['fast']},
         apiKey: 'summary-key',
       );
       assistant.compactionFollowsChat = false;
@@ -2213,7 +2347,8 @@ void main() {
       final startedRecord = inlineCompaction(started);
       expect(started.content, isEmpty);
       expect(startedRecord.event.status, AiResponseStatus.connecting);
-      expect(startedRecord.event.elapsed, greaterThanOrEqualTo(Duration.zero));
+      expect(startedRecord.events, hasLength(1));
+      expect(startedRecord.event.elapsed, Duration.zero);
       expect(startedRecord.event.toolArguments?['batchIndex'], 1);
       expect(startedRecord.event.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
       expect(startedRecord.event.toolArguments?['batchTotalEstimated'], isTrue);
@@ -2226,6 +2361,9 @@ void main() {
       expect(record.id, startedRecord.id);
       expect(record.events.first.model, 'summary-gpt-5.4');
       expect(record.events.first.reasoningEffort, AiReasoningEffort.none);
+      final restored = ConversationCodec.read(ConversationCodec.message(response));
+      expect(inlineCompaction(restored).events.first.processingSpeed,
+          AiProcessingSpeed.standard);
       expect(requests.first['model'], 'summary-gpt-5.4');
       expect(requests.first['reasoning_effort'], 'none');
       expect(requests.last['model'], 'gpt-6.1-sol');
@@ -2486,7 +2624,7 @@ void main() {
       final started = root.assistant.messages.last;
       expect(started.role, 'compaction');
       expect(started.status, AiResponseStatus.connecting);
-      expect(started.processEvents.first.elapsed, Duration.zero);
+      expect(started.processEvents.single.elapsed, Duration.zero);
       expect(started.processEvents.last.status, AiResponseStatus.connecting);
       expect(started.processEvents.last.toolArguments?['batchIndex'], 1);
       expect(started.processEvents.last.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
@@ -2557,17 +2695,17 @@ void main() {
     expect(restored.elapsed, record.elapsed);
     expect(restored.processingSteps.single.arguments['trigger'], 'manual');
     final entries = buildAiProcessTimeline(restored.processEvents);
-    expect(entries, hasLength(3));
-    expect(entries.first.event.status, AiResponseStatus.connecting);
-    expect(entries.first.event.elapsed, Duration.zero);
-    expect(entries[1].events.map((event) => event.status), [
+    expect(entries, hasLength(2));
+    expect(entries.first.events.first.status, AiResponseStatus.connecting);
+    expect(entries.first.events.first.elapsed, Duration.zero);
+    expect(entries.first.events.map((event) => event.status), [
       AiResponseStatus.connecting,
       AiResponseStatus.awaitingReply,
       AiResponseStatus.streaming,
       null,
     ]);
-    expect(entries[1].event.action!.arguments['outcome'], 'compacted');
-    expect(entries[1].event.action!.name, 'compact_context');
+    expect(entries.first.event.action!.arguments['outcome'], 'compacted');
+    expect(entries.first.event.action!.name, 'compact_context');
     expect(entries.last.event.status, AiResponseStatus.completed);
     expect(entries.last.event.elapsed, restored.elapsed);
     expect(snapshot['history'], hasLength(8));
@@ -2640,7 +2778,8 @@ void main() {
         ConversationCodec.message(assistant.messages.single),
       );
       final entries = buildAiProcessTimeline(record.processEvents);
-      final retry = entries[1].events.singleWhere(
+      final retry = entries.singleWhere((entry) =>
+          entry.event.action?.name == 'compact_context').events.singleWhere(
         (event) => event.type == AiProcessEventType.retry,
       );
       expect(retry.retry?.attempt, 1);
@@ -2699,6 +2838,7 @@ void main() {
       baseUrl: 'https://memory.test/v1',
       protocol: AiApiProtocol.openAiChatCompletions,
       models: ['gpt-6.1-sol'],
+      serviceTiers: {'gpt-6.1-sol': ['fast']},
       apiKey: 'memory-test-key',
     );
     final memorySelection = (
@@ -2723,6 +2863,10 @@ void main() {
     await agent.assistant.pendingMemoryConsolidation;
 
     final extraction = consolidationRequests().single;
+    final memoryEvent = agent.assistant.messages.last.processEvents.singleWhere(
+      (e) => e.action?.name == 'consolidate_memory',
+    );
+    expect(memoryEvent.processingSpeed, AiProcessingSpeed.standard);
     expect(extraction['model'], 'gpt-6.1-sol');
     expect(extraction['reasoning_effort'], 'low');
     final saved = await storage.memories(agent.id);

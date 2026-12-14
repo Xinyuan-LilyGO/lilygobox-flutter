@@ -1317,7 +1317,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
         'connected_agent_ids': peers,
         'managed_agent_ids': [...?_topologyChildren[session.id]]..sort(),
       });
-      if (changed) _dirtyConversations.add(session.id);
+      if (changed && session.conversationLoaded) {
+      _dirtyConversations.add(session.id);
+    }
     }
   }
 
@@ -1375,7 +1377,13 @@ class AiWorkspaceProvider extends ChangeNotifier {
         return null;
       }
       assistant.setPermissions(AiPermissions.fromJson(raw['permissions']));
-      assistant.restoreWorkspaceConversation(conversation);
+      final lazy = conversation['lazy'] == true;
+      final lazyLastProcess = lazy
+          ? assistant.restoreWorkspaceMetadata(conversation)
+          : null;
+      if (!lazy) {
+        assistant.restoreWorkspaceConversation(conversation);
+      }
       final session = AiAgentWorkspace(
         id: raw['id'] as String,
         title: raw['title'] as String,
@@ -1388,6 +1396,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
         createdAt:
             DateTime.tryParse(raw['createdAt'] as String? ?? '') ??
             DateTime.now(),
+        conversationLoaded: !lazy,
+        lazyLastProcessMessage: lazyLastProcess,
       );
 
       session.closed = raw['closed'] == true;
@@ -1481,8 +1491,10 @@ class AiWorkspaceProvider extends ChangeNotifier {
       if (_disposed) return;
       final storage = main.storage;
       if (storage == null) return;
-      Future<Object?> read() =>
-          storage.request('readWorkflowData', {'isolateConversations': true});
+      Future<Object?> read() => storage.request('readWorkflowData', {
+        'isolateConversations': true,
+        'lazyConversations': true,
+      });
       Object? decoded;
       try {
         decoded = await read();
@@ -1692,11 +1704,53 @@ class AiWorkspaceProvider extends ChangeNotifier {
     if (listener != null) assistant.removeListener(listener);
   }
 
+  final Map<String, Future<void>> _loadingConversations = {};
+
+  /// 按需加载单个智能体的完整聊天记录，避免启动时全量解压长对话。
+  Future<void> ensureConversationLoaded(String id) async {
+    final session = find(id);
+    if (session == null || session.conversationLoaded || _disposed) return;
+    final inFlight = _loadingConversations[id];
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+    final storage = main.storage;
+    if (storage == null) {
+      session.conversationLoaded = true;
+      return;
+    }
+    final future = () async {
+      final conversation = await storage.readConversationForRestore(id);
+      if (_disposed) return;
+      final current = find(id);
+      if (current == null || current.conversationLoaded) return;
+      if (!current.assistant.busy && current.assistant.messages.isEmpty) {
+        current.assistant.restoreDecodedConversation(conversation);
+      }
+      current.conversationLoaded = true;
+      current.lazyLastProcessMessage = null;
+      _dirtyConversations.remove(id);
+      _notify();
+    }();
+    _loadingConversations[id] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_loadingConversations[id], future)) {
+        unawaited(_loadingConversations.remove(id));
+      }
+    }
+  }
+
   final Set<String> _dirtyConversations = {};
   Map<String, Object?> _conversationForSave(
     AiAgentWorkspace session, {
     required bool retainDirty,
   }) {
+    if (!session.conversationLoaded) {
+      return {'@conversation': session.id};
+    }
     if (main.storage == null ||
         (retainDirty
             ? _dirtyConversations.contains(session.id)
@@ -1873,7 +1927,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
       _saveSucceeded();
     } catch (error) {
       // 生成快照会取走待写入的会话 ID。事务失败时合并回去，避免覆盖写入期间发生的新修改。
-      _dirtyConversations.addAll(dirty.where(_topologyAgents.containsKey));
+      _dirtyConversations.addAll(
+        dirty.where((id) => _topologyAgents[id]?.conversationLoaded == true),
+      );
       _saveFailed(error);
     }
   }
@@ -1898,7 +1954,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
             .where((id) => !_timers.containsKey(id))
             .toSet(),
       );
-      _dirtyConversations.addAll(_topologyAgents.keys);
+      _dirtyConversations.addAll(
+        _topologyAgents.values
+            .where((session) => session.conversationLoaded)
+            .map((session) => session.id),
+      );
     }
     await flush();
   }
@@ -1981,7 +2041,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
   ) {
     final snapshot = _sessionForStorage(
       session,
-      session.assistant.snapshotWorkspaceConversation(),
+      session.conversationLoaded
+          ? session.assistant.snapshotWorkspaceConversation()
+          : {'@conversation': session.id},
     );
     snapshot['kind'] = parentId == null
         ? AiWorkspaceKind.primary.name
@@ -2387,7 +2449,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     assistant.workspaceToolHandler = (name, args) =>
         _executeTool(session.id, name, args);
     assistant.workspaceRuntimeContext = () => _runtimeContext(session.id);
-    _dirtyConversations.add(session.id);
+    if (session.conversationLoaded) _dirtyConversations.add(session.id);
     var roleplay = assistant.roleplayBinding;
     if (roleplay != null) _rememberRoleplayTemplate(roleplay);
     AiMessage? latestReply() => assistant.currentFlowReply?.finishedAt != null
@@ -2411,7 +2473,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
         roleplay = binding;
         if (binding != null) _rememberRoleplayTemplate(binding);
       }
-      _dirtyConversations.add(session.id);
+      if (session.conversationLoaded) _dirtyConversations.add(session.id);
       _scheduleSave();
       final busy = session.busy;
       if (busy && !wasBusy) session.unreadTurnResult = null;
@@ -3034,6 +3096,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     if (original == null || original.closed) {
       throw StateError('Only main and child agents may be duplicated');
     }
+    await ensureConversationLoaded(id);
     final copies = await pasteCards([
       AiTaskCardCopy(original),
     ], titleForCopy: (_) => title);
@@ -3104,9 +3167,18 @@ class AiWorkspaceProvider extends ChangeNotifier {
                 : originalParent != null && !originalParent.closed
                 ? originalParent.id
                 : null);
+        final source = find(card.sourceId);
+        var effectiveCard = card;
+        if (source != null && !source.conversationLoaded) {
+          await ensureConversationLoaded(source.id);
+          effectiveCard = AiTaskCardCopy(
+            source,
+            connectedSourceIds: card.connectedSourceIds,
+          );
+        }
         final copy = await _createCardCopy(
-          card,
-          title: titleForCopy(card.title),
+          effectiveCard,
+          title: titleForCopy(effectiveCard.title),
           parentId: parentId,
           positionForCopy: positionForCopy,
         );
@@ -4034,7 +4106,13 @@ class AiWorkspaceProvider extends ChangeNotifier {
         !_recycleOperation &&
         main.storage != null) {
       // 清空内存拓扑前先取快照。在途事务还未确认提交时，最后一次保存包含全部活动卡片。
-      if (_lastSave != null) _dirtyConversations.addAll(_topologyAgents.keys);
+      if (_lastSave != null) {
+        _dirtyConversations.addAll(
+          _topologyAgents.values
+              .where((session) => session.conversationLoaded)
+              .map((session) => session.id),
+        );
+      }
       _lastSave = _writeSnapshot(after: _lastSave);
     }
     _disposed = true;

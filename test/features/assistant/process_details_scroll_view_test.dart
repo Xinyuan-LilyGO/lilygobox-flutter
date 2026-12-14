@@ -47,6 +47,19 @@ ScrollController controller(WidgetTester tester) =>
     tester.widget<SingleChildScrollView>(details).controller!;
 
 void main() {
+  testWidgets('details use the full width with or without overflow', (tester) async {
+    for (final count in [2, 32]) {
+      await tester.pumpWidget(host(count));
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(details);
+      final rows = tester.getRect(
+        find.descendant(of: details, matching: find.byType(Column)),
+      );
+      expect(rows.left, viewport.left);
+      expect(rows.right, viewport.right);
+    }
+  });
+
   for (final reducedMotion in [false, true]) {
     testWidgets('details follow growth and final status ($reducedMotion)', (
       tester,

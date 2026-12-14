@@ -414,10 +414,13 @@ void main() {
             );
             expect(
               ScrollbarTheme.of(tester.element(pageScrollbar)).crossAxisMargin,
-              AppScrollBehavior.scrollbarEdgeInset - 4,
+              AppScrollBehavior.scrollbarEdgeInset,
             );
-            // 右侧控件必须留在内容区，不能进入滑块使用的独立通道。
-            final contentRight = tester.getRect(pageScroll).right - 16;
+            expect(
+              tester.widget<SingleChildScrollView>(pageScroll).padding,
+              const EdgeInsets.symmetric(horizontal: 12),
+            );
+            final contentRight = tester.getRect(pageScroll).right - 12;
             for (final key in [
               'ai-permission-execution',
               'ai-permission-full-files',

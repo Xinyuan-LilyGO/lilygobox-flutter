@@ -93,6 +93,13 @@ class AiServiceConfiguration {
   AiReasoningEffort? get effectiveReasoningEffort =>
       AiReasoningCapabilities.forModel(model).supportedEffort(reasoningEffort);
 
+  AiProcessingSpeed? get effectiveProcessingSpeed => processingSpeedsForModel(
+    model,
+    responses: protocol == AiApiProtocol.openAiResponses,
+    gemini: protocol == AiApiProtocol.googleGemini,
+    serviceTiers: serviceTiers,
+  ).contains(processingSpeed) ? processingSpeed : null;
+
   AiServiceConfiguration copyWith({
     AiApiProtocol? protocol,
     String? baseUrl,
@@ -302,6 +309,7 @@ class AiProcessEvent {
     this.toolArguments,
     this.model,
     this.reasoningEffort,
+    this.processingSpeed,
     this.text = '',
     this.action,
     this.retry,
@@ -315,6 +323,7 @@ class AiProcessEvent {
   final Map<String, Object?>? toolArguments;
   final String? model;
   final AiReasoningEffort? reasoningEffort;
+  final AiProcessingSpeed? processingSpeed;
   final String text;
   final AiProcessingStep? action;
   final AiRequestRetry? retry;
@@ -340,6 +349,7 @@ class AiMessage {
     this.flowWallElapsed,
     this.model,
     this.reasoningEffort,
+    this.processingSpeed,
     this.protocol,
     this.processingSteps = const [],
     this.status,
@@ -374,6 +384,7 @@ class AiMessage {
 
   final String? model;
   final AiReasoningEffort? reasoningEffort;
+  final AiProcessingSpeed? processingSpeed;
   final AiApiProtocol? protocol;
   final List<AiProcessingStep> processingSteps;
   final AiResponseStatus? status;
@@ -396,6 +407,8 @@ class AiMessage {
     Duration? flowWallElapsed,
     String? model,
     AiReasoningEffort? reasoningEffort,
+    AiProcessingSpeed? processingSpeed,
+    bool clearProcessingSpeed = false,
     AiApiProtocol? protocol,
     List<AiProcessingStep>? processingSteps,
     AiResponseStatus? status,
@@ -422,6 +435,7 @@ class AiMessage {
     flowWallElapsed: flowWallElapsed ?? this.flowWallElapsed,
     model: model ?? this.model,
     reasoningEffort: reasoningEffort ?? this.reasoningEffort,
+    processingSpeed: clearProcessingSpeed ? null : processingSpeed ?? this.processingSpeed,
     protocol: protocol ?? this.protocol,
     processingSteps: processingSteps ?? this.processingSteps,
     status: status ?? this.status,

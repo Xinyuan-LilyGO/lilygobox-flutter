@@ -50,7 +50,7 @@ void main() {
     ]);
   });
   test(
-    'visible history removes noise but keeps explicit memory calls and errors',
+    'visible history keeps automatic misses, explicit memory calls and errors',
     () {
       AiProcessEvent memory(String? id) => AiProcessEvent(
         type: AiProcessEventType.action,
@@ -79,6 +79,7 @@ void main() {
         completed('error', success: false),
       ];
       expect(visibleAiProcessTimeline(raw).map((e) => e.id), [
+        'event-3',
         'operation-manual',
         'operation-error',
       ]);

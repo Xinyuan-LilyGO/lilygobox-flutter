@@ -20,13 +20,25 @@ part 'model_retry.dart';
 part 'openai_request.dart';
 part 'responses_decoder.dart';
 
+enum AiRetryStop { output, limit, serverDelay, notTransient }
+
 class AiRequestException implements Exception {
   const AiRequestException(
     this.message, {
     this.statusCode,
     this.retryAfter,
     this.code,
+    this.retryStop,
   });
+  final AiRetryStop? retryStop;
+
+  AiRequestException _stopped(AiRetryStop reason) => AiRequestException(
+    message,
+    statusCode: statusCode,
+    code: code,
+    retryAfter: retryAfter,
+    retryStop: reason,
+  );
   final String message;
   final int? statusCode;
   final Duration? retryAfter;
@@ -193,10 +205,13 @@ class ChatCompletionClient {
           _withoutStreamUsage.add(error.endpoint);
         } catch (error) {
           // 已输出推理、正文或工具调用后不重发，避免重复回复或重复执行设置。
-          if (abort.isCompleted || outputStarted || attempt >= maxRetries) {
-            rethrow;
-          }
-          final delay = _retryWait(error, retryDelay, attempt);
+          if (abort.isCompleted) rethrow;
+          final delay = _retryWait(
+            error,
+            retryDelay,
+            attempt,
+            outputStarted: outputStarted,
+          );
           if (delay == null) rethrow;
           attempt++;
           onRetry?.call(
@@ -382,7 +397,9 @@ class ChatCompletionClient {
       onProgress: markOutput,
       onUsage: reportCache,
     );
+    late final retryAfter = _parseRetryAfter(response.headers['retry-after']);
     late final openAi = _ResponsesDecoder(
+      retryAfter: retryAfter,
       onText: emitText,
       onReasoning: emitReasoning,
       onTools: preparingTools,
@@ -403,7 +420,7 @@ class ChatCompletionClient {
         return;
       }
       final decoded = _decode(data);
-      _checkError(decoded, event: event);
+      _checkError(decoded, event: event, retryAfter: retryAfter);
       if (responses) {
         final type = decoded['type'];
         // The SSE event name and the typed payload must agree. In particular,
@@ -521,7 +538,7 @@ class ChatCompletionClient {
         throw const AiConfigurationException(AiProblem.streamInterrupted);
       }
       final decoded = _decode(body);
-      _checkError(decoded);
+      _checkError(decoded, retryAfter: retryAfter);
       final parsed = gemini
           ? google.parse(decoded)
           : responses
@@ -554,7 +571,11 @@ class ChatCompletionClient {
     );
   }
 
-  void _checkError(Map<String, dynamic> decoded, {String? event}) {
+  void _checkError(
+    Map<String, dynamic> decoded, {
+    String? event,
+    Duration? retryAfter,
+  }) {
     final error = decoded['error'];
     if (error == null && decoded['type'] != 'error' && event != 'error') return;
     final details = error is Map ? error : decoded;
@@ -562,6 +583,7 @@ class ChatCompletionClient {
       details['message']?.toString() ??
           (error is String ? error : 'Invalid response'),
       code: _modelErrorCode(details),
+      retryAfter: retryAfter,
     );
   }
 
@@ -659,7 +681,10 @@ class ChatCompletionClient {
         );
       }
       final decoded = _decode(body);
-      _checkError(decoded);
+      _checkError(
+        decoded,
+        retryAfter: _parseRetryAfter(response.headers['retry-after']),
+      );
       return decoded;
     }
 
@@ -674,7 +699,7 @@ class ChatCompletionClient {
             () => fetchPage(token),
           );
         } catch (error) {
-          if (request.isCompleted || retries >= maxRetries) rethrow;
+          if (request.isCompleted) rethrow;
           final delay = _retryWait(error, retryDelay, retries);
           if (delay == null) rethrow;
           retries++;

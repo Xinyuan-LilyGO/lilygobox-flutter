@@ -313,9 +313,8 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                             child: SingleChildScrollView(
                               key: const ValueKey('ai-user-input-scroll'),
                               controller: _scroll,
-                              padding: const EdgeInsets.only(
-                                left: 16,
-                                right: 20,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,

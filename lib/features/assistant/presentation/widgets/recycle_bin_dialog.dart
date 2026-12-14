@@ -538,12 +538,7 @@ class _RecycleBinState extends State<_RecycleBin> {
                               borderRadius: AppCornerRadius.mediumCard,
                             ),
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                12,
-                                12,
-                                18,
-                                12,
-                              ),
+                              padding: const EdgeInsets.all(12),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 mainAxisSize: MainAxisSize.min,

@@ -316,7 +316,7 @@ class _SettingsSplitViewState extends State<SettingsSplitView> {
           Divider(height: 1, color: colors.divider),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(10, 18, 20, 12),
+              padding: const EdgeInsets.fromLTRB(10, 18, 10, 12),
               children: [
                 _sectionTitle(theme, l10n.basic),
                 _navigationItem(

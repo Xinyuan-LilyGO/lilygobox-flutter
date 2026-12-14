@@ -409,14 +409,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiContinue => 'Continue generating';
 
   @override
-  String get aiIndependentTurn => 'Independent conversation';
+  String get aiIndependentTurn => 'Quick question';
+
+  @override
+  String get aiIndependentTurnHint =>
+      'Answer this question first, then resume the original task automatically.';
+
+  @override
+  String get aiGuideNowHint =>
+      'Adjust the current task and continue with these instructions.';
 
   @override
   String get aiIndependentHint =>
       'Ask separately without interrupting the current task…';
 
   @override
-  String get aiWaitingToResume => 'Waiting to resume';
+  String get aiTaskSwitchWaiting => 'Waiting for task switch';
+
+  @override
+  String get aiTaskResuming => 'Resuming task';
+
+  @override
+  String get aiTaskPaused => 'Paused';
 
   @override
   String get aiGuideTurn => 'Queue message';
@@ -503,11 +517,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiProcessReasoning => 'Model reasoning';
-
-  @override
-  String aiProcessActionSucceeded(String action) {
-    return 'Executed: $action';
-  }
 
   @override
   String aiProcessActionFailed(String action) {
@@ -745,6 +754,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get aiRetryStopOutput =>
+      'Output already started. Automatic retry was skipped to avoid duplicate work.';
+
+  @override
+  String get aiRetryStopLimit => 'Automatic retry limit reached.';
+
+  @override
+  String get aiRetryStopServerDelay =>
+      'The server requested a wait longer than 5 minutes. No automatic retry.';
+
+  @override
+  String get aiRetryStopNotTransient =>
+      'This error was not recognized as temporary. No automatic retry.';
+
+  @override
   String get aiRetryTimeout => 'The model service timed out.';
 
   @override
@@ -864,6 +888,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiReadChatHistory => 'Read original chat message';
+
+  @override
+  String aiReturnedMessages(int count) {
+    return 'Messages returned: $count';
+  }
+
+  @override
+  String aiReturnedAgents(int count) {
+    return 'Agents returned: $count';
+  }
+
+  @override
+  String get aiMoreAvailable => 'More available';
 
   @override
   String aiHistoryMatches(int count) {
@@ -2318,6 +2355,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiScrollToLatest => 'Scroll to latest message';
 
   @override
+  String aiResponseProcessingSpeed(Object speed) {
+    return 'Processing speed: $speed';
+  }
+
+  @override
   String aiResponseReasoningEffort(String effort) {
     return 'Reasoning effort: $effort';
   }
@@ -2852,6 +2894,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiAgentDetailHistory => 'Read agent history';
+
+  @override
+  String get aiAgentListed => 'Viewed child agents';
+
+  @override
+  String get aiAgentWaited => 'Finished waiting for child agents';
+
+  @override
+  String get aiAgentCreated => 'Created child agent';
+
+  @override
+  String get aiAgentResumed => 'Resumed agent';
+
+  @override
+  String get aiAgentOpened => 'Opened agent';
+
+  @override
+  String get aiAgentHistoryRead => 'Read agent history';
+
+  @override
+  String get aiAgentConfigured => 'Finished agent configuration';
+
+  @override
+  String get aiAgentRenameDone => 'Finished rename request';
+
+  @override
+  String get aiAgentStopRequested => 'Requested agent stop';
+
+  @override
+  String get aiAgentDeleteDone => 'Finished agent deletion request';
+
+  @override
+  String get aiAgentConnected => 'Connected agents';
+
+  @override
+  String get aiAgentDisconnected => 'Disconnected agents';
+
+  @override
+  String get aiAgentReparented => 'Updated parent agent';
+
+  @override
+  String get aiAgentArranged => 'Arranged workflow';
+
+  @override
+  String get aiAgentTopologyRead => 'Read agent topology';
+
+  @override
+  String get aiAgentModelsListed => 'Viewed available models';
+
+  @override
+  String get aiAgentTransferred => 'Transferred leadership';
+
+  @override
+  String get aiAgentTransferUndone => 'Reversed leadership transfer';
+
+  @override
+  String get aiAgentNamed => 'Completed initial automatic naming';
+
+  @override
+  String get aiAgentSent => 'Sent agent message';
+
+  @override
+  String get aiAgentSendMain => 'Sent message to main agent';
+
+  @override
+  String get aiAgentSendChild => 'Sent message to child agent';
 
   @override
   String get aiAgentReceivedMain => 'Message from main agent';
@@ -3770,6 +3878,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiManualCompaction => 'Manual context compaction';
 
   @override
+  String get aiAutoCompactionCompleted =>
+      'Completed automatic context compaction';
+
+  @override
   String get aiAutoCompaction => 'Automatic context compaction';
 
   @override
@@ -3950,6 +4062,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentStorageRetrieving => 'Retrieve memories';
+
+  @override
+  String agentStorageAddedCount(int count) {
+    return '$count added';
+  }
+
+  @override
+  String get agentStorageUnchanged => 'No changes';
+
+  @override
+  String get agentStorageAddedEntries => 'Added memories';
+
+  @override
+  String get agentStorageUpdatedEntries => 'Updated memories';
+
+  @override
+  String get agentStorageDeletedEntries => 'Deleted memories';
+
+  @override
+  String get agentStorageOldContent => 'Previous content';
+
+  @override
+  String get agentStorageNewContent => 'New content';
+
+  @override
+  String get agentStorageSavedLabel => 'Memory saved';
+
+  @override
+  String get agentStorageDeletedLabel => 'Memory deleted';
+
+  @override
+  String agentStorageUsedCount(int count) {
+    return '$count used';
+  }
+
+  @override
+  String get agentStorageNoMatches => 'No matches';
+
+  @override
+  String agentStorageMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count matches',
+      one: '1 match',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get agentStorageSaving => 'Save memory';
@@ -4459,6 +4619,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentStorageAutoMemoryHint =>
       'After each completed turn, select useful lasting information in the background, compare it with existing memories, and save new items.';
+
+  @override
+  String get agentStorageOrganizing => 'Organizing long-term memories';
+
+  @override
+  String get agentStorageOrganizeFailed => 'Failed';
 
   @override
   String get agentStorageAutoMemoryAction => 'Organize long-term memories';

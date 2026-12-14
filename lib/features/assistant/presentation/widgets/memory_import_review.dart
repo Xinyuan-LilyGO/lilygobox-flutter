@@ -4,6 +4,7 @@ import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
+import '../../../../core/widgets/app_lazy_list_view.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/settings/select.dart';
@@ -58,8 +59,8 @@ class _ReviewState extends State<_Review> {
               560.0,
             ),
           ),
-          child: ListView.builder(
-            key: const ValueKey('memory-review-list'),
+          child: AppLazyListView(
+            listKey: const ValueKey('memory-review-list'),
             shrinkWrap: true,
             primary: false,
             padding: const EdgeInsets.symmetric(horizontal: 24),

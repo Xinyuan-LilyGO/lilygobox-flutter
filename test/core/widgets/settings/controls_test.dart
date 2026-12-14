@@ -166,7 +166,7 @@ void main() {
       );
       expect(
         bounds.right - tester.getRect(first).right,
-        greaterThanOrEqualTo(20),
+        closeTo(tester.getRect(first).left - bounds.left, .01),
       );
       final scroll = tester.widget<Scrollbar>(bars).controller!;
       scroll.jumpTo(1);

@@ -11,6 +11,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../domain/memory_conflict.dart';
 import 'agent_compression.dart';
+import 'conversation_codec.dart';
 
 /// 数据库工作在独立 isolate 中串行执行，界面线程不执行数据压缩。
 class AgentStorage {
@@ -144,6 +145,10 @@ class AgentStorage {
     return value;
   }
 
+  Future<DecodedConversation> readConversationForRestore(String id) async =>
+      await request('readConversation', {'id': id, 'decode': true})
+          as DecodedConversation;
+
   Future<String?> readWorkflow() async =>
       await request('readWorkflow') as String?;
   Future<void> saveWorkflow(Object value) async {
@@ -184,11 +189,23 @@ class AgentStorage {
       'turnId': turnId,
       'candidates': candidates,
     }) as Map;
-    return {
-      'added': result['added'] as int,
-      'skipped': result['skipped'] as int,
-    };
+    return {'added': result['added'] as int, 'skipped': result['skipped'] as int};
   }
+
+  // 工具的归属检查、变更和展示快照必须在同一个事务内完成。
+  Future<Map<String, Object?>?> changeOwnedMemory({
+    required String owner,
+    required String id,
+    required String? content,
+    required bool requireExisting,
+    String source = '',
+  }) async => await request(content == null ? 'deleteMemory' : 'putMemory', {
+    'id': id,
+    'owner': owner,
+    'requireExisting': requireExisting,
+    'content': content,
+    'source': source,
+  }) as Map<String, Object?>?;
 
   Future<void> putMemory({
     required String id,
@@ -375,46 +392,208 @@ void _databaseWorker(List<dynamic> initialization) {
     return nextRecycleRecords;
   }
 
-  Object? expand(Object? value, {bool isolateConversations = false}) {
-    if (value is Map && value.length == 1 && value['@conversation'] is String) {
-      final row = db.select('SELECT value FROM state WHERE key=?', [
-        'conversation:${value['@conversation']}',
-      ]).first;
-      // 找不到引用行时必须中止恢复。若原行仍在，仅启动时允许隔离无法解码的会话，
-      // 其他读取和导出仍要求完整快照。
-      try {
-        final data = expand(jsonDecode(row['value'] as String));
-        if (isolateConversations && data is! Map) {
-          return Map<String, Object?>.from(value);
-        }
-        return data;
-      } catch (_) {
-        if (!isolateConversations) rethrow;
-        return Map<String, Object?>.from(value);
+  Map<String, Object?> lazyConversationStub(
+    String id,
+    Map raw,
+    Object? Function(Object? value) expandValue,
+  ) {
+    final messages = raw['messages'];
+    final history = raw['history'];
+    if (messages is! List || history is! List) {
+      throw const FormatException('Invalid conversation snapshot');
+    }
+    final ids = <String>{};
+    for (final item in messages) {
+      if (item is! Map ||
+          item['id'] is! String ||
+          (item['id'] as String).isEmpty ||
+          !ids.add(item['id'] as String)) {
+        throw const FormatException('Invalid conversation message ID');
       }
     }
-    if (value is Map && value.length == 1 && value['@object'] is String) {
-      final row = db.select('SELECT body FROM objects WHERE hash=?', [
-        value['@object'],
-      ]).first;
-      final bytes = AgentCompression.decompressObject(row['body'] as Uint8List);
-      if (sha256.convert(bytes).toString() != value['@object']) {
-        throw const FormatException('Stored object checksum mismatch');
+    Map<String, Object?>? lastProcessMessage;
+    for (var index = messages.length - 1; index >= 0; index--) {
+      final item = messages[index];
+      if (item is! Map) continue;
+      final role = item['role'];
+      if (item['status'] == null) {
+        if (lastProcessMessage != null && role == 'user') break;
+        continue;
       }
-      return utf8.decode(bytes);
+      if (role == 'compaction' || role == 'assistant') {
+        lastProcessMessage = {
+          'id': item['id'],
+          'role': role,
+          'content': item['content'] is String ? item['content'] : '',
+          'status': ?item['status'],
+          'toolName': ?item['toolName'],
+          'createdAt': item['createdAt'],
+          'finishedAt': item['finishedAt'],
+          'elapsed': ?item['elapsed'],
+          'model': ?item['model'],
+          'effort': ?item['effort'],
+          'processingSpeed': ?item['processingSpeed'],
+          'steps': const <Object?>[],
+          'retries': const <Object?>[],
+          'attachments': const <Object?>[],
+          'events': const <Object?>[],
+          if (item['requestError'] != null && item['requestError'] is! Map)
+            'requestError': item['requestError'],
+        };
+        if (role == 'assistant') break;
+      }
     }
-    Object? child(Object? v) =>
-        expand(v, isolateConversations: isolateConversations);
-    if (value is Map) {
-      return Map<String, Object?>.from(
-        value.map((k, v) => MapEntry(k, child(v))),
-      );
-    }
-    if (value is List) return value.map(child).toList();
-    return value;
+    return {
+      '@conversation': id,
+      'lazy': true,
+      'serviceId': expandValue(raw['serviceId']),
+      'model': expandValue(raw['model']),
+      'effort': ?raw['effort'],
+      'processingSpeed': ?raw['processingSpeed'],
+      if (expandValue(raw['summary']) case final String summary)
+        'summary': summary,
+      if (expandValue(raw['workspaceRelationship']) case final String rel)
+        'workspaceRelationship': rel,
+      'useMemory': ?raw['useMemory'],
+      'autoSaveMemory': ?raw['autoSaveMemory'],
+      'contextBudgetTokens': ?raw['contextBudgetTokens'],
+      'contextCompactionPercent': ?raw['contextCompactionPercent'],
+      'approvalFollowsChat': ?raw['approvalFollowsChat'],
+      'compactionFollowsChat': ?raw['compactionFollowsChat'],
+      'memoryFollowsChat': ?raw['memoryFollowsChat'],
+      'independentApprovalModel': ?raw['independentApprovalModel'],
+      'independentCompactionModel': ?raw['independentCompactionModel'],
+      'independentMemoryModel': ?raw['independentMemoryModel'],
+      'compactionModelContextWindowTokens':
+          ?raw['compactionModelContextWindowTokens'],
+      'compactionModelContextPercent': ?raw['compactionModelContextPercent'],
+      if (raw['roleplay'] != null) 'roleplay': expandValue(raw['roleplay']),
+      'speechVoice': ?raw['speechVoice'],
+      'speechRecognitionId': ?raw['speechRecognitionId'],
+      'speechSynthesisPaused': ?raw['speechSynthesisPaused'],
+      'speechRecognitionPaused': ?raw['speechRecognitionPaused'],
+      'speechAutoPlay': ?raw['speechAutoPlay'],
+      'speechContinuousRecognition': ?raw['speechContinuousRecognition'],
+      'speechVoiceInterrupt': ?raw['speechVoiceInterrupt'],
+      'speechWakeWords': ?raw['speechWakeWords'],
+      'speechIdleTimeoutSeconds': ?raw['speechIdleTimeoutSeconds'],
+      'speechSendSilenceSeconds': ?raw['speechSendSilenceSeconds'],
+      'speechMinTriggerLength': ?raw['speechMinTriggerLength'],
+      'speechInterruptStopsGeneration':
+          ?raw['speechInterruptStopsGeneration'],
+      'speechMicGain': ?raw['speechMicGain'],
+      'lastProcessMessage': ?lastProcessMessage,
+    };
   }
 
-  void putMemory(Map a) {
+  Object? expand(
+    Object? value, {
+    bool isolateConversations = false,
+    bool lazyConversations = false,
+    Map<String, String>? objectCache,
+    PreparedStatement? selectState,
+    PreparedStatement? selectObject,
+  }) {
+    final cache = objectCache ?? <String, String>{};
+    final stateStmt =
+        selectState ?? db.prepare('SELECT value FROM state WHERE key=?');
+    final objectStmt =
+        selectObject ?? db.prepare('SELECT body FROM objects WHERE hash=?');
+    try {
+      Object? walk(Object? current, {required bool isolate, required bool lazy}) {
+        if (current is Map &&
+            current.length == 1 &&
+            current['@conversation'] is String) {
+          final id = current['@conversation'] as String;
+          final row = stateStmt.select(['conversation:$id']).first;
+          // 找不到引用行时必须中止恢复。若原行仍在，仅启动时允许隔离无法解码的会话，
+          // 其他读取和导出仍要求完整快照。
+          try {
+            final decoded = jsonDecode(row['value'] as String);
+            if (lazy) {
+              if (decoded is! Map) {
+                if (isolate) return Map<String, Object?>.from(current);
+                throw const FormatException('Invalid conversation snapshot');
+              }
+              return lazyConversationStub(
+                id,
+                decoded,
+                (v) => walk(v, isolate: false, lazy: false),
+              );
+            }
+            final data = walk(decoded, isolate: false, lazy: false);
+            if (isolate && data is! Map) {
+              return Map<String, Object?>.from(current);
+            }
+            return data;
+          } catch (_) {
+            if (!isolate) rethrow;
+            return Map<String, Object?>.from(current);
+          }
+        }
+        if (current is Map &&
+            current.length == 1 &&
+            current['@object'] is String) {
+          final hash = current['@object'] as String;
+          if (cache[hash] case final cached?) return cached;
+          final row = objectStmt.select([hash]).first;
+          final bytes = AgentCompression.decompressObject(
+            row['body'] as Uint8List,
+          );
+          if (sha256.convert(bytes).toString() != hash) {
+            throw const FormatException('Stored object checksum mismatch');
+          }
+          final text = utf8.decode(bytes);
+          cache[hash] = text;
+          return text;
+        }
+        if (current is Map) {
+          return Map<String, Object?>.from(
+            current.map((k, v) {
+              if (lazy && k == 'recycleBin' && v is List) {
+                return MapEntry(k, [
+                  for (final item in v)
+                    if (item is Map && item['record'] is Map)
+                      {
+                        ...item,
+                        'record': Map<String, Object?>.from(
+                          (item['record'] as Map).map((rk, rv) {
+                            if (rk == 'conversation') return MapEntry(rk, rv);
+                            return MapEntry(
+                              rk,
+                              walk(rv, isolate: false, lazy: false),
+                            );
+                          }),
+                        ),
+                      }
+                    else
+                      item,
+                ]);
+              }
+              return MapEntry(k, walk(v, isolate: isolate, lazy: lazy));
+            }),
+          );
+        }
+        if (current is List) {
+          return current
+              .map((v) => walk(v, isolate: isolate, lazy: lazy))
+              .toList();
+        }
+        return current;
+      }
+
+      return walk(
+        value,
+        isolate: isolateConversations,
+        lazy: lazyConversations,
+      );
+    } finally {
+      if (selectState == null) stateStmt.close();
+      if (selectObject == null) objectStmt.close();
+    }
+  }
+
+  Map<String, Object?>? putMemory(Map a) {
     final id = a['id'] as String;
     final owner = a['owner'] as String;
     final content = (a['content'] as String).replaceAll('\r\n', '\n').trim();
@@ -425,18 +604,21 @@ void _databaseWorker(List<dynamic> initialization) {
     final previous = db.select('SELECT * FROM memories WHERE id=?', [
       id,
     ]).firstOrNull;
+    if (a['requireExisting'] == true && previous?['owner'] != owner) {
+      throw StateError('Memory is outside the agent scope');
+    }
     if (previous != null && previous['owner'] != owner) {
       throw StateError('Memory scope cannot be changed');
     }
     if (a['expectedHash'] != null && previous?['hash'] != a['expectedHash']) {
       throw StateError('Memory changed after import preview');
     }
-    if (previous?['hash'] == hash) return;
+    if (previous?['hash'] == hash) return null;
     final duplicate = db.select(
       'SELECT id FROM memories WHERE owner=? AND hash=?',
       [owner, hash],
     ).firstOrNull;
-    if (duplicate != null && duplicate['id'] != id) return;
+    if (duplicate != null && duplicate['id'] != id) return null;
     final revision = (previous?['revision'] as int? ?? 0) + 1;
     final updated = DateTime.now().toUtc().toIso8601String();
     final lineage = previous?['lineage'] ?? a['lineage'] ?? id;
@@ -462,6 +644,11 @@ void _databaseWorker(List<dynamic> initialization) {
       id,
       content,
     ]);
+    return <String, Object?>{
+      'id': id,
+      'content': content,
+      if (previous != null) 'previous': previous['content'],
+    };
   }
 
   void collectObjectHashes(Object? value, Set<String> hashes) {
@@ -608,7 +795,13 @@ void _databaseWorker(List<dynamic> initialization) {
       switch (op) {
         case 'readConversation':
           // 卡片重试只展开指定会话，沿用整库读取时的对象校验。
-          result = expand({'@conversation': a['id'] as String});
+          final snapshot = expand({'@conversation': a['id'] as String});
+          // 打开卡片时在这里解析时间、处理事件和附件，重试等调用仍取原始快照。
+          result = a['decode'] == true
+              ? ConversationCodec.decodeSnapshot(snapshot as Map)
+              : snapshot;
+        case 'expandValue':
+          result = expand(a['value']);
         case 'readWorkflow':
         case 'readWorkflowData':
           final value =
@@ -624,6 +817,12 @@ void _databaseWorker(List<dynamic> initialization) {
             if (value != null && packed is! Map) {
               throw const FormatException('Invalid workflow snapshot');
             }
+            final storedKeys = {
+              for (final row in db.select(
+                "SELECT key FROM state WHERE key GLOB 'conversation:*'",
+              ))
+                row['key'] as String,
+            };
             final referenced = <String>{};
             if (packed case {'sessions': final List sessions}) {
               for (final entry in sessions) {
@@ -642,24 +841,23 @@ void _databaseWorker(List<dynamic> initialization) {
                 if (entry is! Map) continue;
                 final key = recycledConversationKey(entry['record']);
                 if (key == null) continue;
-                if (!referenced.add(key) ||
-                    db.select('SELECT 1 FROM state WHERE key=?', [
-                      key,
-                    ]).isEmpty) {
+                if (!referenced.add(key) || !storedKeys.contains(key)) {
                   throw const FormatException('Invalid recycled conversation');
                 }
               }
             }
-            for (final row in db.select(
-              "SELECT key FROM state WHERE key GLOB 'conversation:*'",
-            )) {
-              if (!referenced.contains(row['key'])) {
+            for (final key in storedKeys) {
+              if (!referenced.contains(key)) {
                 throw const FormatException('Orphaned conversation snapshot');
               }
             }
           }
           if (value != null) {
-            final data = expand(packed, isolateConversations: startup);
+            final data = expand(
+              packed,
+              isolateConversations: startup,
+              lazyConversations: startup && a['lazyConversations'] == true,
+            );
             result = op == 'readWorkflowData' ? data : jsonEncode(data);
           }
         case 'saveCanvas':
@@ -830,22 +1028,34 @@ void _databaseWorker(List<dynamic> initialization) {
               ]).isNotEmpty) {
                 id = newMemoryId();
               }
-              putMemory({
+              final entry = putMemory({
                 'id': id,
                 'owner': owner,
                 'content': content,
                 'source': jsonEncode({'automatic': true, 'turnId': turnId}),
               });
-              added++;
+              if (entry != null) {
+                added++;
+              } else {
+                skipped++;
+              }
             }
             return {'added': added, 'skipped': skipped};
           });
         case 'putMemory':
-          transaction(() => putMemory(a));
+          result = transaction(() => putMemory(a));
         case 'deleteMemory':
-          transaction(() {
+          result = transaction(() {
+            final row = db.select('SELECT owner,content FROM memories WHERE id=?', [
+              a['id'],
+            ]).firstOrNull;
+            if (a['owner'] != null && row?['owner'] != a['owner']) {
+              throw StateError('Memory is outside the agent scope');
+            }
             db.execute('DELETE FROM memories WHERE id=?', [a['id']]);
             db.execute('DELETE FROM memory_search WHERE id=?', [a['id']]);
+            if (row == null) return null;
+            return <String, Object?>{'id': a['id'], 'content': row['content']};
           });
         case 'exportSnapshot':
           result = transaction(() {

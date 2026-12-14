@@ -1542,7 +1542,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
               child: ListTile(
                 key: ValueKey('storage-memory-card-$id'),
                 selected: selected,
-                contentPadding: const EdgeInsets.fromLTRB(16, 4, 18, 4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 horizontalTitleGap: 8,
                 hoverColor: Colors.transparent,
                 focusColor: Colors.transparent,

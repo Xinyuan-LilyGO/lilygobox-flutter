@@ -196,6 +196,11 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
                   ..._protectedRecord(_unavailable[id]!),
                   'conversation': {'@recycledConversation': id},
                 }
+              : !find(id)!.conversationLoaded
+              ? {
+                  ..._snapshotSession(find(id)!, graph!.parents[id]),
+                  'conversation': {'@recycledConversation': id},
+                }
               : _snapshotSession(find(id)!, graph!.parents[id]),
           deletedAt: now,
           position: (_unavailablePositions[id] ?? canvasPositions[id])
@@ -293,7 +298,7 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       _replaceRecycledAgents([
         ..._recycledAgents,
         for (final entry in entries)
-          if (entry._isolated || find(entry.id) != null) entry,
+          if (isolated.contains(entry.id) || find(entry.id) != null) entry,
       ]);
       _removeActive(active);
       _unavailableLinks.removeWhere(
@@ -597,7 +602,18 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
   Future<AiAgentWorkspace> _prepareRecycledAgent(AiRecycledAgent entry) async {
     final assistant = main.forkForWorkspace();
     try {
-      final raw = entry.record;
+      final raw = main.storage != null && !entry._isolated
+          ? Map<String, dynamic>.from(
+              await main.storage!.request('expandValue', {
+                    'value': entry.record,
+                  })
+                  as Map,
+            )
+          : entry.record;
+      if (_disposed) {
+        assistant.dispose();
+        throw StateError('Workspace is closed');
+      }
       final conversation = Map<String, dynamic>.from(
         raw['conversation'] as Map,
       );

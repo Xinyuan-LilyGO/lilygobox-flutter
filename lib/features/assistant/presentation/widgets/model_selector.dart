@@ -320,17 +320,13 @@ class _ModelSelectorState extends State<ModelSelector> {
     final speeds = assistant.processingSpeeds;
     final speed = assistant.processingSpeed;
     final next = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
-    String label(AiProcessingSpeed value) => switch (value) {
-      AiProcessingSpeed.standard => l10n.aiProcessingSpeedStandard,
-      AiProcessingSpeed.fast => l10n.aiProcessingSpeedFast,
-      AiProcessingSpeed.ultrafast => l10n.aiProcessingSpeedUltra,
-    };
-    final description = '${l10n.aiProcessingSpeed}: ${label(speed)}';
+    final label = processingSpeedLabel(l10n, speed);
+    final description = '${l10n.aiProcessingSpeed}: $label';
     final color = speed == AiProcessingSpeed.standard
         ? theme.textColorTertiary
         : theme.basePrimary;
     return AppTooltip(
-      message: label(speed),
+      message: label,
       child: Semantics(
         label: description,
         button: true,

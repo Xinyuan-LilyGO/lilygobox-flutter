@@ -8,7 +8,40 @@ import '../domain/reasoning.dart';
 import '../domain/web_failure.dart';
 import 'chat_completion_client.dart' show AiRequestException;
 
+/// 在存储 isolate 解码后只传回一份正文，不再携带原始消息快照。
+typedef DecodedConversation = ({
+  Map<String, dynamic> metadata,
+  List<AiMessage> messages,
+  List<Map<String, Object?>> history,
+});
+
 abstract final class ConversationCodec {
+  static DecodedConversation decodeSnapshot(Map snapshot) {
+    if (snapshot['messages'] is! List || snapshot['history'] is! List) {
+      throw const FormatException('Invalid conversation snapshot');
+    }
+    final ids = <String>{};
+    for (final raw in snapshot['messages'] as List) {
+      if (raw is! Map ||
+          raw['id'] is! String ||
+          (raw['id'] as String).isEmpty ||
+          !ids.add(raw['id'] as String)) {
+        throw const FormatException('Invalid conversation message ID');
+      }
+    }
+    final messages = [
+      for (final raw in snapshot['messages'] as List) read(raw as Map),
+    ];
+    final history = [
+      for (final raw in snapshot['history'] as List)
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final metadata = Map<String, dynamic>.from(snapshot)
+      ..remove('messages')
+      ..remove('history');
+    return (metadata: metadata, messages: messages, history: history);
+  }
+
   static Map<String, Object?> step(AiProcessingStep s) => {
     'name': s.name,
     'arguments': s.arguments,
@@ -70,6 +103,7 @@ abstract final class ConversationCodec {
     'flowWallElapsed': ?m.flowWallElapsed?.inMicroseconds,
     'model': m.model,
     'effort': m.reasoningEffort?.name,
+    'processingSpeed': ?m.processingSpeed?.name,
     'protocol': m.protocol?.name,
     'status': m.status?.name,
     'error': _requestProblem(m.requestError) ?? m.requestError?.toString(),
@@ -93,6 +127,7 @@ abstract final class ConversationCodec {
           'arguments': e.toolArguments,
           if (e.model != null) 'model': e.model,
           if (e.reasoningEffort case final effort?) 'effort': effort.name,
+          'processingSpeed': ?e.processingSpeed?.name,
           'text': e.text,
           'action': e.action == null ? null : step(e.action!),
           'retry': e.retry == null ? null : _writeRetry(e.retry!),
@@ -162,6 +197,7 @@ abstract final class ConversationCodec {
               : Map<String, Object?>.from(e['arguments'] as Map),
           model: e['model'] as String?,
           reasoningEffort: value(AiReasoningEffort.values, e['effort']),
+          processingSpeed: value(AiProcessingSpeed.values, e['processingSpeed']),
           text: e['text'] as String? ?? '',
           action: e['action'] == null ? null : readStep(e['action'] as Map),
           retry: e['retry'] == null ? null : retry(e['retry'] as Map),
@@ -207,6 +243,7 @@ abstract final class ConversationCodec {
       flowWallElapsed: _elapsed(m['flowWallElapsed']),
       model: m['model'] as String?,
       reasoningEffort: value(AiReasoningEffort.values, m['effort']),
+      processingSpeed: value(AiProcessingSpeed.values, m['processingSpeed']),
       protocol: value(AiApiProtocol.values, m['protocol']),
       status: status(m['status']),
       requestError: _readRequestError(m),

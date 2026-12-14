@@ -825,8 +825,20 @@ abstract class AppLocalizations {
   /// No description provided for @aiIndependentTurn.
   ///
   /// In en, this message translates to:
-  /// **'Independent conversation'**
+  /// **'Quick question'**
   String get aiIndependentTurn;
+
+  /// No description provided for @aiIndependentTurnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer this question first, then resume the original task automatically.'**
+  String get aiIndependentTurnHint;
+
+  /// No description provided for @aiGuideNowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust the current task and continue with these instructions.'**
+  String get aiGuideNowHint;
 
   /// No description provided for @aiIndependentHint.
   ///
@@ -834,11 +846,23 @@ abstract class AppLocalizations {
   /// **'Ask separately without interrupting the current task…'**
   String get aiIndependentHint;
 
-  /// No description provided for @aiWaitingToResume.
+  /// No description provided for @aiTaskSwitchWaiting.
   ///
   /// In en, this message translates to:
-  /// **'Waiting to resume'**
-  String get aiWaitingToResume;
+  /// **'Waiting for task switch'**
+  String get aiTaskSwitchWaiting;
+
+  /// No description provided for @aiTaskResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Resuming task'**
+  String get aiTaskResuming;
+
+  /// No description provided for @aiTaskPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get aiTaskPaused;
 
   /// No description provided for @aiGuideTurn.
   ///
@@ -1001,12 +1025,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Model reasoning'**
   String get aiProcessReasoning;
-
-  /// No description provided for @aiProcessActionSucceeded.
-  ///
-  /// In en, this message translates to:
-  /// **'Executed: {action}'**
-  String aiProcessActionSucceeded(String action);
 
   /// No description provided for @aiProcessActionFailed.
   ///
@@ -1386,6 +1404,30 @@ abstract class AppLocalizations {
   /// **'{status}: {reason}'**
   String aiRetryWithReason(String status, String reason);
 
+  /// No description provided for @aiRetryStopOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Output already started. Automatic retry was skipped to avoid duplicate work.'**
+  String get aiRetryStopOutput;
+
+  /// No description provided for @aiRetryStopLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic retry limit reached.'**
+  String get aiRetryStopLimit;
+
+  /// No description provided for @aiRetryStopServerDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'The server requested a wait longer than 5 minutes. No automatic retry.'**
+  String get aiRetryStopServerDelay;
+
+  /// No description provided for @aiRetryStopNotTransient.
+  ///
+  /// In en, this message translates to:
+  /// **'This error was not recognized as temporary. No automatic retry.'**
+  String get aiRetryStopNotTransient;
+
   /// No description provided for @aiRetryTimeout.
   ///
   /// In en, this message translates to:
@@ -1565,6 +1607,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read original chat message'**
   String get aiReadChatHistory;
+
+  /// No description provided for @aiReturnedMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages returned: {count}'**
+  String aiReturnedMessages(int count);
+
+  /// No description provided for @aiReturnedAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents returned: {count}'**
+  String aiReturnedAgents(int count);
+
+  /// No description provided for @aiMoreAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'More available'**
+  String get aiMoreAvailable;
 
   /// No description provided for @aiHistoryMatches.
   ///
@@ -4104,6 +4164,12 @@ abstract class AppLocalizations {
   /// **'Scroll to latest message'**
   String get aiScrollToLatest;
 
+  /// No description provided for @aiResponseProcessingSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing speed: {speed}'**
+  String aiResponseProcessingSpeed(Object speed);
+
   /// No description provided for @aiResponseReasoningEffort.
   ///
   /// In en, this message translates to:
@@ -5045,6 +5111,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read agent history'**
   String get aiAgentDetailHistory;
+
+  /// No description provided for @aiAgentListed.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewed child agents'**
+  String get aiAgentListed;
+
+  /// No description provided for @aiAgentWaited.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished waiting for child agents'**
+  String get aiAgentWaited;
+
+  /// No description provided for @aiAgentCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created child agent'**
+  String get aiAgentCreated;
+
+  /// No description provided for @aiAgentResumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Resumed agent'**
+  String get aiAgentResumed;
+
+  /// No description provided for @aiAgentOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened agent'**
+  String get aiAgentOpened;
+
+  /// No description provided for @aiAgentHistoryRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read agent history'**
+  String get aiAgentHistoryRead;
+
+  /// No description provided for @aiAgentConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished agent configuration'**
+  String get aiAgentConfigured;
+
+  /// No description provided for @aiAgentRenameDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished rename request'**
+  String get aiAgentRenameDone;
+
+  /// No description provided for @aiAgentStopRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested agent stop'**
+  String get aiAgentStopRequested;
+
+  /// No description provided for @aiAgentDeleteDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished agent deletion request'**
+  String get aiAgentDeleteDone;
+
+  /// No description provided for @aiAgentConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected agents'**
+  String get aiAgentConnected;
+
+  /// No description provided for @aiAgentDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected agents'**
+  String get aiAgentDisconnected;
+
+  /// No description provided for @aiAgentReparented.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated parent agent'**
+  String get aiAgentReparented;
+
+  /// No description provided for @aiAgentArranged.
+  ///
+  /// In en, this message translates to:
+  /// **'Arranged workflow'**
+  String get aiAgentArranged;
+
+  /// No description provided for @aiAgentTopologyRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read agent topology'**
+  String get aiAgentTopologyRead;
+
+  /// No description provided for @aiAgentModelsListed.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewed available models'**
+  String get aiAgentModelsListed;
+
+  /// No description provided for @aiAgentTransferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferred leadership'**
+  String get aiAgentTransferred;
+
+  /// No description provided for @aiAgentTransferUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Reversed leadership transfer'**
+  String get aiAgentTransferUndone;
+
+  /// No description provided for @aiAgentNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed initial automatic naming'**
+  String get aiAgentNamed;
+
+  /// No description provided for @aiAgentSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent agent message'**
+  String get aiAgentSent;
+
+  /// No description provided for @aiAgentSendMain.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent message to main agent'**
+  String get aiAgentSendMain;
+
+  /// No description provided for @aiAgentSendChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent message to child agent'**
+  String get aiAgentSendChild;
 
   /// No description provided for @aiAgentReceivedMain.
   ///
@@ -6570,6 +6768,12 @@ abstract class AppLocalizations {
   /// **'Manual context compaction'**
   String get aiManualCompaction;
 
+  /// No description provided for @aiAutoCompactionCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed automatic context compaction'**
+  String get aiAutoCompactionCompleted;
+
   /// No description provided for @aiAutoCompaction.
   ///
   /// In en, this message translates to:
@@ -6845,6 +7049,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retrieve memories'**
   String get agentStorageRetrieving;
+
+  /// No description provided for @agentStorageAddedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} added'**
+  String agentStorageAddedCount(int count);
+
+  /// No description provided for @agentStorageUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes'**
+  String get agentStorageUnchanged;
+
+  /// No description provided for @agentStorageAddedEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Added memories'**
+  String get agentStorageAddedEntries;
+
+  /// No description provided for @agentStorageUpdatedEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated memories'**
+  String get agentStorageUpdatedEntries;
+
+  /// No description provided for @agentStorageDeletedEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted memories'**
+  String get agentStorageDeletedEntries;
+
+  /// No description provided for @agentStorageOldContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous content'**
+  String get agentStorageOldContent;
+
+  /// No description provided for @agentStorageNewContent.
+  ///
+  /// In en, this message translates to:
+  /// **'New content'**
+  String get agentStorageNewContent;
+
+  /// No description provided for @agentStorageSavedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory saved'**
+  String get agentStorageSavedLabel;
+
+  /// No description provided for @agentStorageDeletedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory deleted'**
+  String get agentStorageDeletedLabel;
+
+  /// No description provided for @agentStorageUsedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} used'**
+  String agentStorageUsedCount(int count);
+
+  /// No description provided for @agentStorageNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches'**
+  String get agentStorageNoMatches;
+
+  /// No description provided for @agentStorageMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 match} other{{count} matches}}'**
+  String agentStorageMatches(int count);
 
   /// No description provided for @agentStorageSaving.
   ///
@@ -7727,6 +8003,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'After each completed turn, select useful lasting information in the background, compare it with existing memories, and save new items.'**
   String get agentStorageAutoMemoryHint;
+
+  /// No description provided for @agentStorageOrganizing.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing long-term memories'**
+  String get agentStorageOrganizing;
+
+  /// No description provided for @agentStorageOrganizeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get agentStorageOrganizeFailed;
 
   /// No description provided for @agentStorageAutoMemoryAction.
   ///

@@ -390,13 +390,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiContinue => '继续生成';
 
   @override
-  String get aiIndependentTurn => '独立对话';
+  String get aiIndependentTurn => '临时插问';
+
+  @override
+  String get aiIndependentTurnHint => '优先回答此问题，完成后自动继续原任务。';
+
+  @override
+  String get aiGuideNowHint => '调整当前任务的执行方向，按此消息继续处理。';
 
   @override
   String get aiIndependentHint => '独立提问，不打断当前任务…';
 
   @override
-  String get aiWaitingToResume => '等待恢复';
+  String get aiTaskSwitchWaiting => '正在等待任务切换';
+
+  @override
+  String get aiTaskResuming => '正在恢复任务';
+
+  @override
+  String get aiTaskPaused => '已暂停';
 
   @override
   String get aiGuideTurn => '排队发送';
@@ -481,11 +493,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiProcessReasoning => '模型思考';
-
-  @override
-  String aiProcessActionSucceeded(String action) {
-    return '已执行：$action';
-  }
 
   @override
   String aiProcessActionFailed(String action) {
@@ -703,6 +710,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get aiRetryStopOutput => '已收到部分输出，为避免重复执行，未自动重试。';
+
+  @override
+  String get aiRetryStopLimit => '已达到自动重试次数上限。';
+
+  @override
+  String get aiRetryStopServerDelay => '服务端要求等待超过 5 分钟，未自动重试。';
+
+  @override
+  String get aiRetryStopNotTransient => '未识别为可自动重试的临时错误。';
+
+  @override
   String get aiRetryTimeout => '模型服务响应超时。';
 
   @override
@@ -819,6 +838,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiReadChatHistory => '读取聊天原文';
+
+  @override
+  String aiReturnedMessages(int count) {
+    return '返回 $count 条消息';
+  }
+
+  @override
+  String aiReturnedAgents(int count) {
+    return '返回 $count 个智能体';
+  }
+
+  @override
+  String get aiMoreAvailable => '还有更多';
 
   @override
   String aiHistoryMatches(int count) {
@@ -2163,6 +2195,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiScrollToLatest => '回到最新消息';
 
   @override
+  String aiResponseProcessingSpeed(Object speed) {
+    return '处理速度：$speed';
+  }
+
+  @override
   String aiResponseReasoningEffort(String effort) {
     return '思考强度：$effort';
   }
@@ -2664,6 +2701,72 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiAgentDetailHistory => '读取智能体历史记录';
+
+  @override
+  String get aiAgentListed => '已查看子智能体';
+
+  @override
+  String get aiAgentWaited => '已结束等待子智能体';
+
+  @override
+  String get aiAgentCreated => '已创建子智能体';
+
+  @override
+  String get aiAgentResumed => '已恢复智能体';
+
+  @override
+  String get aiAgentOpened => '已打开智能体';
+
+  @override
+  String get aiAgentHistoryRead => '已读取智能体历史记录';
+
+  @override
+  String get aiAgentConfigured => '已完成智能体配置操作';
+
+  @override
+  String get aiAgentRenameDone => '已完成重命名操作';
+
+  @override
+  String get aiAgentStopRequested => '已请求停止智能体';
+
+  @override
+  String get aiAgentDeleteDone => '已完成智能体删除操作';
+
+  @override
+  String get aiAgentConnected => '已连接智能体';
+
+  @override
+  String get aiAgentDisconnected => '已断开智能体连接';
+
+  @override
+  String get aiAgentReparented => '已调整上级智能体';
+
+  @override
+  String get aiAgentArranged => '已完成自动布局';
+
+  @override
+  String get aiAgentTopologyRead => '已读取智能体拓扑';
+
+  @override
+  String get aiAgentModelsListed => '已查看可用模型';
+
+  @override
+  String get aiAgentTransferred => '已移交管理权';
+
+  @override
+  String get aiAgentTransferUndone => '已撤销管理权移交';
+
+  @override
+  String get aiAgentNamed => '已完成首次自动命名';
+
+  @override
+  String get aiAgentSent => '已发送智能体消息';
+
+  @override
+  String get aiAgentSendMain => '已发送消息给主智能体';
+
+  @override
+  String get aiAgentSendChild => '已发送消息给子智能体';
 
   @override
   String get aiAgentReceivedMain => '收到主智能体消息';
@@ -3499,6 +3602,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiManualCompaction => '手动压缩上下文';
 
   @override
+  String get aiAutoCompactionCompleted => '已完成自动压缩上下文';
+
+  @override
   String get aiAutoCompaction => '自动压缩上下文';
 
   @override
@@ -3660,6 +3766,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentStorageRetrieving => '检索记忆';
+
+  @override
+  String agentStorageAddedCount(int count) {
+    return '新增 $count 条';
+  }
+
+  @override
+  String get agentStorageUnchanged => '无变更';
+
+  @override
+  String get agentStorageAddedEntries => '新增记忆';
+
+  @override
+  String get agentStorageUpdatedEntries => '更新记忆';
+
+  @override
+  String get agentStorageDeletedEntries => '已删除的记忆';
+
+  @override
+  String get agentStorageOldContent => '原内容';
+
+  @override
+  String get agentStorageNewContent => '新内容';
+
+  @override
+  String get agentStorageSavedLabel => '记忆已保存';
+
+  @override
+  String get agentStorageDeletedLabel => '记忆已删除';
+
+  @override
+  String agentStorageUsedCount(int count) {
+    return '采用 $count 条';
+  }
+
+  @override
+  String get agentStorageNoMatches => '未命中';
+
+  @override
+  String agentStorageMatches(int count) {
+    return '命中 $count 条';
+  }
 
   @override
   String get agentStorageSaving => '保存记忆';
@@ -4138,6 +4286,12 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get agentStorageAutoMemoryHint =>
       '每轮对话完成后，在后台筛选值得长期保留的信息，对照已有记忆去重后保存。';
+
+  @override
+  String get agentStorageOrganizing => '正在整理长期记忆';
+
+  @override
+  String get agentStorageOrganizeFailed => '失败';
 
   @override
   String get agentStorageAutoMemoryAction => '整理长期记忆';

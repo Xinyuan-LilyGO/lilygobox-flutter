@@ -68,10 +68,22 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
   AiRequestException(code: 'tools_require_responses') =>
     l10n.aiToolsRequireResponses,
   // 服务端错误保留原文；本地错误始终使用本地化消息。
-  AiRequestException(:final message, :final statusCode) =>
-    statusCode == null || message == 'HTTP $statusCode'
-        ? message
-        : 'HTTP $statusCode: $message',
+  AiRequestException(:final message, :final statusCode, :final retryStop) => [
+    if (statusCode == null || message == 'HTTP $statusCode')
+      message
+    else
+      'HTTP $statusCode: $message',
+    // 鉴权失败已有明确原因，保留服务端提示，不追加通用说明。
+    if (retryStop != null &&
+        !(retryStop == AiRetryStop.notTransient &&
+            (statusCode == 401 || statusCode == 403)))
+      switch (retryStop) {
+        AiRetryStop.output => l10n.aiRetryStopOutput,
+        AiRetryStop.limit => l10n.aiRetryStopLimit,
+        AiRetryStop.serverDelay => l10n.aiRetryStopServerDelay,
+        AiRetryStop.notTransient => l10n.aiRetryStopNotTransient,
+      },
+  ].join('\n'),
   http.RequestAbortedException() => l10n.aiResponseStopped,
   http.ClientException() => l10n.aiModelConnectionInterrupted,
   _ => l10n.aiRequestFailed,
@@ -92,7 +104,8 @@ String aiCompactionIssueText(AppLocalizations l10n, AiCompactionIssue issue) =>
       AiCompactionIssue.outputLimit => l10n.aiCompactionOutputLimitReached,
       AiCompactionIssue.reasoningOnly => l10n.aiCompactionReasoningOnly,
       AiCompactionIssue.emptySummary => l10n.aiCompactionEmptySummary,
-      AiCompactionIssue.unexpectedToolCall => l10n.aiCompactionUnexpectedToolCall,
+      AiCompactionIssue.unexpectedToolCall =>
+        l10n.aiCompactionUnexpectedToolCall,
       AiCompactionIssue.filtered => l10n.aiCompactionFiltered,
       AiCompactionIssue.noTokenSavings => l10n.aiCompactionNoTokenSavings,
     };

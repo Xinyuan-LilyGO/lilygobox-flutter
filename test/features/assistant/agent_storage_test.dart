@@ -70,6 +70,37 @@ void main() {
     },
   );
 
+  test('memory snapshots contain only committed changes in the owner scope', () async {
+    final store = AgentStorage(path: ':memory:');
+    addTearDown(store.close);
+    final batch = await store.saveAutoMemories(
+      owner: 'a',
+      turnId: 't',
+      candidates: [' first ', 'first', 'second'],
+    );
+    expect(batch, {'added': 2, 'skipped': 1});
+    final rows = await store.memories('a');
+    final id = rows.singleWhere((row) => row['content'] == 'first')['id'] as String;
+    Future<Map<String, Object?>?> change(String owner, String? content) =>
+        store.changeOwnedMemory(
+          id: id,
+          owner: owner,
+          content: content,
+          requireExisting: true,
+        );
+    await expectLater(change('b', 'foreign'), throwsA(anything));
+    await expectLater(change('b', null), throwsA(anything));
+    expect(await change('a', 'first'), isNull);
+    expect(await change('a', 'second'), isNull);
+    expect(await change('a', ' new\r\ntext '), {
+      'id': id,
+      'previous': 'first',
+      'content': 'new\ntext',
+    });
+    expect(await change('a', null), {'id': id, 'content': 'new\ntext'});
+    expect((await store.memories('a')).single['content'], 'second');
+  });
+
   test(
     'automatic memory batches append scoped deduplicated facts and source turn',
     () async {

@@ -16,3 +16,10 @@ String reasoningEffortLabel(AppLocalizations l10n, AiReasoningEffort effort) =>
       AiReasoningEffort.max => l10n.aiReasoningMax,
       AiReasoningEffort.ultra => l10n.aiReasoningUltra,
     };
+
+String processingSpeedLabel(AppLocalizations l10n, AiProcessingSpeed speed) =>
+    switch (speed) {
+      AiProcessingSpeed.standard => l10n.aiProcessingSpeedStandard,
+      AiProcessingSpeed.fast => l10n.aiProcessingSpeedFast,
+      AiProcessingSpeed.ultrafast => l10n.aiProcessingSpeedUltra,
+    };

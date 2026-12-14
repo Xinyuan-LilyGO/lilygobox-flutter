@@ -41,7 +41,7 @@ String? aiResponseStatusLabel(
       'first_auto_name' => l10n.aiTopologyFirstAutoName,
       'rename_agent' => l10n.aiTopologyRename,
       'compact_context' => l10n.agentStorageCompact,
-      'consolidate_memory' => l10n.agentStorageAutoMemoryAction,
+      'consolidate_memory' => l10n.agentStorageOrganizing,
       'list_directory' => l10n.aiExecutingListDirectory,
       'read_file' => l10n.aiExecutingReadFile,
       'write_file' => l10n.aiExecutingWriteFile,
@@ -149,7 +149,7 @@ String? aiResponseStatusLabel(
       l10n.aiAgentReports(_agentReports(event).length),
     AiProcessEventType.action => _operationResultLabel(
       context,
-      action!,
+      event,
       inlineCompaction: inlineCompaction,
     ),
     AiProcessEventType.retry => _retryLabel(l10n, retry!),
@@ -240,6 +240,10 @@ String? aiResponseStatusLabel(
         ? Symbols.refresh_rounded
         : isWeb
         ? Symbols.language_rounded
+        : !inlineCompaction &&
+              toolName == 'compact_context' &&
+              event.type == AiProcessEventType.status
+        ? statusIcon
         : toolName != null
         ? _toolIcon(toolName)
         : modelNote
@@ -366,7 +370,11 @@ aiMessageProcessSummary(BuildContext context, AiMessage message) {
         _ => label,
       };
   return (
-    label: '$trigger · $state',
+    label: message.toolArguments?['trigger'] == 'auto' &&
+            message.status == AiResponseStatus.completed &&
+            message.processingSteps.lastOrNull?.arguments['outcome'] == 'compacted'
+        ? l10n.aiAutoCompactionCompleted
+        : '$trigger · $state',
     icon: summary.icon,
     fill: summary.fill,
     highlight: highlight,
@@ -495,7 +503,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         action?.arguments ?? event.toolArguments ?? const <String, Object?>{};
     final target =
         args['path'] ?? args['url'] ?? args['executable'] ?? args['process_id'];
-    final title =
+    var title =
         widget.detailsEnabled &&
             event.type == AiProcessEventType.status &&
             target is String
@@ -505,9 +513,19 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final requestTimedOut = action != null && _requestTimedOut(action);
     final agentDetails =
         action != null && agentDetailTools.contains(action.name);
-    final resultSummary = action == null || agentDetails
-        ? null
-        : _operationSummary(context, action);
+    final memoryEntries = _memoryEntries(event);
+    final summaryOnly =
+        action?.succeeded == true &&
+        (toolName == 'search_memory' || toolName == 'consolidate_memory');
+    // 复用原本用于操作详情的解析，不为标题额外解码正文。
+    final history =
+        action != null &&
+            action.succeeded &&
+            action.name == ChatHistorySearch.readTool
+        ? _historyResult(l10n, action)
+        : null;
+    if (history?.hasMore == true) title = '$title · ${l10n.aiMoreAvailable}';
+
     final compactionError = action?.name == 'compact_context' && failed
         ? _compactionErrorDetails(context, action!)
         : null;
@@ -518,6 +536,13 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         terminalId is String &&
         terminalId.isNotEmpty &&
         widget.processSnapshot != null;
+    final resultSummary =
+        action == null ||
+            terminal ||
+            agentDetails ||
+            toolName == ChatHistorySearch.searchTool
+        ? null
+        : history?.summary ?? _operationSummary(context, action, processResult);
     final approvalError = failed && action != null
         ? _approvalErrorDetails(context, action.output)
         : null;
@@ -555,9 +580,16 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                     .where((stage) => stage.model != null)
                     .lastOrNull)
         : null;
+    final modelStage = compactionStage ?? approvalStage ?? memoryStage;
+    // 保留原始事件用于分组和计时；完成后不再为通用进度构建子行。
     final stages = widget.operationEvents.where(
       (step) =>
           !_isRetryHeader(step) &&
+          !((action != null || _memoryTools.contains(toolName)) &&
+              step.type == AiProcessEventType.status &&
+              (step.status == AiResponseStatus.preparingTools ||
+                  step.status == AiResponseStatus.executingTools ||
+                  step.status == AiResponseStatus.accessingWeb)) &&
           (widget.inlineCompaction ||
               widget.operationEvents.length > 1 ||
               !identical(step, event)) &&
@@ -571,11 +603,15 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         (title: l10n.aiCommandFull, text: formatAiCommand(args)),
         if (args['working_directory'] case final String directory)
           (title: l10n.aiCommandDirectory, text: directory),
-      ] else if (target is String && target.isNotEmpty)
+      ] else if (target is String &&
+          target.isNotEmpty &&
+          (action == null || !title.contains(target)))
         (title: l10n.aiOperationTarget, text: target),
       if (questionDetails != null)
         (title: l10n.aiQuestionAnswerDetails, text: questionDetails),
-      if (resultSummary != null && !terminal)
+      if (resultSummary != null &&
+          resultSummary.isNotEmpty &&
+          resultSummary != title)
         (title: l10n.aiOperationSummary, text: resultSummary),
       if (failure != null)
         (title: l10n.aiOperationError, text: aiErrorText(l10n, failure))
@@ -620,21 +656,17 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         : '$title · ${l10n.aiResponseElapsed(aiDuration(context, elapsed, live: live))}';
     final hasDetails =
         widget.detailsEnabled &&
+        !summaryOnly &&
         (widget.input != null ||
             terminal ||
             agentDetails ||
             reports.isNotEmpty ||
-            (const {'compact_context', 'first_auto_name'}.contains(toolName) &&
-                resultSummary != null) ||
-            compactionError != null ||
-            questionDetails != null ||
+            (action != null && sections.isNotEmpty) ||
+            memoryEntries.isNotEmpty ||
             approvalStage != null ||
             compactionStage != null ||
             memoryStage != null ||
             event.text.isNotEmpty ||
-            (action != null && target is String) ||
-            failure != null ||
-            (action != null && !action.succeeded && action.output.isNotEmpty) ||
             (event.operationId != null && stages.isNotEmpty));
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -743,6 +775,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
           // 与总用时一致淡入并展开高度；退出内容隔离交互与选择，动画后移除。
           ClipRect(
             child: AnimatedSwitcher(
+              key: ValueKey(summaryOnly),
               duration: duration,
               reverseDuration: duration,
               switchInCurve: Curves.easeOut,
@@ -784,9 +817,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if ((compactionStage ?? approvalStage ?? memoryStage)
-                                  ?.model
-                              case final model?) ...[
+                          if (modelStage?.model case final model?) ...[
                             ChatSelectionText(
                               compactionStage != null
                                   ? (compactionStage
@@ -807,16 +838,25 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                 fontSize: 12,
                               ),
                             ),
-                            if ((compactionStage ??
-                                        approvalStage ??
-                                        memoryStage)
-                                    ?.reasoningEffort
-                                case final effort?)
+                            if (modelStage?.reasoningEffort case final effort?)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: ChatSelectionText(
                                   l10n.aiResponseReasoningEffort(
                                     reasoningEffortLabel(l10n, effort),
+                                  ),
+                                  style: TextStyle(
+                                    color: theme.textColorSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            if (modelStage?.processingSpeed case final speed?)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: ChatSelectionText(
+                                  l10n.aiResponseProcessingSpeed(
+                                    processingSpeedLabel(l10n, speed),
                                   ),
                                   style: TextStyle(
                                     color: theme.textColorSecondary,
@@ -839,15 +879,11 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                               theme: theme,
                               linkToAgent: true,
                             ),
-                            if (_deliveryLabel(l10n, input) case final mode?)
-                              ChatSelectionText(
-                                mode,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  height: 1.5,
-                                  color: theme.textColorSecondary,
-                                ),
-                              ),
+                            agentDeliveryLine(
+                              l10n,
+                              theme,
+                              input.toolArguments?['delivery_mode'],
+                            ),
                             if (input.content.trim().isNotEmpty)
                               operationDetailTitle(
                                 l10n.aiAgentMessageContent,
@@ -865,11 +901,19 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                           if (agentDetails)
                             AgentOperationDetails(
                               action: action,
+                              resultTime: formatAiElapsed(event.elapsed),
                               snapshot: event.toolArguments,
                               theme: theme,
                             ),
                           for (final report in reports)
                             _AgentReportDetails(report: report, theme: theme),
+                          if (memoryEntries.isNotEmpty)
+                            ..._memoryDetails(
+                              l10n,
+                              theme,
+                              toolName!,
+                              memoryEntries,
+                            ),
                           for (final section in sections) ...[
                             if (section.title case final sectionTitle?)
                               operationDetailTitle(sectionTitle, theme),
@@ -916,13 +960,6 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
 }
 
 // 事件参数是消息快照；历史记录也可能只在操作参数中保存了快照。
-String? _deliveryLabel(AppLocalizations l, AiMessage input) =>
-    switch (input.toolArguments?['delivery_mode']) {
-      'queue' => l.aiGuideTurn,
-      'guide' => l.aiSendPendingGuidance,
-      _ => null,
-    };
-
 List<Map<String, Object?>> _agentReports(AiProcessEvent event) {
   if ((event.action?.name ?? event.toolName) != 'agent_reports') {
     return const [];
@@ -1183,11 +1220,112 @@ String _shortOperationTarget(String target, {required bool web}) {
   return parts.lastOrNull ?? target;
 }
 
+const _memoryTools = {
+  'search_memory',
+  'consolidate_memory',
+  'save_memory',
+  'delete_memory',
+};
+typedef _MemoryEntry = ({String id, String content, String? previous});
+// 旧记录只取数量，不拆分自动检索的文本快照。
+int? _memoryCount(AiProcessEvent event, AiProcessingStep action) {
+  final search = action.name == 'search_memory';
+  final count = action.arguments[search ? 'found' : 'saved'];
+  if (count is int) return count;
+  final rows = event.toolArguments?['memory_entries'];
+  if (search && rows is List) return rows.length;
+  try {
+    final result = jsonDecode(action.output);
+    if (search && result is List) return result.length;
+    if (!search && result is Map && result['saved'] is int) {
+      return result['saved'] as int;
+    }
+  } on FormatException {
+    // 无结构化数量时只显示操作状态。
+  }
+  return null;
+}
+
+final _memoryCache = Expando<List<_MemoryEntry>>();
+
+List<_MemoryEntry> _memoryEntries(AiProcessEvent event) {
+  final action = event.action;
+  if (action == null ||
+      !action.succeeded ||
+      (action.name != 'save_memory' && action.name != 'delete_memory')) {
+    return const [];
+  }
+  final rows = event.toolArguments?['memory_entries'];
+  if (rows is! List) return const [];
+  if (_memoryCache[event] case final entries?) return entries;
+  final entries = <_MemoryEntry>[];
+  for (final row in rows) {
+    if (row case {'content': final String text} when text.trim().isNotEmpty) {
+      final id = row['id'];
+      final previous = row['previous'];
+      entries.add((
+        id: id is String ? id : '',
+        content: text,
+        previous: action.name == 'save_memory' && previous is String
+            ? previous
+            : null,
+      ));
+    }
+  }
+  return _memoryCache[event] = entries;
+}
+
+Iterable<Widget> _memoryDetails(
+  AppLocalizations l,
+  AppTheme theme,
+  String tool,
+  List<_MemoryEntry> entries,
+) sync* {
+  final heading = switch (tool) {
+    'delete_memory' => l.agentStorageDeletedEntries,
+    _ => l.agentStorageAddedEntries,
+  };
+  for (final updated in [false, true]) {
+    final group = entries.where((entry) => (entry.previous != null) == updated);
+    if (group.isEmpty) continue;
+    yield operationDetailTitle(
+      updated ? l.agentStorageUpdatedEntries : heading,
+      theme,
+    );
+    for (final entry in group) {
+      yield ChatSelectionText.rich(
+        TextSpan(
+          children: [
+            if (entry.id.isNotEmpty)
+              TextSpan(
+                text: '${entry.id} · ',
+                style: TextStyle(color: theme.textColorSecondary),
+              ),
+            if (entry.previous case final previous?)
+              TextSpan(
+                text:
+                    '${l.agentStorageOldContent}: $previous\n${l.agentStorageNewContent}: ',
+              ),
+            TextSpan(text: entry.content),
+          ],
+        ),
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.6,
+          color: theme.textColorPrimary,
+        ),
+      );
+      yield const SizedBox(height: 6);
+    }
+  }
+}
+
 String _operationResultLabel(
   BuildContext context,
-  AiProcessingStep action, {
+  AiProcessEvent event, {
   required bool inlineCompaction,
 }) {
+  final action = event.action!;
   final l10n = context.l10n;
   if (_requestTimedOut(action)) {
     return action.name == 'request_user_input'
@@ -1197,6 +1335,9 @@ String _operationResultLabel(
   final args = action.arguments;
   if (action.name == 'compact_context') {
     if (inlineCompaction && args['trigger'] != null) {
+      if (args['trigger'] == 'auto' && args['outcome'] == 'compacted') {
+        return l10n.aiAutoCompactionCompleted;
+      }
       final trigger = args['trigger'] == 'auto'
           ? l10n.aiAutoCompaction
           : l10n.aiManualCompaction;
@@ -1246,6 +1387,9 @@ String _operationResultLabel(
     return l10n.aiProcessOutputRead(target);
   }
   if (!action.succeeded) {
+    if (action.name == 'consolidate_memory') {
+      return '${l10n.agentStorageAutoMemoryAction} · ${l10n.agentStorageOrganizeFailed}';
+    }
     return action.name == 'read_webpage'
         ? l10n.aiWebFailed(target)
         : l10n.aiProcessActionFailed(
@@ -1256,15 +1400,72 @@ String _operationResultLabel(
             }),
           );
   }
+  if (action.name == ChatHistorySearch.searchTool) {
+    final summary = _historyResult(l10n, action)?.summary;
+    return summary == null
+        ? l10n.aiSearchChatHistory
+        : '${l10n.aiSearchChatHistory} · $summary';
+  }
+  if (action.name == 'consolidate_memory') {
+    final saved = _memoryCount(event, action);
+    if (saved != null) {
+      final result = saved == 0
+          ? l10n.agentStorageUnchanged
+          : l10n.agentStorageAddedCount(saved);
+      return '${l10n.agentStorageAutoMemoryAction} · $result';
+    }
+  }
+  if (action.name == 'save_memory') {
+    // 仅显式空数组表示去重；旧记录没有快照。
+    if (event.toolArguments?['memory_entries'] case []) {
+      return l10n.agentStorageUnchanged;
+    }
+  }
+  if (action.name == 'search_memory') {
+    final count = _memoryCount(event, action);
+    if (count != null) {
+      final result = count == 0
+          ? l10n.agentStorageNoMatches
+          : l10n.agentStorageMatches(count);
+      final used = args['used'];
+      final label = '${l10n.agentStorageRetrieving} · $result';
+      return used is int && used >= 0 && used < count
+          ? '$label · ${l10n.agentStorageUsedCount(used)}'
+          : label;
+    }
+  }
   return switch (action.name) {
+    'send_agent_message' => agentSendResultLabel(l10n, action),
+    'list_agents' => l10n.aiAgentListed,
+    'wait_agents' => l10n.aiAgentWaited,
+    'spawn_agent' =>
+      args['title'] is String && args['title'] != ''
+          ? '${l10n.aiAgentCreated}: ${args['title']}'
+          : l10n.aiAgentCreated,
+    'resume_agent' => l10n.aiAgentResumed,
+    'open_agent' => l10n.aiAgentOpened,
+    'read_agent_history' => l10n.aiAgentHistoryRead,
+    'configure_agent' || 'configure_agents' => l10n.aiAgentConfigured,
+    'rename_agent' => l10n.aiAgentRenameDone,
+    'stop_agent' || 'stop_agents' => l10n.aiAgentStopRequested,
+    'delete_agent' || 'delete_agents' => l10n.aiAgentDeleteDone,
+    'connect_agents' => l10n.aiAgentConnected,
+    'disconnect_agents' => l10n.aiAgentDisconnected,
+    'reparent_agent' => l10n.aiAgentReparented,
+    'layout_workflow' => l10n.aiAgentArranged,
+    'get_agent_topology' => l10n.aiAgentTopologyRead,
+    'list_agent_models' => l10n.aiAgentModelsListed,
+    'transfer_leadership' => l10n.aiAgentTransferred,
+    'undo_leadership_transfer' => l10n.aiAgentTransferUndone,
+    'first_auto_name' => l10n.aiAgentNamed,
+    'save_memory' => l10n.agentStorageSavedLabel,
+    'delete_memory' => l10n.agentStorageDeletedLabel,
     'read_webpage' => l10n.aiWebSucceeded(target),
     'list_directory' => l10n.aiDirectoryListed(target),
     'read_file' => l10n.aiFileReadCompleted(target),
     'write_file' => l10n.aiFileWriteCompleted(target),
     'get_current_time' => l10n.aiTimeReadCompleted,
-    _ => l10n.aiProcessActionSucceeded(
-      _aiActionSummary(context, action.name, args),
-    ),
+    _ => _aiActionSummary(context, action.name, args),
   };
 }
 
@@ -1291,7 +1492,38 @@ Map<String, dynamic>? _processResult(AiProcessingStep action) {
   return null;
 }
 
-String? _operationSummary(BuildContext context, AiProcessingStep action) {
+({String summary, bool hasMore})? _historyResult(
+  AppLocalizations l,
+  AiProcessingStep action,
+) {
+  try {
+    final result = jsonDecode(action.output);
+    if (action.name == ChatHistorySearch.searchTool) {
+      if (result case {'matches': final List matches}) {
+        return (summary: l.aiHistoryMatches(matches.length), hasMore: false);
+      }
+    } else if (result case {'message': final message}) {
+      if (message == null) {
+        return (summary: l.aiHistoryMessageMissing, hasMore: false);
+      }
+      if (message case {'message_id': final String id}) {
+        return (
+          summary: l.aiHistoryMessageRead(id),
+          hasMore: message['next_offset'] is int,
+        );
+      }
+    }
+  } on FormatException {
+    // 旧记录缺少结构化结果时保留原标题。
+  }
+  return null;
+}
+
+String? _operationSummary(
+  BuildContext context,
+  AiProcessingStep action,
+  Map<String, dynamic>? result,
+) {
   if (action.name == 'agent_reports' && action.succeeded) return null;
   final l10n = context.l10n;
   if (action.name == 'first_auto_name' && action.succeeded) {
@@ -1306,7 +1538,6 @@ String? _operationSummary(BuildContext context, AiProcessingStep action) {
       _ => null,
     };
   }
-  final result = _processResult(action);
   if (result != null) {
     if (result['timed_out'] == true) return l10n.aiProcessTimedOutSummary;
     if (result['stopped'] == true) {
@@ -1319,56 +1550,7 @@ String? _operationSummary(BuildContext context, AiProcessingStep action) {
     if (result['running'] == true) return l10n.aiProcessRunningSummary;
     return null;
   }
-  if (!action.succeeded) return null;
-  if (ChatHistorySearch.supports(action.name)) {
-    try {
-      final result = jsonDecode(action.output);
-      if (result case {'matches': final List matches}) {
-        return l10n.aiHistoryMatches(matches.length);
-      }
-      if (result is Map && result.containsKey('message')) {
-        final message = result['message'];
-        if (message == null) return l10n.aiHistoryMessageMissing;
-        if (message is Map && message['message_id'] is String) {
-          return l10n.aiHistoryMessageRead(message['message_id'] as String);
-        }
-      }
-    } on FormatException {
-      return null;
-    }
-  }
-  if (action.name == 'consolidate_memory') {
-    try {
-      final counts = jsonDecode(action.output);
-      if (counts is Map && counts['error_code'] == 'memory_model_unavailable') {
-        return l10n.aiAuxiliaryMemoryUnavailable;
-      }
-      if (counts is Map &&
-          counts['saved'] is int &&
-          counts['duplicates'] is int) {
-        return l10n.agentStorageAutoMemoryResult(
-          counts['saved'] as int,
-          counts['duplicates'] as int,
-        );
-      }
-    } on FormatException {
-      // 失败或中断的操作可能没有结构化结果。
-    }
-  }
-  return switch (action.name) {
-    'run_command' ||
-    'read_process' ||
-    'stop_process' ||
-    'request_user_input' => null,
-    'write_process_input' => l10n.aiProcessInputSentSummary,
-    'read_webpage' => l10n.aiWebReadSummary,
-    'web_search' => l10n.aiWebSearchSummary,
-    'list_directory' => l10n.aiDirectoryReadSummary,
-    'read_file' => l10n.aiFileReadSummary,
-    'write_file' => l10n.aiFileWriteSummary,
-    'get_current_time' => l10n.aiTimeReadCompleted,
-    _ => _aiActionSummary(context, action.name, action.arguments),
-  };
+  return null;
 }
 
 String _compactionErrorDetails(BuildContext context, AiProcessingStep action) {
@@ -1391,11 +1573,9 @@ String _compactionErrorDetails(BuildContext context, AiProcessingStep action) {
     if (args['httpStatus'] case final int status
         when action.output != 'HTTP $status')
       'HTTP $status',
-    if (providerCode case final String code
-        when !action.output.contains(code))
+    if (providerCode case final String code when !action.output.contains(code))
       l10n.aiCompactionProviderCode(code),
-    if (finishReason case final String reason)
-      l10n.aiModelFinishReason(reason),
+    if (finishReason case final String reason) l10n.aiModelFinishReason(reason),
     if (showOutputLimit)
       if (args['outputLimit'] case final int limit)
         switch (args['outputTokens']) {

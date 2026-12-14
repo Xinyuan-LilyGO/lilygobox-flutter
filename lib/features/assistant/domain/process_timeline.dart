@@ -77,14 +77,6 @@ List<AiProcessEntry> visibleAiProcessTimeline(List<AiProcessEvent> events) {
             if (!idle) waiting.remove(id);
           }
         }
-        if (action != null &&
-            action.name == 'search_memory' &&
-            event.operationId == null &&
-            action.succeeded &&
-            action.arguments['found'] == 0 &&
-            action.arguments['used'] == 0) {
-          return false;
-        }
         if (event.type == AiProcessEventType.reasoning) {
           return event.text.trim().isNotEmpty;
         }

@@ -85,7 +85,7 @@ void main() {
     for (final dark in [false, true]) {
       for (final width in [340.0, 800.0]) {
         testWidgets(
-          'approval scrollbar reserves its gutter and keeps actions fixed ($locale/$dark/$width)',
+          'approval scrollbar overlays symmetric content and keeps actions fixed ($locale/$dark/$width)',
           (tester) async {
             tester.view.devicePixelRatio = 1;
             tester.view.physicalSize = const Size(1000, 800);
@@ -186,7 +186,7 @@ void main() {
             expect(viewportRect.right, closeTo(surfaceRect.right, .01));
             expect(viewportRect.left, closeTo(surfaceRect.left, .01));
             expect(contentRect.left - viewportRect.left, closeTo(16, .01));
-            expect(viewportRect.right - contentRect.right, closeTo(20, .01));
+            expect(viewportRect.right - contentRect.right, closeTo(16, .01));
             final fullCommand = find.byKey(
               const ValueKey('ai-approval-full-command'),
             );
