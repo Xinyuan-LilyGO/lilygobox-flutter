@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderDecoratedBox;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lilygobox/app/navigation/provider.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
@@ -155,9 +158,10 @@ void main() {
     return w;
   }
 
-  Future<void> start() async {
+  Future<void> start({http.Client? client}) async {
     storage = _Storage('${dir.path}/test.db');
     scope = await createAssistantTestScope(
+      client: client,
       theme: theme,
       language: language,
       shell: shell,
@@ -198,6 +202,63 @@ void main() {
     split.dispose();
     await dir.delete(recursive: true);
   });
+
+  for (final tool in ['resume_agent', 'send_agent_message']) {
+    test('$tool loads only the background child and persists its reply', () async {
+      await close();
+      final request = Completer<String>();
+      final release = Completer<void>();
+      await start(client: MockClient((r) async {
+        if (!request.isCompleted) request.complete(utf8.decode(r.bodyBytes));
+        await release.future;
+        return http.Response(jsonEncode({
+          'choices': [
+            {'message': {'role': 'assistant', 'content': 'background-result'}},
+          ],
+        }), 200);
+      }));
+      final sample = _sample();
+      final sessions = sample['sessions'] as List;
+      sessions[3]['conversation'] = {
+        ...sessions[0]['conversation'] as Map,
+        'serviceId': scope.provider.services.first.id,
+        'model': 'dummy',
+      };
+      await storage.saveWorkflow(sample);
+      final w = await open();
+      final child = w.find('1-3')!;
+      expect(child.conversationLoaded, isFalse);
+      final finished = Completer<void>();
+      var live = false;
+      w.addListener(() {
+        final reply = child.latestProcessMessage;
+        if (child.busy && reply != null && reply.id != 'm') live = true;
+        if (!child.busy && reply?.content == 'background-result' &&
+            !finished.isCompleted) finished.complete();
+      });
+      await w.find('1-0')!.assistant.workspaceToolHandler!(tool, {
+        'agent_id': child.id, 'message': 'background-input',
+      });
+      try {
+        final body = await request.future.timeout(const Duration(seconds: 5));
+        expect(body, contains('原始上下文'));
+        expect(child.conversationLoaded, isTrue);
+        expect(live, isTrue);
+        expect(w.find('1-4')!.conversationLoaded, isFalse);
+      } finally {
+        release.complete();
+      }
+      await finished.future.timeout(const Duration(seconds: 5));
+      await w.flush();
+      await close();
+      await start();
+      final reopened = await open();
+      await reopened.ensureConversationLoaded('1-3');
+      final messages = reopened.find('1-3')!.assistant.messages;
+      expect(messages.first.content, '原始消息');
+      expect(messages.last.content, 'background-result');
+    });
+  }
 
   test('耗时缺失时保留事件、操作标识和后续时间', () {
     final raw = _message();

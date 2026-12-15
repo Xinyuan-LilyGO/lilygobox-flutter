@@ -81,9 +81,10 @@ void main() {
       {'op': 'create', 'id': 'c', 'title': 'Third'},
     ],
   });
-  Map<String, dynamic> report(String id, {String status = 'completed'}) =>
+  Map<String, dynamic> report(String id, {String status = 'completed', bool answered = false}) =>
       call('manage_tasks', {
         'revision': scope.provider.taskPlan.revision,
+        if (answered) 'answered': true,
         'operations': [
           {
             'op': 'report',
@@ -173,22 +174,82 @@ void main() {
       expect(provider.messages.last.content, 'Done');
     },
   );
-  test(
-    'repeated premature answers stop with unfinished tasks, no replay on chat',
-    () async {
-      answer = (n) => n == 1 ? schedule() : {'content': 'False finish'};
-      await scope.provider.sendMessage('Build');
-      expect(requests, hasLength(4));
-      expect(scope.provider.taskPlan.tasks.first.status, 'blocked');
-      expect(
-        scope.provider.messages.last.content,
-        isNot(contains('False finish')),
-      );
-      await scope.provider.sendMessage('Hello');
-      expect(requests, hasLength(5));
-      expect(scope.provider.taskPlan.tasks.last.status, 'pending');
-    },
-  );
+  for (final mode in ['answered', 'progress', 'empty']) {
+    test('resumed task after independent question: $mode', () async {
+      final provider = scope.provider;
+      provider.workspaceToolDefinitions = [
+        {
+          'type': 'function',
+          'function': {'name': 'list_agents'},
+        },
+      ];
+      provider.workspaceToolHandler = (_, _) async {
+        await provider.sendMessage('Side question', independent: true);
+        return {'result': 'verified-output'};
+      };
+      answer = (n) => switch (n) {
+        1 => schedule(),
+        2 => call('list_agents', {}),
+        3 => {'content': 'Side answer'},
+        4 => report('a'),
+        5 => report('b'),
+        6 => {
+          ...report('c', answered: mode != 'progress'),
+          if (mode != 'empty') 'content': mode == 'answered' ? 'Final' : 'Progress',
+        },
+        _ => {'content': 'Final'},
+      };
+      await provider.sendMessage('Build');
+      expect(requests, hasLength(mode == 'answered' ? 6 : 7));
+      expect(jsonEncode(requests[3]['messages']), contains('verified-output'));
+      expect(provider.taskPlan.finished, isTrue);
+      for (final text in ['Side answer', 'Final']) {
+        expect(provider.messages.where((m) => m.content == text), hasLength(1));
+      }
+    });
+  }
+  test('keeps working past all three former scheduling limits', () async {
+    answer = (n) => switch (n) {
+      1 => schedule(),
+      <= 5 => {'content': 'Not yet reported'},
+      <= 122 => call('list_tasks', {}),
+      123 => report('a'),
+      124 => report('b'),
+      125 => report('c'),
+      126 => {'content': 'Finished'},
+      _ => throw StateError('Unexpected extra request'),
+    };
+    await scope.provider.sendMessage('Build');
+    expect(requests, hasLength(126));
+    expect(scope.provider.taskPlan.tasks.map((t) => t.status),
+        ['completed', 'completed', 'completed']);
+    expect(scope.provider.messages.last.content, 'Finished');
+  });
+  for (final status in ['blocked', 'failed']) {
+    test('$status stops the group until UI retry', () async {
+      final a = scope.provider;
+      answer = (n) => switch (n) {
+        1 => schedule(),
+        2 => report('a', status: status),
+        3 => report('a'),
+        4 => report('b'),
+        5 => report('c'),
+        _ => {'content': 'Done'},
+      };
+      await a.sendMessage('Build');
+      expect(requests, hasLength(2));
+      expect(a.taskPlan.nextReady, isNull);
+      expect(a.messages.last.content, contains('Verified result for a'));
+      a.editTaskPlan([
+        {'op': 'retry', 'id': 'a'},
+      ], expectedRevision: a.taskPlan.revision);
+      for (var i = 0; i < 100 && (requests.length == 2 || a.busy); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(requests, hasLength(6));
+      expect(a.taskPlan.finished, isTrue);
+    });
+  }
   test('out of order report and status bypass are rejected', () async {
     answer = (n) => switch (n) {
       1 => schedule(),
@@ -207,8 +268,9 @@ void main() {
     expect(scope.provider.taskPlan.tasks.map((t) => t.status), [
       'blocked',
       'pending',
-      'completed',
+      'pending',
     ]);
+    expect(requests, hasLength(4));
     expect(requests[2]['messages'].last['content'], contains('active id'));
     expect(requests[3]['messages'].last['content'], contains('Scheduler owns'));
   });
@@ -237,6 +299,8 @@ void main() {
       requests[3]['messages'].last['content'],
       contains('Resolve failed tools'),
     );
+    expect(requests, hasLength(4));
+    expect(provider.taskPlan.tasks.last.status, 'pending');
     expect(provider.taskPlan.tasks.first.status, 'failed');
     expect(provider.taskPlan.tasks[1].status, 'pending');
   });

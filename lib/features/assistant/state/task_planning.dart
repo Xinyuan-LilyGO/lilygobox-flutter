@@ -28,6 +28,10 @@ final _planTools = [
     'Atomically edit this checklist using its current revision (initially 0). One batch per response. Create with title and optional unique id; update by id; move to zero-based index. Priority 0 normal, 1 high, 2 urgent. Split id into titles; merge ids into first. Retry failed items. Cancel user requests only when asked. No execution or permission changes.',
     {
       'revision': {'type': 'integer', 'minimum': 0},
+      'answered': {
+        'type': 'boolean',
+        'description': 'Set true only when this response includes the complete user-facing answer alongside the sole final completed report. Never for progress text or another question.',
+      },
       'planOnly': {
         'type': 'boolean',
         'description':

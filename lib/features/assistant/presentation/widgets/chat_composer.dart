@@ -38,6 +38,7 @@ import 'approval_panel.dart';
 import 'composer_metric_style.dart';
 import 'model_selector.dart';
 import 'permissions_button.dart';
+import 'task_flow_dialog.dart';
 import 'task_plan_card.dart';
 import 'usage_chart_colors.dart';
 import 'user_input_panel.dart';
@@ -809,11 +810,11 @@ class _ComposerMetrics extends StatelessWidget {
               reading: plan.total == 0
                   ? '--'
                   : '${(plan.done * 100 / plan.total).round()}%',
-              hint: plan.taskHint(zh),
+              hint: zh ? '左键查看详情，右键管理任务流' : 'Left-click for details, right-click to manage task flows',
               detailTitle: plan.tasks.isEmpty ? '' : plan.groupTitle,
               popupWidth: 540,
               detailReading: plan.tasks.isEmpty ? '' : plan.progress,
-              trailing: TaskFlowLink(theme: theme, assistant: assistant),
+              taskOwner: assistant,
               progress: TaskSegments(theme: theme, plan: plan),
               details: TaskPlanDetails(
                 key: ValueKey(plan.groupId),
@@ -944,7 +945,7 @@ class _ComposerMetric extends StatefulWidget {
     this.hint,
     this.popupWidth = 300,
     this.detailReading,
-    this.trailing,
+    this.taskOwner,
     this.progress,
     this.busyHint,
     this.contextMenuItems,
@@ -960,7 +961,8 @@ class _ComposerMetric extends StatefulWidget {
   final Color? detailBarColor;
   final double popupWidth;
   final String? reading, hint, detailReading;
-  final Widget? trailing, progress;
+  final AiAssistantProvider? taskOwner;
+  final Widget? progress;
   final String? busyHint;
   final List<RightClickMenuItem> Function(VoidCallback close)? contextMenuItems;
 
@@ -990,7 +992,23 @@ class _ComposerMetricState extends State<_ComposerMetric> {
     final reading =
         widget.reading ??
         (ratio == null ? l10n.aiCacheNotReported : percentText);
-    final menuItems = widget.contextMenuItems;
+    final owner = widget.taskOwner;
+    final menuItems = owner == null ? widget.contextMenuItems : (VoidCallback close) => [
+      RightClickMenuItem(
+        key: const ValueKey('ai-task-plan-menu-manage'),
+        label: Localizations.localeOf(context).languageCode == 'zh'
+            ? '管理任务流' : 'Manage task flows',
+        icon: Symbols.assignment_rounded,
+        onTap: () async {
+          close();
+          var picked = false;
+          await showTaskFlows(context, theme, assistant: owner, onPicked: () => picked = true);
+          if (mounted && picked && widget.taskOwner == owner && !_detailsMenu.isOpen) {
+            _detailsMenu.open();
+          }
+        },
+      ),
+    ];
     final tooltip =
         widget.hint ??
         widget.busyHint ??
@@ -1051,10 +1069,7 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                     ),
                     child: SingleChildScrollView(
                       primary: false,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       child: _MetricDetailsFrame(
                         theme: theme,
                         title: widget.detailTitle,
@@ -1062,11 +1077,6 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                         prefix: widget.detailReading == null
                             ? null
                             : widget.label,
-                        trailing: widget.trailing is TaskFlowLink
-                            ? (widget.trailing as TaskFlowLink).withReturn(() {
-                                if (mounted && !_detailsMenu.isOpen) _detailsMenu.open();
-                              })
-                            : widget.trailing,
                         progress: widget.progress,
                         figures: widget.figures,
                         ratio: ratio,
@@ -1395,7 +1405,6 @@ class _MetricDetailsFrame extends StatelessWidget {
     required this.ratio,
     required this.summaryRatio,
     this.prefix,
-    this.trailing,
     this.progress,
     required this.barColor,
     required this.child,
@@ -1409,7 +1418,7 @@ class _MetricDetailsFrame extends StatelessWidget {
   final double? ratio;
   final double summaryRatio;
   final Widget child;
-  final Widget? trailing, progress;
+  final Widget? progress;
   final Color barColor;
 
   @override
@@ -1433,7 +1442,6 @@ class _MetricDetailsFrame extends StatelessWidget {
             ].join(),
             style: ComposerMetricStyle.heading(theme),
           ),
-          ?trailing,
           if (figures != null)
             Text(
               figures!,

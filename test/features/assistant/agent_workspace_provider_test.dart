@@ -577,9 +577,12 @@ void main() {
       );
       final context = parent.assistant.workspaceRuntimeContext!()!;
       expect(context['event'], 'managed_agents_overview');
+      expect(context['instruction'], contains('Prefer resume_agent'));
+      expect(context['instruction'], contains('not a reason to recycle'));
       final agents = context['agents'] as List;
       expect(agents, hasLength(1));
       expect(agents.single['agent_id'], child.id);
+      expect(agents.single['model'], child.model);
       expect(agents.single['status'], child.status);
       expect(agents.single['original_task_excerpt'], 'Private child task');
       expect(jsonEncode(context), isNot(contains('Private grandchild task')));

@@ -10,12 +10,11 @@ import '../../domain/models.dart';
 import '../../domain/reasoning.dart';
 import 'agent_message_source.dart';
 import 'ai_duration.dart';
-import 'chat_selection_text.dart';
 import 'reasoning_effort_label.dart';
 
 Widget operationDetailTitle(String title, AppTheme theme) => Padding(
   padding: const EdgeInsets.only(bottom: 4),
-  child: ChatSelectionText(
+  child: Text(
     title,
     style: TextStyle(fontSize: 11, color: theme.textColorTertiary),
   ),
@@ -49,7 +48,7 @@ Widget agentDeliveryLine(
         ),
         const SizedBox(width: 8),
         Flexible(
-          child: ChatSelectionText(
+          child: Text(
             label,
             style: TextStyle(
               fontSize: 12,
@@ -171,7 +170,7 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
       height: 1.5,
       color: widget.theme.textColorSecondary,
     );
-    void line(String value) => lines.add(ChatSelectionText(value, style: text));
+    void line(String value) => lines.add(Text(value, style: text));
     void resultLine(Widget child) {
       lines.add(
         Row(
@@ -179,7 +178,7 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
           children: [
             Expanded(child: child),
             const SizedBox(width: 10),
-            ChatSelectionText(
+            Text(
               widget.resultTime,
               style: TextStyle(
                 color: widget.theme.textColorTertiary,
@@ -217,11 +216,11 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
       );
       lines.add(identity);
       if (row['conflict'] == true) {
-        resultLine(ChatSelectionText(l.aiAgentDetailConflict, style: text));
+        resultLine(Text(l.aiAgentDetailConflict, style: text));
       }
       if (row['configured'] case final bool applied) {
         resultLine(
-          ChatSelectionText(
+          Text(
             applied ? l.aiAgentDetailApplied : l.aiAgentDetailUnchanged,
             style: text,
           ),
@@ -259,7 +258,7 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
                   color: widget.theme.textColorTertiary,
                 ),
                 const SizedBox(width: 8),
-                Flexible(child: ChatSelectionText(status.$2, style: text)),
+                Flexible(child: Text(status.$2, style: text)),
               ],
             ),
           );
@@ -331,7 +330,7 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
             if (name != 'send_agent_message') const SizedBox(height: 4),
             if (name != 'spawn_agent' && body.trim().isNotEmpty)
               operationDetailTitle(l.aiAgentMessageContent, widget.theme),
-            ChatSelectionText(body, style: text),
+            Text(body, style: text),
           ],
         ],
       ),

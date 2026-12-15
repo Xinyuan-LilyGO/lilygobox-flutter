@@ -9,18 +9,11 @@ import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../domain/task_plan.dart';
 import '../../state/provider.dart';
 import 'composer_metric_style.dart';
-import 'task_flow_dialog.dart';
 
 extension TaskProgress on TaskPlan {
   int get total => tasks.where((t) => t.status != 'cancelled').length;
   int get done => tasks.where((t) => t.status == 'completed').length;
   String get progress => '$done/$total';
-  String taskHint(bool zh) {
-    int count(String status) => tasks.where((t) => t.status == status).length;
-    return zh
-        ? '已完成 $progress · 进行中 ${count('running')} · 待处理 ${count('pending')}'
-        : 'Completed $progress · Running ${count('running')} · Pending ${count('pending')}';
-  }
 }
 
 String _status(String s, bool zh) => switch (s) {
@@ -53,46 +46,6 @@ String? _apply(
     if (e.message.startsWith('Missing dependency')) return '其他任务仍依赖此任务，请先移除依赖。';
     return '无法保存，请检查任务数量及内容。';
   }
-}
-
-class TaskFlowLink extends StatelessWidget {
-  const TaskFlowLink({
-    super.key,
-    required this.theme,
-    required this.assistant,
-    this.onReturn,
-  });
-  final VoidCallback? onReturn;
-  TaskFlowLink withReturn(VoidCallback callback) =>
-      TaskFlowLink(theme: theme, assistant: assistant, onReturn: callback);
-  final AppTheme theme;
-  final AiAssistantProvider assistant;
-  @override
-  Widget build(BuildContext context) => TextButton.icon(
-    key: const ValueKey('task-plan-flows'),
-    onPressed: () async {
-      var picked = false;
-      await showTaskFlows(
-        context,
-        theme,
-        assistant: assistant,
-        onPicked: () => picked = true,
-      );
-      if (picked) onReturn?.call();
-    },
-    style: TextButton.styleFrom(
-      foregroundColor: theme.textColorPrimary,
-      backgroundColor: theme.textColorPrimary.withValues(alpha: 0.07),
-      shape: const StadiumBorder(),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      minimumSize: const Size(0, 28),
-      visualDensity: VisualDensity.standard,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: ComposerMetricStyle.button,
-    ),
-    icon: const Icon(Symbols.assignment_rounded, size: 15),
-    label: Text(taskFlowLabel(context)),
-  );
 }
 
 class TaskPlanDetails extends StatefulWidget {
@@ -222,7 +175,7 @@ class _TaskPlanDetailsState extends State<TaskPlanDetails> {
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (t.status == 'failed')
+        if (t.needsRetry)
           control(
             zh ? '重试' : 'Retry',
             Symbols.refresh_rounded,

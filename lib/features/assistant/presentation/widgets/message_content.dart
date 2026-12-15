@@ -4,7 +4,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -23,7 +22,6 @@ import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_tooltip.dart';
-import '../../../../core/widgets/empty_line_selection.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../speech/domain/speech_model.dart';
@@ -36,7 +34,6 @@ import '../../domain/models.dart';
 import '../../state/provider.dart';
 import 'chat_content_window.dart';
 import 'chat_message_list.dart';
-import 'chat_selection_text.dart';
 import 'chat_text_segments.dart';
 import 'code_block.dart';
 import 'task_navigation_scope.dart';
@@ -152,15 +149,11 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
           style: text,
         );
       }
-      return EmptyLineSelection(
-        child: SelectableText(
-          message.content,
-          focusNode: _selectionFocus,
-          selectionHeightStyle: ui.BoxHeightStyle.max,
-          selectionWidthStyle: ui.BoxWidthStyle.tight,
-          contextMenuBuilder: AppTextSelectionMenu.build,
-          style: text,
-        ),
+      return SelectableText(
+        message.content,
+        focusNode: _selectionFocus,
+        contextMenuBuilder: AppTextSelectionMenu.build,
+        style: text,
       );
     }
     final contentText = message.role == 'assistant'
@@ -178,7 +171,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
     return SelectionArea(
       focusNode: _selectionFocus,
       contextMenuBuilder: AppTextSelectionMenu.buildRegion,
-      child: EmptyLineSelection(child: body),
+      child: body,
     );
   }
 
@@ -188,7 +181,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
     String data,
   ) {
     final codeBuilder = _CodeElementBuilder(theme);
-    final markdown = _ChatSelectionMarkdownBody(
+    final markdown = MarkdownBody(
       data: data,
       inlineSyntaxes: [_CjkPunctuationStrongSyntax()],
       builders: {
@@ -201,7 +194,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
           : null,
       imageBuilder: widget.allowExternalContent
           ? null
-          : (_, _, alt) => ChatSelectionText(alt ?? '', style: text),
+          : (_, _, alt) => Text(alt ?? '', style: text),
       styleSheet: MarkdownStyleSheet(
         p: text,
         a: text.copyWith(
@@ -305,9 +298,7 @@ class _ChatUserTextState extends State<_ChatUserText> {
   @override
   Widget build(BuildContext context) {
     if (_segments.length == 1 || ChatContentScope.maybeOf(context) == null) {
-      return EmptyLineSelection(
-        child: ChatSelectionText(widget.content, style: widget.style),
-      );
+      return Text(widget.content, style: widget.style);
     }
     return ChatContentWindow(
       childCount: _segments.length,
@@ -315,102 +306,15 @@ class _ChatUserTextState extends State<_ChatUserText> {
       storageId: ('chat-text', widget.messageId),
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey('ai-user-text-${widget.messageId}-$index'),
-        child: EmptyLineSelection(
-          child: ChatSelectionText(
-            index < _segments.length - 1 && _segments[index].endsWith('\r')
-                ? _segments[index].substring(0, _segments[index].length - 1)
-                : _segments[index],
-            style: widget.style,
-          ),
+        child: Text(
+          index < _segments.length - 1 && _segments[index].endsWith('\r')
+              ? _segments[index].substring(0, _segments[index].length - 1)
+              : _segments[index],
+          style: widget.style,
         ),
       ),
     );
   }
-}
-
-// Rewrite only the standard Markdown containers at build time, not render
-// objects during drag/paint. Custom widgets (including tables and code panels)
-// keep their own selection implementation.
-List<Widget> _withLineSelection(List<Widget> blocks) =>
-    blocks.map(_withLineSelectionWidget).toList(growable: false);
-
-Widget _withLineSelectionWidget(Widget widget) {
-  switch (widget) {
-    case Text(textSpan: final TextSpan span):
-      return ChatSelectionText.rich(
-        span,
-        key: widget.key,
-        style: widget.style,
-        textAlign: widget.textAlign,
-        textScaler: widget.textScaler,
-        strutStyle: widget.strutStyle,
-      );
-    case Wrap():
-      return Wrap(
-        key: widget.key,
-        direction: widget.direction,
-        alignment: widget.alignment,
-        spacing: widget.spacing,
-        runAlignment: widget.runAlignment,
-        runSpacing: widget.runSpacing,
-        crossAxisAlignment: widget.crossAxisAlignment,
-        textDirection: widget.textDirection,
-        verticalDirection: widget.verticalDirection,
-        clipBehavior: widget.clipBehavior,
-        children: _withLineSelection(widget.children),
-      );
-    case Flex():
-      return Flex(
-        key: widget.key,
-        direction: widget.direction,
-        mainAxisSize: widget.mainAxisSize,
-        mainAxisAlignment: widget.mainAxisAlignment,
-        crossAxisAlignment: widget.crossAxisAlignment,
-        textDirection: widget.textDirection,
-        verticalDirection: widget.verticalDirection,
-        textBaseline: widget.textBaseline,
-        clipBehavior: widget.clipBehavior,
-        spacing: widget.spacing,
-        children: _withLineSelection(widget.children),
-      );
-    case Flexible(child: final child):
-      return Flexible(
-        key: widget.key,
-        flex: widget.flex,
-        fit: widget.fit,
-        child: _withLineSelectionWidget(child),
-      );
-    case Padding(child: final Widget child):
-      return Padding(
-        key: widget.key,
-        padding: widget.padding,
-        child: _withLineSelectionWidget(child),
-      );
-    case DecoratedBox(child: final Widget child):
-      return DecoratedBox(
-        key: widget.key,
-        decoration: widget.decoration,
-        position: widget.position,
-        child: _withLineSelectionWidget(child),
-      );
-    default:
-      return widget;
-  }
-}
-
-class _ChatSelectionMarkdownBody extends MarkdownBody {
-  const _ChatSelectionMarkdownBody({
-    required super.data,
-    required super.inlineSyntaxes,
-    required super.builders,
-    required super.onTapLink,
-    required super.imageBuilder,
-    required super.styleSheet,
-  });
-
-  @override
-  Widget build(BuildContext context, List<Widget>? children) =>
-      super.build(context, _withLineSelection(children!));
 }
 
 class ChatMarkdownBody extends MarkdownBody {
@@ -456,7 +360,7 @@ class ChatMarkdownBody extends MarkdownBody {
     final blocks = children!;
     if (blocks.length <= _blocksPerGroup) {
       return RepaintBoundary(
-        child: EmptyLineSelection(child: super.build(context, blocks)),
+        child: super.build(context, blocks),
       );
     }
     return ChatMessageList(
@@ -465,11 +369,9 @@ class ChatMarkdownBody extends MarkdownBody {
         for (var start = 0; start < blocks.length; start += _blocksPerGroup)
           RepaintBoundary(
             key: ValueKey('ai-markdown-paint-group-$start'),
-            child: EmptyLineSelection(
-              child: super.build(
-                context,
-                blocks.skip(start).take(_blocksPerGroup).toList(),
-              ),
+            child: super.build(
+              context,
+              blocks.skip(start).take(_blocksPerGroup).toList(),
             ),
           ),
       ],
@@ -644,25 +546,23 @@ class _ChatMarkdownBodyState extends State<ChatMarkdownBody>
     for (final builder in widget.builders.values) {
       if (builder is _CodeBlockBuilder) builder.reset();
     }
-    _children = _withLineSelection(
-      MarkdownBuilder(
-        delegate: this,
-        selectable: widget.selectable,
-        styleSheet: styleSheet,
-        imageDirectory: widget.imageDirectory,
-        imageBuilder: widget.imageBuilder,
-        checkboxBuilder: widget.checkboxBuilder,
-        bulletBuilder: widget.bulletBuilder,
-        builders: widget.builders,
-        paddingBuilders: widget.paddingBuilders,
-        fitContent: widget.fitContent,
-        listItemCrossAxisAlignment: widget.listItemCrossAxisAlignment,
-        onSelectionChanged: widget.onSelectionChanged,
-        onTapText: widget.onTapText,
-        contextMenuBuilder: widget.contextMenuBuilder,
-        softLineBreak: widget.softLineBreak,
-      ).build(_nodes!),
-    );
+    _children = MarkdownBuilder(
+      delegate: this,
+      selectable: widget.selectable,
+      styleSheet: styleSheet,
+      imageDirectory: widget.imageDirectory,
+      imageBuilder: widget.imageBuilder,
+      checkboxBuilder: widget.checkboxBuilder,
+      bulletBuilder: widget.bulletBuilder,
+      builders: widget.builders,
+      paddingBuilders: widget.paddingBuilders,
+      fitContent: widget.fitContent,
+      listItemCrossAxisAlignment: widget.listItemCrossAxisAlignment,
+      onSelectionChanged: widget.onSelectionChanged,
+      onTapText: widget.onTapText,
+      contextMenuBuilder: widget.contextMenuBuilder,
+      softLineBreak: widget.softLineBreak,
+    ).build(_nodes!);
   }
 
   @override
@@ -899,25 +799,23 @@ class _ChatMarkdownSegmentState extends State<_ChatMarkdownSegment>
         initialIndex: widget.codeIndex,
       );
     }
-    return _withLineSelection(
-      MarkdownBuilder(
-        delegate: this,
-        selectable: body.selectable,
-        styleSheet: widget.styleSheet,
-        imageDirectory: body.imageDirectory,
-        imageBuilder: body.imageBuilder,
-        checkboxBuilder: body.checkboxBuilder,
-        bulletBuilder: body.bulletBuilder,
-        builders: builders,
-        paddingBuilders: body.paddingBuilders,
-        fitContent: body.fitContent,
-        listItemCrossAxisAlignment: body.listItemCrossAxisAlignment,
-        onSelectionChanged: body.onSelectionChanged,
-        onTapText: body.onTapText,
-        contextMenuBuilder: body.contextMenuBuilder,
-        softLineBreak: body.softLineBreak,
-      ).build([widget.node]),
-    );
+    return MarkdownBuilder(
+      delegate: this,
+      selectable: body.selectable,
+      styleSheet: widget.styleSheet,
+      imageDirectory: body.imageDirectory,
+      imageBuilder: body.imageBuilder,
+      checkboxBuilder: body.checkboxBuilder,
+      bulletBuilder: body.bulletBuilder,
+      builders: builders,
+      paddingBuilders: body.paddingBuilders,
+      fitContent: body.fitContent,
+      listItemCrossAxisAlignment: body.listItemCrossAxisAlignment,
+      onSelectionChanged: body.onSelectionChanged,
+      onTapText: body.onTapText,
+      contextMenuBuilder: body.contextMenuBuilder,
+      softLineBreak: body.softLineBreak,
+    ).build([widget.node]);
   }
 
   @override
@@ -1103,7 +1001,7 @@ class _ChatMessageActionsState extends State<ChatMessageActions> {
     final timestamp = displayTime == null
         ? null
         : Flexible(
-            child: ChatSelectionText(
+            child: Text(
               DateFormat('yyyy.MM.dd HH:mm:ss').format(displayTime.toLocal()),
               key: ValueKey('ai-message-time-${message.id}'),
               style: TextStyle(color: theme.textColorTertiary, fontSize: 12),
@@ -1370,10 +1268,10 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
           fontFamily: 'monospace',
           color: theme.textColorPrimary,
           fontSize: 13,
-          height: 1.5,
+          height: 1.35,
           backgroundColor: Colors.transparent,
         );
-    const padding = EdgeInsets.symmetric(horizontal: 4, vertical: 1);
+    const padding = EdgeInsets.symmetric(horizontal: 4);
     final chip = Builder(
       builder: (context) {
         var radius = AppCornerRadius.formControl;
@@ -1397,7 +1295,7 @@ class _CodeElementBuilder extends MarkdownElementBuilder {
           decoration: BoxDecoration(color: theme.primary, borderRadius: radius),
           child: Padding(
             padding: padding,
-            child: ChatSelectionText(element.textContent, style: style),
+            child: Text(element.textContent, style: style),
           ),
         );
       },

@@ -30,7 +30,7 @@ void main() {
     (true, false),
     (false, true),
   ]) {
-    testWidgets('mixed chat selection paints level through inline code '
+    testWidgets('mixed chat selection uses native boxes through inline code '
         '(spacing override: $withSpacingOverride, wrap: $wrap)', (
       tester,
     ) async {
@@ -103,41 +103,24 @@ void main() {
             if (!selection.isCollapsed)
               ...paragraph.getBoxesForSelection(
                 selection,
-                boxHeightStyle: ui.BoxHeightStyle.max,
               ),
         ];
         expect(boxes, isNotEmpty, reason: text);
-        final edgesByLine = <double, Set<double>>{};
-        for (final box in boxes) {
-          (edgesByLine[box.top] ??= {}).add(box.bottom);
-        }
-        expect(edgesByLine.values, everyElement(hasLength(1)), reason: text);
-        expect(
-          edgesByLine.length,
-          wrap && text.contains(tail) ? greaterThan(1) : 1,
-        );
+        expect(paragraph.runtimeType, RenderParagraph);
         for (final box in boxes) {
           matcher.rect(rect: box.toRect(), color: paragraph.selectionColor);
         }
         expect(paragraph, matcher, reason: text);
       }
-      final chip = find.text(code);
-      final group = tester
-          .widgetList<SelectionContainer>(
-            find.ancestor(of: chip, matching: find.byType(SelectionContainer)),
-          )
-          .last;
       region.clearSelection();
-      group.delegate!.dispatchSelectionEvent(
-        SelectParagraphSelectionEvent(globalPosition: tester.getCenter(chip)),
-      );
-      expect(group.delegate!.getSelectedContent()?.plainText, '$prefix$code$tail');
+      await tester.pump();
+      expect(selected, isNull);
     });
   }
 
   for (final parentSelection in [false, true]) {
     testWidgets(
-      'chat body draws even highlights for Chinese Markdown ($parentSelection)',
+      'chat body draws native highlights for Chinese Markdown ($parentSelection)',
       (tester) async {
         final theme = ThemeProvider();
         addTearDown(theme.dispose);
@@ -191,13 +174,8 @@ void main() {
           );
           final boxes = paragraph.getBoxesForSelection(
             selection,
-            boxHeightStyle: ui.BoxHeightStyle.max,
           );
           expect(boxes, isNotEmpty);
-          expect(
-            boxes.map((box) => (box.top, box.bottom)).toSet(),
-            hasLength(1),
-          );
           final matcher = paints;
           for (final box in boxes) {
             matcher.rect(rect: box.toRect(), color: paragraph.selectionColor);
@@ -363,7 +341,7 @@ void main() {
       );
       expect(
         (box.decoration as BoxDecoration).borderRadius,
-        BorderRadius.circular(8),
+        BorderRadius.circular(tester.getSize(find.byWidget(box)).height / 2),
       );
       final linkCode = tester.widget<DecoratedBox>(
         find.ancestor(
@@ -506,6 +484,33 @@ void main() {
       },
     );
   }
+
+  testWidgets('wrapped inline chips keep a visible vertical gap', (tester) async {
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 160,
+            child: ChatMessageBody(
+              message: const AiMessage(
+                id: 'inline-gap',
+                role: 'assistant',
+                content: '`first.dart` `second.dart`',
+              ),
+              theme: theme.themeData,
+            ),
+          ),
+        ),
+      ),
+    );
+    Rect chip(String label) => tester.getRect(
+      find.ancestor(of: find.text(label), matching: find.byType(DecoratedBox)).first,
+    );
+    final gap = chip('second.dart').top - chip('first.dart').bottom;
+    expect(gap, inInclusiveRange(3, 4));
+  });
 
   testWidgets('inline code can be mouse selected and copied', (tester) async {
     final theme = ThemeProvider();

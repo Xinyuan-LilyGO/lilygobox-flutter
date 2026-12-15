@@ -1,4 +1,4 @@
-import 'dart:ui' show BoxHeightStyle, PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -58,7 +58,7 @@ Rect codeContentRect(WidgetTester tester) {
 
 void main() {
   testWidgets(
-    'mixed Chinese and Latin code paints full-height selection boxes',
+    'mixed Chinese and Latin code paints native selection boxes',
     (tester) async {
       const source = '中文 English，标点\n\n下一行';
       String? selected;
@@ -83,10 +83,8 @@ void main() {
       );
       final boxes = paragraph.getBoxesForSelection(
         selection,
-        boxHeightStyle: BoxHeightStyle.max,
       );
       expect(boxes, isNotEmpty);
-      expect(boxes.map((box) => (box.top, box.bottom)).toSet(), hasLength(1));
       final matcher = paints;
       for (final box in boxes) {
         matcher.rect(rect: box.toRect(), color: paragraph.selectionColor);

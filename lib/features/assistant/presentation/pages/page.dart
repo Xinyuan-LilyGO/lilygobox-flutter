@@ -44,7 +44,6 @@ import '../widgets/chat_composer.dart';
 import '../widgets/chat_content_window.dart';
 import '../widgets/chat_history_selection.dart';
 import '../widgets/chat_history_window.dart';
-import '../widgets/chat_selection_text.dart';
 import '../widgets/chat_workspace.dart';
 import '../widgets/conversation_scroll_controller.dart';
 import '../widgets/error_text.dart';
@@ -2412,7 +2411,7 @@ class _MessageViewState extends State<_MessageView> {
                       const SizedBox(width: 8),
                     ],
                     Flexible(
-                      child: ChatSelectionText.rich(
+                      child: Text.rich(
                         TextSpan(children: [
                           if (processSummary != null) ...[
                             TextSpan(text: processSummary.label),
@@ -2484,7 +2483,7 @@ class _MessageViewState extends State<_MessageView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (message.model != null)
-                        ChatSelectionText(
+                        Text(
                           l10n.aiResponseModel(message.model ?? ''),
                           style: TextStyle(
                             color: widget.theme.textColorSecondary,
@@ -2494,7 +2493,7 @@ class _MessageViewState extends State<_MessageView> {
                       if (message.reasoningEffort case final effort?)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: ChatSelectionText(
+                          child: Text(
                             l10n.aiResponseReasoningEffort(
                               reasoningEffortLabel(l10n, effort),
                             ),
@@ -2508,7 +2507,7 @@ class _MessageViewState extends State<_MessageView> {
                       if (message.processingSpeed case final speed?)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: ChatSelectionText(
+                          child: Text(
                             l10n.aiResponseProcessingSpeed(
                               processingSpeedLabel(l10n, speed),
                             ),
@@ -2607,7 +2606,7 @@ class _MessageViewState extends State<_MessageView> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: ChatSelectionText(
+                  child: Text(
                     errorText,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,

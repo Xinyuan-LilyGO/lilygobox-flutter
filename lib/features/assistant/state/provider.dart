@@ -259,7 +259,7 @@ class AiAssistantProvider extends ChangeNotifier {
     );
     if (newGroupTitle != null) _viewGroup = _taskPlan.groupId;
     final id = _taskPlan.groupId;
-    final resumed = before.tasks.any((old) => old.status == 'paused' &&
+    final resumed = before.tasks.any((old) => (old.status == 'paused' || old.needsRetry) &&
         _taskPlan.tasks.any((t) => t.id == old.id && t.status == 'pending'));
     if (resumed && id == before.groupId && !_liveFlows.any((f) => f.schedule?.group == id)) {
       _resumeGroups.add(id);
@@ -4789,19 +4789,11 @@ class AiAssistantProvider extends ChangeNotifier {
       if (schedule != null && (planFlow!.paused || _atBreakpoint(planFlow))) {
         return _AssistantStepResult.followUp;
       }
-      var finalText=completion.text;
-      if(schedule!=null && !_pendingSteerOrStop){
-        schedule.rounds++;
-        schedule.idle++;
-        final noCalls=completion.toolCalls.isEmpty;
-        if(noCalls && schedule.active!=null){
-          schedule.premature++;
-          if(!schedule.exhausted) return _AssistantStepResult.followUp;
-        }
-        if(schedule.exhausted && (schedule.active!=null || !noCalls)){
-          _setScheduledStatus(schedule,'blocked');
-          finalText=_unfinishedMessage(schedule);
-        }else if(noCalls && _scheduledPlan(schedule)?.finished==false){
+      var finalText = completion.text;
+      if (schedule != null && !_pendingSteerOrStop && completion.toolCalls.isEmpty) {
+        // 只根据当前步骤的实际状态继续调度，不按请求次数判定受阻。
+        if (schedule.active != null) return _AssistantStepResult.followUp;
+        if (_scheduledPlan(schedule)?.finished == false) {
           finalText='${_unfinishedMessage(schedule)}\n\n$finalText';
         }
       }
@@ -4816,7 +4808,7 @@ class AiAssistantProvider extends ChangeNotifier {
           );
         }
       }
-      if (completion.toolCalls.isEmpty || schedule?.exhausted==true) {
+      if (completion.toolCalls.isEmpty) {
         if (finalText.isNotEmpty) {
           _appendHistory({
             'role': 'assistant',
@@ -4830,6 +4822,7 @@ class AiAssistantProvider extends ChangeNotifier {
         _error = null;
         return _AssistantStepResult.completed;
       }
+      var answeredWithReport = false;
       _startToolSegmentAfterText();
       final calls = [
         for (final call in completion.toolCalls)
@@ -4862,7 +4855,7 @@ class AiAssistantProvider extends ChangeNotifier {
         if(!planning || planFlow?.schedule==null) return true;
         final current=planFlow!.schedule!;
         final latest=_scheduledPlan(current);
-        return !planFlow.paused && !planFlow.cancelled && current.active!=null && latest!=null && latest.revision==requestPlan.revision && latest.tasks.any((t)=>t.id==current.active && t.status=='running');
+        return !planFlow.paused && !planFlow.cancelled && current.active!=null && latest!=null && latest.blocker == null && latest.revision==requestPlan.revision && latest.tasks.any((t)=>t.id==current.active && t.status=='running');
       }
       final capturedImages = <AiImageAttachment>[];
       for (final call in calls) {
@@ -4995,6 +4988,19 @@ class AiAssistantProvider extends ChangeNotifier {
               }
               if(planFlow==null) throw const FormatException('No active request');
               _scheduleEdit(planFlow,requestPlan,call.arguments);
+              // 只认本轮已展示的正文和成功提交的最后一次上报，不借用插问的回复。
+              answeredWithReport = calls.length == 1 &&
+                  call.arguments['answered'] == true &&
+                  completion.text.trim().isNotEmpty &&
+                  _messages.any((m) => m.id == streamingMessageId &&
+                      m.content == prefix + completion.text) &&
+                  schedule != null &&
+                  schedule.active == null &&
+                  _scheduledPlan(schedule)?.tasks.every((t) => t.status == 'completed') == true &&
+                  switch (call.arguments['operations']) {
+                    [{'op': 'report', 'status': 'completed'}] => true,
+                    _ => false,
+                  };
               result = jsonEncode({
                 'revision': _taskPlan.revision,
                 'groupId': _taskPlan.groupId,
@@ -5270,6 +5276,7 @@ class AiAssistantProvider extends ChangeNotifier {
             result = 'Tool failed: $error';
           }
         }
+        if (!succeeded) answeredWithReport = false;
         final step = AiProcessingStep(
           name: call.name,
           // 工具协议仍返回完整结果，聊天时间线只保存记忆检索数量。
@@ -5324,13 +5331,19 @@ class AiAssistantProvider extends ChangeNotifier {
           ),
         });
       }
-      if (!_pendingSteerOrStop && planFlow?.reportGuard.stopped == true) {
-        final bound = planFlow!.schedule;
-        if (bound != null) _setScheduledStatus(bound, 'blocked');
+      final bound = planFlow?.schedule;
+      final blocker = bound == null ? null : _scheduledPlan(bound)?.blocker;
+      final conflict = planFlow?.reportGuard.stopped == true;
+      if (!_pendingSteerOrStop && (conflict || blocker != null)) {
+        if (conflict && bound != null) _setScheduledStatus(bound, 'blocked');
         final zh = (_settings.language.locale?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) == 'zh';
-        final warning = zh ? '任务上报连续冲突，已停止重试。请核对任务组和当前步骤。'
-            : 'Repeated task report conflict. Check the group and active step before retrying.';
+        final warning = blocker != null
+            ? (zh
+                ? '计划已停止在「${blocker.title}」。${blocker.note}\n处理后请重试该步骤。'
+                : 'Plan stopped at “${blocker.title}”. ${blocker.note}\nRetry this step when ready.')
+            : (zh ? '任务上报连续冲突，已停止重试。请核对任务组和当前步骤。'
+                : 'Repeated task report conflict. Check the group and active step before retrying.');
         _appendHistory({'role':'assistant','content':warning});
         final index = _messages.indexWhere((m) => m.id == _activeMessageId);
         if (index >= 0) {
@@ -5339,6 +5352,10 @@ class AiAssistantProvider extends ChangeNotifier {
             content: [if (message.content.isNotEmpty) message.content, warning].join('\n\n')));
         }
         _notify();
+        return _AssistantStepResult.completed;
+      }
+      if (answeredWithReport && !_pendingSteerOrStop &&
+          planFlow != null && _canResume(planFlow) && planFlow.exited.isEmpty) {
         return _AssistantStepResult.completed;
       }
       if (!_stopRequested) {

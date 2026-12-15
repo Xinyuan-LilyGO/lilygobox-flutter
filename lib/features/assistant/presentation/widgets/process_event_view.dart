@@ -12,7 +12,6 @@ import '../../domain/models.dart';
 import 'agent_message_source.dart';
 import 'agent_operation_details.dart';
 import 'ai_duration.dart';
-import 'chat_selection_text.dart';
 import 'code_block.dart';
 import 'command_display.dart';
 import 'command_policy_text.dart';
@@ -749,7 +748,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
       // 箭头参与文字排版，换行后紧跟末行，而不是占据独立的右侧列；复用同一 WidgetSpan 避免悬停改色时重排选区。
       builder: (context, color) => IconTheme.merge(
         data: IconThemeData(color: color),
-        child: ChatSelectionText.rich(
+        child: Text.rich(
           TextSpan(text: timedTitle, children: [if (hasDetails) _arrowSpan]),
           style: TextStyle(
             color: color,
@@ -804,7 +803,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
             ),
           ),
           const SizedBox(width: 10),
-          ChatSelectionText(
+          Text(
             widget.standalone
                 ? (widget.input?.createdAt
                           ?.toIso8601String()
@@ -876,7 +875,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (modelStage?.model case final model?) ...[
-                            ChatSelectionText(
+                            Text(
                               compactionStage != null
                                   ? (compactionStage
                                                 .toolArguments?['trigger'] ==
@@ -899,7 +898,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                             if (modelStage?.reasoningEffort case final effort?)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
-                                child: ChatSelectionText(
+                                child: Text(
                                   l10n.aiResponseReasoningEffort(
                                     reasoningEffortLabel(l10n, effort),
                                   ),
@@ -912,7 +911,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                             if (modelStage?.processingSpeed case final speed?)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
-                                child: ChatSelectionText(
+                                child: Text(
                                   l10n.aiResponseProcessingSpeed(
                                     processingSpeedLabel(l10n, speed),
                                   ),
@@ -947,7 +946,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                 l10n.aiAgentMessageContent,
                                 theme,
                               ),
-                            ChatSelectionText(
+                            Text(
                               input.content,
                               style: TextStyle(
                                 fontSize: 12,
@@ -988,7 +987,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                 initialSoftWrap: true,
                               )
                             else
-                              ChatSelectionText(
+                              Text(
                                 section.text,
                                 style: TextStyle(
                                   fontSize: 12,
@@ -1052,7 +1051,7 @@ class _AgentReportDetails extends StatelessWidget {
           if (report['message'] case final String message
               when message.trim().isNotEmpty) ...[
             operationDetailTitle(context.l10n.aiAgentMessageContent, theme),
-            ChatSelectionText(
+            Text(
               message,
               style: TextStyle(
                 fontSize: 12,
@@ -1354,7 +1353,7 @@ Iterable<Widget> _memoryDetails(
       theme,
     );
     for (final entry in group) {
-      yield ChatSelectionText.rich(
+      yield Text.rich(
         TextSpan(
           children: [
             if (entry.id.isNotEmpty)

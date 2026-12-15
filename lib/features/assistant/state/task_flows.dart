@@ -63,7 +63,6 @@ extension _TaskSwitching on AiAssistantProvider {
   bool _atBreakpoint(_TaskFlow? flow) {
     final schedule = flow?.schedule;
     return schedule != null &&
-        !schedule.exhausted &&
         _scheduledPlan(schedule)?.waitingAtBreakpoint == true;
   }
 

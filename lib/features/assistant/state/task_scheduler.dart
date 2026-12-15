@@ -29,17 +29,14 @@ final class _TaskSchedule {
   _TaskSchedule(this.group);
   final String group;
   String? active;
-  int rounds = 0, idle = 0, premature = 0;
   final pendingProcesses = <String>{};
   final failures = <String>{};
-  bool get exhausted => rounds >= 120 || idle >= 16 || premature >= 3;
 
   void start(String? id) {
     if (active == id) return;
     active = id;
     pendingProcesses.clear();
     failures.clear();
-    premature = 0;
   }
 
   void observe(AiProcessingStep step) {
@@ -78,7 +75,7 @@ final class _TaskSchedule {
   }
 
   String get instruction =>
-      'Execution scheduler: ${jsonEncode({'groupId': group, 'activeTaskId': active, 'unresolvedTools': failures.toList(), 'pendingProcesses': pendingProcesses.toList(), 'prematureReplies': premature})}${active == null ? ' No runnable item. Summarize results and any outstanding or paused work.' : ' Only work on activeTaskId. Do not repeat completed actions. Report its outcome via manage_tasks before final text. If unable to verify, report blocked with reason.'}';
+      'Execution scheduler: ${jsonEncode({'groupId': group, 'activeTaskId': active, 'unresolvedTools': failures.toList(), 'pendingProcesses': pendingProcesses.toList()})}${active == null ? ' No runnable item. Summarize results and any outstanding or paused work.' : ' Only work on activeTaskId. Do not repeat completed actions. Report its outcome via manage_tasks. If including the full final answer with the last successful report, set answered=true; otherwise answer after reporting. If unable to verify, report blocked with reason.'}';
 }
 
 extension _ScheduleControl on AiAssistantProvider {
@@ -116,7 +113,7 @@ extension _ScheduleControl on AiAssistantProvider {
       return;
     }
     final plan = _scheduledPlan(schedule);
-    if (plan == null) {
+    if (plan == null || plan.blocker != null) {
       schedule.start(null);
       return;
     }
@@ -126,7 +123,7 @@ extension _ScheduleControl on AiAssistantProvider {
       return;
     }
     final next = plan.nextReady;
-    if (next == null || schedule.exhausted) {
+    if (next == null) {
       schedule.start(null);
       return;
     }
@@ -211,10 +208,8 @@ extension _ScheduleControl on AiAssistantProvider {
         );
       }
       if (kind == 'retry' &&
-          !plan.tasks.any(
-            (t) =>
-                t.id == op['id'] &&
-                (t.status == 'failed' || t.status == 'blocked'),
+          !plan.selectGroup(args['groupId'] as String?).tasks.any(
+            (t) => t.id == op['id'] && t.needsRetry,
           )) {
         throw const FormatException('Retry only failed or blocked items');
       }
@@ -252,8 +247,7 @@ extension _ScheduleControl on AiAssistantProvider {
     _taskPlan = candidate;
     flow.planGroup = candidate.groupId;
     if (!only) {
-      final schedule = flow.schedule ??= _TaskSchedule(candidate.groupId);
-      if (reported) schedule.idle = 0;
+      flow.schedule ??= _TaskSchedule(candidate.groupId);
       _advanceSchedule(flow);
     }
   }
@@ -269,9 +263,7 @@ extension _ScheduleControl on AiAssistantProvider {
             .where((t) => !const {'completed', 'cancelled'}.contains(t.status))
             .toList() ??
         [];
-    final reason = schedule.exhausted
-        ? (zh ? '已达到自动调度上限' : 'Automatic scheduling limit reached')
-        : (zh ? '计划尚未完成' : 'Plan incomplete');
+    final reason = zh ? '计划尚未完成' : 'Plan incomplete';
     final details = left.take(5).map((t) => t.title).join(zh ? '、' : ', ');
     return details.isEmpty ? reason : '$reason${zh ? '：' : ': '}$details';
   }

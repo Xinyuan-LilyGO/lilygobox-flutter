@@ -1,4 +1,4 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
@@ -106,9 +106,14 @@ void main() {
       expect(tester.getRect(editor), before);
       expect(metric, findsOneWidget);
       if (zh) {
-        await tap(find.byKey(const ValueKey('task-plan-flows')));
-        expect(find.text('任务流'), findsNWidgets(2));
+        expect(find.byKey(const ValueKey('task-plan-flows')), findsNothing);
+        await tester.tap(metric, buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(find.text('步骤 0'), findsNothing);
+        await tap(find.text('管理任务流'));
+        expect(find.text('任务流'), findsOneWidget);
         await tap(find.text('关闭'));
+        await tap(metric);
         for (final title in ['步骤 0', '步骤 1']) {
           expect(tester.widget<Text>(find.text(title)).style!.fontSize, 13);
         }
@@ -118,17 +123,6 @@ void main() {
         expect(tester.widget<Text>(note).style!.fontWeight, FontWeight.w400);
         await tap(find.text('步骤 0'));
         expect(note, findsOneWidget);
-        final flow = find.byKey(const ValueKey('task-plan-flows'));
-        expect(tester.getSize(flow).height, 28);
-        expect(
-          tester
-              .widget<TextButton>(flow)
-              .style!
-              .textStyle!
-              .resolve({})!
-              .fontWeight,
-          FontWeight.w400,
-        );
         expect(
           tester.getCenter(find.byTooltip('暂停').first).dx,
           greaterThan(tester.getTopRight(find.text('步骤 0')).dx),

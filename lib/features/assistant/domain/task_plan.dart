@@ -54,6 +54,7 @@ final class PlanTask {
       priority = _number(data['priority'], 2),
       dependencies = _ids(data['dependencies']),
       status = _text(data['status'], 16),
+      _retrying = data['retrying'] == true && data['status'] == 'pending',
       _userStopped = _flag(data['userStopped']) {
     if (status != data['status'] ||
         !_statuses.contains(status) ||
@@ -64,7 +65,8 @@ final class PlanTask {
 
   final String id, title, note, status;
   final int priority;
-  final bool _userStopped;
+  final bool _userStopped, _retrying;
+  bool get needsRetry => status == 'blocked' || status == 'failed';
   final List<String> dependencies;
 
   Map<String, dynamic> toJson() => {
@@ -75,6 +77,7 @@ final class PlanTask {
     'status': status,
     'dependencies': dependencies,
     'userStopped': _userStopped,
+    if (_retrying) 'retrying': true,
   };
 }
 
@@ -294,20 +297,24 @@ final class TaskPlan {
     'history': history,
   };
 
-  /// A user reorder takes precedence over model priorities within this group.
+  PlanTask? get blocker => tasks.where((t) => t.needsRetry).firstOrNull;
   bool get waitingAtBreakpoint =>
       tasks.any((t) => t.status == 'paused' && t._userStopped) &&
       !tasks.any((t) => t.status == 'running') &&
       nextReady == null;
 
   PlanTask? get nextReady {
+    if (blocker != null) return null;
     final done = {
       for (final t in tasks)
         if (t.status == 'completed') t.id,
     };
+    // A retried step must succeed before unrelated steps may run.
+    final retry = tasks.where((t) => t._retrying).firstOrNull;
     PlanTask? best;
     for (final t in tasks) {
       if (t.status == 'paused' && t._userStopped) break;
+      if (retry != null && t != retry) continue;
       if (t.status == 'pending' &&
           (best == null || (!manualOrder && t.priority > best.priority)) &&
           t.dependencies.every(done.contains)) {
@@ -517,6 +524,7 @@ class _Draft {
         items[i] = PlanTask._({
           ...task.toJson(),
           'status': 'pending',
+          'retrying': task.needsRetry,
           'userStopped': false,
         });
         return 'retry $id';

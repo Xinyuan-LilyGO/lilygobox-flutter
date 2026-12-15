@@ -3984,10 +3984,8 @@ void main() {
           .singleWhere((paragraph) => paragraph.selections.isNotEmpty);
       final boxes = heading.getBoxesForSelection(
         heading.selections.single,
-        boxHeightStyle: ui.BoxHeightStyle.max,
       );
       expect(boxes, isNotEmpty);
-      expect(boxes.map((box) => (box.top, box.bottom)).toSet(), hasLength(1));
       final highlight = paints;
       for (final box in boxes) {
         highlight.rect(rect: box.toRect(), color: heading.selectionColor);

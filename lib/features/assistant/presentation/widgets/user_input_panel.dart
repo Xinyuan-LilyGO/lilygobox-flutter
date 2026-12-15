@@ -146,7 +146,7 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                       vertical: 7,
                     ),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Icon(
                           selected

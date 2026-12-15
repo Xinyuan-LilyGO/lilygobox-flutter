@@ -23,6 +23,22 @@ TaskPlan restore(TaskPlan plan) =>
     TaskPlan.fromJson(jsonDecode(jsonEncode(plan)));
 
 void main() {
+  test('blocker is local and retry precedes urgent work after restore', () {
+    final plan = const TaskPlan.empty().apply([
+      create('urgent', priority: 2),
+      create('a'),
+      update('a', 'blocked'),
+    ], user: true, expectedRevision: 0, newGroupTitle: 'A');
+    final book = plan.apply([create('other')], user: true,
+        expectedRevision: plan.revision, newGroupTitle: 'B');
+    expect(book.nextReady?.id, 'other');
+    expect(book.selectGroup(plan.groupId).nextReady, isNull);
+    final retry = book.apply([
+      {'op': 'retry', 'id': 'a'},
+    ], user: true, expectedRevision: book.revision, groupId: plan.groupId);
+    expect(restore(retry).selectGroup(plan.groupId).nextReady?.id, 'a');
+    expect(apply(retry.selectGroup(plan.groupId), [update('a', 'completed')]).nextReady?.id, 'urgent');
+  });
   test(
     'legacy completed prefix and independent trailing batch recover separately',
     () {

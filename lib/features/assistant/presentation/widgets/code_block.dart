@@ -11,10 +11,8 @@ import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
-import '../../../../core/widgets/empty_line_selection.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import 'chat_content_window.dart';
-import 'chat_selection_text.dart';
 import 'chat_text_segments.dart';
 
 /// 聊天 Markdown 与命令详情共用的代码面板，正文继续参与外层唯一选区。
@@ -294,14 +292,12 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       storageId: ('chat-code-lines', widget.key ?? _fallbackStorageId),
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey('ai-code-lines-$index'),
-        child: EmptyLineSelection(
-          child: ChatSelectionText(
-            index < segments.length - 1 && segments[index].endsWith('\r')
-                ? segments[index].substring(0, segments[index].length - 1)
-                : segments[index],
-            style: style,
-            softWrap: _softWrap,
-          ),
+        child: Text(
+          index < segments.length - 1 && segments[index].endsWith('\r')
+              ? segments[index].substring(0, segments[index].length - 1)
+              : segments[index],
+          style: style,
+          softWrap: _softWrap,
         ),
       ),
     );
@@ -384,13 +380,13 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
     if (!vertical && !horizontal) {
       return Padding(
         padding: padding,
-        child: ChatSelectionText(_displayText, style: style),
+        child: Text(_displayText, style: style),
       );
     }
 
     Widget body = Padding(
       padding: padding,
-      child: ChatSelectionText(_displayText, style: style, softWrap: _softWrap),
+      child: Text(_displayText, style: style, softWrap: _softWrap),
     );
     if (horizontal) {
       body = SingleChildScrollView(
