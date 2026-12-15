@@ -7,16 +7,22 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../../../../core/storage/preferences.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
+import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../data/local_process_runner.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
+import 'chat_bottom_fade.dart';
 import 'command_display.dart';
+import 'terminal_directory.dart';
 
 part 'workspace_terminals.dart';
 
@@ -127,7 +133,9 @@ class ProcessTerminal extends StatefulWidget {
     required this.theme,
     this.large = false,
     this.embedded = false,
+    this.surfaceColor,
     this.workingDirectory,
+    this.command,
   });
   final String id;
   final Map<String, Object?> initial;
@@ -135,14 +143,17 @@ class ProcessTerminal extends StatefulWidget {
   final AppTheme theme;
   final bool large;
   final bool embedded;
+  final Color? surfaceColor;
   final String? workingDirectory;
+  final String? command;
 
   @override
   State<ProcessTerminal> createState() => _ProcessTerminalState();
 }
 
 class _ProcessTerminalState extends State<ProcessTerminal> {
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _commandScroll = ScrollController(keepScrollOffset: false);
   final _buffer = ProcessTerminalBuffer();
   Timer? _timer;
   int _cursor = 0;
@@ -151,6 +162,10 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
   bool _visible = false;
   bool _history = false;
   bool _copied = false;
+  bool _commandCopied = false;
+  bool _softWrap = false;
+  Timer? _copyReset;
+  Timer? _commandReset;
   Map<String, Object?>? _snapshot;
   bool get _live =>
       !_history && (_snapshot == null || _snapshot!['running'] == true);
@@ -167,6 +182,9 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
   @override
   void dispose() {
     _timer?.cancel();
+    _copyReset?.cancel();
+    _commandReset?.cancel();
+    _commandScroll.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -222,7 +240,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
     if (output.isNotEmpty || current['output_truncated'] == true) {
       _buffer.add(output, reset: current['output_truncated'] == true);
       _copied = false;
-      _follow();
+      if (_live) _follow();
       return true;
     }
     return previous == null ||
@@ -269,6 +287,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
               initial: source.initial,
               read: source.read,
               theme: source.theme,
+              workingDirectory: source.workingDirectory,
               large: true,
             ),
           ),
@@ -289,7 +308,10 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
     final state = _snapshot ?? widget.initial;
     final code = state['exit_code'];
     final running = state['running'] == true;
+    // 启动事件只表示当时在运行，展开后等可见性检查和首次读取再显示实时状态。
+    final awaitingSnapshot = running && _snapshot == null;
     final status = switch (state) {
+      _ when awaitingSnapshot => '…',
       {'timed_out': true} => zh ? '已超时' : 'Timed out',
       {'stopped': true} =>
         running ? (zh ? '正在停止' : 'Stopping') : (zh ? '已停止' : 'Stopped'),
@@ -299,50 +321,110 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
       _ => zh ? '已退出' : 'Exited',
     };
     final error = state['timed_out'] == true || (code is int && code != 0);
-    final embedded = widget.embedded;
-    final surface = embedded ? theme.primary : theme.secondary;
+    final surface = widget.surfaceColor ?? theme.primary;
     final fgPrimary = theme.textColorPrimary;
     final fgSecondary = theme.textColorSecondary;
-    final border = theme.dividerColor;
     final errorFg = Theme.of(context).colorScheme.error;
     final dir = widget.workingDirectory;
-    final dirBase = dir != null && dir.isNotEmpty
-        ? dir.split(RegExp(r'[/\\]')).where((s) => s.isNotEmpty).lastOrNull ?? dir
-        : null;
+    final command = widget.command;
+    final hasCommand = command != null && command.isNotEmpty;
+    Widget button(
+      String key,
+      String label,
+      IconData icon,
+      VoidCallback? tap, {
+      bool? toggled,
+    }) => AppTooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        button: true,
+        toggled: toggled,
+        child: TitleBarIconButton(
+          key: ValueKey('terminal-$key'),
+          theme: theme,
+          isFocused: true,
+          onPressed: tap,
+          icon: icon,
+          size: 25,
+          iconSize: 15,
+          surfaceColor: surface,
+          backgroundColor: toggled == true
+              ? theme.interactionHoverColor(surface)
+              : surface,
+          hoverColor: toggled == null
+              ? theme.interactionHoverColor(surface)
+              : theme.interactionSelectedColor(surface),
+          iconColor: toggled == true ? fgPrimary : fgSecondary,
+        ),
+      ),
+    );
+    Widget copyButton({required bool output}) {
+      final copied = output ? _copied : _commandCopied;
+      return button(
+        output ? 'copy' : 'copy-command',
+        copied
+            ? (zh ? '已复制' : 'Copied')
+            : output
+            ? (zh ? '复制输出' : 'Copy output')
+            : (zh ? '复制命令' : 'Copy command'),
+        copied ? Symbols.check_rounded : Symbols.content_copy_rounded,
+        output && _buffer.length == 0
+            ? null
+            : () async {
+                final cursor = _cursor;
+                try {
+                  await Clipboard.setData(
+                    ClipboardData(text: output ? _buffer.text : command!),
+                  );
+                  if (!mounted || (output && cursor != _cursor)) return;
+                  void mark(bool value) => setState(() {
+                    if (output) {
+                      _copied = value;
+                    } else {
+                      _commandCopied = value;
+                    }
+                  });
+                  mark(true);
+                  final reset = Timer(
+                    const Duration(seconds: 2),
+                    () => mark(false),
+                  );
+                  if (output) {
+                    _copyReset?.cancel();
+                    _copyReset = reset;
+                  } else {
+                    _commandReset?.cancel();
+                    _commandReset = reset;
+                  }
+                } on PlatformException {
+                  if (context.mounted) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(content: Text(zh ? '复制失败' : 'Could not copy')),
+                    );
+                  }
+                }
+              },
+      );
+    }
 
-    Widget button(String key, String label, IconData icon, VoidCallback? tap) =>
-        AppTooltip(
-          message: label,
-          child: IconButton(
-            key: ValueKey('terminal-$key'),
-            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-            padding: EdgeInsets.zero,
-            onPressed: tap,
-            color: fgSecondary,
-            icon: Icon(icon, size: 15, semanticLabel: label),
-          ),
-        );
     final style = TextStyle(
       fontFamily: 'monospace',
-      fontSize: embedded ? 13 : (widget.large ? 14 : 12),
-      height: embedded ? 1.55 : 1.4,
+      fontSize: 13,
+      height: 1.5,
       color: fgPrimary,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: embedded
-            ? AppCornerRadius.settingsPanel
-            : BorderRadius.circular(10),
+        borderRadius: AppCornerRadius.chatCodePanel,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            height: embedded ? 40 : null,
-            padding: embedded
-                ? const EdgeInsets.symmetric(horizontal: 12)
-                : const EdgeInsets.fromLTRB(10, 4, 6, 4),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
                 Container(
@@ -350,11 +432,13 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                   height: 7,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: error
+                    color: awaitingSnapshot || (_history && running)
+                        ? fgSecondary
+                        : error
                         ? errorFg
                         : running
                         ? Theme.of(context).colorScheme.primary
-                        : MaterialPalette.terminalIndicatorGreen,
+                        : theme.successColor,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -366,62 +450,31 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                           [
                             status,
                             if (code is int && !running)
-                              zh ? '退出码 $code' : 'Exit $code',
+                              zh ? '退出码 $code' : 'Exit code $code',
                             if (_buffer.truncated) zh ? '已截断' : 'Truncated',
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: embedded ? FontWeight.w500 : FontWeight.w400,
+                            fontWeight: FontWeight.w500,
                             color: error ? errorFg : fgSecondary,
                           ),
                         ),
                       ),
-                      if (embedded && dirBase != null) ...[
+                      if (dir != null && dir.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         Flexible(
-                          child: AppTooltip(
-                            message: dir!,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: theme.tertiary,
-                                borderRadius: AppCornerRadius.full,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Symbols.folder_rounded,
-                                    size: 12,
-                                    color: fgSecondary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      dirBase,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: fgSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          child: TerminalDirectory(
+                            directory: dir,
+                            theme: theme,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                if (_live)
+                if (_live && !awaitingSnapshot)
                   button(
                     'pause',
                     _paused
@@ -433,99 +486,217 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                     () => _pause(!_paused),
                   ),
                 button(
-                  'copy',
-                  zh ? '复制输出' : 'Copy output',
-                  _copied
-                      ? Symbols.check_rounded
-                      : Symbols.content_copy_rounded,
-                  _buffer.length == 0
-                      ? null
-                      : () async {
-                          final cursor = _cursor;
-                          try {
-                            await Clipboard.setData(
-                              ClipboardData(text: _buffer.text),
-                            );
-                            if (mounted && cursor == _cursor) {
-                              setState(() => _copied = true);
-                            }
-                          } on PlatformException {
-                            if (context.mounted) {
-                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    zh ? '无法复制输出' : 'Could not copy output',
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        },
+                  'wrap',
+                  _softWrap
+                      ? (zh ? '关闭自动换行' : 'Disable word wrap')
+                      : (zh ? '开启自动换行' : 'Enable word wrap'),
+                  Symbols.wrap_text_rounded,
+                  () {
+                    setState(() => _softWrap = !_softWrap);
+                    if (_live) _follow();
+                  },
+                  toggled: _softWrap,
                 ),
-                if (widget.large && !widget.embedded)
-                  button(
-                    'close',
-                    MaterialLocalizations.of(context).closeButtonTooltip,
-                    Symbols.close_rounded,
-                    () => Navigator.pop(context),
-                  )
-                else if (!widget.large)
-                  button(
-                    'expand',
-                    zh ? '展开终端' : 'Expand terminal',
-                    Symbols.terminal_rounded,
-                    _expand,
-                  ),
+                if (!widget.large || !widget.embedded) ...[
+                  const SizedBox(width: 4),
+                  if (widget.large)
+                    button(
+                      'close',
+                      MaterialLocalizations.of(context).closeButtonTooltip,
+                      Symbols.close_rounded,
+                      () => Navigator.pop(context),
+                    )
+                  else
+                    button(
+                      'expand',
+                      zh ? '在终端面板中查看' : 'View in terminal panel',
+                      Symbols.dock_to_left,
+                      _expand,
+                    ),
+                ],
               ],
             ),
           ),
-          if (!embedded) Divider(height: 1, color: border),
+          const SizedBox(height: 8),
+          if (hasCommand) ...[
+            _TerminalPane(
+              name: 'command',
+              vertical: _commandScroll,
+              copy: copyButton(output: false),
+              style: style,
+              softWrap: _softWrap,
+              text: () => command,
+              maxHeight: 160,
+              child: SingleChildScrollView(
+                controller: _commandScroll,
+                primary: false,
+                child: Text(command, style: style, softWrap: _softWrap),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Divider(
+                key: const ValueKey('terminal-divider'),
+                height: 1,
+                thickness: 1,
+                color: theme.dividerColor,
+              ),
+            ),
+          ],
           Flexible(
             fit: widget.large ? FlexFit.tight : FlexFit.loose,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: widget.large ? double.infinity : 160,
-              ),
+            child: _TerminalPane(
+              name: 'output',
+              onSelected: () => _pause(true),
+              vertical: _scroll,
+              copy: copyButton(output: true),
+              style: style,
+              softWrap: _softWrap,
+              text: () => _buffer.text,
+              maxHeight: widget.large ? double.infinity : 160,
               child: NotificationListener<UserScrollNotification>(
                 onNotification: (event) {
-                  if (event.direction == ScrollDirection.forward) _pause(true);
+                  if (event.metrics.axis == Axis.vertical &&
+                      event.direction == ScrollDirection.forward) {
+                    _pause(true);
+                  }
                   return false;
                 },
-                child: SelectionArea(
-                  onSelectionChanged: (selection) {
-                    if (selection != null && selection.plainText.isNotEmpty) {
-                      _pause(true);
-                    }
-                  },
-                  child: Scrollbar(
-                    controller: _scroll,
-                    child: ScrollConfiguration(
-                      behavior: const AppScrollBehavior(scrollbars: false),
-                      child: ListView.builder(
-                        key: const ValueKey('terminal-output'),
-                        controller: _scroll,
-                        primary: false,
-                        shrinkWrap: !widget.large,
-                        padding: EdgeInsets.fromLTRB(
-                          embedded ? 12 : 10,
-                          embedded ? 10 : 10,
-                          embedded ? 12 : 10,
-                          embedded ? 12 : 10,
-                        ),
-                        itemCount: _buffer.length == 0 ? 1 : _buffer.length,
-                        itemBuilder: (_, index) => Text(
-                          _buffer.length == 0
-                              ? (zh ? '暂无输出' : 'No output yet')
-                              : _buffer[index],
-                          style: style,
-                        ),
-                      ),
-                    ),
+                child: ListView.builder(
+                  key: const ValueKey('terminal-output'),
+                  controller: _scroll,
+                  primary: false,
+                  shrinkWrap: !widget.large,
+                  padding: EdgeInsets.zero,
+                  itemCount: _buffer.length == 0 ? 1 : _buffer.length,
+                  itemBuilder: (_, index) => Text(
+                    _buffer.length == 0
+                        ? (zh ? '暂无输出' : 'No output yet')
+                        : _buffer[index],
+                    softWrap: _softWrap,
+                    style: style,
                   ),
                 ),
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+// The copy button is outside the scrollable region in both panes.
+class _TerminalPane extends StatefulWidget {
+  const _TerminalPane({
+    required this.name,
+    required this.vertical,
+    required this.copy,
+    required this.style,
+    required this.softWrap,
+    required this.text,
+    required this.maxHeight,
+    this.onSelected,
+    required this.child,
+  });
+  final String name;
+  final ScrollController vertical;
+  final Widget copy;
+  final TextStyle style;
+  final bool softWrap;
+  final String Function() text;
+  final double maxHeight;
+  final VoidCallback? onSelected;
+  final Widget child;
+  @override
+  State<_TerminalPane> createState() => _TerminalPaneState();
+}
+
+class _TerminalPaneState extends State<_TerminalPane> {
+  final _horizontal = ScrollController(keepScrollOffset: false);
+  @override
+  void dispose() {
+    _horizontal.dispose();
+    super.dispose();
+  }
+
+  Widget _body(BuildContext context, BoxConstraints constraints) {
+    if (widget.softWrap) return widget.child;
+    // Keep the output list lazy and scroll all lines together horizontally.
+    final painter = TextPainter(
+      text: TextSpan(text: widget.text(), style: widget.style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    if (width <= constraints.maxWidth) return widget.child;
+    return SingleChildScrollView(
+      controller: _horizontal,
+      primary: false,
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(width: width, child: widget.child),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const inset = AppScrollBehavior.scrollbarEdgeInset;
+    // Align the horizontal track with the viewport, not the outer row.
+    Widget body = Padding(
+      padding: EdgeInsets.only(bottom: widget.name == 'output' ? 12 : 8),
+      // Both scrollables must be descendants of the selection registrar for
+      // Flutter to auto-scroll when a drag crosses either viewport edge.
+      child: SelectionArea(
+        onSelectionChanged: (selection) {
+          if (selection != null && selection.plainText.isNotEmpty) {
+            widget.onSelected?.call();
+          }
+        },
+        child: LayoutBuilder(builder: _body),
+      ),
+    );
+    if (!widget.softWrap) {
+      body = ScrollbarTheme(
+        data: ScrollbarTheme.of(context)
+            .copyWith(crossAxisMargin: inset, mainAxisMargin: 0),
+        child: Scrollbar(
+          key: ValueKey('terminal-${widget.name}-horizontal'),
+          controller: _horizontal,
+          interactive: true,
+          notificationPredicate: (event) =>
+              event.metrics.axis == Axis.horizontal,
+          child: body,
+        ),
+      );
+    }
+    body = Scrollbar(
+      key: ValueKey('terminal-${widget.name}-vertical'),
+      controller: widget.vertical,
+      interactive: true,
+      notificationPredicate: (event) => event.metrics.axis == Axis.vertical,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12, right: 16),
+        child: body,
+      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: widget.maxHeight),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ScrollbarTheme(
+              data: ScrollbarTheme.of(context)
+                  .copyWith(crossAxisMargin: inset, mainAxisMargin: inset),
+              child: ScrollConfiguration(
+                behavior: const AppScrollBehavior(scrollbars: false),
+                child: body,
+              ),
+            ),
+          ),
+          widget.copy,
+          const SizedBox(width: 12),
         ],
       ),
     );

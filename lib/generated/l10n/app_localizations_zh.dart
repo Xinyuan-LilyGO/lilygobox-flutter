@@ -722,6 +722,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiRetryStopNotTransient => '未识别为可自动重试的临时错误。';
 
   @override
+  String get aiRetryQueueTimeout => '模型服务繁忙，排队超时';
+
+  @override
+  String get aiQueueTimeout => '模型服务繁忙，排队超时。请稍后重试。';
+
+  @override
   String get aiRetryTimeout => '模型服务响应超时。';
 
   @override
@@ -730,6 +736,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String aiRetryCountdown(int seconds, int attempt, int total) {
     return '$seconds 秒后重试（$attempt/$total）';
+  }
+
+  @override
+  String aiInitialHeaderWait(int seconds) {
+    return '等待模型响应 · 剩余 $seconds 秒';
   }
 
   @override
@@ -2356,6 +2367,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiPermissionReviewCancelled => '自动审批已取消';
+
+  @override
+  String get aiToolDeviceState => '获取设备状态';
+
+  @override
+  String get aiToolDevicePage => '打开设备页面';
+
+  @override
+  String get aiToolDeviceScreen => '调整设备屏幕';
+
+  @override
+  String get aiToolDeviceAudio => '调整设备声音';
+
+  @override
+  String get aiToolDeviceHaptic => '调整设备振动';
+
+  @override
+  String get aiToolDeviceCamera => '拍摄照片';
+
+  @override
+  String get aiToolVoiceListening => '切换语音监听模式';
+
+  @override
+  String get aiToolAgentModels => '查看可用模型';
 
   @override
   String get aiToolTime => '读取当前时间';

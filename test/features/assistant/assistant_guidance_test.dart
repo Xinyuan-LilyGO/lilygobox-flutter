@@ -340,8 +340,8 @@ void main() {
     await continuation;
     expect(requests, hasLength(requestCount + 1));
     expect(
-      (requests.last['messages'] as List).last['content'],
-      contains('Continue the previous response'),
+      (requests.last['messages'] as List).where((m) => m['role'] == 'user'),
+      hasLength(1),
     );
     expect(
       scope.provider.messages.where((item) => item.role == 'user'),

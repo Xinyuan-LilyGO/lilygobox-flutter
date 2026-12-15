@@ -12,6 +12,7 @@ import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/ai_duration.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/command_display.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/error_text.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -88,6 +89,19 @@ void main() {
       );
     }
   });
+  test('dependency errors are readable in old and new task records', () async {
+    final zh = await AppLocalizations.delegate.load(const Locale('zh'));
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    for (final output in [
+      'Tool failed: FormatException: Missing dependency: t-new-1',
+      '{"error":"missing_dependency","dependencyId":"t-new-1"}',
+    ]) {
+      expect(taskPlanErrorText(zh, output), startsWith('找不到依赖的任务'));
+      expect(taskPlanErrorText(en, output), startsWith('A required task'));
+    }
+    expect(taskPlanErrorText(zh, 'Other error'), 'Other error');
+  });
+
   testWidgets('task tool labels reflect status instead of raw names', (
     tester,
   ) async {
@@ -822,7 +836,7 @@ void main() {
     );
   });
 
-  testWidgets('response header countdown uses only the matching retry cause', (
+  testWidgets('header countdown distinguishes first request and retry', (
     tester,
   ) async {
     const timeout = AiProcessEvent(
@@ -850,12 +864,39 @@ void main() {
       status: AiResponseStatus.awaitingReply,
       processEvents: const [timeout, header],
     );
+    final first = active.copyWith(processEvents: const [
+      AiProcessEvent(
+        type: AiProcessEventType.status,
+        elapsed: Duration.zero,
+        status: AiResponseStatus.awaitingReply,
+        toolArguments: {
+          'headerRetryAttempt': 0,
+          'headerRetryTotal': 9,
+          'headerWaitSeconds': 60,
+        },
+      ),
+    ]);
+    expect(aiMessageShowsModelRetry(first), isFalse);
+    expect(aiMessageProcessSummary(context, first)!.label, isNot(contains('剩余')));
+    expect(aiMessageProcessSummary(context, first)!.highlight, isFalse);
     expect(aiMessageShowsModelRetry(active), isTrue);
     expect(
       aiMessageProcessSummary(context, active)!.label,
-      '模型请求重试（1/9） · 剩余 19 秒：模型服务响应超时。',
+      '模型请求重试（1/9） · 剩余 19 秒',
     );
     expect(processText('模型请求重试（1/9）：模型服务响应超时。'), findsOneWidget);
+    for (final second in [21, 80]) {
+      final expired = active.copyWith(elapsed: Duration(seconds: second));
+      expect(aiMessageProcessSummary(context, expired)!.label, '正在等待模型回复');
+    }
+    const queue = AiRequestException('等待可用容量已达到排队时限，请稍后重试');
+    final zh = AppLocalizations.of(context);
+    expect(aiRetryReason(zh, queue), '模型服务繁忙，排队超时');
+    expect(aiErrorText(zh, queue), '模型服务繁忙，排队超时。请稍后重试。');
+    expect(aiRetryReason(zh, const AiRequestException('Input exceeds capacity')),
+        'Input exceeds capacity');
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(aiRetryReason(en, queue), contains('timed out in the queue'));
     final other = active.copyWith(processEvents: const [retry, header]);
     expect(
       aiMessageProcessSummary(context, other)!.label,
@@ -1622,9 +1663,9 @@ void main() {
         tester
             .widget<ChatCodeBlock>(find.byType(ChatCodeBlock))
             .initialSoftWrap,
-        isTrue,
+        isFalse,
       );
-      expect(tester.widget<Text>(processText(command)).softWrap, isTrue);
+      expect(tester.widget<Text>(processText(command)).softWrap, isFalse);
       expect(processText('Working directory'), findsOneWidget);
       expect(processText(args['working_directory'] as String), findsOneWidget);
       expect(processText(args['executable'] as String), findsNothing);

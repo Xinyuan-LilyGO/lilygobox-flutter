@@ -29,7 +29,7 @@ void main() {
                     ChatCodeBlock(
                       key: PageStorageKey('block-$index'),
                       text: code,
-                      language: 'text',
+                      language: 'json',
                       theme: MaterialPalette.create(ThemeType.light),
                       maxBodyHeight: 160,
                     ),
@@ -144,23 +144,23 @@ void main() {
         find.byType(ChatContentWindow),
         long ? findsOneWidget : findsNothing,
       );
-      expectWrap(0, false);
-      expectWrap(1, false);
+      expectWrap(0, true);
+      expectWrap(1, true);
       await tester.ensureVisible(wrap(0));
       await tester.tap(wrap(0));
       await tester.pumpAndSettle();
-      expectWrap(0, true);
-      expectWrap(1, false);
+      expectWrap(0, false);
+      expectWrap(1, true);
       await pump(true, dark: true);
       await tester.pumpAndSettle();
-      expectWrap(0, true);
-      expectWrap(1, false);
+      expectWrap(0, false);
+      expectWrap(1, true);
       await pump(false);
       expect(find.byType(ChatCodeBlock), findsNothing);
       await pump(true);
       await tester.pumpAndSettle();
-      expectWrap(0, true);
-      expectWrap(1, false);
+      expectWrap(0, false);
+      expectWrap(1, true);
       expect(tester.takeException(), isNull);
     });
   }

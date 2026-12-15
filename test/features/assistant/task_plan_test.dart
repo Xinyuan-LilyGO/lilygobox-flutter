@@ -23,6 +23,46 @@ TaskPlan restore(TaskPlan plan) =>
     TaskPlan.fromJson(jsonDecode(jsonEncode(plan)));
 
 void main() {
+  test('250 tasks survive restore while batch and history stay bounded', () {
+    var plan = const TaskPlan.empty();
+    List<Op> batch(int start, int count) =>
+        List.generate(count, (i) => create('step${start + i}'));
+    expect(() => apply(plan, batch(0, 101)), throwsFormatException);
+    plan = apply(plan, batch(0, 100));
+    plan = apply(plan, batch(100, 100));
+    plan = apply(plan, batch(200, 50));
+    final saved = restore(plan);
+    expect(saved.tasks.map((t) => t.id), List.generate(250, (i) => 'step$i'));
+    expect(saved.history, hasLength(100));
+    expect(saved.history.first, contains('step150'));
+    expect(saved.history.last, contains('step249'));
+    expect(() => apply(saved, [create('step249')]), throwsFormatException);
+  });
+
+  test('split, restore and merge more than 100 prerequisites', () {
+    final base = apply(const TaskPlan.empty(), [
+      create('first'),
+      create('last', after: ['first']),
+    ]);
+    final split = restore(apply(base, [
+      {
+        'op': 'split',
+        'id': 'first',
+        'titles': List.generate(125, (i) => 'part $i'),
+      },
+    ]));
+    final ids = split.tasks.take(125).map((t) => t.id).toList();
+    expect(split.tasks.last.dependencies, ids);
+    expect(() => apply(split, [
+      {'op': 'update', 'id': ids.last, 'dependencies': ['last']},
+    ]), throwsFormatException);
+    final merged = restore(apply(split, [
+      {'op': 'merge', 'ids': ids},
+    ], user: true));
+    expect(merged.tasks, hasLength(2));
+    expect(merged.tasks.last.dependencies, ['first']);
+  });
+
   test('blocker is local and retry precedes urgent work after restore', () {
     final plan = const TaskPlan.empty().apply([
       create('urgent', priority: 2),
@@ -355,7 +395,10 @@ void main() {
       List.generate(100, (i) => {'op': 'create', 'title': 'item $i'}),
     );
     expect(full.tasks.map((t) => t.id).toSet(), hasLength(100));
-    expect(() => apply(full, [create('extra')]), throwsFormatException);
+    final extended = apply(full, [create('extra')]);
+    expect(extended.tasks, hasLength(101));
+    expect(extended.tasks.last.id, 'extra');
+    expect(extended.history, hasLength(100));
     final edited = apply(full, [
       update(full.tasks.first.id, 'completed'),
     ], user: true);

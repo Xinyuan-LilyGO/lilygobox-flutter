@@ -199,7 +199,7 @@ void main() {
           expect(content(previous as Map), partial);
           expect(
             content(history.last as Map),
-            withGuidance ? 'Keep this guidance' : contains('next character'),
+            withGuidance ? 'Keep this guidance' : partial,
           );
           if (withGuidance) {
             expect(scope.provider.messages[1].id, stopped.id);

@@ -824,11 +824,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
     }
   }
 
-  final Map<String, Object> _pendingNames = {};
 
   void _detachForEdit(AiAgentWorkspace task) {
     _topologyAgents.remove(task.id);
-    _pendingNames.remove(task.id);
     _removeSessionListener(task.assistant);
     task.assistant.closeWorkspaceRuntime();
     if (_editReferences.containsKey(task)) {
@@ -2438,14 +2436,17 @@ class AiWorkspaceProvider extends ChangeNotifier {
     };
     assistant.onWorkspaceConversationCleared = () {
       session.firstDialogueSeen = false;
-      _pendingNames.remove(session.id);
     };
-    assistant.onWorkspaceDialogueCompleted = (reply, input, config, key) {
-      if (_disposed || session.closed || session.firstDialogueSeen) return;
+    bool canName() => !_disposed && !session.closed &&
+        identical(find(session.id), session) && session.firstAutoName &&
+        !session.firstDialogueSeen;
+    assistant.canNameWorkspace = canName;
+    assistant.applyFirstName = (title) {
+      if (!canName()) return false;
       session.firstDialogueSeen = true;
-      if (session.firstAutoName) {
-        unawaited(_nameTask(session, reply, input, config, key));
-      }
+      if (title != null) session.title = title;
+      _notify();
+      return title != null;
     };
     assistant.workspaceToolDefinitions = _allTools;
     assistant.workspaceToolHandler = (name, args) =>
@@ -2829,45 +2830,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
     }
     _notify();
     return session;
-  }
-
-  Future<void> _nameTask(
-    AiAgentWorkspace session,
-    AiMessage reply,
-    String input,
-    AiServiceConfiguration configuration,
-    String key,
-  ) async {
-    final token = Object();
-    final operationId = 'first-auto-name-${reply.id}';
-    final clock = Stopwatch()..start();
-    _pendingNames[session.id] = token;
-    session.assistant.recordFirstNaming(
-      reply.id,
-      operationId,
-      Duration.zero,
-      started: true,
-    );
-    final title = await session.assistant.suggestTaskTitle(
-      [
-        input,
-        session.result,
-      ].where((text) => text.trim().isNotEmpty).join('\n\n'),
-      namingConfiguration: configuration,
-      namingKey: key,
-    );
-    if (_disposed || !identical(find(session.id), session)) return;
-    final current = _pendingNames[session.id] == token;
-    if (current) _pendingNames.remove(session.id);
-    if (current && title != null) session.title = title;
-    session.assistant.recordFirstNaming(
-      reply.id,
-      operationId,
-      clock.elapsed,
-      started: false,
-      title: current ? title : null,
-    );
-    if (current && title != null) _notify();
   }
 
   void _run(AiAgentWorkspace session, String message) {
@@ -3298,12 +3260,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
     }
   }
 
-  void _cancelPendingName(AiAgentWorkspace session) {
-    if (_pendingNames.remove(session.id) != null) {
-      session.assistant.cancelTaskNaming();
-    }
-  }
-
   /// 用户重命名只更新显示名称，保留会话身份、权限和智能体关系。
   void updateNaming(String id, {required bool firstAutoName, String? title}) {
     if (_disposed) throw StateError('Workspace is closed');
@@ -3313,7 +3269,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
     if (session.firstAutoName == firstAutoName) return;
     if (!firstAutoName ||
         session.assistant.messages.any((m) => m.role == 'user')) {
-      _cancelPendingName(session);
       if (firstAutoName) session.firstDialogueSeen = true;
     }
     session.firstAutoName = firstAutoName;
@@ -3330,8 +3285,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
         'A agent name of 1 to 200 characters is required',
       );
     }
-    _cancelPendingName(session);
-    if (session.assistant.busy && !session.firstDialogueSeen) {
+    if (!session.firstDialogueSeen) {
       session.firstDialogueSeen = true;
     }
     if (session.title == value) return;

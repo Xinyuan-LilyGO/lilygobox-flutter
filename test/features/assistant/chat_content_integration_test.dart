@@ -1493,7 +1493,7 @@ void main() {
                         child: ChatCodeBlock(
                           key: const PageStorageKey('wide-code-block'),
                           text: code,
-                          language: 'text',
+                          language: 'dart',
                           theme: theme.themeData,
                         ),
                       ),

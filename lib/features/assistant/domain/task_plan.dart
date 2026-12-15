@@ -1,4 +1,4 @@
-const _maxTasks = 100;
+const maxTaskOperationsPerBatch = 100;
 const _maxHistory = 100;
 const _statuses = {
   'pending',
@@ -26,15 +26,16 @@ int _number(Object? value, int max) {
   return value;
 }
 
-List _list(Object? value, int limit) {
-  if (value is! List || value.length > limit) {
+List _list(Object? value, [int? limit]) {
+  if (value is! List) throw const FormatException('Expected list');
+  if (limit != null && value.length > limit) {
     throw FormatException('Expected list of at most $limit items');
   }
   return value;
 }
 
 List<String> _ids(Object? value) {
-  final ids = _list(value, _maxTasks).map((v) => _text(v, 64)).toList();
+  final ids = _list(value).map((v) => _text(v, 64)).toList();
   if (ids.toSet().length != ids.length) {
     throw const FormatException('Duplicate task reference');
   }
@@ -266,7 +267,7 @@ final class TaskPlan {
       _number(value['revision'], 9007199254740991),
       manualOrder: _flag(value['manualOrder'] ?? false),
       [
-        for (final item in _list(value['tasks'], _maxTasks))
+        for (final item in _list(value['tasks']))
           if (item is Map)
             PlanTask._({'userStopped': _stopped(item['status']), ...item})
           else
@@ -334,8 +335,10 @@ final class TaskPlan {
     if (expectedRevision != revision || revision >= 9007199254740991) {
       throw FormatException('Revision conflict: current revision $revision');
     }
-    if (operations.isEmpty || operations.length > _maxTasks) {
-      throw const FormatException('Expected 1–100 operations');
+    if (operations.isEmpty || operations.length > maxTaskOperationsPerBatch) {
+      throw const FormatException(
+        'Expected 1–$maxTaskOperationsPerBatch operations',
+      );
     }
     if (groupId != null && newGroupTitle != null) {
       throw const FormatException('Choose an existing group or create one');
@@ -395,26 +398,34 @@ void _validateDependencies(List<PlanTask> tasks) {
     throw const FormatException('Duplicate task id');
   }
   final visiting = <String>{}, visited = <String>{};
-  void visit(String id) {
-    if (visited.contains(id)) return;
+  // Use an explicit stack so long dependency chains do not exhaust the call stack.
+  final stack = <(String, Iterator<String>)>[];
+  void enter(String id) {
     final task = byId[id];
     if (task == null) throw FormatException('Missing dependency: $id');
     if (!visiting.add(id)) throw FormatException('Dependency cycle: $id');
-    task.dependencies.forEach(visit);
-    visiting.remove(id);
-    visited.add(id);
+    stack.add((id, task.dependencies.iterator));
   }
 
-  byId.keys.forEach(visit);
+  for (final root in byId.keys) {
+    if (visited.contains(root)) continue;
+    enter(root);
+    while (stack.isNotEmpty) {
+      final (id, dependencies) = stack.last;
+      if (dependencies.moveNext()) {
+        if (!visited.contains(dependencies.current)) {
+          enter(dependencies.current);
+        }
+      } else {
+        stack.removeLast();
+        visiting.remove(id);
+        visited.add(id);
+      }
+    }
+  }
 }
 
-const _fields = {
-  'title',
-  'note',
-  'status',
-  'priority',
-  'dependencies',
-};
+const _fields = {'title', 'note', 'status', 'priority', 'dependencies'};
 
 class _Draft {
   _Draft(this.items, this.user, this.revision);
@@ -462,7 +473,7 @@ class _Draft {
         ? _newId()
         : _text(op['id'], 64);
     if (action == 'create') {
-      if (items.length >= _maxTasks || items.any((t) => t.id == id)) {
+      if (items.any((t) => t.id == id)) {
         throw FormatException('Cannot create $id');
       }
       final task = PlanTask._({
@@ -529,7 +540,7 @@ class _Draft {
         });
         return 'retry $id';
       case 'split':
-        final titles = _list(op['titles'], _maxTasks - items.length + 1);
+        final titles = _list(op['titles']);
         if (titles.length < 2) {
           throw const FormatException('Provide at least two titles');
         }

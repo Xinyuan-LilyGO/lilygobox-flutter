@@ -1428,6 +1428,18 @@ abstract class AppLocalizations {
   /// **'This error was not recognized as temporary. No automatic retry.'**
   String get aiRetryStopNotTransient;
 
+  /// No description provided for @aiRetryQueueTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The model service is busy and the request timed out in the queue'**
+  String get aiRetryQueueTimeout;
+
+  /// No description provided for @aiQueueTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The model service is busy and the request timed out in the queue. Please try again later.'**
+  String get aiQueueTimeout;
+
   /// No description provided for @aiRetryTimeout.
   ///
   /// In en, this message translates to:
@@ -1445,6 +1457,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retrying in {seconds}s ({attempt}/{total})'**
   String aiRetryCountdown(int seconds, int attempt, int total);
+
+  /// No description provided for @aiInitialHeaderWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for model response · {seconds}s remaining'**
+  String aiInitialHeaderWait(int seconds);
 
   /// No description provided for @aiWaitingForModelHeaders.
   ///
@@ -4463,6 +4481,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Automatic approval cancelled'**
   String get aiPermissionReviewCancelled;
+
+  /// No description provided for @aiToolDeviceState.
+  ///
+  /// In en, this message translates to:
+  /// **'Get device status'**
+  String get aiToolDeviceState;
+
+  /// No description provided for @aiToolDevicePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open device page'**
+  String get aiToolDevicePage;
+
+  /// No description provided for @aiToolDeviceScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust device screen'**
+  String get aiToolDeviceScreen;
+
+  /// No description provided for @aiToolDeviceAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust device audio'**
+  String get aiToolDeviceAudio;
+
+  /// No description provided for @aiToolDeviceHaptic.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust device vibration'**
+  String get aiToolDeviceHaptic;
+
+  /// No description provided for @aiToolDeviceCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photo'**
+  String get aiToolDeviceCamera;
+
+  /// No description provided for @aiToolVoiceListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Change voice listening mode'**
+  String get aiToolVoiceListening;
+
+  /// No description provided for @aiToolAgentModels.
+  ///
+  /// In en, this message translates to:
+  /// **'List available models'**
+  String get aiToolAgentModels;
 
   /// No description provided for @aiToolTime.
   ///

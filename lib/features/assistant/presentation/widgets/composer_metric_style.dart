@@ -22,7 +22,7 @@ abstract final class ComposerMetricStyle {
   static TextStyle taskTitle(AppTheme theme, {required bool running}) =>
       TextStyle(
         color: theme.textColorPrimary,
-        fontSize: 13,
+        fontSize: running ? 13.5 : 13,
         fontWeight: running ? FontWeight.w500 : FontWeight.w400,
       );
 

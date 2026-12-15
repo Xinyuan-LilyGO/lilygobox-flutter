@@ -14,6 +14,16 @@ import '../../domain/models.dart';
 import '../../domain/web_failure.dart';
 import 'command_policy_text.dart';
 
+bool _queueTimedOut(String message) {
+  final text = message.toLowerCase();
+  return text.contains('等待可用容量已达到排队时限') ||
+      (text.contains('capacity') &&
+          text.contains('queue') &&
+          (text.contains('timed out') ||
+              text.contains('timeout') ||
+              text.contains('time limit')));
+}
+
 String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
   AiCommandPolicyFailure(:final problem) => aiCommandPolicyFailureText(
     l10n,
@@ -69,20 +79,14 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
     l10n.aiToolsRequireResponses,
   // 服务端错误保留原文；本地错误始终使用本地化消息。
   AiRequestException(:final message, :final statusCode, :final retryStop) => [
-    if (statusCode == null || message == 'HTTP $statusCode')
+    if (_queueTimedOut(message))
+      l10n.aiQueueTimeout
+    else if (statusCode == null || message == 'HTTP $statusCode')
       message
     else
       'HTTP $statusCode: $message',
-    // 鉴权失败已有明确原因，保留服务端提示，不追加通用说明。
-    if (retryStop != null &&
-        !(retryStop == AiRetryStop.notTransient &&
-            (statusCode == 401 || statusCode == 403)))
-      switch (retryStop) {
-        AiRetryStop.output => l10n.aiRetryStopOutput,
-        AiRetryStop.limit => l10n.aiRetryStopLimit,
-        AiRetryStop.serverDelay => l10n.aiRetryStopServerDelay,
-        AiRetryStop.notTransient => l10n.aiRetryStopNotTransient,
-      },
+    if (retryStop == AiRetryStop.output) l10n.aiRetryStopOutput,
+    if (retryStop == AiRetryStop.limit) l10n.aiRetryStopLimit,
   ].join('\n'),
   http.RequestAbortedException() => l10n.aiResponseStopped,
   http.ClientException() => l10n.aiModelConnectionInterrupted,
@@ -96,6 +100,8 @@ String aiRetryReason(AppLocalizations l10n, Object error) => switch (error) {
   AiConfigurationException(problem: AiProblem.connection) ||
   SocketException() ||
   http.ClientException() => l10n.aiRetryConnection,
+  AiRequestException(:final message) when _queueTimedOut(message) =>
+    l10n.aiRetryQueueTimeout,
   _ => aiErrorText(l10n, error),
 };
 

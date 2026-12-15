@@ -29,6 +29,7 @@
 - [智能体记忆与存储](agent-memory-storage.md)：聊天持久化、长期记忆、上下文压缩、单文件数据包和冲突处理。
 - [工作流加载失败怎么办](assistant-workspaces.md#故障卡与等待卡)：分支重读与回收站还原；开发排查见[会话隔离与保存重试](agent-memory-storage.md#会话隔离与保存重试)和[重启后卡片消失怎么排查](agent-memory-storage.md#重启后卡片消失怎么排查)。
 - [主页智能体工作流](assistant-workspaces.md)：多层智能体树、主智能体与可视化子智能体、双向消息、独立会话和本地恢复。
+- [AI 任务计划](assistant-task-plans.md)：任务总量、分批提交、变更历史与分页恢复。
 - [AI 工具权限与批准](assistant-permissions.md)
 - [提问卡片与回答回传](assistant-user-input.md)：模型工具触发、输入区替换、选项与自填答案、停止和取消，以及思考与正文分离。
 - [AI 思考强度](ai-reasoning-effort.md)与[模型能力表](model-api-capabilities.md)：品牌图标识别、思考强度与处理速度参数。

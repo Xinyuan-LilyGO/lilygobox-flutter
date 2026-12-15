@@ -769,6 +769,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'This error was not recognized as temporary. No automatic retry.';
 
   @override
+  String get aiRetryQueueTimeout =>
+      'The model service is busy and the request timed out in the queue';
+
+  @override
+  String get aiQueueTimeout =>
+      'The model service is busy and the request timed out in the queue. Please try again later.';
+
+  @override
   String get aiRetryTimeout => 'The model service timed out.';
 
   @override
@@ -778,6 +786,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String aiRetryCountdown(int seconds, int attempt, int total) {
     return 'Retrying in ${seconds}s ($attempt/$total)';
+  }
+
+  @override
+  String aiInitialHeaderWait(int seconds) {
+    return 'Waiting for model response · ${seconds}s remaining';
   }
 
   @override
@@ -2521,6 +2534,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiPermissionReviewCancelled => 'Automatic approval cancelled';
+
+  @override
+  String get aiToolDeviceState => 'Get device status';
+
+  @override
+  String get aiToolDevicePage => 'Open device page';
+
+  @override
+  String get aiToolDeviceScreen => 'Adjust device screen';
+
+  @override
+  String get aiToolDeviceAudio => 'Adjust device audio';
+
+  @override
+  String get aiToolDeviceHaptic => 'Adjust device vibration';
+
+  @override
+  String get aiToolDeviceCamera => 'Take photo';
+
+  @override
+  String get aiToolVoiceListening => 'Change voice listening mode';
+
+  @override
+  String get aiToolAgentModels => 'List available models';
 
   @override
   String get aiToolTime => 'Read current time';

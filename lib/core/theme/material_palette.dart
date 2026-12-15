@@ -7,7 +7,8 @@ import 'definition.dart';
 
 /// 保留产品原有颜色种类；Material 3 负责角色组织，不替换品牌和灰阶。
 class MaterialPalette {
-  static const terminalIndicatorGreen = Color(0xFF3FB950);
+  static const successGreen = Color(0xFF3FB950);
+  static const terminalIndicatorGreen = successGreen;
 
   static final Map<ThemeType, AppTheme> _themes = {
     ThemeType.dark: AppTheme(
@@ -71,7 +72,7 @@ class MaterialPalette {
       nameKey: 'theme_light',
       primary: const Color(0xFFF5F5F5),
       secondary: const Color(0xFFE6E6E6),
-      tertiary: const Color(0xFFD0D0D0),
+      tertiary: const Color(0xFFE0E0E0),
       textColorPrimary: const Color.fromARGB(255, 25, 25, 25),
       textColorSecondary: const Color.fromARGB(255, 35, 35, 35),
       textColorTertiary: const Color.fromARGB(255, 105, 105, 105),
@@ -282,10 +283,7 @@ extension MaterialThemeRoles on AppTheme {
       adaptiveColor(dark: const Color(0xFF191919), light: Colors.white);
 
   /// 成功与安全状态共用绿色；需留意但未失败的状态使用橙色。
-  Color get successColor => adaptiveColor(
-    dark: const Color(0xFF34C77B),
-    light: const Color(0xFF188038),
-  );
+  Color get successColor => MaterialPalette.successGreen;
 
   Color get warningColor => adaptiveColor(
     dark: const Color(0xFFF59E0B),

@@ -1,5 +1,10 @@
 part of 'chat_completion_client.dart';
 
+final class _ModelHeaderTimeout extends TimeoutException {
+  _ModelHeaderTimeout(Duration budget)
+    : super('No response headers received.', budget);
+}
+
 final _retryRandom = math.Random();
 
 const _permanentCodes = {
@@ -35,7 +40,7 @@ final _wrappedOverload = RegExp(
   caseSensitive: false,
 );
 
-// Retry-After 可以是秒数或 HTTP 日期。过长的指令由调用方直接结束，不能截短后提前请求。
+// Retry-After 可以是秒数或 HTTP 日期。请求退避和调度冷却共用同一上限。
 Duration? _parseRetryAfter(String? value) {
   if (value == null) return null;
   final text = value.trim();
@@ -64,7 +69,7 @@ bool _transientModelFailure(Object error) {
     final code = error.code?.trim().toLowerCase();
     if (_permanentCodes.contains(code)) return false;
     final status = error.statusCode ?? int.tryParse(code ?? '');
-    if (status != null) {
+    if (status != null && (status < 200 || status >= 300)) {
       return const {
         408,
         429,
@@ -96,15 +101,8 @@ bool _transientModelFailure(Object error) {
     }.contains(code)) {
       return true;
     }
-    return const {
-          null,
-          'error',
-          'api_error',
-          'unknown',
-          'unknown_error',
-          'failed',
-        }.contains(code) &&
-        _wrappedOverload.hasMatch(error.message);
+    // 代理可能附带自定义错误码，不能因此忽略明确的上游过载信息。
+    return _wrappedOverload.hasMatch(error.message);
   }
   return switch (error) {
     TimeoutException() ||
@@ -124,13 +122,14 @@ Duration? _retryWait(
   int attempt, {
   bool outputStarted = false,
 }) {
-  final server = error is AiRequestException ? error.retryAfter : null;
+  // 仅限流采用服务端建议；过载和超时直接走本地阶梯。
+  final server = error is AiRequestException && error.pressureStatus == 429
+      ? error.retryAfter
+      : null;
   final stop = switch (error) {
     _ when outputStarted => AiRetryStop.output,
     _ when !_transientModelFailure(error) => AiRetryStop.notTransient,
     _ when attempt >= ChatCompletionClient.maxRetries => AiRetryStop.limit,
-    _ when server != null && server > const Duration(minutes: 5) =>
-      AiRetryStop.serverDelay,
     _ => null,
   };
   if (stop != null) {
@@ -141,14 +140,16 @@ Duration? _retryWait(
     }
     return null;
   }
+  // Header timeouts have already consumed their waiting budget.
+  if (error is _ModelHeaderTimeout) return Duration.zero;
   final ceiling = math.min(
     (initial * (1 << attempt)).inMicroseconds,
-    const Duration(seconds: 30).inMicroseconds,
+    const Duration(seconds: 10).inMicroseconds,
   );
   final local = Duration(
-    microseconds: ceiling - _retryRandom.nextInt(ceiling ~/ 5 + 1),
+    microseconds: ceiling - _retryRandom.nextInt(ceiling ~/ 10 + 1),
   );
-  return server != null && server > local ? server : local;
+  return server != null && server > local ? capModelRetryDelay(server) : local;
 }
 
 Future<void> _waitForRetry(Duration delay, Future<void> abort) async {

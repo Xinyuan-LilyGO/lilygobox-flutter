@@ -25,6 +25,7 @@ import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
 import 'package:lilygobox/core/window/provider.dart';
 import 'package:lilygobox/features/account/domain/models.dart';
 import 'package:lilygobox/features/account/state/provider.dart';
+import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
 import 'package:lilygobox/features/assistant/state/provider.dart';
 import 'package:lilygobox/features/devices/data/lan_discovery.dart';
@@ -193,6 +194,16 @@ void main() {
       shell: shell,
       splitView: split,
     );
+    await tester.runAsync(() async {
+      await assistantScope.provider.initialized;
+      await assistantScope.provider.saveService(
+        name: 'Test',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['test'],
+        apiKey: 'test-key',
+      );
+    });
     final workspaces = AiWorkspaceProvider(assistantScope.provider);
     final update = AppUpdateProvider(info);
     addTearDown(workspaces.dispose);
@@ -424,7 +435,62 @@ void main() {
       isNotNull,
     );
 
+    final workspaceButton = find.byKey(const ValueKey('titlebar-workspace'));
+    final settingsPosition = tester.getCenter(titleSettings);
+    double workspaceOpacity() => tester
+        .widget<FadeTransition>(
+          find
+              .descendant(
+                of: find
+                    .ancestor(
+                      of: workspaceButton,
+                      matching: find.byType(AnimatedOpacity),
+                    )
+                    .first,
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    Future<void> checkFade(double from, double to) async {
+      for (var i = 0; i < 50 && workspaceOpacity() == from; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(workspaceOpacity(), allOf(greaterThan(0), lessThan(1)));
+      expect(
+        tester.getCenter(titleSettings).dx,
+        closeTo(settingsPosition.dx - 28 * workspaceOpacity(), 0.01),
+      );
+      await tester.pumpAndSettle();
+      expect(workspaceOpacity(), to);
+      expect(
+        tester.getCenter(titleSettings),
+        settingsPosition - Offset(28 * to, 0),
+      );
+    }
+
+    expect(workspaceOpacity(), 0);
+    expect(workspaceButton.hitTestable(), findsNothing);
+    final session = (await tester.runAsync(
+      () => workspaces.createPrimary(title: 'Workspace', task: 'one'),
+    ))!;
     navigation.goHome();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('topology-open-${session.id}')));
+    await checkFade(0, 1);
+    expect(find.byKey(const ValueKey('workspace-open')), findsNothing);
+    expect(
+      tester.getCenter(workspaceButton).dx,
+      greaterThan(tester.getCenter(titleSettings).dx),
+    );
+    final panel = find.byKey(const ValueKey('workspace-panel'));
+    await tester.tap(workspaceButton);
+    await tester.pumpAndSettle();
+    expect(panel, findsOneWidget);
+    await tester.tap(workspaceButton);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
     await tester.pumpAndSettle();
     expectWindowControlsReachable();
     final trigger = find.byKey(const ValueKey('account-menu-trigger'));
@@ -503,6 +569,8 @@ void main() {
       port: 18464,
     );
     shell.openDeviceSection();
+    await checkFade(1, 0);
+    expect(workspaceButton.hitTestable(), findsNothing);
     connection.publish(target);
     await tester.pumpAndSettle();
     final notice = find.byType(SnackBar);

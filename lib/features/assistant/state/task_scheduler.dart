@@ -240,6 +240,15 @@ extension _ScheduleControl on AiAssistantProvider {
         candidate.tasks.any((t) => t.status == 'running')) {
       throw const FormatException('Group already has a running task');
     }
+    // Mixed edits must not silently acquire an older stopped schedule.
+    // Explicit retry is allowed once it actually clears the blocker.
+    if (!only && previous == null &&
+        (candidate.blocker != null || candidate.waitingAtBreakpoint)) {
+      throw const FormatException(
+        'Earlier group is stopped. Leave it unchanged and answer the new '
+        'request directly or use newGroupTitle for separate work.',
+      );
+    }
     if (!_taskPlan.groups.any((g) => g.groupId == candidate.groupId)) {
       _viewGroup = candidate.groupId;
     }

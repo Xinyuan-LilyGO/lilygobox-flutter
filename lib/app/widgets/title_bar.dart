@@ -16,6 +16,7 @@ import '../../core/theme/material_palette.dart';
 import '../../core/theme/provider.dart';
 import '../../core/widgets/app_tooltip.dart';
 import '../../core/widgets/title_bar_icon_button.dart';
+import '../../core/widgets/workspace_toggle.dart';
 import '../../core/window/provider.dart';
 import '../navigation/provider.dart';
 import '../shell/state/provider.dart';
@@ -52,6 +53,8 @@ class AppTitleBar extends StatelessWidget {
           provider.currentPage == AppPage.home ||
           provider.currentPage == AppPage.addDevice,
     );
+    final workspace = context.watch<WorkspaceToggle?>()?.value;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final fadeDuration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200);
@@ -168,6 +171,49 @@ class AppTitleBar extends StatelessWidget {
                     theme: theme,
                     backgroundColor: theme.primary,
                     hoverColor: theme.primaryTextHoverColor,
+                  ),
+                ),
+                ClipRect(
+                  child: AnimatedAlign(
+                    alignment: Alignment.centerRight,
+                    widthFactor: workspace == null ? 0 : 1,
+                    heightFactor: 1,
+                    duration: fadeDuration,
+                    curve: Curves.easeInOut,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: IgnorePointer(
+                        ignoring: workspace == null,
+                        child: ExcludeFocus(
+                          excluding: workspace == null,
+                          child: ExcludeSemantics(
+                            excluding: workspace == null,
+                            child: AnimatedOpacity(
+                              opacity: workspace == null ? 0 : 1,
+                              duration: fadeDuration,
+                              curve: Curves.easeInOut,
+                              child: AppTooltip(
+                                message: workspace?.open == true
+                                    ? (zh ? '收起工作区' : 'Close workspace')
+                                    : (zh ? '展开工作区' : 'Open workspace'),
+                                child: TitleBarIconButton(
+                                  key: const ValueKey('titlebar-workspace'),
+                                  icon: Symbols.dock_to_left,
+                                  size: 22,
+                                  onPressed: navigationEnabled
+                                      ? workspace?.toggle
+                                      : null,
+                                  isFocused: isFocused,
+                                  theme: theme,
+                                  backgroundColor: theme.primary,
+                                  hoverColor: theme.primaryTextHoverColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],

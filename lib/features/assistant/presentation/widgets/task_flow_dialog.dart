@@ -3,59 +3,24 @@ import 'dart:async';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_lazy_list_view.dart';
-import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../data/model_request_scheduler.dart';
+import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/settings/search_field.dart';
+import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../domain/models.dart';
 import '../../domain/process_timeline.dart';
 import '../../domain/task_plan.dart';
-import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
 import 'ai_duration.dart';
-import 'composer_metric_style.dart';
 import 'process_event_view.dart';
 
 String taskFlowLabel(BuildContext context) =>
     Localizations.localeOf(context).languageCode == 'zh' ? '任务流' : 'Task flows';
 
-Future<void> showTaskFlows(
-  BuildContext context,
-  AppTheme theme, {
-  VoidCallback? onPicked,
-  AiWorkspaceProvider? workspace,
-  AiAssistantProvider? assistant,
-  ValueChanged<AiAgentWorkspace>? open,
-}) => showDialog<void>(
-  context: context,
-  builder: (context) => AppDialog(
-    theme: theme,
-    title: taskFlowLabel(context),
-    constraints: const BoxConstraints(maxWidth: 820),
-    contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(
-          Localizations.localeOf(context).languageCode == 'zh' ? '关闭' : 'Close',
-        ),
-      ),
-    ],
-    content: SizedBox(
-      width: 808,
-      height: MediaQuery.sizeOf(context).height * .62,
-      child: _FlowPanel(
-        theme: theme,
-        onPicked: onPicked,
-        workspace: workspace,
-        assistant: assistant,
-        open: open,
-      ),
-    ),
-  ),
-);
-
-/// 右栏只展示当前会话，不引入画布导航和全局调度设置。
+/// 右侧工作区「任务流」标签页：展示当前会话的任务计划与实时流程。
 class WorkspaceTasks extends StatelessWidget {
   const WorkspaceTasks({
     super.key,
@@ -67,40 +32,22 @@ class WorkspaceTasks extends StatelessWidget {
   final AppTheme theme;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    child: _FlowPanel(
-      key: ObjectKey(assistant),
-      theme: theme,
-      assistant: assistant,
-      embedded: true,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      _FlowPanel(key: ObjectKey(assistant), theme: theme, assistant: assistant);
 }
 
 class _FlowPanel extends StatefulWidget {
-  const _FlowPanel({
-    super.key,
-    required this.theme,
-    this.workspace,
-    this.assistant,
-    this.open,
-    this.onPicked,
-    this.embedded = false,
-  });
-  final VoidCallback? onPicked;
-  final bool embedded;
+  const _FlowPanel({super.key, required this.theme, required this.assistant});
+
   final AppTheme theme;
-  final AiWorkspaceProvider? workspace;
-  final AiAssistantProvider? assistant;
-  final ValueChanged<AiAgentWorkspace>? open;
+  final AiAssistantProvider assistant;
+
   @override
   State<_FlowPanel> createState() => _FlowPanelState();
 }
 
 typedef _Row = ({
   AiAssistantProvider owner,
-  AiAgentWorkspace? agent,
   String title,
   AiFlowSnapshot? flow,
   AiMessage reply,
@@ -108,51 +55,40 @@ typedef _Row = ({
 });
 
 class _FlowPanelState extends State<_FlowPanel> {
-  Timer? timer;
-  int filter = 0;
-  String search = '';
-  String? selected;
-  bool get zh => Localizations.localeOf(context).languageCode == 'zh';
+  final _searchController = TextEditingController();
+  Timer? _timer;
+  int _filter = 0;
+  String _search = '';
+  String? _selected;
+
+  bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
+
   @override
   void initState() {
     super.initState();
-    if (widget.embedded) {
-      widget.assistant!.addListener(_refreshSoon);
-    } else {
-      // 画布弹窗只按秒读取快照，不订阅每个智能体的逐字输出。
-      timer = Timer.periodic(
-        const Duration(seconds: 1),
-        (_) => setState(() {}),
-      );
-    }
+    widget.assistant.addListener(_refreshSoon);
   }
 
   // 合并流式增量；常驻侧栏空闲时不轮询历史。
   void _refreshSoon() {
-    timer ??= Timer(const Duration(milliseconds: 150), () {
-      timer = null;
+    _timer ??= Timer(const Duration(milliseconds: 150), () {
+      _timer = null;
       if (mounted) setState(() {});
     });
   }
 
   @override
   void dispose() {
-    if (widget.embedded) widget.assistant!.removeListener(_refreshSoon);
-    timer?.cancel();
+    widget.assistant.removeListener(_refreshSoon);
+    _timer?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
-  Iterable<_Row> rows(
-    AiAssistantProvider owner,
-    AiAgentWorkspace? agent,
-  ) sync* {
-    final flows = owner.taskFlows;
-    final active = <String>{};
-    for (final f in flows) {
-      active.add(f.reply.id);
+  Iterable<_Row> _rows(AiAssistantProvider owner) sync* {
+    for (final f in owner.taskFlows) {
       yield (
         owner: owner,
-        agent: agent,
         title: f.input.content,
         flow: f,
         reply: f.reply,
@@ -164,61 +100,13 @@ class _FlowPanelState extends State<_FlowPanel> {
       );
     }
     for (final m in owner.queuedTasks) {
-      yield (
-        owner: owner,
-        agent: agent,
-        title: m.content,
-        flow: null,
-        reply: m,
-        status: 2,
-      );
-    }
-    // 每个会话只展示最近的已结束回复，不复制历史日志。
-    final history = owner.messages;
-    final seen = {for (final f in flows) f.input.id};
-    var count = 0;
-    for (var i = history.length - 1; i >= 0 && count < 20; i--) {
-      final m = history[i];
-      if (m.role != 'assistant' ||
-          active.contains(m.id) ||
-          m.nextReplyId != null ||
-          m.finishedAt == null ||
-          m.continuesReply) {
-        continue;
-      }
-      final status = switch (m.status) {
-        AiResponseStatus.failed => 5,
-        AiResponseStatus.stopped => 6,
-        _ => 4,
-      };
-      // 接续气泡前面的真人消息属于插入问题，必须通过任务标识回查原输入。
-      final inputId = m.flowInputId;
-      if (inputId != null && !seen.add(inputId)) continue;
-      var j = i - 1;
-      while (j >= 0 &&
-          (inputId == null
-              ? history[j].role != 'user'
-              : history[j].id != inputId)) {
-        j--;
-      }
-      if (inputId == null && j >= 0 && !seen.add(history[j].id)) continue;
-      yield (
-        owner: owner,
-        agent: agent,
-        title: j < 0 ? m.content : history[j].content,
-        flow: null,
-        reply: m,
-        status: status,
-      );
-      count++;
-      if (inputId == null) i = j;
+      yield (owner: owner, title: m.content, flow: null, reply: m, status: 2);
     }
   }
 
-  // 仅展开时回查接续链，避免把插入问题的执行记录混入原任务。
   Iterable<AiMessage> _segments(_Row row) sync* {
     final latest = row.reply;
-    if (widget.embedded && latest.previousReplyId != null) {
+    if (latest.previousReplyId != null) {
       final previous = <AiMessage>[];
       var id = latest.previousReplyId;
       for (final message in row.owner.messages.reversed) {
@@ -232,10 +120,22 @@ class _FlowPanelState extends State<_FlowPanel> {
     yield latest;
   }
 
+  Color _statusDotColor(int status, AppTheme theme, BuildContext context) {
+    return switch (status) {
+      1 => MaterialPalette.terminalIndicatorGreen,
+      2 || 3 => theme.warningColor,
+      5 || 7 => Theme.of(context).colorScheme.error,
+      4 => theme.basePrimary,
+      _ => theme.textColorTertiary,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final zh = _zh;
+    final theme = widget.theme;
     final labels = zh
-        ? ['全部', '运行中', '等待中', '已暂停', '已完成', '失败', '已停止']
+        ? ['全部', '运行中', '等待中', '已暂停', '已完成', '失败', '已停止', '受阻']
         : [
             'All',
             'Running',
@@ -244,67 +144,34 @@ class _FlowPanelState extends State<_FlowPanel> {
             'Completed',
             'Failed',
             'Stopped',
+            'Blocked',
           ];
-    final theme = widget.theme;
-    final list = <_Row>[if (widget.embedded) ...rows(widget.assistant!, null)];
-    final owner = widget.assistant;
-    final groups =
-        <
-          ({
-            TaskPlan plan,
-            int status,
-            AiAssistantProvider source,
-            AiAgentWorkspace? agent,
-          })
-        >[];
-    void collect(AiAssistantProvider source, AiAgentWorkspace? agent) {
-      for (final g in source.taskPlan.groups) {
-        final states = g.tasks.map((t) => t.status).toSet();
-        final status = states.contains('running')
-            ? 1
-            : g.finished
-            ? (states.contains('completed') ? 4 : 6)
-            : states.contains('paused')
-            ? 3
-            : states.contains('failed')
-            ? 5
-            : states.contains('blocked')
-            ? 7
-            : 2;
-        groups.add((plan: g, status: status, source: source, agent: agent));
-      }
+
+    final list = _rows(widget.assistant).toList()
+      ..sort((a, b) {
+        return (b.reply.finishedAt ?? b.reply.createdAt)?.compareTo(
+              a.reply.finishedAt ?? a.reply.createdAt ?? DateTime(0),
+            ) ??
+            0;
+      });
+
+    final groups = <({TaskPlan plan, int status})>[];
+    for (final g in widget.assistant.taskPlan.groups) {
+      final states = g.tasks.map((t) => t.status).toSet();
+      final status = states.contains('running')
+          ? 1
+          : g.finished
+          ? (states.contains('completed') ? 4 : 6)
+          : states.contains('paused')
+          ? 3
+          : states.contains('failed')
+          ? 5
+          : states.contains('blocked')
+          ? 7
+          : 2;
+      groups.add((plan: g, status: status));
     }
 
-    if (!widget.embedded) {
-      labels.add(zh ? '受阻' : 'Blocked');
-      if (owner != null) collect(owner, null);
-      for (final a
-          in widget.workspace?.sessions ?? const <AiAgentWorkspace>[]) {
-        if (!a.closed) collect(a.assistant, a);
-      }
-    }
-    final matches = groups.where(
-      (r) =>
-          (filter == 0 || filter == r.status) &&
-          (r.plan.groupTitle.toLowerCase().contains(search) ||
-              r.plan.tasks.any((t) => t.title.toLowerCase().contains(search))),
-    );
-    final plans = [
-      ...matches.where((r) => !r.plan.finished),
-      ...matches.where((r) => r.plan.finished),
-    ];
-    final visible = list
-        .where(
-          (r) =>
-              (filter == 0 || r.status == filter) &&
-              '${r.agent?.title ?? ''} ${r.agent?.id ?? ''} ${r.title}'
-                  .toLowerCase()
-                  .contains(search),
-        )
-        .toList();
-    final pool = ModelRequestScheduler.shared;
-    final embedded = widget.embedded;
-    final inset = EdgeInsets.symmetric(horizontal: embedded ? 0 : 24);
     final counts = List.filled(labels.length, 0);
     counts[0] = list.length + groups.length;
     for (final g in groups) {
@@ -313,337 +180,499 @@ class _FlowPanelState extends State<_FlowPanel> {
     for (final row in list) {
       counts[row.status]++;
     }
+
+    final matchingGroups = groups.where(
+      (r) =>
+          (_filter == 0 || _filter == r.status) &&
+          (r.plan.groupTitle.toLowerCase().contains(_search) ||
+              r.plan.tasks.any((t) => t.title.toLowerCase().contains(_search))),
+    );
+    final plans = [
+      ...matchingGroups.where((r) => !r.plan.finished),
+      ...matchingGroups.where((r) => r.plan.finished),
+    ];
+    final visible = list
+        .where(
+          (r) =>
+              (_filter == 0 || r.status == _filter) &&
+              r.title.toLowerCase().contains(_search),
+        )
+        .toList();
+
+    final filterOrder = [
+      0,
+      for (final i in const [1, 2, 3, 7, 4, 5, 6])
+        if (counts[i] > 0 || _filter == i) i,
+    ];
+
+    final cardColor = theme.adaptiveColor(
+      dark: theme.secondary,
+      light: theme.popupSurfaceColor,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: inset,
-          child: TextField(
-            onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(Symbols.search_rounded),
-              hintText: embedded
-                  ? (zh ? '搜索任务' : 'Search tasks')
-                  : (zh ? '搜索任务计划' : 'Search task plans'),
-              suffixIcon: embedded
-                  ? PopupMenuButton<int>(
-                      tooltip: zh ? '按状态筛选' : 'Filter by status',
-                      initialValue: filter,
-                      onSelected: (value) => setState(() => filter = value),
-                      itemBuilder: (_) => [
-                        for (var i = 0; i < labels.length; i++)
-                          PopupMenuItem(
-                            value: i,
-                            child: Text('${labels[i]} ${counts[i]}'),
-                          ),
-                      ],
-                      icon: Icon(
-                        Symbols.filter_list_rounded,
-                        color: filter == 0
-                            ? theme.textColorSecondary
-                            : Theme.of(context).colorScheme.primary,
-                      ),
-                    )
-                  : null,
-            ),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: SettingSearchField(
+            theme: theme,
+            controller: _searchController,
+            backgroundColor: cardColor,
+            hintText: zh ? '搜索任务' : 'Search tasks',
+            onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
+            onClear: () => setState(() {
+              _searchController.clear();
+              _search = '';
+            }),
           ),
         ),
-        if (embedded && filter != 0)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: () => setState(() => filter = 0),
-              icon: const Icon(Symbols.close_rounded, size: 16),
-              label: Text('${labels[filter]} ${counts[filter]}'),
-            ),
-          ),
-        if (!embedded)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: inset,
-            child: Row(
-              children: [
-                for (final i in const [0, 1, 2, 3, 7, 4, 5, 6])
-                  TextButton(
-                    onPressed: () => setState(() => filter = i),
+        if (filterOrder.length > 1)
+          SizedBox(
+            height: 30,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              scrollDirection: Axis.horizontal,
+              itemCount: filterOrder.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, idx) {
+                final i = filterOrder[idx];
+                final selected = _filter == i;
+                return InkWell(
+                  mouseCursor: SystemMouseCursors.click,
+                  borderRadius: AppCornerRadius.full,
+                  onTap: () => setState(() => _filter = i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? theme.basePrimary.withValues(alpha: 0.12)
+                          : cardColor,
+                      borderRadius: AppCornerRadius.full,
+                    ),
                     child: Text(
                       '${labels[i]} ${counts[i]}',
                       style: TextStyle(
-                        color: i == filter
-                            ? theme.textColorPrimary
-                            : theme.textColorTertiary,
-                        fontWeight: i == filter ? FontWeight.bold : null,
+                        fontSize: 12,
+                        fontWeight: selected
+                            ? FontWeight.w500
+                            : FontWeight.w400,
+                        color: selected
+                            ? theme.basePrimary
+                            : theme.textColorSecondary,
                       ),
                     ),
                   ),
-              ],
+                );
+              },
             ),
           ),
+        const SizedBox(height: 8),
         Expanded(
           child: visible.isEmpty && plans.isEmpty
-              ? Center(child: Text(zh ? '暂无任务' : 'No tasks'))
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Symbols.assignment_rounded,
+                        size: 30,
+                        color: theme.textColorTertiary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        zh ? '暂无任务' : 'No tasks',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: theme.textColorTertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
               : AppLazyListView(
-                  padding: inset,
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
                   primary: false,
-                  itemCount: visible.length + plans.length,
+                  itemCount: plans.length + visible.length,
                   itemBuilder: (context, position) {
                     if (position < plans.length) {
-                      final (:plan, :status, :source, :agent) = plans[position];
-                      final selectedPlan =
-                          agent == null &&
-                          plan.groupId == source.viewedPlan.groupId;
-                      final total = plan.tasks
-                          .where((t) => t.status != 'cancelled')
-                          .length;
-                      final done = plan.tasks
-                          .where((t) => t.status == 'completed')
-                          .length;
-                      return ListTile(
-                        key: ValueKey(
-                          'flow-plan-${agent?.id ?? ''}-${plan.groupId}',
-                        ),
-                        selected: selectedPlan,
-                        leading: const Icon(Symbols.assignment_rounded),
-                        title: Text(
-                          plan.groupTitle.isEmpty
-                              ? (zh ? '任务计划' : 'Task plan')
-                              : plan.groupTitle,
-                          style:
-                              ComposerMetricStyle.taskTitle(
-                                theme,
-                                running: status == 1,
-                              ).copyWith(
-                                color: selectedPlan
-                                    ? Theme.of(context).colorScheme.primary
-                                    : theme.textColorPrimary,
-                              ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            if (agent != null) agent.title,
-                            labels[status],
-                            '$done/$total',
-                          ].join(' · '),
-                          style: ComposerMetricStyle.label(theme),
-                        ),
-                        trailing: selectedPlan
-                            ? Text(zh ? '当前' : 'Current')
-                            : const Icon(Symbols.chevron_right_rounded),
-                        onTap: () {
-                          source.viewPlanGroup(plan.groupId);
-                          if (agent != null) widget.open?.call(agent);
-                          widget.onPicked?.call();
-                          Navigator.pop(context);
-                        },
+                      return _buildPlanCard(
+                        context,
+                        theme,
+                        zh,
+                        labels,
+                        plans[position],
+                        showHeading: position == 0,
                       );
                     }
                     final index = position - plans.length;
-                    final r = visible[index];
-                    final flow = r.flow;
-                    final m = r.reply;
-                    final expanded = selected == m.id;
-                    final entries = [
-                      if (expanded)
-                        for (final segment in _segments(r))
-                          for (final entry in visibleAiProcessTimeline(
-                            segment.processEvents,
-                          ))
-                            (segment, entry),
-                    ];
-                    final current = r.status <= 3;
-                    final section =
-                        embedded &&
-                        (index == 0 ||
-                            (visible[index - 1].status <= 3) != current);
-                    return Column(
-                      key: ValueKey(m.id),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (section)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 16, bottom: 4),
-                            child: Text(
-                              current
-                                  ? (zh ? '当前任务' : 'Current tasks')
-                                  : (zh ? '历史任务' : 'Task history'),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: theme.textColorSecondary,
-                              ),
-                            ),
-                          ),
-                        InkWell(
-                          mouseCursor: SystemMouseCursors.click,
-                          onTap: () =>
-                              setState(() => selected = expanded ? null : m.id),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  expanded
-                                      ? Symbols.expand_more_rounded
-                                      : Symbols.chevron_right_rounded,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        r.title.isEmpty
-                                            ? (zh ? '附件任务' : 'Attachment')
-                                            : r.title,
-                                        maxLines: embedded ? 2 : 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        [
-                                          if (r.agent != null) r.agent!.title,
-                                          if (!embedded && m.model != null)
-                                            m.model!,
-                                          flow?.stopping == true
-                                              ? (zh ? '正在停止' : 'Stopping')
-                                              : labels[r.status],
-                                          if (m.elapsed != null)
-                                            aiDuration(
-                                              context,
-                                              m.flowElapsed ?? m.elapsed!,
-                                              live: r.status == 1,
-                                            ),
-                                        ].join(' · '),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: r.status == 5
-                                              ? Theme.of(context)
-                                                    .colorScheme
-                                                    .error
-                                              : theme.textColorSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (flow != null) ...[
-                                  IconButton(
-                                    key: ValueKey(
-                                      'flow-pause-${flow.input.id}',
-                                    ),
-                                    tooltip: flow.paused
-                                        ? (zh ? '继续调度' : 'Resume')
-                                        : (zh
-                                              ? '在安全边界暂停调度，已启动的命令继续运行'
-                                              : 'Pause at next boundary; running commands continue'),
-                                    onPressed: flow.stopping
-                                        ? null
-                                        : () => setState(
-                                            () => r.owner.setFlowPaused(
-                                              flow.input.id,
-                                              !flow.paused,
-                                            ),
-                                          ),
-                                    icon: Icon(
-                                      flow.paused
-                                          ? Symbols.play_arrow_rounded
-                                          : Symbols.pause_rounded,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    key: ValueKey('flow-stop-${flow.input.id}'),
-                                    tooltip: zh
-                                        ? '仅停止此任务'
-                                        : 'Stop this task only',
-                                    onPressed: flow.stopping
-                                        ? null
-                                        : () => setState(
-                                            () =>
-                                                r.owner.stopFlow(flow.input.id),
-                                          ),
-                                    icon: const Icon(Symbols.stop_rounded),
-                                  ),
-                                ],
-                                if (r.agent != null && widget.open != null)
-                                  IconButton(
-                                    tooltip: zh ? '打开智能体' : 'Open agent',
-                                    icon: const Icon(
-                                      Symbols.open_in_new_rounded,
-                                    ),
-                                    onPressed: () {
-                                      Navigator.pop(context);
-                                      widget.open!(r.agent!);
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (expanded) ...[
-                          SelectableText(r.title),
-                          if (embedded && entries.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                zh ? '执行记录' : 'Execution history',
-                                style: TextStyle(
-                                  color: theme.textColorSecondary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          for (final (segment, e) in entries)
-                            AiProcessEventView(
-                              key: ValueKey((segment.id, e.id)),
-                              event: e.event,
-                              operationEvents: e.events,
-                              reasoningEnd: e.reasoningEnd,
-                              liveElapsed:
-                                  r.status == 1 &&
-                                      identical(
-                                        e.event,
-                                        m.processEvents.lastOrNull,
-                                      )
-                                  ? m.elapsed
-                                  : null,
-                              isThinking:
-                                  r.status == 1 &&
-                                  m.status == AiResponseStatus.thinking &&
-                                  identical(
-                                    e.event,
-                                    m.processEvents.lastOrNull,
-                                  ),
-                              theme: theme,
-                              processSnapshot: r.owner.processSnapshot,
-                            ),
-                          if (m.role == 'assistant' && m.content.isNotEmpty)
-                            SelectableText(m.content),
-                        ],
-                        const Divider(height: 1),
-                      ],
+                    return _buildFlowCard(
+                      context,
+                      theme,
+                      zh,
+                      labels,
+                      visible,
+                      index,
                     );
                   },
                 ),
         ),
-        if (!embedded)
-          ListenableBuilder(
-            listenable: pool,
-            builder: (context, _) {
-              return Padding(
-                padding: inset,
-                child: Text(
-                  zh
-                      ? '模型请求：运行 ${pool.runningCount} · 排队 ${pool.waitingCount} · 自动上限 ${pool.globalLimit}'
-                      : 'Requests: ${pool.runningCount} running · ${pool.waitingCount} queued · Auto limit ${pool.globalLimit}',
-                ),
-              );
-            },
+      ],
+    );
+  }
+
+  Widget _buildPlanCard(
+    BuildContext context,
+    AppTheme theme,
+    bool zh,
+    List<String> labels,
+    ({TaskPlan plan, int status}) item, {
+    required bool showHeading,
+  }) {
+    final plan = item.plan;
+    final status = item.status;
+    final selectedPlan = plan.groupId == widget.assistant.viewedPlan.groupId;
+    final total = plan.tasks.where((t) => t.status != 'cancelled').length;
+    final done = plan.tasks.where((t) => t.status == 'completed').length;
+    return Column(
+      key: ValueKey('flow-plan-${plan.groupId}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showHeading)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+            child: Text(
+              zh ? '任务计划' : 'Task plans',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: theme.textColorSecondary,
+              ),
+            ),
           ),
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: theme.adaptiveColor(
+              dark: theme.secondary,
+              light: theme.popupSurfaceColor,
+            ),
+            borderRadius: AppCornerRadius.settingsPanel,
+          ),
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            borderRadius: AppCornerRadius.settingsPanel,
+            onTap: () => widget.assistant.viewPlanGroup(plan.groupId),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _statusDotColor(status, theme, context),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          plan.groupTitle.isEmpty
+                              ? (zh ? '任务计划' : 'Task plan')
+                              : plan.groupTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: selectedPlan || status == 1
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                            color: theme.textColorPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${labels[status]} · $done/$total',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.textColorTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (selectedPlan) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.basePrimary.withValues(alpha: 0.12),
+                        borderRadius: AppCornerRadius.full,
+                      ),
+                      child: Text(
+                        zh ? '当前' : 'Current',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: theme.basePrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFlowCard(
+    BuildContext context,
+    AppTheme theme,
+    bool zh,
+    List<String> labels,
+    List<_Row> visible,
+    int index,
+  ) {
+    final r = visible[index];
+    final flow = r.flow;
+    final m = r.reply;
+    final expanded = _selected == m.id;
+    final entries = [
+      if (expanded)
+        for (final segment in _segments(r))
+          for (final entry in visibleAiProcessTimeline(segment.processEvents))
+            (segment, entry),
+    ];
+    final cardColor = theme.adaptiveColor(
+      dark: theme.secondary,
+      light: theme.popupSurfaceColor,
+    );
+    return Column(
+      key: ValueKey(m.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (index == 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+            child: Text(
+              zh ? '当前任务' : 'Current tasks',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: theme.textColorSecondary,
+              ),
+            ),
+          ),
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: theme.adaptiveColor(
+              dark: theme.secondary,
+              light: theme.popupSurfaceColor,
+            ),
+            borderRadius: AppCornerRadius.settingsPanel,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                borderRadius: AppCornerRadius.settingsPanel,
+                onTap: () => setState(() => _selected = expanded ? null : m.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        expanded
+                            ? Symbols.expand_more_rounded
+                            : Symbols.chevron_right_rounded,
+                        size: 18,
+                        color: theme.textColorSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _statusDotColor(r.status, theme, context),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              r.title.isEmpty
+                                  ? (zh ? '附件任务' : 'Attachment')
+                                  : r.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: theme.textColorPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                flow?.stopping == true
+                                    ? (zh ? '正在停止' : 'Stopping')
+                                    : labels[r.status],
+                                if (m.elapsed != null)
+                                  aiDuration(
+                                    context,
+                                    m.flowElapsed ?? m.elapsed!,
+                                    live: r.status == 1,
+                                  ),
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: theme.textColorTertiary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (flow != null) ...[
+                        AppTooltip(
+                          message: flow.paused
+                              ? (zh ? '继续调度' : 'Resume')
+                              : (zh
+                                    ? '在安全边界暂停调度，已启动的命令继续运行'
+                                    : 'Pause at next boundary; running commands continue'),
+                          child: TitleBarIconButton(
+                            key: ValueKey('flow-pause-${flow.input.id}'),
+                            theme: theme,
+                            isFocused: true,
+                            size: 28,
+                            iconSize: 18,
+                            backgroundColor: Colors.transparent,
+                            surfaceColor: cardColor,
+                            hoverColor: cardColor,
+                            icon: flow.paused
+                                ? Symbols.play_arrow_rounded
+                                : Symbols.pause_rounded,
+                            onPressed: flow.stopping
+                                ? null
+                                : () => setState(
+                                    () => r.owner.setFlowPaused(
+                                      flow.input.id,
+                                      !flow.paused,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        AppTooltip(
+                          message: zh ? '仅停止此任务' : 'Stop this task only',
+                          child: TitleBarIconButton(
+                            key: ValueKey('flow-stop-${flow.input.id}'),
+                            theme: theme,
+                            isFocused: true,
+                            size: 28,
+                            iconSize: 18,
+                            backgroundColor: Colors.transparent,
+                            surfaceColor: cardColor,
+                            hoverColor: cardColor,
+                            icon: Symbols.stop_rounded,
+                            onPressed: flow.stopping
+                                ? null
+                                : () => setState(
+                                    () => r.owner.stopFlow(flow.input.id),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (expanded) ...[
+                Divider(
+                  height: 1,
+                  color: theme.dividerColor.withValues(alpha: 0.6),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SelectableText(
+                        r.title,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: theme.textColorPrimary,
+                        ),
+                      ),
+                      if (entries.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 6),
+                          child: Text(
+                            zh ? '执行记录' : 'Execution history',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: theme.textColorSecondary,
+                            ),
+                          ),
+                        ),
+                      for (final (segment, e) in entries)
+                        AiProcessEventView(
+                          key: ValueKey((segment.id, e.id)),
+                          event: e.event,
+                          operationEvents: e.events,
+                          reasoningEnd: e.reasoningEnd,
+                          liveElapsed:
+                              r.status == 1 &&
+                                  identical(e.event, m.processEvents.lastOrNull)
+                              ? m.elapsed
+                              : null,
+                          isThinking:
+                              r.status == 1 &&
+                              m.status == AiResponseStatus.thinking &&
+                              identical(e.event, m.processEvents.lastOrNull),
+                          theme: theme,
+                          processSnapshot: r.owner.processSnapshot,
+                        ),
+                      if (m.role == 'assistant' && m.content.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: SelectableText(
+                            m.content,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: theme.textColorSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

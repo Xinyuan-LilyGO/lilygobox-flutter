@@ -1,7 +1,6 @@
-import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
@@ -9,6 +8,7 @@ import 'package:lilygobox/features/assistant/presentation/widgets/approval_panel
 import 'package:lilygobox/features/assistant/presentation/widgets/code_block.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/command_display.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   for (final height in [500.0, 800.0]) {
@@ -213,9 +213,9 @@ void main() {
             expect(commandText.data, formatAiCommand(args));
             expect(
               tester.widget<ChatCodeBlock>(fullCommand).initialSoftWrap,
-              isTrue,
+              isFalse,
             );
-            expect(commandText.softWrap, isTrue);
+            expect(commandText.softWrap, isFalse);
             expect(commandText.maxLines, isNull);
             expect(commandText.overflow, isNot(TextOverflow.ellipsis));
             expect(

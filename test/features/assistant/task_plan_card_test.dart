@@ -7,6 +7,7 @@ import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_composer.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/chat_workspace.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,24 +57,32 @@ void main() {
             },
         ], expectedRevision: 0);
       }
+      var openedTasks = false;
       await tester.pumpWidget(
         MaterialApp(
           locale: Locale(zh ? 'zh' : 'en'),
           localizationsDelegates: appLocalizationDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: ChatComposer(
-                input: input,
-                focusNode: focus,
-                scrollController: scroll,
-                theme: theme.themeData,
-                assistant: assistant,
-                ready: true,
-                onSend: (_) {},
-                attachments: const [],
-                onAttachmentsChanged: (_) {},
+            body: NotificationListener<WorkspaceOpenTasks>(
+              onNotification: (event) {
+                event.accept();
+                openedTasks = true;
+                return true;
+              },
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ChatComposer(
+                  input: input,
+                  focusNode: focus,
+                  scrollController: scroll,
+                  theme: theme.themeData,
+                  assistant: assistant,
+                  ready: true,
+                  onSend: (_) {},
+                  attachments: const [],
+                  onAttachmentsChanged: (_) {},
+                ),
               ),
             ),
           ),
@@ -111,12 +120,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('步骤 0'), findsNothing);
         await tap(find.text('管理任务流'));
-        expect(find.text('任务流'), findsOneWidget);
-        await tap(find.text('关闭'));
+        expect(openedTasks, isTrue);
         await tap(metric);
         for (final title in ['步骤 0', '步骤 1']) {
           expect(tester.widget<Text>(find.text(title)).style!.fontSize, 13);
         }
+        expect(tester.widget<Text>(find.text('步骤 2')).style!.fontSize, 13.5);
+        expect(
+          tester.widget<Text>(find.text('步骤 2')).style!.fontWeight,
+          FontWeight.w500,
+        );
+        expect(
+          tester.widget<Text>(find.text('步骤 0')).style!.fontWeight,
+          FontWeight.w400,
+        );
         final note = find.text('执行备注示例');
         expect(note, findsOneWidget);
         expect(tester.widget<Text>(note).style!.fontSize, 12);

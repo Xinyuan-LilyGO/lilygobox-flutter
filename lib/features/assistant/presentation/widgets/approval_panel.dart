@@ -21,6 +21,7 @@ import 'code_block.dart';
 import 'command_display.dart';
 import 'command_policy_text.dart';
 import 'permission_labels.dart';
+import 'tool_label.dart';
 
 class AssistantApprovalPanel extends StatefulWidget {
   const AssistantApprovalPanel({
@@ -72,7 +73,8 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
       'read_file' => l10n.aiToolRead,
       'write_file' => l10n.aiToolWrite,
       'run_command' => l10n.aiCommandNoticeTitle,
-      _ => l10n.aiActionUnknown,
+      null => l10n.aiActionUnknown,
+      _ => toolLabel(l10n, widget.request.toolName, toolArguments: args),
     };
     final command = widget.request.toolName == 'run_command';
     final commandReason = args['reason']?.toString().trim() ?? '';
@@ -239,7 +241,6 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                                       theme: theme,
                                       backgroundColor: theme.secondary,
                                       maxBodyHeight: 160,
-                                      initialSoftWrap: true,
                                     ),
                                   ],
                                   if (!command &&

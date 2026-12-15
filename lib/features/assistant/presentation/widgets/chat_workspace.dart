@@ -7,13 +7,24 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/storage/preferences.dart';
 import '../../../../core/theme/app_corner_radius.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
+import '../../../../core/widgets/workspace_toggle.dart';
 import '../../state/provider.dart';
+import 'chat_bottom_fade.dart';
 import 'process_terminal.dart';
+import 'task_flow_dialog.dart';
 import 'workspace_changes.dart';
 import 'workspace_outline.dart';
+
+/// 从底部计划栏或快捷入口通知右侧工作区展开「任务流」标签页。
+class WorkspaceOpenTasks extends Notification {
+  bool handled = false;
+  void accept() => handled = true;
+}
 
 /// 聊天与工作区共享数据：主画布左侧为微缩对话刻度轨，右侧为按需展开的「审阅 / 终端 + 后台与最新任务」面板。
 class ChatWorkspace extends StatefulWidget {
@@ -43,10 +54,70 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   final _selected = ValueNotifier<String?>(null);
   final _bucket = PageStorageBucket();
+  WorkspaceToggle? _host;
+  bool _visible = false;
   bool _open = false;
+
+  void _toggle() {
+    if (!mounted || !_visible) return;
+    if (_open) {
+      _close();
+    } else {
+      setState(() => _open = true);
+      _syncButton(_host);
+    }
+  }
+
+  void _syncButton(WorkspaceToggle? host) {
+    if (host == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _visible && _host == host) {
+        host.value = (open: _open, toggle: _toggle);
+      } else if (host.value?.toggle == _toggle) {
+        host.value = null;
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final previous = _host;
+    _host = context.read<WorkspaceToggle?>();
+    _visible = TickerMode.valuesOf(context).enabled;
+    if (previous != _host) _syncButton(previous);
+    _syncButton(_host);
+  }
+
   bool _full = false;
   int _tab = 0; // 0: 审阅, 1: 终端
   double _width = 0;
+  double _dragOrigin = 0;
+  double? _dragWidth;
+  bool _snap = false;
+
+  void _finishDrag() {
+    setState(() => _dragWidth = null);
+    _saveWidth();
+  }
+
+  void _resize(double x, double limit) {
+    // 和左栏一样，以未钳制的总位移判断折叠，方向相反。
+    final raw = _dragOrigin - x;
+    final show = raw >= 120;
+    setState(() {
+      if (show) _width = raw.clamp(320.0, limit);
+      _dragWidth = show ? _width : 0;
+      if (_open != show) {
+        _open = show;
+        _snap = true;
+        _syncButton(_host);
+      } else if (show) {
+        _snap = false;
+      }
+    });
+  }
+
   String? _reviewMessageId;
   String? _reviewFilePath;
   bool _showAllReview = false;
@@ -74,6 +145,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   @override
   void dispose() {
+    _syncButton(_host);
     _selected.dispose();
     super.dispose();
   }
@@ -86,6 +158,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   void _close() => setState(() {
     _open = false;
+    _syncButton(_host);
     _full = false;
   });
 
@@ -94,6 +167,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     _selected.value = event.terminalId;
     setState(() {
       _open = true;
+      _syncButton(_host);
       _tab = 1;
     });
     return true;
@@ -103,10 +177,21 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     event.accept();
     setState(() {
       _open = true;
+      _syncButton(_host);
       _tab = 0;
       _reviewMessageId = event.messageId;
       _reviewFilePath = event.filePath;
       _showAllReview = false;
+    });
+    return true;
+  }
+
+  bool _onOpenTasks(WorkspaceOpenTasks event) {
+    event.accept();
+    setState(() {
+      _open = true;
+      _syncButton(_host);
+      _tab = 2;
     });
     return true;
   }
@@ -121,9 +206,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             key: ValueKey('workspace-$id'),
             theme: widget.theme,
             isFocused: true,
-            surfaceColor: widget.theme.secondary,
-            backgroundColor: widget.theme.secondary,
-            size: 30,
+            surfaceColor: widget.theme.primary,
+            backgroundColor: Colors.transparent,
+            hoverColor: widget.theme.primary,
+            size: 28,
             iconSize: 18,
             icon: icon,
             onPressed: action,
@@ -133,10 +219,16 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   Widget _panel(bool narrow) {
     final theme = widget.theme;
-    final labels = _zh ? ['审阅', '终端'] : ['Review', 'Terminal'];
+    final labels = _zh
+        ? ['审阅', '终端', '任务流']
+        : ['Review', 'Terminal', 'Task flows'];
+    final background = Color.alphaBlend(
+      theme.secondary.withValues(alpha: .6),
+      theme.primary,
+    );
     return Material(
       key: const ValueKey('workspace-panel'),
-      color: theme.secondary,
+      color: theme.primary,
       child: Column(
         children: [
           SizedBox(
@@ -147,48 +239,60 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < labels.length; i++)
-                          Semantics(
-                            selected: _tab == i,
-                            button: true,
-                            child: InkWell(
+                    child: Container(
+                      key: const ValueKey('workspace-tabs'),
+                      height: 34,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: background,
+                        borderRadius: AppCornerRadius.settingsPanel,
+                      ),
+                      child: Row(
+                        spacing: 4,
+                        children: [
+                          for (var i = 0; i < labels.length; i++)
+                            MenuItemSurface(
                               key: ValueKey('workspace-tab-$i'),
-                              mouseCursor: SystemMouseCursors.click,
-                              onTap: () => setState(() => _tab = i),
-                              borderRadius: AppCornerRadius.full,
-                              child: Ink(
-                                height: 30,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _tab == i ? theme.primary : null,
-                                  borderRadius: AppCornerRadius.full,
-                                ),
-                                child: Center(
+                              theme: theme,
+                              isSelected: _tab == i,
+                              onPressed: () => setState(() => _tab = i),
+                              backgroundColor: background,
+                              hoverColor: theme.secondaryTextHoverColor,
+                              selectedColor: theme.basePrimary,
+                              borderRadius: AppCornerRadius.actionButton,
+                              child: Semantics(
+                                selected: _tab == i,
+                                button: true,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 46,
+                                    minHeight: 26,
+                                  ),
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                  ),
                                   child: Text(
                                     labels[i],
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 12,
                                       fontWeight: _tab == i
-                                          ? FontWeight.w600
+                                          ? FontWeight.w500
                                           : FontWeight.w400,
                                       color: _tab == i
-                                          ? theme.textColorPrimary
+                                          ? theme.materialColors.onPrimary
                                           : theme.textColorSecondary,
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                if (!narrow)
+                if (!narrow) ...[
                   _button(
                     'maximize',
                     _full
@@ -199,6 +303,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                         : Symbols.open_in_full_rounded,
                     () => setState(() => _full = !_full),
                   ),
+                  const SizedBox(width: 6),
+                ],
                 _button(
                   'close',
                   _zh ? '收起工作区' : 'Close workspace',
@@ -210,28 +316,38 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             ),
           ),
           Expanded(
-            child: PageStorage(
-              bucket: _bucket,
-              child: KeyedSubtree(
-                key: PageStorageKey((widget.assistant, _tab)),
-                child: _tab == 1
-                    ? WorkspaceTerminals(
-                        assistant: widget.assistant,
-                        theme: context.read<ThemeProvider>(),
-                        selected: _selected,
-                      )
-                    : WorkspaceChanges(
-                        assistant: widget.assistant,
-                        theme: theme,
-                        filterMessageId: _reviewMessageId,
-                        initialFilePath: _reviewFilePath,
-                        showAll: _showAllReview,
-                        onClearFilter: () => setState(() {
-                          _reviewMessageId = null;
-                          _reviewFilePath = null;
-                          _showAllReview = true;
-                        }),
-                      ),
+            child: ChatBottomFade(
+              backgroundColor: theme.primary,
+              topFadeHeight: chatTopFadeHeight,
+              fadeHeight: 0,
+              child: PageStorage(
+                bucket: _bucket,
+                child: KeyedSubtree(
+                  key: PageStorageKey((widget.assistant, _tab)),
+                  child: switch (_tab) {
+                    1 => WorkspaceTerminals(
+                      assistant: widget.assistant,
+                      theme: context.read<ThemeProvider>(),
+                      selected: _selected,
+                    ),
+                    2 => WorkspaceTasks(
+                      assistant: widget.assistant,
+                      theme: theme,
+                    ),
+                    _ => WorkspaceChanges(
+                      assistant: widget.assistant,
+                      theme: theme,
+                      filterMessageId: _reviewMessageId,
+                      initialFilePath: _reviewFilePath,
+                      showAll: _showAllReview,
+                      onClearFilter: () => setState(() {
+                        _reviewMessageId = null;
+                        _reviewFilePath = null;
+                        _showAllReview = true;
+                      }),
+                    ),
+                  },
+                ),
               ),
             ),
           ),
@@ -241,121 +357,176 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      NotificationListener<WorkspaceOpenTerminal>(
-        onNotification: _onOpenTerminal,
-        child: NotificationListener<WorkspaceOpenReview>(
-          onNotification: _onOpenReview,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final total = constraints.maxWidth;
-              final narrow = total < 680;
-              final limit = math.max(320.0, math.min(total - 360, total * .7));
-              final width = (_width == 0 ? total * .38 : _width).clamp(
-                320.0,
-                limit,
-              );
-              final overlay = _full || narrow;
-              final inset = _open && !overlay ? width : 0.0;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned.fill(
-                    right: inset,
-                    child: ExcludeFocus(
-                      excluding: _open && overlay,
-                      child: TickerMode(
-                        enabled: !(_open && overlay),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ?widget.header,
-                            Expanded(
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  widget.child,
-                                  Positioned(
-                                    top: 48,
-                                    bottom: 84,
-                                    left: 4,
-                                    child: Center(
-                                      child: ConversationTurnRail(
-                                        assistant: widget.assistant,
-                                        theme: widget.theme,
-                                        activeTurnId: widget.activeTurnId,
-                                        onJumpToMessage: (id) =>
-                                            widget.onJumpToMessage?.call(id),
+  Widget build(
+    BuildContext context,
+  ) => NotificationListener<WorkspaceOpenTerminal>(
+    onNotification: _onOpenTerminal,
+    child: NotificationListener<WorkspaceOpenReview>(
+      onNotification: _onOpenReview,
+      child: NotificationListener<WorkspaceOpenTasks>(
+        onNotification: _onOpenTasks,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final total = constraints.maxWidth;
+            final narrow = total < 680;
+            final limit = math.max(320.0, math.min(total - 360, total * .7));
+            final width = (_width == 0 ? total * .38 : _width).clamp(
+              320.0,
+              limit,
+            );
+            final overlay = _full || narrow;
+            final direct = _dragWidth != null && !_snap && !overlay;
+            final target = direct
+                ? _dragWidth!.clamp(0.0, limit)
+                : !_open
+                ? 0.0
+                : overlay
+                ? total
+                : width;
+            return TweenAnimationBuilder<double>(
+              tween: Tween(begin: target, end: target),
+              duration: direct || MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : Duration(milliseconds: _snap ? 160 : 220),
+              curve: Curves.easeInOutCubic,
+              onEnd: () {
+                if (_snap) setState(() => _snap = false);
+              },
+              builder: (context, extent, _) {
+                final shown = math.min(total, extent);
+                final inset = overlay ? 0.0 : math.min(shown, limit);
+                final contentWidth = overlay ? total : math.max(width, shown);
+                return ColoredBox(
+                  color: widget.theme.primary,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Positioned.fill(
+                        right: inset,
+                        child: ClipRRect(
+                          borderRadius: inset > 0
+                              ? const BorderRadius.only(
+                                  topRight: Radius.circular(10),
+                                )
+                              : BorderRadius.zero,
+                          child: ColoredBox(
+                            color: widget.theme.secondary,
+                            child: ExcludeFocus(
+                              excluding: _open && overlay,
+                              child: TickerMode(
+                                enabled: !(_open && overlay),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ?widget.header,
+                                    Expanded(
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          widget.child,
+                                          Positioned(
+                                            top: 48,
+                                            bottom: 84,
+                                            left: 4,
+                                            child: Center(
+                                              child: ConversationTurnRail(
+                                                assistant: widget.assistant,
+                                                theme: widget.theme,
+                                                activeTurnId:
+                                                    widget.activeTurnId,
+                                                onJumpToMessage: (id) => widget
+                                                    .onJumpToMessage
+                                                    ?.call(id),
+                                              ),
+                                            ),
+                                          ),
+                                          if (_host == null && !_open)
+                                            Positioned(
+                                              top: 6,
+                                              right: 8,
+                                              child: _button(
+                                                'open',
+                                                _zh
+                                                    ? '展开工作区'
+                                                    : 'Open workspace',
+                                                Symbols.dock_to_left,
+                                                () => setState(
+                                                  () => _open = true,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
-                                  ),
-                                  if (!_open)
-                                    Positioned(
-                                      top: 6,
-                                      right: 8,
-                                      child: _button(
-                                        'open',
-                                        _zh ? '展开工作区' : 'Open workspace',
-                                        Symbols.right_panel_open_rounded,
-                                        () => setState(() => _open = true),
-                                      ),
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+                      if (shown > 0 || _open)
+                        Positioned(
+                          top: 0,
+                          bottom: 0,
+                          right: 0,
+                          width: shown,
+                          child: ClipRect(
+                            key: const ValueKey('workspace-viewport'),
+                            child: OverflowBox(
+                              alignment: Alignment.centerRight,
+                              minWidth: contentWidth,
+                              maxWidth: contentWidth,
+                              child: IgnorePointer(
+                                ignoring: !_open,
+                                child: ExcludeFocus(
+                                  excluding: !_open,
+                                  child: _panel(narrow),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!overlay)
+                        Positioned(
+                          key: const ValueKey('workspace-handle'),
+                          top: 0,
+                          bottom: 0,
+                          right: math.max(0.0, shown - 3),
+                          width: 6,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.resizeLeftRight,
+                            child: GestureDetector(
+                              key: const ValueKey('workspace-divider'),
+                              behavior: HitTestBehavior.translucent,
+                              onDoubleTap: () {
+                                setState(() => _width = 0);
+                                _saveWidth();
+                              },
+                              onHorizontalDragDown: (event) {
+                                _dragOrigin = shown + event.globalPosition.dx;
+                                setState(() {
+                                  _dragWidth = shown;
+                                  _snap = false;
+                                });
+                              },
+                              onHorizontalDragUpdate: (event) =>
+                                  _resize(event.globalPosition.dx, limit),
+                              onHorizontalDragEnd: (_) => _finishDrag(),
+                              onHorizontalDragCancel: _finishDrag,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (_open)
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      right: 0,
-                      width: overlay ? total : width,
-                      child: _panel(narrow),
-                    ),
-                  if (inset > 0)
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      right: inset - 4,
-                      width: 8,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.resizeColumn,
-                        child: GestureDetector(
-                          key: const ValueKey('workspace-divider'),
-                          behavior: HitTestBehavior.opaque,
-                          onDoubleTap: () {
-                            setState(() => _width = 0);
-                            _saveWidth();
-                          },
-                          onHorizontalDragUpdate: (event) => setState(
-                            () => _width =
-                                ((_width == 0
-                                            ? width
-                                            : _width.clamp(320.0, limit)) -
-                                        event.delta.dx)
-                                    .clamp(320.0, limit),
-                          ),
-                          onHorizontalDragEnd: (_) => _saveWidth(),
-                          child: Center(
-                            child: ColoredBox(
-                              color: widget.theme.textColorPrimary.withValues(alpha: 0.09),
-                              child: const SizedBox(
-                                width: 1,
-                                height: double.infinity,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
+                );
+              },
+            );
+          },
         ),
-      );
+      ),
+    ),
+  );
 }

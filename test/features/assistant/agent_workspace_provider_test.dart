@@ -300,6 +300,10 @@ void main() {
   Map<String, Object?> spawnSelection = {};
   Map<String, Object?>? waitSelection;
   var askApproval = false;
+  var simulateNaming = false;
+  Completer<void>? namingStarted;
+  bool offersName(Map request) => (request['tools'] as List? ?? const [])
+      .any((t) => t['function']['name'] == 'first_auto_name');
   var failNaming = false;
   var parentResponseCount = 0;
   FutureOr<Map<String, Object?>?> Function(List<dynamic>)? routeConversation;
@@ -311,6 +315,8 @@ void main() {
     requests = [];
     gate = null;
     namingGate = null;
+    namingStarted = null;
+    simulateNaming = false;
     observeRequest = null;
     spawnFromMain = false;
     spawnSelection = {};
@@ -344,28 +350,26 @@ void main() {
             200,
           );
         }
-        if (messages.first['content'].toString().startsWith(
-          'Generate a concise task title',
-        )) {
+        if (simulateNaming && offersName(body)) {
+          namingStarted?.complete();
           await namingGate?.future;
-          if (failNaming) {
-            return http.Response(
-              jsonEncode({
-                'error': {'message': 'Naming unavailable'},
-              }),
-              400,
-            );
-          }
-          return http.Response(
-            jsonEncode({
-              'choices': [
-                {
-                  'message': {'content': 'Generated task name'},
-                },
-              ],
-            }),
-            200,
-          );
+          return http.Response(jsonEncode({
+            'choices': [
+              {'message': {'tool_calls': [
+                for (final name in ['list_agents', 'first_auto_name'])
+                  {
+                    'id': 'call-$name',
+                    'type': 'function',
+                    'function': {
+                      'name': name,
+                      'arguments': jsonEncode(name == 'list_agents' ? {} : {
+                        'title': failNaming ? ' ' : 'Generated task name',
+                      }),
+                    },
+                  },
+              ]}},
+            ],
+          }), 200);
         }
         var user = messages.where((e) => e['role'] == 'user').last['content'];
         if (user is String && user.startsWith('{')) {
@@ -2498,21 +2502,7 @@ void main() {
   });
 
   group('Automatic task names', () {
-    Future<void> waitForNaming(AiAgentWorkspace agent) async {
-      final deadline = DateTime.now().add(const Duration(seconds: 2));
-      while (!agent.assistant.messages.last.processingSteps.any(
-            (step) => step.name == 'first_auto_name',
-          ) &&
-          DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
-      expect(
-        agent.assistant.messages.last.processingSteps.any(
-          (step) => step.name == 'first_auto_name',
-        ),
-        isTrue,
-      );
-    }
+    setUp(() => simulateNaming = true);
 
     for (final title in ['', 'Named agent']) {
       test(
@@ -2554,33 +2544,34 @@ void main() {
       );
     }
 
-    test('creates and executes immediately while naming is pending', () async {
-      namingGate = Completer<void>();
-      final task = await workspaces
-          .createPrimary(title: '', task: 'Inspect configuration now')
-          .timeout(const Duration(seconds: 2));
-      expect(workspaces.find(task.id), same(task));
-      expect(task.title, 'Inspect configuration now');
+    test('names before other tools without a dedicated request', () async {
+      final task = await workspaces.createPrimary(title: '', task: 'Inspect configuration now');
       await finish(task.id);
-      expect(task.assistant.messages.last.content, contains('Done:'));
-      namingGate!.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(requests, hasLength(2));
+      expect(requests.map(offersName), [true, false]);
+      expect(task.assistant.messages.last.processingSteps.map((s) => s.name),
+          ['first_auto_name', 'list_agents']);
       expect(task.title, 'Generated task name');
+      expect(task.assistant.messages.last.content, contains('Done:'));
+    });
+
+    test('direct answer needs no separate naming request', () async {
+      simulateNaming = false;
+      final task = await workspaces.createPrimary(title: '', task: 'Inspect configuration');
+      await finish(task.id);
+      expect(requests, hasLength(1));
+      expect(offersName(requests.single), isTrue);
+      expect(task.title, 'Inspect configuration');
     });
 
     test('pending generated name does not overwrite a manual rename', () async {
+      namingStarted = Completer<void>();
       namingGate = Completer<void>();
       final task = await workspaces.createPrimary(
         title: '',
         task: 'Inspect configuration',
       );
-      await finish(task.id);
-      expect(
-        task.assistant.messages.last.processEvents.any(
-          (event) => event.toolName == 'first_auto_name',
-        ),
-        isTrue,
-      );
+      await namingStarted!.future.timeout(const Duration(seconds: 3));
       workspaces.rename(task.id, 'My edited name');
       namingGate!.complete();
       await finish(task.id);
@@ -2589,6 +2580,7 @@ void main() {
     });
 
     test('deleting a task discards a pending generated name', () async {
+      namingStarted = Completer<void>();
       namingGate = Completer<void>();
       final task = await workspaces.createPrimary(
         title: '',
@@ -2608,13 +2600,12 @@ void main() {
         model: 'deepseek-flash',
       );
       await finish(task.id);
-      await waitForNaming(task);
       expect(task.title, 'Generated task name');
       expect(requests.last['model'], 'deepseek-flash');
-      expect(requests.last['tools'] ?? [], isEmpty);
+      expect(requests.map(offersName), [true, false]);
       final reply = task.assistant.messages.last;
       final naming = reply.processEvents
-          .where((event) => event.toolName == 'first_auto_name')
+          .where((event) => (event.action?.name ?? event.toolName) == 'first_auto_name')
           .toList();
       expect(naming, hasLength(2));
       expect(naming.first.operationId, naming.last.operationId);
@@ -2649,13 +2640,7 @@ void main() {
           firstAutoName: true,
           startImmediately: false,
         );
-        int namingRequests() => requests
-            .where(
-              (request) => request['messages'].toString().contains(
-                'Generate a concise task title',
-              ),
-            )
-            .length;
+        int namingRequests() => requests.where(offersName).length;
         expect(namingRequests(), 0);
         await agent.assistant.sendMessage('First dialogue');
         await Future<void>.delayed(Duration.zero);
@@ -2688,7 +2673,7 @@ void main() {
         task: 'Inspect configuration now',
       );
       await finish(unnamed.id);
-      await waitForNaming(unnamed);
+      expect(unnamed.assistant.messages.last.content, contains('Done:'));
       expect(unnamed.title, 'Inspect configuration now');
       final count = requests.length;
       final named = await workspaces.createPrimary(

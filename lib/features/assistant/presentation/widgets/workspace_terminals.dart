@@ -18,16 +18,37 @@ class WorkspaceTerminals extends StatefulWidget {
 }
 
 class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
+  static const _listHeightKey = 'assistantTerminalListHeight';
+  static const _defaultListHeight = 160.0;
+
   final _ids = Expando<String>();
   List<_TerminalRecord> _records = const [];
   Timer? _refresh;
+  double? _listHeight;
+  double _dragOrigin = 0;
+  bool _draggingSplitter = false;
 
   @override
   void initState() {
     super.initState();
+    final saved =
+        context.read<AppPreferences?>()?.doubleValue(
+          _listHeightKey,
+          0,
+          0,
+          4096,
+        ) ??
+        0;
+    if (saved > 0) _listHeight = saved;
     _records = _collect();
     widget.assistant.addListener(_changed);
   }
+
+  void _saveListHeight() => context.read<AppPreferences?>()?.setValue(
+    _listHeightKey,
+    _listHeight ?? 0,
+    notify: false,
+  );
 
   @override
   void didUpdateWidget(WorkspaceTerminals oldWidget) {
@@ -143,11 +164,87 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
           return errorColor;
         }
         if (state['running'] == true) return accent;
-        return const Color(0xFF3FB950);
+        return theme.successColor;
       }
 
-      Widget buildTerminal() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      Widget buildCommandList(EdgeInsetsGeometry padding) => ListView.separated(
+        primary: false,
+        padding: padding,
+        itemCount: _records.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 4),
+        itemBuilder: (context, index) {
+          final entry = _records[index];
+          final active = chosen.key == entry.key;
+          return MenuItemSurface(
+            key: ValueKey('workspace-command-${entry.key}'),
+            theme: theme,
+            isSelected: active,
+            onPressed: () => widget.selected.value = entry.key,
+            backgroundColor: theme.primary,
+            surfaceColor: theme.primary,
+            selectedColor: theme.primaryTextHoverColor,
+            hoverColor: theme.basePrimary,
+            foregroundColor: active
+                ? theme.textColorPrimary
+                : theme.textColorSecondary,
+            hoverForegroundColor: theme.materialColors.onPrimary,
+            borderRadius: AppCornerRadius.selectRow,
+            child: Builder(
+              builder: (context) {
+                final hovered = MenuItemSurface.isHoveredOf(context);
+                final onHover = hovered && !active;
+                final fg = onHover
+                    ? theme.materialColors.onPrimary
+                    : active
+                    ? theme.textColorPrimary
+                    : theme.textColorSecondary;
+                final idFg = onHover
+                    ? theme.materialColors.onPrimary.withValues(alpha: 0.85)
+                    : theme.textColorTertiary;
+                return SizedBox(
+                  height: AppCornerRadius.selectRowHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: statusDot(entry),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            entry.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              color: fg,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '#${_records.length - index}',
+                          style: TextStyle(fontSize: 10.5, color: idFg),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      );
+
+      Widget buildTerminal({required EdgeInsetsGeometry padding}) => Padding(
+        padding: padding,
         child: ProcessTerminal(
           key: ValueKey((widget.assistant, chosen.key, chosen.command)),
           id: chosen.id,
@@ -156,160 +253,93 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
           theme: theme,
           large: true,
           embedded: true,
+          surfaceColor: theme.adaptiveColor(
+            dark: theme.secondary,
+            light: theme.popupSurfaceColor,
+          ),
+          command: chosen.fullCommand,
           workingDirectory: directory is String ? directory : null,
         ),
       );
 
       return LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 560 && _records.length > 1;
-          if (!wide) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_records.length > 1)
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _records.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (context, index) {
-                        final entry = _records[index];
-                        final active = chosen.key == entry.key;
-                        return Center(
-                          child: InkWell(
-                            key: ValueKey('workspace-command-${entry.key}'),
-                            mouseCursor: SystemMouseCursors.click,
-                            onTap: () => widget.selected.value = entry.key,
-                            borderRadius: AppCornerRadius.full,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? theme.primary
-                                    : theme.secondary,
-                                borderRadius: AppCornerRadius.full,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: statusDot(entry),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 180,
-                                    ),
-                                    child: Text(
-                                      entry.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: active
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: active
-                                            ? theme.textColorPrimary
-                                            : theme.textColorSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                Expanded(child: buildTerminal()),
-              ],
+          if (_records.length <= 1) {
+            return buildTerminal(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             );
           }
-          return Row(
+          final maxH = (constraints.maxHeight * 0.65).clamp(120.0, 10000.0);
+          final listHeight = (_listHeight ?? _defaultListHeight).clamp(
+            72.0,
+            maxH,
+          );
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: 204,
-                child: ListView.separated(
-                  primary: false,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  itemCount: _records.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 4),
-                  itemBuilder: (context, index) {
-                    final entry = _records[index];
-                    final active = chosen.key == entry.key;
-                    return Material(
-                      color: active
-                          ? theme.primary
-                          : const Color(0x00000000),
-                      borderRadius: AppCornerRadius.full,
-                      child: InkWell(
-                        key: ValueKey('workspace-command-${entry.key}'),
-                        mouseCursor: SystemMouseCursors.click,
-                        onTap: () => widget.selected.value = entry.key,
-                        borderRadius: AppCornerRadius.full,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 7,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: statusDot(entry),
-                                ),
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Text(
-                                  entry.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: active
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: active
-                                        ? theme.textColorPrimary
-                                        : theme.textColorSecondary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '#${_records.length - index}',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: theme.textColorTertiary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                height: listHeight,
+                child: IgnorePointer(
+                  ignoring: _draggingSplitter,
+                  child: ChatBottomFade(
+                    backgroundColor: theme.primary,
+                    fadeHeight: 16,
+                    topFadeHeight: 0,
+                    child: buildCommandList(
+                      const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    ),
+                  ),
                 ),
               ),
-              Expanded(child: buildTerminal()),
+              SizedBox(
+                height: 6,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.resizeUpDown,
+                  child: GestureDetector(
+                    key: const ValueKey('workspace-terminal-splitter'),
+                    behavior: HitTestBehavior.translucent,
+                    onDoubleTap: () {
+                      setState(() => _listHeight = null);
+                      _saveListHeight();
+                    },
+                    onVerticalDragDown: (event) {
+                      _dragOrigin = listHeight - event.globalPosition.dy;
+                      setState(() => _draggingSplitter = true);
+                    },
+                    onVerticalDragUpdate: (event) => setState(() {
+                      _listHeight = (_dragOrigin + event.globalPosition.dy)
+                          .clamp(72.0, maxH);
+                    }),
+                    onVerticalDragEnd: (_) {
+                      setState(() => _draggingSplitter = false);
+                      _saveListHeight();
+                    },
+                    onVerticalDragCancel: () {
+                      setState(() => _draggingSplitter = false);
+                      _saveListHeight();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: theme.dividerColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: IgnorePointer(
+                  ignoring: _draggingSplitter,
+                  child: buildTerminal(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                  ),
+                ),
+              ),
             ],
           );
         },
@@ -339,10 +369,11 @@ class _TerminalRecord {
   final String id;
   final AiProcessingStep command;
   final steps = <AiProcessingStep>[];
-  late final label =
+  late final String? fullCommand =
       command.name == 'run_command' && command.arguments['executable'] is String
-      ? formatAiCommand(command.arguments).replaceAll(RegExp(r'\s+'), ' ')
-      : id;
+      ? formatAiCommand(command.arguments)
+      : null;
+  late final label = fullCommand?.replaceAll(RegExp(r'\s+'), ' ') ?? id;
   late final Map<String, Object?>? latestMeta = _decodeTerminal(steps.last);
   late final initial = _restore();
 

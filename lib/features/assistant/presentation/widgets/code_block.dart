@@ -24,7 +24,7 @@ class ChatCodeBlock extends StatefulWidget {
     required this.theme,
     this.backgroundColor,
     this.maxBodyHeight,
-    this.initialSoftWrap = false,
+    this._initialSoftWrap,
     this.omitFinalLineBreak = false,
   });
   final String text;
@@ -37,8 +37,16 @@ class ChatCodeBlock extends StatefulWidget {
   /// 仅限制正文高度，语言标签和复制按钮固定；普通聊天代码块不限制。
   final double? maxBodyHeight;
 
-  /// 完整命令默认换行，普通 Markdown 保留原始行布局；用户可单独切换。
-  final bool initialSoftWrap;
+  final bool? _initialSoftWrap;
+  bool get isPlainText => const {
+    '',
+    'text',
+    'plaintext',
+    'txt',
+  }.contains(language.trim().toLowerCase());
+
+  /// 纯文本以阅读为主；命令和具名代码保留原始行结构。
+  bool get initialSoftWrap => _initialSoftWrap ?? isPlainText;
 
   /// 隐藏 Markdown 代码围栏自带的末尾换行，复制时保留原文。
   final bool omitFinalLineBreak;
@@ -108,6 +116,9 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
   @override
   void didUpdateWidget(ChatCodeBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.isPlainText != oldWidget.isPlainText) {
+      _softWrap = widget.initialSoftWrap;
+    }
     if (widget.text != oldWidget.text ||
         widget.omitFinalLineBreak != oldWidget.omitFinalLineBreak) {
       _segments = null;
@@ -169,9 +180,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          widget.language.isEmpty ||
-                                  widget.language == 'text' ||
-                                  widget.language == 'plaintext'
+                          widget.isPlainText
                               ? l10n.aiPlainText
                               : widget.language,
                           style: TextStyle(
@@ -365,7 +374,10 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
   }) {
     // 视口延伸至卡片边缘；正文留白在内侧，不能叠加到滚动条靠边距离。
     final padding = EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding());
-    final availableWidth = (maxWidth - padding.horizontal).clamp(0.0, double.infinity);
+    final availableWidth = (maxWidth - padding.horizontal).clamp(
+      0.0,
+      double.infinity,
+    );
     if (_softWrap && maxHeight != null) {
       final painter = TextPainter(
         text: TextSpan(text: _displayText, style: style),
@@ -375,7 +387,8 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       textHeight = painter.height;
       painter.dispose();
     }
-    final vertical = maxHeight != null && textHeight + padding.vertical > maxHeight;
+    final vertical =
+        maxHeight != null && textHeight + padding.vertical > maxHeight;
     final horizontal = !_softWrap && textWidth > availableWidth;
     if (!vertical && !horizontal) {
       return Padding(

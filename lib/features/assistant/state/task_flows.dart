@@ -402,8 +402,13 @@ extension AiTaskControls on AiAssistantProvider {
     return message;
   }
 
-  bool isFlowPaused(String replyId) =>
-      _liveFlows.any((f) => f.replyId == replyId && f.paused);
+  // A plan breakpoint parks the current reply in place, without setting
+  // flow.paused or moving it to the background list. Its clock is frozen
+  // until the scheduler activates the next segment.
+  bool isFlowPaused(String replyId) => _liveFlows.any(
+    (flow) => flow.replyId == replyId &&
+        (flow.paused || (flow == _flows.current && flow.parkedAt != null)),
+  );
 
   void setFlowPaused(String inputId, bool paused) {
     if (_disposed || _stopRequested) return;

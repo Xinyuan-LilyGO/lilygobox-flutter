@@ -18,6 +18,7 @@ import '../core/theme/material_palette.dart';
 import '../core/theme/provider.dart';
 import '../core/widgets/app_scroll_behavior.dart';
 import '../core/widgets/app_tooltip.dart';
+import '../core/widgets/workspace_toggle.dart';
 import '../core/window/provider.dart';
 import '../features/settings/presentation/widgets/about_content.dart';
 import '../generated/l10n/app_localizations.dart';
@@ -83,7 +84,6 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
 
   @override
   Widget build(BuildContext context) {
-    final startup = StartupPresentation.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(context.read<PackageInfoProvider>().initializePackageInfo());
     });
@@ -95,6 +95,14 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
     final fontFamily = context.select<ThemeProvider, String?>(
       (provider) => provider.fontFamily,
     );
+    return ChangeNotifierProvider(
+      create: (_) => WorkspaceToggle(),
+      child: _window(fontFamily, themeType),
+    );
+  }
+
+  Widget _window(String? fontFamily, ThemeType themeType) {
+    final startup = StartupPresentation.of(context);
     return Consumer2<WindowProvider, LanguageProvider>(
       builder: (context, windowProvider, languageProvider, child) {
         return MaterialApp(

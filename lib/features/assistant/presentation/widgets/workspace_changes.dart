@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_lazy_list_view.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
+import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
 
@@ -482,6 +484,10 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
       final effectiveExpanded = _expandedPath ??
           (turn != null && changes.isNotEmpty ? changes.first.path : null);
 
+      final cardColor = theme.adaptiveColor(
+        dark: theme.secondary,
+        light: theme.popupSurfaceColor,
+      );
       return ListView(
         primary: false,
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -491,7 +497,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
               padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
-                color: theme.primary,
+                color: cardColor,
                 borderRadius: AppCornerRadius.settingsPanel,
               ),
               child: Row(
@@ -526,19 +532,17 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                       ),
                     ),
                   ),
-                  InkWell(
+                  TitleBarIconButton(
                     key: const ValueKey('review-clear-turn'),
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: widget.onClearFilter,
-                    borderRadius: AppCornerRadius.full,
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        Symbols.close_rounded,
-                        size: 14,
-                        color: theme.textColorSecondary,
-                      ),
-                    ),
+                    theme: theme,
+                    isFocused: true,
+                    size: 24,
+                    iconSize: 15,
+                    backgroundColor: Colors.transparent,
+                    surfaceColor: cardColor,
+                    hoverColor: cardColor,
+                    icon: Symbols.close_rounded,
+                    onPressed: widget.onClearFilter,
                   ),
                 ],
               ),
@@ -600,7 +604,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
               decoration: BoxDecoration(
-                color: theme.primary,
+                color: cardColor,
                 borderRadius: AppCornerRadius.settingsPanel,
               ),
               child: Text(

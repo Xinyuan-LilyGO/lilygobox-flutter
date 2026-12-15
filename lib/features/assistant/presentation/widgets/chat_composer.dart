@@ -35,10 +35,10 @@ import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
 import 'agent_message_source.dart';
 import 'approval_panel.dart';
+import 'chat_workspace.dart';
 import 'composer_metric_style.dart';
 import 'model_selector.dart';
 import 'permissions_button.dart';
-import 'task_flow_dialog.dart';
 import 'task_plan_card.dart';
 import 'usage_chart_colors.dart';
 import 'user_input_panel.dart';
@@ -999,13 +999,9 @@ class _ComposerMetricState extends State<_ComposerMetric> {
         label: Localizations.localeOf(context).languageCode == 'zh'
             ? '管理任务流' : 'Manage task flows',
         icon: Symbols.assignment_rounded,
-        onTap: () async {
+        onTap: () {
           close();
-          var picked = false;
-          await showTaskFlows(context, theme, assistant: owner, onPicked: () => picked = true);
-          if (mounted && picked && widget.taskOwner == owner && !_detailsMenu.isOpen) {
-            _detailsMenu.open();
-          }
+          WorkspaceOpenTasks().dispatch(context);
         },
       ),
     ];

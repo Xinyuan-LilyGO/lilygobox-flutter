@@ -24,8 +24,23 @@ enum AiRetryStop { output, limit, serverDelay, notTransient }
 
 class AiRequestException implements Exception, RequestPressure {
   @override
-  int? get pressureStatus =>
-      isContextLimit || code == 'insufficient_quota' ? null : statusCode;
+  int? get pressureStatus {
+    if (!_transientModelFailure(this)) return null;
+    final key = code?.trim().toLowerCase();
+    final status = statusCode ?? int.tryParse(key ?? '');
+    if (status != null && status >= 400) return status;
+    if (const {
+      'rate_limit_exceeded',
+      'rate_limit_error',
+      'resource_exhausted',
+    }.contains(key)) {
+      return 429;
+    }
+    return key == 'overloaded_error' || _wrappedOverload.hasMatch(message)
+        ? 503
+        : null;
+  }
+
   const AiRequestException(
     this.message, {
     this.statusCode,
@@ -73,14 +88,16 @@ class AiIncompleteResponseException extends AiRequestException {
 class ChatCompletionClient {
   ChatCompletionClient({
     http.Client? client,
-    this.retryDelay = const Duration(seconds: 1),
+    this.retryDelay = const Duration(milliseconds: 500),
     this.responsesStreamIdleTimeout = _bodyIdleTimeout,
   }) : _client = client ?? http.Client(),
+       _headerHistory = {},
        _withoutStreamUsage = {},
        _ownsTransport = true;
 
   ChatCompletionClient._fork(ChatCompletionClient parent)
     : _client = parent._client,
+      _headerHistory = parent._headerHistory,
       _withoutStreamUsage = parent._withoutStreamUsage,
       retryDelay = parent.retryDelay,
       responsesStreamIdleTimeout = parent.responsesStreamIdleTimeout,
@@ -95,7 +112,9 @@ class ChatCompletionClient {
   final Duration retryDelay;
   final Duration responsesStreamIdleTimeout;
   static const maxRetries = 9;
-  static const _modelHeaderTimeout = Duration(seconds: 60);
+  // Successful header latency in seconds, shared by forks, not persisted.
+  final Map<(String, String, AiApiProtocol), double> _headerHistory;
+
   static const _bodyIdleTimeout = Duration(minutes: 5);
   // 目录按页计时，响应头和整页读取各有独立的等待时间。
   static const _catalogHeaderTimeout = Duration(seconds: 60);
@@ -135,6 +154,17 @@ class ChatCompletionClient {
     final uri = Uri.parse(configuration.baseUrl.trim());
     final abort = _beginRequest(abortTrigger);
     try {
+      final key = (
+        uri
+            .replace(userInfo: '', query: '', fragment: '')
+            .toString()
+            .replaceFirst(RegExp(r'/+$'), ''),
+        configuration.model,
+        configuration.protocol,
+      );
+      final average = _headerHistory[key];
+      // 首次请求始终给足 60 秒，历史速度只决定重试起点。
+      var budget = 60;
       var attempt = 0;
       while (true) {
         if (abort.isCompleted) throw http.RequestAbortedException(uri);
@@ -156,6 +186,7 @@ class ChatCompletionClient {
           onReasoning: emitReasoning,
         );
         try {
+          late double headerSeconds;
           final completion = await ModelRequestScheduler.shared.run(
             uri,
             abort,
@@ -169,6 +200,9 @@ class ChatCompletionClient {
               onHeaderWait: onHeaderWait,
               onCacheUsage: onCacheUsage,
               retryAttempt: attempt,
+              headerBudget: Duration(seconds: budget),
+              recordHeaders: (time) =>
+                  headerSeconds = time.inMicroseconds / 1e6,
               onReasoningDelta: emitReasoning,
               onStatus: (status) {
                 if (status == AiResponseStatus.preparingTools) {
@@ -182,6 +216,13 @@ class ChatCompletionClient {
               },
             ),
           );
+          final prior = _headerHistory.remove(key);
+          if (_headerHistory.length >= 128) {
+            _headerHistory.remove(_headerHistory.keys.first);
+          }
+          _headerHistory[key] = prior == null || headerSeconds > prior
+              ? headerSeconds
+              : prior * 0.75 + headerSeconds * 0.25;
           filter.finish();
           // Normalize the final value too: the provider replaces streamed UI
           // content with this completion and uses it for subsequent history.
@@ -217,12 +258,18 @@ class ChatCompletionClient {
             outputStarted: outputStarted,
           );
           if (delay == null) rethrow;
+          if (attempt == 0) {
+            budget = average == null ? 15 : (average * 2).ceil().clamp(15, 60);
+          } else if (error is _ModelHeaderTimeout) {
+            budget = math.min(60, budget + 5);
+          }
           attempt++;
+          if (attempt == maxRetries) budget = 60;
           onRetry?.call(
             AiRequestRetry(attempt, error, total: maxRetries, delay: delay),
           );
           onStatus?.call(AiResponseStatus.retrying);
-          await _waitForRetry(delay, abort.future);
+          if (delay > Duration.zero) await _waitForRetry(delay, abort.future);
         }
       }
     } finally {
@@ -233,6 +280,8 @@ class ChatCompletionClient {
 
   Future<AiCompletion> _completeOnce({
     required int retryAttempt,
+    required Duration headerBudget,
+    required void Function(Duration) recordHeaders,
     required Future<void> abortTrigger,
     void Function(Duration?, int)? onHeaderWait,
     required AiServiceConfiguration configuration,
@@ -282,18 +331,22 @@ class ChatCompletionClient {
                     includeUsage: includeUsage,
                   ),
           );
-    onHeaderWait?.call(
-      retryAttempt > 0 ? _modelHeaderTimeout : null,
-      retryAttempt,
-    );
+    onHeaderWait?.call(headerBudget, retryAttempt);
+    final headerClock = Stopwatch()..start();
     final http.StreamedResponse response;
     try {
       response = await _sendCancellable(
         request,
         abortTrigger,
-        headerTimeout: _modelHeaderTimeout,
+        headerTimeout: headerBudget,
         onHeaderTimeout: headerTimeoutAbort.complete,
       );
+      recordHeaders(headerClock.elapsed);
+    } on TimeoutException {
+      if (!headerTimeoutAbort.isCompleted) rethrow;
+      // 等待取消信号传给旧请求，再允许下一次尝试。
+      await requestAbort;
+      throw _ModelHeaderTimeout(headerBudget);
     } on http.RequestAbortedException {
       rethrow;
     } on HandshakeException catch (error) {
@@ -312,11 +365,8 @@ class ChatCompletionClient {
     }
     final successful = response.statusCode >= 200 && response.statusCode < 300;
     final contentType = response.headers['content-type']?.toLowerCase() ?? '';
-    if (successful) {
-      onStatus?.call(AiResponseStatus.awaitingReply);
-    } else if (retryAttempt > 0) {
-      onHeaderWait?.call(null, retryAttempt);
-    }
+    onHeaderWait?.call(null, retryAttempt);
+    if (successful) onStatus?.call(AiResponseStatus.awaitingReply);
 
     // All mutable stream state belongs to this attempt. Closing a fork or
     // completing another request must never steal this subscription or timer.

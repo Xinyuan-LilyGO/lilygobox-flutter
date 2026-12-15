@@ -18,54 +18,7 @@ import 'command_policy_text.dart';
 import 'error_text.dart';
 import 'process_terminal.dart';
 import 'reasoning_effort_label.dart';
-
-String? _planToolLabel(
-  AppLocalizations l10n,
-  String? name, {
-  bool? succeeded,
-  Map<String, Object?>? args,
-}) {
-  final zh = l10n.localeName.startsWith('zh');
-  final labels = switch (name) {
-    'manage_tasks'
-        when args?['newGroupTitle'] != null ||
-            (args?['revision'] == 0 && args?['operations'] is List) =>
-      zh
-          ? ('正在创建任务计划', '已创建任务计划', '任务计划创建失败')
-          : (
-              'Creating task plan',
-              'Task plan created',
-              'Failed to create task plan',
-            ),
-    'manage_tasks' =>
-      zh
-          ? ('正在更新任务计划', '已更新任务计划', '任务计划更新失败')
-          : (
-              'Updating task plan',
-              'Task plan updated',
-              'Failed to update task plan',
-            ),
-    'list_tasks' =>
-      zh
-          ? ('正在读取任务计划', '已读取任务计划', '任务计划读取失败')
-          : ('Reading task plan', 'Task plan read', 'Failed to read task plan'),
-    'control_task_flow' =>
-      zh
-          ? ('正在调整任务流', '已调整任务流', '任务流调整失败')
-          : (
-              'Adjusting task flow',
-              'Task flow adjusted',
-              'Failed to adjust task flow',
-            ),
-    _ => null,
-  };
-  if (labels == null) return null;
-  return switch (succeeded) {
-    null => labels.$1,
-    true => labels.$2,
-    false => labels.$3,
-  };
-}
+import 'tool_label.dart';
 
 String? aiResponseStatusLabel(
   BuildContext context,
@@ -80,61 +33,11 @@ String? aiResponseStatusLabel(
     AiResponseStatus.thinking => l10n.aiAssistantThinking,
     AiResponseStatus.streaming => l10n.aiStreaming,
     AiResponseStatus.preparingTools => l10n.aiPreparingTools,
-    AiResponseStatus.executingTools => switch (toolName) {
-      ChatHistorySearch.searchTool => l10n.aiSearchChatHistory,
-      ChatHistorySearch.readTool => l10n.aiReadChatHistory,
-      'search_memory' => l10n.agentStorageRetrieving,
-      'save_memory' => l10n.agentStorageSaving,
-      'delete_memory' => l10n.agentStorageDeleting,
-      'first_auto_name' => l10n.aiTopologyFirstAutoName,
-      'rename_agent' => l10n.aiTopologyRename,
-      'compact_context' => l10n.agentStorageCompact,
-      'consolidate_memory' => l10n.agentStorageOrganizing,
-      'list_directory' => l10n.aiExecutingListDirectory,
-      'read_file' => l10n.aiExecutingReadFile,
-      'write_file' => l10n.aiExecutingWriteFile,
-      'run_command' => l10n.aiToolCommand,
-      'read_process' => l10n.aiToolProcessRead,
-      'write_process_input' => l10n.aiToolProcessInput,
-      'stop_process' => l10n.aiToolProcessStop,
-      'get_execution_environment' => l10n.aiToolEnvironment,
-      'get_current_time' => l10n.aiExecutingReadTime,
-      'resume_agent' => l10n.aiAgentDetailResume,
-      'read_agent_history' => l10n.aiAgentDetailHistory,
-      'open_agent' => l10n.aiWorkspaceOpenAction,
-      'spawn_agent' => l10n.aiWorkspaceSpawnAction,
-      'configure_agent' ||
-      'configure_agents' => l10n.aiWorkspaceConfigureAction,
-      'reparent_agent' => l10n.aiTopologyChooseParent,
-      'layout_workflow' => l10n.aiTopologyAutoLayout,
-      'send_agent_message' => l10n.aiWorkspaceSendAction,
-      'connect_agents' => l10n.aiWorkspaceConnectAction,
-      'disconnect_agents' => l10n.aiWorkspaceDisconnectAction,
-      'wait_agents' => l10n.aiWorkspaceWaitAction,
-      'list_agents' => l10n.aiWorkspaceListAction,
-      'get_agent_topology' => l10n.aiAgentTopologyQuery,
-      'start_timer' => l10n.aiTimerStart,
-      'get_timer' => l10n.aiTimerQuery,
-      'wait_timer' => l10n.aiTimerWait,
-      'cancel_timer' => l10n.aiTimerCancel,
-      'transfer_leadership' => l10n.aiLeadershipTransfer,
-      'undo_leadership_transfer' => l10n.aiLeadershipUndo,
-      'stop_agent' || 'stop_agents' => l10n.aiWorkspaceStopAction,
-      'delete_agent' || 'delete_agents' => l10n.aiWorkspaceDeleteAction,
-      'request_user_input' => l10n.aiAskUser,
-      'read_webpage' || 'web_search' => l10n.aiAccessingWeb,
-      'set_theme' => l10n.aiExecutingSetTheme,
-      'set_language' => l10n.aiExecutingSetLanguage,
-      'set_font' => l10n.aiExecutingSetFont,
-      'set_sidebar_visibility' => l10n.aiExecutingSetSidebarVisibility,
-      'set_sidebar_width' ||
-      'set_settings_sidebar_width' => l10n.aiExecutingSetSidebarWidth,
-      'set_content_split_width' => l10n.aiExecutingSetContentSplitWidth,
-      null => l10n.aiExecutingTools,
-      _ =>
-        _planToolLabel(l10n, toolName, args: toolArguments) ??
-            l10n.aiExecutingNamedTool(toolName),
-    },
+    AiResponseStatus.executingTools => toolLabel(
+      l10n,
+      toolName,
+      toolArguments: toolArguments,
+    ),
     AiResponseStatus.accessingWeb => l10n.aiAccessingWeb,
     AiResponseStatus.awaitingApproval => l10n.aiAwaitingApproval,
     AiResponseStatus.manualApprovalGranted => l10n.aiManualApprovalGranted,
@@ -361,21 +264,16 @@ String? _activeRetryLabel(
   if (wait is! int || wait <= 0 || attempt is! int || total is! int) {
     return null;
   }
-  final status = l10n.aiWaitingForModelHeaders(
-    (wait - elapsed.inSeconds).clamp(0, wait),
+  // The transport owns timeout/retry decisions. Don't keep displaying a
+  // zero countdown or the previous error while awaiting its next callback.
+  final remaining = wait - elapsed.inSeconds;
+  if (remaining <= 0) return l10n.aiAwaitingReply;
+  if (attempt <= 0) return null;
+  return l10n.aiWaitingForModelHeaders(
+    remaining,
     attempt,
     total,
   );
-  // 只使用紧邻且同一次操作的原因，避免把前一次模型调用的失败带到下一次。
-  final events = message.processEvents;
-  final previous = events.length > 1 ? events[events.length - 2] : null;
-  final retry = previous?.retry;
-  if (previous?.operationId != event.operationId ||
-      retry == null ||
-      retry.attempt != attempt) {
-    return status;
-  }
-  return l10n.aiRetryWithReason(status, aiRetryReason(l10n, retry.error));
 }
 
 ({String label, IconData icon, double fill, bool highlight})?
@@ -656,11 +554,12 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     // 折叠展示一次操作做了什么，而不是显示工具返回的网页源码、文件正文或 JSON。
     final sections = <({String? title, String text})>[
       if (event.text.isNotEmpty) (title: null, text: event.text),
-      if (toolName == 'run_command') ...[
+      if (!terminal && toolName == 'run_command') ...[
         (title: l10n.aiCommandFull, text: formatAiCommand(args)),
         if (args['working_directory'] case final String directory)
           (title: l10n.aiCommandDirectory, text: directory),
-      ] else if (target is String &&
+      ] else if (!terminal &&
+          target is String &&
           target.isNotEmpty &&
           (action == null || !title.contains(target)))
         (title: l10n.aiOperationTarget, text: target),
@@ -690,6 +589,8 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
               ? processResult['output'] as String
               : action.name == 'run_command'
               ? aiCommandPolicyOutputText(l10n, action.output) ?? action.output
+              : action.name == 'manage_tasks'
+              ? taskPlanErrorText(l10n, action.output)
               : action.output,
         ),
     ];
@@ -984,7 +885,6 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                                     : 'text',
                                 theme: theme,
                                 maxBodyHeight: 160,
-                                initialSoftWrap: true,
                               )
                             else
                               Text(
@@ -1002,6 +902,11 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                               key: ValueKey(terminalId),
                               id: terminalId,
                               initial: processResult,
+                              command: toolName == 'run_command'
+                                  ? formatAiCommand(args)
+                                  : null,
+                              workingDirectory:
+                                  args['working_directory'] as String?,
                               read: widget.processSnapshot!,
                               theme: theme,
                             ),
@@ -1127,6 +1032,24 @@ String formatAiElapsed(Duration duration) {
   return hours == 0 ? time : '${twoDigits(hours)}:$time';
 }
 
+String taskPlanErrorText(AppLocalizations l10n, String output) {
+  // Older conversations stored the raw exception instead of a tool receipt.
+  if (!output.startsWith('Tool failed: FormatException: Missing dependency: ')) {
+    if (!output.startsWith('{')) return output;
+    try {
+      final receipt = jsonDecode(output);
+      if (receipt is! Map || receipt['error'] != 'missing_dependency') {
+        return output;
+      }
+    } on FormatException {
+      return output;
+    }
+  }
+  return l10n.localeName.startsWith('zh')
+      ? '找不到依赖的任务，本次更改未保存。请检查任务之间的依赖关系。'
+      : 'A required task was not found. No changes were saved. Check the task dependencies.';
+}
+
 String? _approvalErrorDetails(BuildContext context, String output) {
   if (!output.startsWith('{')) return null;
   final l10n = context.l10n;
@@ -1193,41 +1116,10 @@ String _aiActionSummary(
 ) {
   final l10n = context.l10n;
   return switch (name) {
-    ChatHistorySearch.searchTool => l10n.aiSearchChatHistory,
-    ChatHistorySearch.readTool => l10n.aiReadChatHistory,
-    'search_memory' => l10n.agentStorageRetrieving,
-    'save_memory' => l10n.agentStorageSaving,
-    'delete_memory' => l10n.agentStorageDeleting,
-    'first_auto_name' => l10n.aiTopologyFirstAutoName,
-    'rename_agent' => l10n.aiTopologyRename,
-    'compact_context' => l10n.agentStorageCompact,
     'consolidate_memory' => l10n.agentStorageAutoMemoryAction,
     'get_current_time' => l10n.aiToolTime,
-    'resume_agent' => l10n.aiAgentDetailResume,
-    'read_agent_history' => l10n.aiAgentDetailHistory,
-    'open_agent' => l10n.aiWorkspaceOpenAction,
-    'spawn_agent' =>
-      args['title'] is String && args['title'] != ''
-          ? '${l10n.aiWorkspaceSpawnAction}: ${args['title']}'
-          : l10n.aiWorkspaceSpawnAction,
-    'configure_agent' || 'configure_agents' => l10n.aiWorkspaceConfigureAction,
-    'reparent_agent' => l10n.aiTopologyChooseParent,
-    'layout_workflow' => l10n.aiTopologyAutoLayout,
-    'send_agent_message' => l10n.aiWorkspaceSendAction,
-    'connect_agents' => l10n.aiWorkspaceConnectAction,
-    'disconnect_agents' => l10n.aiWorkspaceDisconnectAction,
-    'wait_agents' => l10n.aiWorkspaceWaitAction,
-    'list_agents' => l10n.aiWorkspaceListAction,
-    'get_agent_topology' => l10n.aiAgentTopologyQuery,
-    'start_timer' => l10n.aiTimerStart,
-    'get_timer' => l10n.aiTimerQuery,
-    'wait_timer' => l10n.aiTimerWait,
-    'cancel_timer' => l10n.aiTimerCancel,
-    'transfer_leadership' => l10n.aiLeadershipTransfer,
-    'undo_leadership_transfer' => l10n.aiLeadershipUndo,
-    'stop_agent' || 'stop_agents' => l10n.aiWorkspaceStopAction,
-    'delete_agent' || 'delete_agents' => l10n.aiWorkspaceDeleteAction,
-    'request_user_input' => l10n.aiAskUser,
+    'spawn_agent' when args['title'] is String && args['title'] != '' =>
+      '${l10n.aiWorkspaceSpawnAction}: ${args['title']}',
     'run_command' => '${l10n.aiToolCommand}: ${args['executable']}',
     'get_execution_environment' => l10n.aiToolEnvironment,
     'read_process' => '${l10n.aiToolProcessRead}: ${args['process_id']}',
@@ -1264,7 +1156,8 @@ String _aiActionSummary(
     'set_settings_sidebar_width' => l10n.aiActionSettingsWidth(
       args['width'].toString(),
     ),
-    _ => name ?? l10n.aiActionUnknown,
+    null => l10n.aiActionUnknown,
+    _ => toolLabel(l10n, name, toolArguments: args),
   };
 }
 
@@ -1392,7 +1285,7 @@ String _operationResultLabel(
         ? l10n.aiQuestionTimedOut
         : l10n.aiApprovalTimedOut;
   }
-  final planLabel = _planToolLabel(
+  final planLabel = planToolLabel(
     l10n,
     action.name,
     args: action.arguments,

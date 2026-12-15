@@ -142,8 +142,7 @@ void main() {
     expect(transport.requests, 1);
     await tester.pump(const Duration(seconds: 1));
     expect(transport.firstAborted, isTrue);
-    expect(transport.requests, 1);
-    await tester.pump(const Duration(seconds: 1));
+    expect(transport.requests, 2);
     expect((await result).text, 'OK');
     expect(transport.requests, 2);
   });

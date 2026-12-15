@@ -905,7 +905,7 @@ void main() {
                     .computeLuminance(),
               ),
             );
-            expect(theme.themeData.tertiary, const Color(0xFFD0D0D0));
+            expect(theme.themeData.tertiary, const Color(0xFFE0E0E0));
           } else {
             expect(theme.themeData.tertiary, const Color(0xFF464646));
           }
@@ -1079,7 +1079,7 @@ void main() {
       final decoration = tester.widget<TextField>(input('name')).decoration!;
       expect(
         decoration.contentPadding,
-        const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       );
       expect(decoration.enabledBorder!.borderSide.style, BorderStyle.none);
       expect(decoration.focusedBorder!.borderSide.style, BorderStyle.solid);

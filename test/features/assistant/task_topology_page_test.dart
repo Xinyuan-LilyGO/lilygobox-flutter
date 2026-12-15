@@ -405,7 +405,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
-  Future<void> revealIncoming(WidgetTester tester, AiAgentWorkspace agent) async {
+  Future<void> revealIncoming(
+    WidgetTester tester,
+    AiAgentWorkspace agent,
+  ) async {
     final messages = agent.assistant.messages;
     final input = messages.lastWhere((m) => m.toolName == 'agent_message');
     final reply = messages.lastWhere((m) => m.role == 'assistant');
@@ -418,7 +421,9 @@ void main() {
     }
     final source = find.byKey(ValueKey('agent-message-source-${input.id}'));
     if (source.evaluate().isEmpty) {
-      final trigger = find.descendant(of: row, matching: find.byType(InkWell)).first;
+      final trigger = find
+          .descendant(of: row, matching: find.byType(InkWell))
+          .first;
       await tester.ensureVisible(trigger);
       await tester.tap(trigger);
       await tester.pumpAndSettle();
@@ -669,7 +674,9 @@ void main() {
       await tester.tap(group);
       await tester.pumpAndSettle();
     }
-    final option = find.byKey(ValueKey('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol'));
+    final option = find.byKey(
+      ValueKey('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol'),
+    );
     await tester.ensureVisible(option);
     await tester.tap(option);
     await tester.pumpAndSettle();
@@ -3278,6 +3285,28 @@ void main() {
       final recognition = find.byKey(
         const ValueKey('speech-chat-menu-recognition'),
       );
+      await tester.tap(find.byKey(const ValueKey('workspace-open')));
+      await tester.pumpAndSettle();
+      final divider = find.byKey(const ValueKey('workspace-divider'));
+      final drag = await tester.startGesture(tester.getCenter(divider));
+      for (final dx in [32, 140, 56, 44, 240]) {
+        await drag.moveBy(Offset(-dx.toDouble(), 0));
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'drag by $dx');
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byKey(const ValueKey('workspace-panel'))).width,
+        closeTo(820, 1),
+      );
+      expect(
+        find.byKey(const ValueKey('roleplay-chat-menu')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
       await tester.binding.setSurfaceSize(const Size(500, 400));
       await tester.pumpAndSettle();
 
@@ -6565,7 +6594,9 @@ void main() {
     await tick(tester);
     await tester.tap(find.byKey(ValueKey('topology-open-${session.id}')));
     await tester.pumpAndSettle();
-    final info = find.byKey(ValueKey('topology-conversation-info-${session.id}'));
+    final info = find.byKey(
+      ValueKey('topology-conversation-info-${session.id}'),
+    );
     final original = tester.getRect(info);
     await tester.tap(find.byKey(const ValueKey('workspace-open')));
     await tester.pumpAndSettle();
@@ -10062,7 +10093,9 @@ void main() {
         await tester.ensureVisible(key('topology-model-select'));
         await tester.tap(key('topology-model-select'));
         await tester.pumpAndSettle();
-        final option = key('ai-model-${scope.provider.services.first.id}-gpt-6.1-sol');
+        final option = key(
+          'ai-model-${scope.provider.services.first.id}-gpt-6.1-sol',
+        );
         await tester.ensureVisible(option);
         await tester.tap(option);
         await tester.pumpAndSettle();
@@ -10070,13 +10103,28 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNull);
+      expect(
+        tester
+            .widget<AppActionButton>(key('topology-create-confirm'))
+            .onPressed,
+        isNull,
+      );
       await selectExecutionModel();
-      expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNotNull);
+      expect(
+        tester
+            .widget<AppActionButton>(key('topology-create-confirm'))
+            .onPressed,
+        isNotNull,
+      );
       for (final name in ['approval', 'memory', 'compaction']) {
         expect(key('topology-$name-model'), findsNothing);
         await toggle('topology-$name-follow-switch');
-        expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNull);
+        expect(
+          tester
+              .widget<AppActionButton>(key('topology-create-confirm'))
+              .onPressed,
+          isNull,
+        );
         expect(key('topology-$name-model'), findsOneWidget);
         await tester.ensureVisible(key('topology-$name-model'));
         await tester.tap(key('topology-$name-model'));
@@ -10149,7 +10197,12 @@ void main() {
       await tester.tap(key('topology-node-${root.id}'));
       await tester.tap(key('topology-new-child'));
       await tick(tester);
-      expect(tester.widget<AppActionButton>(key('topology-create-confirm')).onPressed, isNull);
+      expect(
+        tester
+            .widget<AppActionButton>(key('topology-create-confirm'))
+            .onPressed,
+        isNull,
+      );
       await selectExecutionModel();
       for (final name in ['approval', 'memory', 'compaction']) {
         expect(key('topology-$name-model'), findsOneWidget);

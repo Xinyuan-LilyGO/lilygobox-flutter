@@ -16,6 +16,11 @@ _Endpoint _key(Uri base) => (
   base.path.replaceFirst(RegExp(r'/+$'), ''),
 );
 
+const maxModelRetryDelay = Duration(seconds: 30);
+
+Duration capModelRetryDelay(Duration delay) =>
+    delay > maxModelRetryDelay ? maxModelRetryDelay : delay;
+
 abstract interface class RequestPressure {
   int? get pressureStatus;
   Duration? get retryAfter;
@@ -28,6 +33,7 @@ class _Window {
   Timer? cooldown;
   DateTime? until;
   bool recovering = false;
+  bool reduced = false;
   void grow(int ceiling) {
     limit = math.min(ceiling, limit + (recovering ? 1 : (limit / 2).ceil()));
   }
@@ -116,15 +122,20 @@ class ModelRequestScheduler extends ChangeNotifier {
   void _pressure(_Window w, Object error) {
     final status = error is RequestPressure ? error.pressureStatus : null;
     if (status != 429 && status != 503 && error is! TimeoutException) return;
-    if (++w.failures < 2 && status != 429) return;
-    if (w.cooldown == null) w.limit = math.max(1, w.limit ~/ 2);
+    w.failures++;
+    if (w.failures < 2 && status != 429) return;
+    // 降低并发不阻塞队列；连续失败期间只降一次，成功后重新计数。
+    if (!w.reduced) {
+      w.reduced = true;
+      w.limit = math.max(1, w.limit ~/ 2);
+    }
     w.recovering = true;
     w.successes = 0;
-    final delay = error is RequestPressure ? error.retryAfter : null;
-    final wait = delay != null && delay > Duration.zero
-        ? delay
-        : const Duration(seconds: 10);
-    // 同一批在途失败只减一次，较短的退避不能提前解除已有冷却。
+    if (status != 429 || error is! RequestPressure) return;
+    final delay = error.retryAfter;
+    if (delay == null || delay <= Duration.zero) return;
+    final wait = capModelRetryDelay(delay);
+    // 同端点只共享明确的限流窗口，不叠加固定等待。
     final until = DateTime.now().add(wait);
     if (w.cooldown != null && !until.isAfter(w.until!)) return;
     w.until = until;
@@ -132,6 +143,7 @@ class ModelRequestScheduler extends ChangeNotifier {
     w.cooldown = Timer(wait, () {
       w.cooldown = null;
       w.failures = 0;
+      w.reduced = false;
       _drain();
     });
   }
@@ -237,6 +249,7 @@ class ModelRequestScheduler extends ChangeNotifier {
         if (window != null && window.cooldown == null) {
           window.successes++;
           window.failures = 0;
+          window.reduced = false;
         }
       }
       return result;

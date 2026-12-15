@@ -1156,6 +1156,48 @@ void main() {
     },
   );
 
+  testWidgets('workspace tasks exclude completed chat turns', (tester) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    scope.provider.restoreWorkspaceConversation({
+      'messages': [
+        ConversationCodec.message(
+          AiMessage(id: 'question', role: 'user', content: 'Just chatting'),
+        ),
+        ConversationCodec.message(
+          AiMessage(
+            id: 'answer',
+            role: 'assistant',
+            content: 'Hello',
+            finishedAt: DateTime.now(),
+          ),
+        ),
+      ],
+      'history': <Map<String, Object?>>[],
+    });
+    await tester.pumpWidget(app(locale: 'zh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workspace-open')));
+    await tester.pumpAndSettle();
+    final tabs = tester.getSize(find.byKey(const ValueKey('workspace-tabs')));
+    expect(tabs.height, 34);
+    expect(tabs.width, lessThan(180));
+    for (var i = 0; i < 3; i++) {
+      expect(tester.getSize(find.byKey(ValueKey('workspace-tab-$i'))).height, 28);
+    }
+    await tester.tap(find.byKey(const ValueKey('workspace-tab-2')));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('workspace-panel'));
+    expect(
+      find.descendant(of: panel, matching: find.text('暂无任务')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Just chatting')),
+      findsNothing,
+    );
+    expect(scope.provider.messages.first.content, 'Just chatting');
+  });
+
   testWidgets(
     'workspace stays accessible when idle and resizes independently',
     (tester) async {
@@ -1166,6 +1208,23 @@ void main() {
       expect(panel, findsNothing);
       await tester.tap(open);
       await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('workspace-close'))).dx -
+            tester
+                .getTopRight(find.byKey(const ValueKey('workspace-maximize')))
+                .dx,
+        6,
+      );
+      for (final id in ['maximize', 'close']) {
+        final button = tester.widget<TitleBarIconButton>(
+          find.byKey(ValueKey('workspace-$id')),
+        );
+        expect(button.size, 28);
+        expect(button.iconSize, 18);
+        expect(button.backgroundColor, Colors.transparent);
+        expect(button.hoverColor, button.theme.primary);
+        expect(button.surfaceColor, button.theme.primary);
+      }
       final width = tester.getSize(panel).width;
       await tester.drag(
         find.byKey(const ValueKey('workspace-divider')),
@@ -1173,12 +1232,42 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.getSize(panel).width, greaterThan(width));
+      final handle = find.byKey(const ValueKey('workspace-divider'));
+      final viewport = find.byKey(const ValueKey('workspace-viewport'));
+      final expanded = tester.getSize(panel).width;
+      final drag = await tester.startGesture(tester.getCenter(handle));
+      // Cross the gesture recognizer's touch slop before testing the threshold.
+      await drag.moveBy(const Offset(32, 0));
+      await tester.pump();
+      await drag.moveBy(Offset(expanded - 112, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(tester.getSize(viewport).width, inExclusiveRange(0, expanded));
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      await drag.moveBy(const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel).width, closeTo(340, 1));
+      await drag.up();
+      await tester.pumpAndSettle();
       for (final tab in [1, 0]) {
         await tester.tap(find.byKey(ValueKey('workspace-tab-$tab')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
       await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      await tester.drag(handle, const Offset(-200, 0));
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(
+        tester.getSize(viewport).width,
+        inExclusiveRange(0, tester.getSize(panel).width),
+      );
       await tester.pumpAndSettle();
       expect(panel, findsNothing);
       expect(open, findsOneWidget);
@@ -1261,40 +1350,81 @@ void main() {
     expect(assistant.manuallyPaused, isFalse);
   });
 
-  testWidgets('turn rail folds empty interrupted segments without losing time', (tester) async {
-    final a = scope.provider;
-    await tester.runAsync(() => a.initialized);
-    AiMessage segment(String id, String? prev, String? next, String body) => AiMessage(
-      id:id, role:'assistant', content:body, flowInputId:'original',
-      previousReplyId:prev, nextReplyId:next, status:AiResponseStatus.completed,
-      elapsed:const Duration(seconds:2),
-      processEvents: const [AiProcessEvent(type:AiProcessEventType.status,elapsed:Duration(seconds:1),status:AiResponseStatus.executingTools)],
-    );
-    final rows = [
-      const AiMessage(id:'original',role:'user',content:'Original'),
-      segment('start',null,'empty','Visible start'),
-      const AiMessage(id:'question',role:'user',content:'Question'),
-      const AiMessage(id:'answer',role:'assistant',content:'Answer',flowInputId:'question'),
-      segment('empty','start','empty2',''),
-      segment('empty2','empty','end',' '),
-      segment('end','empty2',null,'Visible end'),
-    ];
-    a.restoreWorkspaceConversation({'messages':rows.map(ConversationCodec.message).toList(),'history':<Map<String,Object?>>[]});
-    expect(a.messages,hasLength(7));
-    expect(a.chatMessages.map((m)=>m.id),['original','start','question','answer','end']);
-    expect(a.chatMessages.last.elapsed,const Duration(seconds:6));
-    expect(a.chatMessages.last.processEvents.map((e)=>e.elapsed.inSeconds),[1,3,5]);
-    final active=ValueNotifier<String?>('end');
-    addTearDown(active.dispose);
-    final jumps=<String>[];
-    await tester.pumpWidget(MaterialApp(home:Scaffold(body:ConversationTurnRail(
-      assistant:a,theme:MaterialPalette.create(ThemeType.light),activeTurnId:active,onJumpToMessage:jumps.add,
-    ))));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('outline-anchor-empty')),findsNothing);
-    await tester.tap(find.byKey(const ValueKey('outline-anchor-end')));
-    expect(jumps,['end']);
-  });
+  testWidgets(
+    'turn rail folds empty interrupted segments without losing time',
+    (tester) async {
+      final a = scope.provider;
+      await tester.runAsync(() => a.initialized);
+      AiMessage segment(String id, String? prev, String? next, String body) =>
+          AiMessage(
+            id: id,
+            role: 'assistant',
+            content: body,
+            flowInputId: 'original',
+            previousReplyId: prev,
+            nextReplyId: next,
+            status: AiResponseStatus.completed,
+            elapsed: const Duration(seconds: 2),
+            processEvents: const [
+              AiProcessEvent(
+                type: AiProcessEventType.status,
+                elapsed: Duration(seconds: 1),
+                status: AiResponseStatus.executingTools,
+              ),
+            ],
+          );
+      final rows = [
+        const AiMessage(id: 'original', role: 'user', content: 'Original'),
+        segment('start', null, 'empty', 'Visible start'),
+        const AiMessage(id: 'question', role: 'user', content: 'Question'),
+        const AiMessage(
+          id: 'answer',
+          role: 'assistant',
+          content: 'Answer',
+          flowInputId: 'question',
+        ),
+        segment('empty', 'start', 'empty2', ''),
+        segment('empty2', 'empty', 'end', ' '),
+        segment('end', 'empty2', null, 'Visible end'),
+      ];
+      a.restoreWorkspaceConversation({
+        'messages': rows.map(ConversationCodec.message).toList(),
+        'history': <Map<String, Object?>>[],
+      });
+      expect(a.messages, hasLength(7));
+      expect(a.chatMessages.map((m) => m.id), [
+        'original',
+        'start',
+        'question',
+        'answer',
+        'end',
+      ]);
+      expect(a.chatMessages.last.elapsed, const Duration(seconds: 6));
+      expect(
+        a.chatMessages.last.processEvents.map((e) => e.elapsed.inSeconds),
+        [1, 3, 5],
+      );
+      final active = ValueNotifier<String?>('end');
+      addTearDown(active.dispose);
+      final jumps = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTurnRail(
+              assistant: a,
+              theme: MaterialPalette.create(ThemeType.light),
+              activeTurnId: active,
+              onJumpToMessage: jumps.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('outline-anchor-empty')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('outline-anchor-end')));
+      expect(jumps, ['end']);
+    },
+  );
 
   testWidgets('agent turn rail targets replies and merges guidance', (
     tester,
@@ -3982,9 +4112,7 @@ void main() {
             find.descendant(of: header, matching: find.bySubtype<RichText>()),
           )
           .singleWhere((paragraph) => paragraph.selections.isNotEmpty);
-      final boxes = heading.getBoxesForSelection(
-        heading.selections.single,
-      );
+      final boxes = heading.getBoxesForSelection(heading.selections.single);
       expect(boxes, isNotEmpty);
       final highlight = paints;
       for (final box in boxes) {

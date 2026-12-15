@@ -54,7 +54,6 @@ import '../widgets/process_event_view.dart';
 import '../widgets/roleplay_card_controls.dart';
 import '../widgets/storage_content.dart';
 import '../widgets/task_canvas_background.dart';
-import '../widgets/task_flow_dialog.dart';
 import '../widgets/task_navigation_scope.dart';
 import '../widgets/task_topology_card.dart';
 import '../widgets/task_topology_connection.dart';
@@ -3938,7 +3937,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       }
 
       final response = session?.latestProcessMessage;
-      final liveCountdown = response != null && aiMessageShowsModelRetry(response);
+      final liveCountdown =
+          response != null && aiMessageShowsModelRetry(response);
       return ListenableBuilder(
         key: ValueKey('topology-position-listener-$id'),
         listenable: Listenable.merge([notifier, _dragPreview.partial]),
@@ -4255,23 +4255,6 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                                 l10n.aiTopologyZoomIn,
                                 Symbols.add_rounded,
                                 () => _zoom(1.2),
-                              ),
-                              const SizedBox(width: 4),
-                              KeyedSubtree(
-                                key: const ValueKey('topology-task-flows'),
-                                child: _viewButton(
-                                  theme,
-                                  taskFlowLabel(context),
-                                  Symbols.account_tree_rounded,
-                                  () => showTaskFlows(
-                                    context,
-                                    theme,
-                                    workspace: workspaces,
-                                    open: (session) {
-                                      if (mounted) _open(workspaces, session);
-                                    },
-                                  ),
-                                ),
                               ),
                               const SizedBox(width: 4),
                               _backgroundControl(theme, workspaces),
@@ -5563,7 +5546,9 @@ class _TopologyConversation extends StatelessWidget {
     if (!conversationLoaded) {
       final workspaces = context.read<AiWorkspaceProvider?>();
       if (workspaces != null) {
-        scheduleMicrotask(() => workspaces.ensureConversationLoaded(session.id));
+        scheduleMicrotask(
+          () => workspaces.ensureConversationLoaded(session.id),
+        );
       }
     }
     final speech = context.read<SpeechProvider?>();
@@ -5601,6 +5586,8 @@ class _TopologyConversation extends StatelessWidget {
         Text(
           l10n.aiAgentIdValue(session.id),
           key: ValueKey('topology-conversation-task-id-${session.id}'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.end,
           style: TextStyle(fontSize: 10, color: theme.textColorTertiary),
         ),
@@ -5631,13 +5618,11 @@ class _TopologyConversation extends StatelessWidget {
               ? 80.0
               : math.min(
                   444.0,
-                  math.max(
-                    0.0,
-                    width - menuGap - math.min(220.0, width / 3),
-                  ),
+                  math.max(0.0, width - menuGap - math.min(220.0, width / 3)),
                 );
           final remainingWidth =
               width - (speech == null ? 0 : speechWidth + menuGap);
+          final roleWidth = (remainingWidth / 2).clamp(38.0, 220.0);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -5720,16 +5705,12 @@ class _TopologyConversation extends StatelessWidget {
                       const SizedBox(width: menuGap),
                     ],
                     ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: math.min(
-                          220,
-                          math.max(38.0, remainingWidth / 2),
-                        ),
-                      ),
+                      constraints: BoxConstraints(maxWidth: roleWidth),
                       child: RoleplayMenuButton(
                         theme: theme,
                         assistant: session.assistant,
-                        compact: compact,
+                        // Expanded: 38 for icon/padding, 22 for gaps/arrow, 24 for text.
+                        compact: compact || roleWidth < 84,
                         onChooseOpening: onChooseOpening,
                       ),
                     ),

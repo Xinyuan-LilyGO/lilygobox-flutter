@@ -17,7 +17,7 @@ import 'assistant_test_scope.dart';
 void main() {
   late AssistantTestScope scope;
   final requests = <Map<String, dynamic>>[];
-  late Map<String, dynamic> Function(int) answer;
+  late FutureOr<Map<String, dynamic>> Function(int) answer;
   setUp(() async {
     requests.clear();
     final theme = ThemeProvider();
@@ -34,7 +34,7 @@ void main() {
         return http.Response(
           jsonEncode({
             'choices': [
-              {'message': answer(requests.length)},
+              {'message': await answer(requests.length)},
             ],
           }),
           200,
@@ -94,6 +94,63 @@ void main() {
           },
         ],
       });
+  test('missing dependency rejects the batch and permits a corrected plan', () async {
+    answer = (n) => switch (n) {
+      1 => call('manage_tasks', {
+        'revision': 0,
+        'newGroupTitle': 'Build',
+        'operations': [
+          {'op': 'create', 'title': 'First'},
+          {'op': 'create', 'title': 'Second', 'dependencies': ['t-new-1']},
+        ],
+      }),
+      2 => schedule(),
+      3 => report('a'),
+      4 => report('b'),
+      5 => report('c'),
+      _ => {'content': 'Done'},
+    };
+    await scope.provider.sendMessage('Build');
+    final result = jsonDecode(requests[1]['messages'].last['content'] as String);
+    expect(result['applied'], isFalse);
+    expect(result['revision'], 0);
+    expect(result['error'], 'missing_dependency');
+    expect(result['dependencyId'], 't-new-1');
+    expect(scope.provider.taskPlan.groups, hasLength(1));
+    expect(scope.provider.taskPlan.finished, isTrue);
+  });
+
+  test('unbound reports cannot block a normal reply or edit a plan', () async {
+    final a = scope.provider;
+    answer = (n) => n <= 3 ? report('old') : {'content': 'Done'};
+    await a.sendMessage('Hello');
+    expect(a.taskPlan.revision, 0);
+    expect(a.messages.last.content, 'Done');
+    for (final request in requests.skip(1)) {
+      final receipt = jsonDecode(request['messages'].last['content'] as String);
+      expect(receipt['skipped'], 'no_active_task');
+      expect(receipt['applied'], isFalse);
+    }
+  });
+
+  test('duplicate completion cannot advance the next step', () async {
+    final a = scope.provider;
+    answer = (n) => switch (n) {
+      1 => schedule(),
+      2 || 3 => report('a'),
+      4 => report('b'),
+      5 || 6 => report('c'),
+      _ => {'content': 'Done'},
+    };
+    await a.sendMessage('Build');
+    for (final index in [3, 6]) {
+      final receipt = jsonDecode(requests[index]['messages'].last['content'] as String);
+      expect(receipt['skipped'], 'already_completed');
+      expect(receipt['activeTaskId'], index == 3 ? 'b' : null);
+    }
+    expect(a.messages.last.content, 'Done');
+  });
+
   test('repeated cross-group reports stop without completing the bound task', () async {
     final a = scope.provider;
     answer = (n) => switch (n) {
@@ -120,7 +177,35 @@ void main() {
     expect(a.taskPlan.tasks.last.status, 'pending');
   });
 
-  test('resuming a dormant plan restarts only its pending step', () async {
+  test('waiting for a silent model advances the clock until completion', () async {
+    final provider = scope.provider;
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    answer = (_) async {
+      entered.complete();
+      await release.future;
+      return {'content': 'Done'};
+    };
+    final run = provider.sendMessage('Wait');
+    await entered.future.timeout(const Duration(seconds: 4));
+    try {
+      final initial = provider.messages.last;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      final current = provider.messages.last;
+      expect(current.id, initial.id);
+      expect(provider.isFlowPaused(current.id), isFalse);
+      expect(current.elapsed!, greaterThan(initial.elapsed ?? Duration.zero));
+    } finally {
+      release.complete();
+      await run;
+    }
+    final elapsed = provider.messages.last.elapsed;
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(provider.messages.last.elapsed, elapsed);
+    expect(provider.busy, isFalse);
+  });
+
+  test('resuming a dormant plan changes state without sending or launching', () async {
     final a = scope.provider;
     a.editTaskPlan([
       {'op':'create','id':'a','title':'First'},
@@ -131,14 +216,13 @@ void main() {
       {'op':'update','id':'b','status':'paused'},
     ],expectedRevision:a.taskPlan.revision);
     final id=a.taskPlan.groupId;
-    answer=(n)=>n==1?report('b'):{'content':'done'};
     a.editTaskPlan([{'op':'update','id':'b','status':'pending'}],expectedRevision:a.taskPlan.revision);
-    for(var i=0;i<100 && (requests.isEmpty || a.busy);i++) {
-      await Future<void>.delayed(const Duration(milliseconds:10));
-    }
-    expect(requests,hasLength(2));
-    expect(a.taskPlan.groups.single.groupId,id);
-    expect(a.taskPlan.finished,isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(requests, isEmpty);
+    expect(a.messages, isEmpty);
+    expect(a.busy, isFalse);
+    expect(a.taskPlan.groups.single.groupId, id);
+    expect(a.taskPlan.tasks.map((t) => t.status), ['completed', 'pending']);
   });
   test(
     'scheduler rejects premature final and selects reordered ready steps',
@@ -225,6 +309,74 @@ void main() {
         ['completed', 'completed', 'completed']);
     expect(scope.provider.messages.last.content, 'Finished');
   });
+  test('plain send while paused answers separately until manual resume', () async {
+    final a = scope.provider;
+    final paused = Completer<void>();
+    final replied = Completer<void>();
+    a.addListener(() {
+      if (!replied.isCompleted && a.messages.any((m) =>
+          m.content == 'Side answer' && m.finishedAt != null)) {
+        replied.complete();
+      }
+    });
+    answer = (n) {
+      if (n == 2) {
+        a.setFlowPaused(a.messages.first.id, true);
+        paused.complete();
+        return {'content': 'Interrupted'};
+      }
+      return switch (n) {
+        1 => schedule(),
+        3 => {'content': 'Side answer'},
+        4 => report('a'),
+        5 => report('b'),
+        6 => report('c'),
+        _ => {'content': 'Done'},
+      };
+    };
+    final turn = a.sendMessage('Build');
+    await paused.future.timeout(const Duration(seconds: 5));
+    final id = a.messages.first.id;
+    await a.sendMessage('Side question');
+    await replied.future.timeout(const Duration(seconds: 5));
+    expect(a.isFlowPaused(a.taskFlows.firstWhere((f) => f.input.id == id).reply.id), isTrue);
+    expect(requests, hasLength(3));
+    expect(a.taskPlan.tasks, hasLength(3));
+    a.setFlowPaused(id, false);
+    await turn.timeout(const Duration(seconds: 5));
+    expect(a.taskPlan.finished, isTrue);
+  });
+  for (final oldStatus in ['blocked', 'failed', 'paused']) {
+    test('new investigation leaves $oldStatus work untouched', () async {
+      final a = scope.provider;
+      a.editTaskPlan([
+        {'op': 'create', 'id': 'old', 'title': 'Original edit'},
+      ], expectedRevision: 0, newGroupTitle: 'Build');
+      a.editTaskPlan([
+        {'op': 'update', 'id': 'old', 'status': oldStatus},
+      ], expectedRevision: a.taskPlan.revision);
+      final oldGroup = a.taskPlan.groupId;
+      answer = (n) => switch (n) {
+        1 => call('list_tasks', {}),
+        2 => call('manage_tasks', {
+          'revision': a.taskPlan.revision,
+          'groupId': oldGroup,
+          'operations': [
+            {'op': 'create', 'id': 'research', 'title': 'Research'},
+          ],
+        }),
+        3 => report('research'),
+        _ => {'content': 'Research results'},
+      };
+      await a.sendMessage('Research only, do not resume edits')
+          .timeout(const Duration(seconds: 5));
+      expect(requests, hasLength(4));
+      expect(a.messages.last.content, 'Research results');
+      expect(a.taskPlan.selectGroup(oldGroup).tasks.single.status, oldStatus);
+      expect(a.taskPlan.tasks.single.status, 'completed');
+      expect(a.taskPlan.groupId, isNot(oldGroup));
+    });
+  }
   for (final status in ['blocked', 'failed']) {
     test('$status stops the group until UI retry', () async {
       final a = scope.provider;
@@ -243,11 +395,11 @@ void main() {
       a.editTaskPlan([
         {'op': 'retry', 'id': 'a'},
       ], expectedRevision: a.taskPlan.revision);
-      for (var i = 0; i < 100 && (requests.length == 2 || a.busy); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(requests, hasLength(6));
-      expect(a.taskPlan.finished, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(requests, hasLength(2));
+      expect(a.busy, isFalse);
+      expect(a.taskPlan.tasks.first.status, 'pending');
+      expect(a.messages.where((m) => m.role == 'user').map((m) => m.content), ['Build']);
     });
   }
   test('out of order report and status bypass are rejected', () async {
@@ -372,9 +524,16 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(seen, ['a']);
       expect(provider.busy, isTrue);
+      final paused = provider.taskFlows.single.reply;
+      expect(provider.isFlowPaused(paused.id), isTrue);
+      expect(paused.elapsed, isNotNull);
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(provider.taskFlows.single.reply.elapsed, paused.elapsed);
       provider.removeListener(check);
       provider.editTaskPlan([{'op':'update','id':'b','status':resume?'pending':'cancelled'}],expectedRevision:provider.taskPlan.revision);
       await run.timeout(const Duration(seconds: 4));
+      expect(provider.isFlowPaused(paused.id), isFalse);
+      expect(provider.busy, isFalse);
       expect(seen, ['a',if(resume)'b','c']);
       expect(provider.taskPlan.finished,isTrue);
     });
