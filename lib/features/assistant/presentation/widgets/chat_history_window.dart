@@ -59,6 +59,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
   late ChatContentRegistry _content;
   double? _pendingSeek;
   String? _replyTarget;
+  bool _replyAlignBottom = false;
   bool _seekScheduled = false;
   bool get _usesLogicalNavigation =>
       _start > 0 || _end < widget.messages.length || hasUnloadedContent;
@@ -151,10 +152,11 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
   }
 
   // 接续回复可能在当前窗口之外。复用滚动条的分段加载，但以消息 ID 而非比例锁定目标。
-  bool showReply(String id) {
+  bool showReply(String id, {bool alignBottom = false}) {
     final index = widget.messages.indexWhere((message) => message.id == id);
     if (index < 0 || widget.controller.positions.length != 1) return false;
     _replyTarget = id;
+    _replyAlignBottom = alignBottom;
     _seekIndex(index, index / widget.messages.length);
     return true;
   }
@@ -216,11 +218,13 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
         widget.messages.length - .000001,
       );
       final replyId = _replyTarget;
+      final alignBottom = _replyAlignBottom;
       final index = replyId == null
           ? target.floor()
           : widget.messages.indexWhere((message) => message.id == replyId);
       if (index < 0) {
         _replyTarget = null;
+        _replyAlignBottom = false;
         _pendingSeek = null;
         _scheduleUpdate();
         return;
@@ -228,12 +232,13 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       final message = widget.messages[index];
       if (_content.revealMessage(
         message.id,
-        replyId == null ? target - index : 0,
+        replyId == null ? target - index : (alignBottom ? 1 : 0),
       )) {
         _scheduleSeek();
         return;
       }
       _replyTarget = null;
+      _replyAlignBottom = false;
       final entry = _geometry
           .where((entry) => entry.index == index)
           .firstOrNull;
@@ -246,7 +251,12 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
           ? _content.messageOffset(message.id, target - index)
           : null;
       final offset = replyId != null
-          ? entry.top
+          ? (alignBottom
+                ? math.max(
+                    entry.top,
+                    entry.bottom - position.viewportDimension + 160,
+                  )
+                : entry.top)
           : bodyOffset == null
           ? 16 +
                 entry.top +

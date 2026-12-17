@@ -27,6 +27,7 @@ class SearchClearButton extends StatelessWidget {
         enabled: onPressed != null,
         child: MenuItemSurface(
           theme: theme,
+          backgroundColor: Colors.transparent,
           onPressed: onPressed,
           borderRadius: BorderRadius.circular(12),
           child: SizedBox(

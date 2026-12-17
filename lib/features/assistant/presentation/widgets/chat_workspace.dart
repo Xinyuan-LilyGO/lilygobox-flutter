@@ -34,6 +34,7 @@ class ChatWorkspace extends StatefulWidget {
     required this.theme,
     this.header,
     this.onJumpToMessage,
+    this.onJumpToChanges,
     this.onEditQueued,
     this.activeTurnId,
     required this.child,
@@ -43,6 +44,7 @@ class ChatWorkspace extends StatefulWidget {
   final AppTheme theme;
   final Widget? header;
   final ValueChanged<String>? onJumpToMessage;
+  final ValueChanged<String>? onJumpToChanges;
   final ValueChanged<String>? onEditQueued;
   final ValueListenable<String?>? activeTurnId;
   final Widget child;
@@ -134,7 +136,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   String? _reviewMessageId;
   String? _reviewFilePath;
-  bool _showAllReview = false;
+  bool _showAllReview = true;
 
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
 
@@ -154,7 +156,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _focusPlanId = null;
       _reviewMessageId = null;
       _reviewFilePath = null;
-      _showAllReview = false;
+      _showAllReview = true;
     }
   }
 
@@ -197,7 +199,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _selectTab(0);
       _reviewMessageId = event.messageId;
       _reviewFilePath = event.filePath;
-      _showAllReview = false;
+      _showAllReview = true;
     });
     return true;
   }
@@ -502,6 +504,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                         filterMessageId: _reviewMessageId,
                         initialFilePath: _reviewFilePath,
                         showAll: _showAllReview,
+                        onJumpToMessage:
+                            widget.onJumpToChanges ?? widget.onJumpToMessage,
                         onClearFilter: () => setState(() {
                           _reviewMessageId = null;
                           _reviewFilePath = null;

@@ -69,9 +69,9 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
     final title = switch (widget.request.toolName) {
       'read_webpage' => l10n.aiToolWeb,
       'web_search' => l10n.aiToolWebSearch,
-      'list_directory' => l10n.aiToolList,
-      'read_file' => l10n.aiToolRead,
-      'write_file' => l10n.aiToolWrite,
+      'list_directory' || 'glob' => l10n.aiToolList,
+      'read_file' || 'grep' => l10n.aiToolRead,
+      'write_file' || 'edit_file' => l10n.aiToolWrite,
       'run_command' => l10n.aiCommandNoticeTitle,
       null => l10n.aiActionUnknown,
       _ => toolLabel(l10n, widget.request.toolName, toolArguments: args),
@@ -253,12 +253,16 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                                     ),
                                   ],
                                   if (widget.request.toolName ==
-                                      'write_file') ...[
+                                          'write_file' ||
+                                      widget.request.toolName ==
+                                          'edit_file') ...[
                                     const SizedBox(height: 12),
                                     Text(l10n.aiWritePreview, style: style),
                                     const SizedBox(height: 6),
                                     Text(
-                                      '${l10n.aiBefore}:\n${args['expected_content'] ?? ''}\n\n${l10n.aiAfter}:\n${args['content'] ?? ''}',
+                                      widget.request.toolName == 'edit_file'
+                                          ? '${l10n.aiBefore}:\n${args['old_string'] ?? ''}\n\n${l10n.aiAfter}:\n${args['new_string'] ?? ''}'
+                                          : '${l10n.aiBefore}:\n${args['expected_content'] ?? ''}\n\n${l10n.aiAfter}:\n${args['content'] ?? ''}',
                                       style: TextStyle(
                                         color: theme.textColorPrimary,
                                         fontSize: 12,

@@ -46,7 +46,10 @@ class MessageLinkOpener {
     // 相对链接只匹配本段实际写入成功的文件，不猜测工作目录或任意拼接路径。
     final matches = <Uri>{};
     for (final step in steps) {
-      if (!step.succeeded || step.name != 'write_file') continue;
+      if (!step.succeeded ||
+          (step.name != 'write_file' && step.name != 'edit_file')) {
+        continue;
+      }
       final path = step.arguments['path'];
       if (path is! String) continue;
       final target = _parse(path);

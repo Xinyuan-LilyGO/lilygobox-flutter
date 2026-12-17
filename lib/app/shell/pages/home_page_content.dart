@@ -340,24 +340,13 @@ class _HomePageContentState extends State<HomePageContent> {
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(inset, 28, inset, 104),
                             child: Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    l10n.homeDevicesNoResults,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: theme.textColorSecondary,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  AppActionButton(
-                                    theme: theme,
-                                    label: l10n.homeClearSearch,
-                                    onPressed: () => setState(_search.clear),
-                                  ),
-                                ],
+                              child: Text(
+                                l10n.homeDevicesNoResults,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: theme.textColorSecondary,
+                                  fontSize: 16,
+                                ),
                               ),
                             ),
                           ),

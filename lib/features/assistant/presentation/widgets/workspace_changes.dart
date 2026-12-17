@@ -1,18 +1,25 @@
+import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/context_menu/right_click_menu.dart';
+import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_lazy_list_view.dart';
+import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
-import '../../../../core/widgets/title_bar_icon_button.dart';
+import '../../../../core/widgets/settings/search_field.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
+import 'task_plan_card.dart';
 
 /// 从对话回复末尾的 Review 卡片通知工作区展开对应轮次/文件的 Diff。
 class WorkspaceOpenReview extends Notification {
@@ -40,12 +47,14 @@ typedef _FileChange = ({
   int added,
   int removed,
   List<_DiffLine> lines,
+  String? messageId,
 });
 
 List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
   final ordered = <String>[];
   final firstBefore = <String, String?>{};
   final latestAfter = <String, String>{};
+  final latestMessageId = <String, String>{};
   final isCreated = <String, bool>{};
 
   for (final message in messages) {
@@ -56,18 +65,49 @@ List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
               .map((e) => e.action)
               .whereType<AiProcessingStep>();
     for (final step in steps) {
-      if (step.name != 'write_file' || !step.succeeded) continue;
-      final path = step.arguments['path'];
-      final after = step.arguments['content'];
-      if (path is! String || path.isEmpty || after is! String) continue;
-      final hasExpected = step.arguments.containsKey('expected_content');
-      final before = step.arguments['expected_content'];
-      if (!latestAfter.containsKey(path)) {
-        ordered.add(path);
-        firstBefore[path] = before is String ? before : null;
-        isCreated[path] = hasExpected && before == null;
+      if (!step.succeeded) continue;
+      if (step.name == 'write_file') {
+        final path = step.arguments['path'];
+        final after = step.arguments['content'];
+        if (path is! String || path.isEmpty || after is! String) continue;
+        final hasExpected = step.arguments.containsKey('expected_content');
+        final before = step.arguments['expected_content'];
+        if (!latestAfter.containsKey(path)) {
+          ordered.add(path);
+          firstBefore[path] = before is String ? before : null;
+          isCreated[path] = hasExpected && before == null;
+        }
+        latestAfter[path] = after;
+        latestMessageId[path] = message.id;
+      } else if (step.name == 'edit_file') {
+        final path = step.arguments['path'];
+        final oldStr = step.arguments['old_string'];
+        final newStr = step.arguments['new_string'];
+        if (path is! String ||
+            path.isEmpty ||
+            oldStr is! String ||
+            newStr is! String) {
+          continue;
+        }
+        final replaceAll = step.arguments['replace_all'] == true;
+        if (!latestAfter.containsKey(path)) {
+          ordered.add(path);
+          firstBefore[path] = oldStr;
+          latestAfter[path] = newStr;
+          isCreated[path] = false;
+        } else {
+          final current = latestAfter[path]!;
+          if (current.contains(oldStr)) {
+            latestAfter[path] = replaceAll
+                ? current.replaceAll(oldStr, newStr)
+                : current.replaceFirst(oldStr, newStr);
+          } else {
+            firstBefore[path] = '${firstBefore[path] ?? ''}\n$oldStr';
+            latestAfter[path] = '$current\n$newStr';
+          }
+        }
+        latestMessageId[path] = message.id;
       }
-      latestAfter[path] = after;
     }
   }
 
@@ -90,6 +130,7 @@ List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
       added: added,
       removed: removed,
       lines: diff,
+      messageId: latestMessageId[path],
     ));
   }
   return changes;
@@ -113,7 +154,7 @@ class MessageChangesCard extends StatefulWidget {
 }
 
 class _MessageChangesCardState extends State<MessageChangesCard> {
-  bool _expanded = true;
+  bool _expanded = false;
   bool _hovered = false;
 
   @override
@@ -396,6 +437,7 @@ class WorkspaceChanges extends StatefulWidget {
     this.filterMessageId,
     this.initialFilePath,
     this.showAll = false,
+    this.onJumpToMessage,
     this.onClearFilter,
   });
 
@@ -404,19 +446,43 @@ class WorkspaceChanges extends StatefulWidget {
   final String? filterMessageId;
   final String? initialFilePath;
   final bool showAll;
+  final ValueChanged<String>? onJumpToMessage;
   final VoidCallback? onClearFilter;
 
   @override
   State<WorkspaceChanges> createState() => _WorkspaceChangesState();
 }
 
+class _ReviewViewState {
+  final Set<String> expandedPaths = <String>{};
+  String query = '';
+  int filter = 0;
+}
+
 class _WorkspaceChangesState extends State<WorkspaceChanges> {
-  String? _expandedPath;
+  final _searchController = TextEditingController();
+  late final _ReviewViewState _view;
+  Set<String> get _expandedPaths => _view.expandedPaths;
 
   @override
   void initState() {
     super.initState();
-    _expandedPath = widget.initialFilePath;
+    final bucket = PageStorage.maybeOf(context);
+    final id = (WorkspaceChanges, widget.assistant);
+    _view =
+        bucket?.readState(context, identifier: id) as _ReviewViewState? ??
+        _ReviewViewState();
+    bucket?.writeState(context, _view, identifier: id);
+    _searchController.text = _view.query;
+    if (widget.initialFilePath case final path?) {
+      _expandedPaths.add(path);
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -424,10 +490,13 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialFilePath != null &&
         widget.initialFilePath != oldWidget.initialFilePath) {
-      _expandedPath = widget.initialFilePath;
+      _expandedPaths.add(widget.initialFilePath!);
     } else if (widget.filterMessageId != null &&
         widget.filterMessageId != oldWidget.filterMessageId) {
-      _expandedPath = widget.initialFilePath;
+      _expandedPaths.clear();
+      if (widget.initialFilePath case final path?) {
+        _expandedPaths.add(path);
+      }
     }
   }
 
@@ -471,7 +540,21 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
       final zh = context.l10n.localeName.startsWith('zh');
       final turn = _targetTurn();
       final messages = turn != null ? [turn.reply] : widget.assistant.messages;
-      final changes = _collectMessageChanges(messages);
+      final allChanges = _collectMessageChanges(messages);
+      final q = _view.query.trim().toLowerCase();
+      final searched = q.isEmpty
+          ? allChanges
+          : allChanges
+                .where((c) => c.path.toLowerCase().contains(q))
+                .toList();
+      final createdCount = searched.where((c) => c.created).length;
+      final editedCount = searched.length - createdCount;
+      final filter = _view.filter;
+      final changes = switch (filter) {
+        1 => searched.where((c) => c.created).toList(),
+        2 => searched.where((c) => !c.created).toList(),
+        _ => searched,
+      };
 
       var totalAdded = 0;
       var totalRemoved = 0;
@@ -480,21 +563,25 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
         totalRemoved += c.removed;
       }
 
-      // 刚点开指定轮次时默认展开第一个文件，减少一次点击。
-      final effectiveExpanded = _expandedPath ??
-          (turn != null && changes.isNotEmpty ? changes.first.path : null);
-
       final cardColor = theme.adaptiveColor(
         dark: theme.secondary,
         light: theme.popupSurfaceColor,
       );
-      return ListView(
-        primary: false,
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      final tabBarBg = Color.alphaBlend(
+        theme.secondary.withValues(alpha: .6),
+        theme.primary,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (turn != null) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (turn != null) ...[
             Container(
-              padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
+              padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
                 color: cardColor,
@@ -504,155 +591,256 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1.5,
+                      horizontal: 8,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: theme.secondary,
+                      color: tabBarBg,
                       borderRadius: AppCornerRadius.full,
                     ),
                     child: Text(
-                      zh ? '本轮' : 'For Turn',
+                      zh ? '当前任务' : 'Current Task',
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
                         color: theme.textColorSecondary,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       turn.promptTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
                         color: theme.textColorPrimary,
                       ),
                     ),
                   ),
-                  TitleBarIconButton(
+                  taskActionButton(
+                    theme,
+                    zh ? '查看全部修改' : 'Show all edits',
+                    Symbols.close_rounded,
+                    widget.onClearFilter,
                     key: const ValueKey('review-clear-turn'),
-                    theme: theme,
-                    isFocused: true,
-                    size: 24,
-                    iconSize: 15,
-                    backgroundColor: Colors.transparent,
-                    surfaceColor: cardColor,
-                    hoverColor: cardColor,
-                    icon: Symbols.close_rounded,
-                    onPressed: widget.onClearFilter,
                   ),
                 ],
               ),
             ),
           ],
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SettingSearchField(
+              theme: theme,
+              controller: _searchController,
+              backgroundColor: cardColor,
+              hintText: zh ? '搜索文件名或路径' : 'Search file name or path',
+              onChanged: (v) => setState(() => _view.query = v),
+              onClear: () => setState(() {
+                _searchController.clear();
+                _view.query = '';
+              }),
+            ),
+          ),
           Row(
             children: [
-              Text(
-                zh ? '修改文件' : 'Agent Edits',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: theme.textColorSecondary,
-                ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (id, label, count) in [
+                    (0, zh ? '全部' : 'All', searched.length),
+                    if (createdCount > 0 && editedCount > 0 || filter == 1)
+                      (1, zh ? '新建' : 'Added', createdCount),
+                    if (createdCount > 0 && editedCount > 0 || filter == 2)
+                      (2, zh ? '修改' : 'Modified', editedCount),
+                  ])
+                    InkWell(
+                      key: ValueKey('review-filter-$id'),
+                      mouseCursor: SystemMouseCursors.click,
+                      borderRadius: AppCornerRadius.full,
+                      onTap: () => setState(() => _view.filter = id),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: filter == id ? theme.basePrimary : cardColor,
+                          borderRadius: AppCornerRadius.full,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            '$label $count',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: filter == id
+                                  ? FontWeight.w500
+                                  : FontWeight.w400,
+                              color: filter == id
+                                  ? theme.materialColors.onPrimary
+                                  : theme.textColorSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(width: 6),
-              if (changes.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.secondary,
-                    borderRadius: AppCornerRadius.full,
-                  ),
-                  child: Text(
-                    '${changes.length}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: theme.textColorSecondary,
+              if (totalAdded > 0 || totalRemoved > 0) ...[
+                const Spacer(),
+                if (totalAdded > 0)
+                  Text(
+                    '+$totalAdded',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF3FB950),
                     ),
                   ),
-                ),
-              const Spacer(),
-              if (totalAdded > 0)
-                Text(
-                  '+$totalAdded',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF3FB950),
+                if (totalAdded > 0 && totalRemoved > 0)
+                  const SizedBox(width: 6),
+                if (totalRemoved > 0)
+                  Text(
+                    '-$totalRemoved',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFFF85149),
+                    ),
                   ),
-                ),
-              if (totalAdded > 0 && totalRemoved > 0) const SizedBox(width: 6),
-              if (totalRemoved > 0)
-                Text(
-                  '-$totalRemoved',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFFF85149),
-                  ),
-                ),
+              ],
             ],
           ),
-          const SizedBox(height: 8),
-          if (changes.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: AppCornerRadius.settingsPanel,
-              ),
-              child: Text(
-                zh
-                    ? '当前对话暂无文件修改记录。'
-                    : 'No file edits recorded in this conversation.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: theme.textColorTertiary),
-              ),
-            )
-          else
-            for (final change in changes)
-              _ReviewFileCard(
-                key: ValueKey('review-file-${change.path}'),
-                change: change,
-                expanded: effectiveExpanded == change.path,
-                theme: theme,
-                zh: zh,
-                onToggle: () => setState(() {
-                  _expandedPath = effectiveExpanded == change.path
-                      ? ''
-                      : change.path;
-                }),
-              ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: changes.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Symbols.difference_rounded,
+                          size: 30,
+                          color: theme.textColorTertiary,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          q.isNotEmpty
+                              ? (zh ? '无匹配结果' : 'No matching results')
+                              : (zh ? '暂无文件修改' : 'No file edits'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: theme.textColorTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView(
+                    key: PageStorageKey((
+                      'review-list',
+                      widget.assistant,
+                      widget.filterMessageId,
+                      widget.showAll,
+                    )),
+                    primary: false,
+                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+                    children: [
+                      for (final change in changes)
+                        _ReviewFileCard(
+                          key: ValueKey('review-file-${change.path}'),
+                          diffListKey: PageStorageKey((
+                            'review-diff',
+                            widget.assistant,
+                            change.path,
+                            widget.filterMessageId,
+                            widget.showAll,
+                          )),
+                          change: change,
+                          expanded: _expandedPaths.contains(change.path),
+                          theme: theme,
+                          zh: zh,
+                          onJumpToMessage: widget.onJumpToMessage,
+                          onToggle: () => setState(() {
+                            if (!_expandedPaths.remove(change.path)) {
+                              _expandedPaths.add(change.path);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+          ),
         ],
       );
     },
   );
 }
 
-class _ReviewFileCard extends StatelessWidget {
+class _ReviewFileCard extends StatefulWidget {
   const _ReviewFileCard({
     super.key,
+    required this.diffListKey,
     required this.change,
     required this.expanded,
     required this.theme,
     required this.zh,
     required this.onToggle,
+    this.onJumpToMessage,
   });
 
+  final Key diffListKey;
   final _FileChange change;
   final bool expanded;
   final AppTheme theme;
   final bool zh;
   final VoidCallback onToggle;
+  final ValueChanged<String>? onJumpToMessage;
+
+  @override
+  State<_ReviewFileCard> createState() => _ReviewFileCardState();
+}
+
+class _ReviewFileCardState extends State<_ReviewFileCard> {
+  final _menuController = RightClickMenuController();
+  ScrollPosition? _outerScroll;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Scrollable.maybeOf(context)?.position;
+    if (next != _outerScroll) {
+      _outerScroll?.removeListener(_closeMenu);
+      _outerScroll = next;
+      _outerScroll?.addListener(_closeMenu);
+    }
+  }
+
+  void _closeMenu() {
+    if (_menuController.isOpen) _menuController.close();
+  }
+
+  @override
+  void dispose() {
+    _outerScroll?.removeListener(_closeMenu);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final change = widget.change;
+    final expanded = widget.expanded;
+    final theme = widget.theme;
+    final zh = widget.zh;
+    final onToggle = widget.onToggle;
+    final onJumpToMessage = widget.onJumpToMessage;
+
     final parts = change.path
         .split(RegExp(r'[/\\]'))
         .where((s) => s.isNotEmpty)
@@ -662,114 +850,280 @@ class _ReviewFileCard extends StatelessWidget {
         ? parts.sublist(0, parts.length - 1).join('/')
         : '';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: theme.primary,
-        borderRadius: AppCornerRadius.settingsPanel,
+    final cardColor = theme.adaptiveColor(
+      dark: theme.secondary,
+      light: theme.popupSurfaceColor,
+    );
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    const curve = Curves.easeInOutCubic;
+    final canJump = change.messageId != null && onJumpToMessage != null;
+
+    final menuItems = <RightClickMenuItem>[
+      if (canJump)
+        RightClickMenuItem(
+          label: zh ? '定位到聊天消息' : 'Show in chat',
+          icon: Symbols.north_east_rounded,
+          onTap: () => onJumpToMessage(change.messageId!),
+        ),
+      RightClickMenuItem(
+        label: zh ? '复制文件路径' : 'Copy file path',
+        icon: Symbols.content_copy_rounded,
+        onTap: () => Clipboard.setData(ClipboardData(text: change.path)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            mouseCursor: SystemMouseCursors.click,
-            onTap: onToggle,
-            borderRadius: AppCornerRadius.settingsPanel,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    change.created
-                        ? Symbols.note_add_rounded
-                        : Symbols.edit_document_rounded,
-                    size: 15,
-                    color: theme.textColorSecondary,
+      RightClickMenuItem(
+        label: zh ? '复制修改后内容' : 'Copy updated content',
+        icon: Symbols.file_copy_rounded,
+        onTap: () => Clipboard.setData(ClipboardData(text: change.after)),
+      ),
+      RightClickMenuItem(
+        label: zh ? '打开所在目录' : 'Open folder',
+        icon: Symbols.folder_open_rounded,
+        onTap: () async {
+          final file = File(change.path);
+          if (Platform.isWindows && file.existsSync()) {
+            final winPath = file.path.replaceAll('/', '\\');
+            await Process.run('explorer.exe', ['/select,$winPath']);
+            return;
+          }
+          if (Platform.isMacOS && file.existsSync()) {
+            await Process.run('/usr/bin/open', ['-R', file.path]);
+            return;
+          }
+          final dir = file.parent;
+          if (dir.existsSync()) {
+            await launchUrl(
+              Uri.directory(dir.path),
+              mode: LaunchMode.externalApplication,
+            );
+          }
+        },
+      ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: AppCornerRadius.settingsPanel,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RightClickMenuBuilder.buildMenuAnchor(
+              context: context,
+              controller: _menuController,
+              menuItems: [
+                for (final item in menuItems)
+                  RightClickMenuItem(
+                    key: item.key,
+                    label: item.label,
+                    labelWidget: item.labelWidget,
+                    icon: item.icon,
+                    isEnabled: item.isEnabled,
+                    showDivider: item.showDivider,
+                    isSelected: item.isSelected,
+                    children: item.children,
+                    onTap: item.onTap == null
+                        ? null
+                        : () {
+                            _menuController.close();
+                            item.onTap!();
+                          },
                   ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+              ],
+              theme: theme,
+              onSecondaryTap: () => Tooltip.dismissAllToolTips(),
+              fitHeightToWindow: true,
+              fitWidthToItems: true,
+              child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                onTap: onToggle,
+                borderRadius: AppCornerRadius.settingsPanel,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      AnimatedRotation(
+                        turns: expanded ? 0.25 : 0,
+                        duration: duration,
+                        curve: curve,
+                        child: Icon(
+                          Symbols.chevron_right_rounded,
+                          size: 18,
+                          color: theme.textColorSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: change.created
+                              ? const Color(0xFF3FB950)
+                              : theme.basePrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              fileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
+                                color: theme.textColorPrimary,
+                              ),
+                            ),
+                            if (dirPath.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                dirPath,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: theme.textColorTertiary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (change.added > 0)
                         Text(
-                          fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: theme.textColorPrimary,
+                          '+${change.added}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF3FB950),
                           ),
                         ),
-                        if (dirPath.isNotEmpty)
-                          Text(
-                            dirPath,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: theme.textColorTertiary,
-                            ),
+                      if (change.added > 0 && change.removed > 0)
+                        const SizedBox(width: 4),
+                      if (change.removed > 0)
+                        Text(
+                          '-${change.removed}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFFF85149),
                           ),
+                        ),
+                      if (canJump) ...[
+                        const SizedBox(width: 4),
+                        taskActionButton(
+                          theme,
+                          zh ? '定位到聊天消息' : 'Show in chat',
+                          Symbols.north_east_rounded,
+                          () => onJumpToMessage(change.messageId!),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  if (change.added > 0)
-                    Text(
-                      '+${change.added}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF3FB950),
-                      ),
-                    ),
-                  if (change.added > 0 && change.removed > 0)
-                    const SizedBox(width: 4),
-                  if (change.removed > 0)
-                    Text(
-                      '-${change.removed}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFFF85149),
-                      ),
-                    ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    expanded
-                        ? Symbols.expand_less_rounded
-                        : Symbols.expand_more_rounded,
-                    size: 16,
-                    color: theme.textColorSecondary,
-                  ),
-                ],
+                ),
               ),
             ),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: expanded ? 1.0 : 0.0),
+                duration: duration,
+                curve: curve,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: _DiffPreview(
+                    listKey: widget.diffListKey,
+                    lines: change.lines,
+                    theme: theme,
+                    zh: zh,
+                  ),
+                ),
+                builder: (_, progress, child) {
+                  if (progress == 0) return const SizedBox.shrink();
+                  return ClipRect(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: progress,
+                      child: IgnorePointer(ignoring: !expanded, child: child),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-          if (expanded) ...[
-            _DiffPreview(lines: change.lines, theme: theme, zh: zh),
-          ],
-        ],
-      ),
-    );
+        ),
+      );
   }
 }
 
-class _DiffPreview extends StatelessWidget {
+class _DiffPreview extends StatefulWidget {
   const _DiffPreview({
+    required this.listKey,
     required this.lines,
     required this.theme,
     required this.zh,
   });
 
+  final Key listKey;
   final List<_DiffLine> lines;
   final AppTheme theme;
   final bool zh;
 
   @override
+  State<_DiffPreview> createState() => _DiffPreviewState();
+}
+
+class _DiffPreviewState extends State<_DiffPreview> {
+  final _scrollController = ScrollController();
+  final _selectionFocus = FocusNode(debugLabel: 'review diff selection');
+  ScrollPosition? _outerScroll;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_dismissContextMenu);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Scrollable.maybeOf(context)?.position;
+    if (next != _outerScroll) {
+      _outerScroll?.removeListener(_dismissContextMenu);
+      _outerScroll = next;
+      _outerScroll?.addListener(_dismissContextMenu);
+    }
+  }
+
+  void _dismissContextMenu() {
+    ContextMenuController.removeAny();
+  }
+
+  @override
+  void dispose() {
+    _outerScroll?.removeListener(_dismissContextMenu);
+    _scrollController.removeListener(_dismissContextMenu);
+    _scrollController.dispose();
+    _selectionFocus.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final visible = _collapseContext(lines);
+    final theme = widget.theme;
+    final zh = widget.zh;
+    final visible = _collapseContext(widget.lines);
     if (visible.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(10),
@@ -780,143 +1134,122 @@ class _DiffPreview extends StatelessWidget {
       );
     }
 
+    Widget buildEntry(({int collapsedCount, _DiffLine? line}) entry) {
+      if (entry.collapsedCount > 0) {
+        return SelectionContainer.disabled(
+          child: Container(
+            color: theme.secondary.withValues(alpha: 0.65),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            child: Text(
+              zh
+                  ? '⋯ 省略 ${entry.collapsedCount} 行未修改内容'
+                  : '⋯ ${entry.collapsedCount} unchanged lines',
+              style: TextStyle(fontSize: 11, color: theme.textColorTertiary),
+            ),
+          ),
+        );
+      }
+      return _buildLine(entry.line!, theme);
+    }
+
+    final maxHeight = math.max(560.0, MediaQuery.sizeOf(context).height * 0.68);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 320),
-      child: SelectionArea(
-        child: AppLazyListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 12),
-          itemCount: visible.length,
-          itemBuilder: (context, index) {
-            final entry = visible[index];
-            if (entry.collapsedCount > 0) {
-              return Container(
-                color: theme.secondary.withValues(alpha: 0.65),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                child: Text(
-                  zh
-                      ? '⋯ 省略 ${entry.collapsedCount} 行未修改内容'
-                      : '⋯ ${entry.collapsedCount} unchanged lines',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: theme.textColorTertiary,
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Scrollbar(
+        controller: _scrollController,
+        interactive: true,
+        child: SelectionArea(
+          focusNode: _selectionFocus,
+          contextMenuBuilder: AppTextSelectionMenu.buildRegion,
+          child: visible.length <= 400
+              ? ScrollConfiguration(
+                  behavior: const AppScrollBehavior(scrollbars: false),
+                  child: SingleChildScrollView(
+                    key: widget.listKey,
+                    controller: _scrollController,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final entry in visible) buildEntry(entry),
+                      ],
+                    ),
                   ),
+                )
+              : AppLazyListView(
+                  listKey: widget.listKey,
+                  controller: _scrollController,
+                  showScrollbar: false,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: visible.length,
+                  itemBuilder: (context, index) => buildEntry(visible[index]),
                 ),
-              );
-            }
-            return _buildLine(entry.line!);
-          },
         ),
       ),
     );
   }
 
-  Widget _buildLine(_DiffLine line) {
+  Widget _buildLine(_DiffLine line, AppTheme theme) {
     final bg = switch (line.kind) {
       _DiffKind.added => const Color(0x103FB950),
       _DiffKind.removed => const Color(0x12F85149),
       _DiffKind.context => const Color(0x00000000),
     };
-    final prefix = switch (line.kind) {
-      _DiffKind.added => '+',
-      _DiffKind.removed => '-',
-      _DiffKind.context => ' ',
-    };
-    final prefixColor = switch (line.kind) {
+    final accentColor = switch (line.kind) {
       _DiffKind.added => const Color(0xFF3FB950),
       _DiffKind.removed => const Color(0xFFF85149),
       _DiffKind.context => theme.textColorTertiary,
     };
     final lineNo = '${line.newLine ?? line.oldLine ?? ''}';
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border(left: BorderSide(
-          width: 2,
-          color: line.kind == _DiffKind.context ? Colors.transparent : prefixColor,
-        )),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+    return IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 36,
-            child: Text(
-              lineNo,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                height: 1.55,
-                color: theme.textColorTertiary,
+          SelectionContainer.disabled(
+            child: SizedBox(
+              width: 38,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 1, 8, 1),
+                child: Text(
+                  lineNo,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    height: 1.55,
+                    color: theme.textColorTertiary,
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          Text(
-            prefix,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 12,
-              height: 1.55,
-              fontWeight: FontWeight.w600,
-              color: prefixColor,
-            ),
-          ),
-          const SizedBox(width: 4),
           Expanded(
-            child: _DiffCode(
-              key: ValueKey((line.oldLine, line.newLine, line.text)),
-              text: line.text,
-              theme: theme,
-              zh: zh,
+            child: Container(
+              decoration: BoxDecoration(
+                color: bg,
+                border: Border(
+                  left: BorderSide(
+                    width: 2,
+                    color: line.kind == _DiffKind.context
+                        ? Colors.transparent
+                        : accentColor,
+                  ),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(10, 1, 12, 1),
+              child: Text(
+                line.text,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  height: 1.55,
+                  color: theme.textColorPrimary,
+                ),
+              ),
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-// Keep minified source from occupying the entire review pane.
-class _DiffCode extends StatefulWidget {
-  const _DiffCode({super.key, required this.text, required this.theme, required this.zh});
-  final String text;
-  final AppTheme theme;
-  final bool zh;
-
-  @override
-  State<_DiffCode> createState() => _DiffCodeState();
-}
-
-class _DiffCodeState extends State<_DiffCode> {
-  bool expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final long = widget.text.length > 180;
-    final code = Text(
-      widget.text,
-      maxLines: long && !expanded ? 2 : null,
-      overflow: long && !expanded ? TextOverflow.ellipsis : null,
-      style: TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.55, color: widget.theme.textColorPrimary),
-    );
-    if (!long) return code;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        code,
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: widget.theme.textColorSecondary, textStyle: const TextStyle(fontSize: 11), visualDensity: VisualDensity.compact),
-          onPressed: () => setState(() => expanded = !expanded),
-          icon: Icon(expanded ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 14),
-          label: Text(expanded ? (widget.zh ? '收起长行' : 'Collapse line') : (widget.zh ? '展开长行' : 'Expand line')),
-        ),
-      ],
     );
   }
 }

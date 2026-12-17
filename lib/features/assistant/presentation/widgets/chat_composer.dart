@@ -745,6 +745,12 @@ class _ComposerMetrics extends StatelessWidget {
       final zh = Localizations.localeOf(context).languageCode == 'zh';
       final cacheUsage = assistant.latestCacheUsage;
       final compacting = assistant.compacting.value;
+      final totalUsedTokens =
+          assistant.estimatedContextTokens +
+          assistant.estimatedSystemPromptTokens +
+          assistant.estimatedToolDefinitionTokens;
+      final displayRatio =
+          (totalUsedTokens / assistant.contextBudgetTokens).clamp(0.0, 1.0);
       return Padding(
         padding: const EdgeInsetsDirectional.only(start: 8, end: 8, top: 5),
         child: Wrap(
@@ -772,7 +778,7 @@ class _ComposerMetrics extends StatelessWidget {
               theme: theme,
               label: compacting ? l10n.aiContextCompacting : l10n.aiContextUsed,
               busyHint: compacting ? l10n.aiCompactionCancelHint : null,
-              ratio: assistant.contextUsageRatio,
+              ratio: displayRatio,
               detailBarColor: UsageChartColors.green,
               contextMenuItems: (close) => [
                 if (onManageContext case final manageContext?)
@@ -817,10 +823,16 @@ class _ComposerMetrics extends StatelessWidget {
               ],
               detailTitle: l10n.aiContextUsageDetails,
               figures:
-                  '~${_compactTokenCount(assistant.estimatedContextTokens)} / ${_compactTokenCount(assistant.contextBudgetTokens)}',
+                  '~${_compactTokenCount(totalUsedTokens)} / ${_compactTokenCount(assistant.contextBudgetTokens)}',
               progress: _ContextUsageProgressBar(
                 theme: theme,
-                totalRatio: assistant.contextUsageRatio,
+                totalRatio: displayRatio,
+                systemPromptRatio:
+                    assistant.estimatedSystemPromptTokens /
+                    assistant.contextBudgetTokens,
+                toolDefinitionRatio:
+                    assistant.estimatedToolDefinitionTokens /
+                    assistant.contextBudgetTokens,
                 summaryRatio:
                     assistant.estimatedSummaryTokens /
                     assistant.contextBudgetTokens,
@@ -1562,7 +1574,25 @@ class _ContextUsageDetails extends StatelessWidget {
         _MetricDetailRow(
           theme: theme,
           label: l10n.aiContextBudgetUsage,
-          value: l10n.aiMetricTokenCount(assistant.estimatedContextTokens),
+          value: l10n.aiMetricTokenCount(
+            assistant.estimatedContextTokens +
+                assistant.estimatedSystemPromptTokens +
+                assistant.estimatedToolDefinitionTokens,
+          ),
+        ),
+        _MetricDetailRow(
+          theme: theme,
+          label: zh ? '系统提示词' : 'System prompt',
+          value: l10n.aiMetricTokenCount(assistant.estimatedSystemPromptTokens),
+          swatch: UsageChartColors.coral,
+        ),
+        _MetricDetailRow(
+          theme: theme,
+          label: zh ? '工具定义' : 'Tool definitions',
+          value: l10n.aiMetricTokenCount(
+            assistant.estimatedToolDefinitionTokens,
+          ),
+          swatch: UsageChartColors.magenta,
         ),
         _MetricDetailRow(
           theme: theme,
@@ -1637,6 +1667,8 @@ class _ContextUsageProgressBar extends StatelessWidget {
   const _ContextUsageProgressBar({
     required this.theme,
     required this.totalRatio,
+    required this.systemPromptRatio,
+    required this.toolDefinitionRatio,
     required this.summaryRatio,
     required this.toolOutputRatio,
     required this.attachmentRatio,
@@ -1646,6 +1678,8 @@ class _ContextUsageProgressBar extends StatelessWidget {
 
   final AppTheme theme;
   final double totalRatio;
+  final double systemPromptRatio;
+  final double toolDefinitionRatio;
   final double summaryRatio;
   final double toolOutputRatio;
   final double attachmentRatio;
@@ -1655,8 +1689,13 @@ class _ContextUsageProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = totalRatio.clamp(0.0, 1.0);
-    final summary = math.min(summaryRatio, total);
-    final toolOutputEnd = math.min(summary + toolOutputRatio, total);
+    double span(double prev, double ratio) => ratio <= 0
+        ? prev
+        : math.min(prev + math.max(ratio, 0.008), total);
+    final systemPromptEnd = span(0, systemPromptRatio);
+    final toolDefinitionEnd = span(systemPromptEnd, toolDefinitionRatio);
+    final summaryEnd = math.min(toolDefinitionEnd + summaryRatio, total);
+    final toolOutputEnd = math.min(summaryEnd + toolOutputRatio, total);
     final attachmentEnd = math.min(toolOutputEnd + attachmentRatio, total);
     final roleplayEnd = math.min(attachmentEnd + roleplayRatio, total);
     final streamedEnd = math.min(roleplayEnd + streamedRatio, total);
@@ -1698,11 +1737,25 @@ class _ContextUsageProgressBar extends StatelessWidget {
               color: UsageChartColors.orange,
               backgroundColor: Colors.transparent,
             ),
-          if (summary > 0)
+          if (summaryRatio > 0)
             LinearProgressIndicator(
-              value: summary,
+              value: summaryEnd,
               minHeight: 4,
               color: UsageChartColors.blue,
+              backgroundColor: Colors.transparent,
+            ),
+          if (toolDefinitionRatio > 0)
+            LinearProgressIndicator(
+              value: toolDefinitionEnd,
+              minHeight: 4,
+              color: UsageChartColors.magenta,
+              backgroundColor: Colors.transparent,
+            ),
+          if (systemPromptRatio > 0)
+            LinearProgressIndicator(
+              value: systemPromptEnd,
+              minHeight: 4,
+              color: UsageChartColors.coral,
               backgroundColor: Colors.transparent,
             ),
         ],

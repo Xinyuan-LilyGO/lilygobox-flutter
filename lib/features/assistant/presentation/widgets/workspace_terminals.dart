@@ -179,7 +179,8 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
             key: ValueKey('workspace-command-${entry.key}'),
             theme: theme,
             isSelected: active,
-            onPressed: () => widget.selected.value = entry.key,
+            onPressed: () =>
+                widget.selected.value = index == 0 ? null : entry.key,
             backgroundColor: theme.primary,
             surfaceColor: theme.primary,
             selectedColor: theme.primaryTextHoverColor,

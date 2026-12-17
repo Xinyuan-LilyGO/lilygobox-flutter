@@ -93,3 +93,12 @@ Shift 用于换轴。嵌套视口滚到边界后将滚轮交给外层。系统�
 正文拖选时消息列表可继续补载，已有选区会暂停远端卸载。聊天的统一 `SelectionArea` 处理局部选择，复制选中的渲染文字。消息及正文均已挂载时，全选复制沿用框架行为。有内容尚未挂载时，键盘或右键全选后复制完整会话的原始正文，消息之间保留两个换行。代码面板的复制按钮复制完整代码，输入框使用自身的编辑选区。
 
 万条消息的滚轮卡顿复现、DevTools 定位步骤与实测数据见[万条聊天的鼠标滚轮卡顿](flutter-upgrade-performance.md#万条聊天的鼠标滚轮卡顿)。
+
+## 标签切换与滚动位置保持
+
+在带标签页或 `AnimatedSwitcher` 切换的子面板（如工作区的任务、计划、审阅等）中，外层仅给 `KeyedSubtree` 加 `PageStorageKey` 不会自动保存内部滚动列表的位置；尤其是内嵌的滚动区（如展开卡片内的 `_DiffPreview`）若未绑定 key，切回标签后重新挂载时，列表会回到顶部 `0` 偏移并从头重排布局。规范如下：
+
+1. **内外层滚动视口均直接绑定稳定的 `PageStorageKey`**：在 `PageStorage` 作用域内，直接为外层及内嵌的可滚动组件（`ListView`、`CustomScrollView`、`AppLazyListView` 等）传入基于业务身份与标签标识的 `PageStorageKey` / `listKey`（例如 `PageStorageKey(('review-list', assistant, filterMessageId, showAll))` 与 `PageStorageKey(('review-diff', assistant, path, filterMessageId, showAll))`），使切回标签时自动恢复各自的原滚动偏移。
+2. **本地展开/筛选状态同步存入 `PageStorage`**：在子面板 `State.initState` 中通过 `PageStorage.maybeOf(context)` 读取并写回轻量的视图状态对象（例如展开项 ID、当前筛选词），切出再切回时保留折叠状态，不重播从头展开或收起的动画。
+3. **需要保留完整子树状态的多页导航**：若页面切换无需交叉淡入销毁，可使用 `RetainedPageStack` 保留已访问页面实例。
+

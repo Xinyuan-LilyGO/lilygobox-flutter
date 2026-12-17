@@ -1379,8 +1379,8 @@ class _FlowPanelState extends State<_FlowPanel> {
           ],
           Text(
             zh
-                ? '将永久删除所选任务的原始消息、引导消息、助手回复和执行记录。如果当前会话有压缩摘要，整份摘要也会被清空。\n\n已执行的操作不会撤销，项目文件不会改变。'
-                : 'This permanently deletes the original message, guidance, assistant replies and execution history for the selected tasks. The entire conversation summary, if any, will also be cleared.\n\nPast actions will not be undone. Project files will stay unchanged.',
+                ? '将永久删除所选任务的原始消息、引导消息、助手回复，以及关联的执行记录（含命令终端、文件审阅和审批记录）。如果当前会话有压缩摘要，整份摘要也会被清空。\n\n已执行的操作不会撤销，项目文件不会改变。'
+                : 'This permanently deletes the original message, guidance, assistant replies, and execution records (including terminal output, file review diffs, and approval logs) for the selected tasks. The entire conversation summary, if any, will also be cleared.\n\nPast actions will not be undone. Project files will stay unchanged.',
             style: bodyStyle,
           ),
           if (linkedIds.isNotEmpty) ...[

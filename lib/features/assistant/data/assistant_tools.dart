@@ -25,7 +25,7 @@ class AiPreparedTool {
   final Map<String, Object?> arguments;
   final String? target;
   final AiCommandAssessment? commandAssessment;
-  bool get writesFile => name == 'write_file';
+  bool get writesFile => name == 'write_file' || name == 'edit_file';
 }
 
 class AssistantTools {
@@ -207,11 +207,29 @@ class AssistantTools {
         }),
       );
     }
-    if (const {'read_file', 'list_directory', 'write_file'}.contains(name)) {
+    if (const {
+      'read_file',
+      'list_directory',
+      'write_file',
+      'edit_file',
+      'glob',
+      'grep',
+    }.contains(name)) {
       final path = args['path'];
       if (path is! String) throw const FormatException('Missing path');
       final target = await canonicalAiPath(path);
-      if (name == 'write_file') {
+      if (name == 'read_file') {
+        final start = args['start_line'];
+        final end = args['end_line'];
+        if (start != null && (start is! int || start < 1)) {
+          throw const FormatException('Invalid start_line');
+        }
+        if (end != null &&
+            (end is! int || end < 1 || (start is int && end < start))) {
+          throw const FormatException('Invalid end_line');
+        }
+      }
+      if (name == 'write_file' || name == 'edit_file') {
         final policyPath = await canonicalAiPath(_commandPolicy.file.path);
         bool samePath(String a, String b) =>
             Platform.isWindows ? a.toLowerCase() == b.toLowerCase() : a == b;
@@ -222,6 +240,8 @@ class AssistantTools {
             'Protected application or repository metadata',
           );
         }
+      }
+      if (name == 'write_file') {
         if (!args.containsKey('expected_content') ||
             args['content'] is! String ||
             utf8.encode(args['content'] as String).length > maxFileBytes ||
@@ -230,6 +250,28 @@ class AssistantTools {
                     utf8.encode(args['expected_content'] as String).length >
                         maxFileBytes))) {
           throw const FormatException('Invalid file content');
+        }
+      } else if (name == 'edit_file') {
+        final oldStr = args['old_string'];
+        final newStr = args['new_string'];
+        final replaceAll = args['replace_all'];
+        if (oldStr is! String ||
+            oldStr.isEmpty ||
+            newStr is! String ||
+            utf8.encode(oldStr).length > maxFileBytes ||
+            utf8.encode(newStr).length > maxFileBytes ||
+            (args.containsKey('replace_all') && replaceAll is! bool)) {
+          throw const FormatException('Invalid edit arguments');
+        }
+      } else if (name == 'glob' || name == 'grep') {
+        final pattern = args['pattern'];
+        if (pattern is! String || pattern.isEmpty || pattern.length > 512) {
+          throw const FormatException('Invalid pattern');
+        }
+        if (name == 'grep' &&
+            args.containsKey('case_sensitive') &&
+            args['case_sensitive'] is! bool) {
+          throw const FormatException('Invalid case_sensitive');
         }
       }
       return AiPreparedTool(name, args, target: target);
@@ -382,7 +424,59 @@ class AssistantTools {
         if (bytes.length > maxFileBytes) {
           throw const FileSystemException('File exceeds 1 MiB');
         }
-        return utf8.decode(bytes);
+        final fullText = utf8.decode(bytes);
+        final startLine = tool.arguments['start_line'] as int?;
+        final endLine = tool.arguments['end_line'] as int?;
+        if (startLine == null && endLine == null) {
+          return fullText;
+        }
+        final lines = const LineSplitter().convert(fullText);
+        final from = (startLine ?? 1).clamp(1, lines.length + 1) - 1;
+        final to = (endLine ?? lines.length).clamp(from, lines.length);
+        return lines.sublist(from, to).join('\n');
+      case 'edit_file':
+        final file = File(tool.target!);
+        if (!await file.exists()) {
+          throw const FileSystemException('File does not exist');
+        }
+        if (await file.length() > maxFileBytes) {
+          throw const FileSystemException('File exceeds 1 MiB');
+        }
+        final current = await file.readAsString();
+        final oldString = tool.arguments['old_string'] as String;
+        final newString = tool.arguments['new_string'] as String;
+        final replaceAll = tool.arguments['replace_all'] == true;
+        final matches = oldString.allMatches(current).length;
+        if (matches == 0) {
+          throw const FormatException('old_string not found in file');
+        }
+        if (matches > 1 && !replaceAll) {
+          throw FormatException(
+            'old_string matched $matches locations; provide more context or set replace_all: true',
+          );
+        }
+        final updated = replaceAll
+            ? current.replaceAll(oldString, newString)
+            : current.replaceFirst(oldString, newString);
+        checkCancelled();
+        await _atomicWriteFile(file, tool.arguments, tool.target!, updated, checkCancelled);
+        return jsonEncode({
+          'edited': tool.target,
+          'replacements': replaceAll ? matches : 1,
+        });
+      case 'glob':
+        return _runGlob(
+          tool.target!,
+          tool.arguments['pattern'] as String,
+          checkCancelled,
+        );
+      case 'grep':
+        return _runGrep(
+          tool.target!,
+          tool.arguments['pattern'] as String,
+          caseSensitive: tool.arguments['case_sensitive'] == true,
+          checkCancelled: checkCancelled,
+        );
       case 'write_file':
         final file = File(tool.target!);
         final expected = tool.arguments['expected_content'];
@@ -398,29 +492,13 @@ class AssistantTools {
           throw const FileSystemException('File no longer exists');
         }
         checkCancelled();
-        // 使用同目录临时文件替换，避免原地写入通过硬链接修改其他目录中的文件。
-        final staging = await file.parent.createTemp('.lilygobox-write-');
-        try {
-          final temporary = File(
-            '${staging.path}${Platform.pathSeparator}content',
-          );
-          await temporary.writeAsString(
-            tool.arguments['content'] as String,
-            flush: true,
-          );
-          checkCancelled();
-          if (await canonicalAiPath(
-                (tool.arguments['path'] ?? tool.arguments['working_directory'])
-                    as String,
-              ) !=
-              tool.target) {
-            throw const FileSystemException('Target changed before writing');
-          }
-          checkCancelled();
-          await temporary.rename(file.path);
-        } finally {
-          await staging.delete(recursive: true);
-        }
+        await _atomicWriteFile(
+          file,
+          tool.arguments,
+          tool.target!,
+          tool.arguments['content'] as String,
+          checkCancelled,
+        );
         return jsonEncode({'written': tool.target});
       case 'read_webpage':
         return _webpageReader.read(tool.arguments['url'], abort: abort);
@@ -433,5 +511,200 @@ class AssistantTools {
       default:
         throw const FormatException('Unsupported tool');
     }
+  }
+
+  static const _ignoredSearchDirs = {
+    '.git',
+    'build',
+    '.dart_tool',
+    'node_modules',
+    '.venv',
+    '__pycache__',
+  };
+
+  Future<void> _atomicWriteFile(
+    File file,
+    Map<String, Object?> arguments,
+    String expectedTarget,
+    String content,
+    void Function() checkCancelled,
+  ) async {
+    // 使用同目录临时文件替换，避免原地写入通过硬链接修改其他目录中的文件。
+    final staging = await file.parent.createTemp('.lilygobox-write-');
+    try {
+      final temporary = File(
+        '${staging.path}${Platform.pathSeparator}content',
+      );
+      await temporary.writeAsString(content, flush: true);
+      checkCancelled();
+      if (await canonicalAiPath(
+            (arguments['path'] ?? arguments['working_directory']) as String,
+          ) !=
+          expectedTarget) {
+        throw const FileSystemException('Target changed before writing');
+      }
+      checkCancelled();
+      await temporary.rename(file.path);
+    } finally {
+      await staging.delete(recursive: true);
+    }
+  }
+
+  static RegExp _globToRegExp(String pattern) {
+    final normalized = pattern
+        .replaceAll('\\', '/')
+        .replaceFirst(RegExp(r'^(?:\./|/)+'), '');
+    final buf = StringBuffer();
+    for (var i = 0; i < normalized.length; i++) {
+      final c = normalized[i];
+      if (c == '*') {
+        if (i + 1 < normalized.length && normalized[i + 1] == '*') {
+          buf.write('.*');
+          i++;
+          if (i + 1 < normalized.length && normalized[i + 1] == '/') i++;
+        } else {
+          buf.write('[^/]*');
+        }
+      } else if (c == '?') {
+        buf.write('[^/]');
+      } else {
+        buf.write(RegExp.escape(c));
+      }
+    }
+    final expr = normalized.contains('/') ? '(?:^|/)$buf\$' : '(?:^|/)$buf\$';
+    return RegExp(expr, caseSensitive: !Platform.isWindows);
+  }
+
+  Future<String> _runGlob(
+    String rootPath,
+    String pattern,
+    void Function() checkCancelled,
+  ) async {
+    final root = Directory(rootPath);
+    if (!await root.exists()) {
+      throw const FileSystemException('Directory does not exist');
+    }
+    final matcher = _globToRegExp(pattern);
+    final matches = <String>[];
+    var truncated = false;
+    await for (final entity in root.list(recursive: true, followLinks: false)) {
+      checkCancelled();
+      final rel = entity.path
+          .substring(rootPath.length)
+          .replaceAll('\\', '/')
+          .replaceFirst(RegExp(r'^/+'), '');
+      if (rel.isEmpty) continue;
+      final segments = rel.split('/');
+      if (segments.any(_ignoredSearchDirs.contains)) continue;
+      if (entity is File && matcher.hasMatch(rel)) {
+        matches.add(entity.path);
+        if (matches.length >= 200) {
+          truncated = true;
+          break;
+        }
+      }
+    }
+    return jsonEncode({
+      'matches': matches,
+      'count': matches.length,
+      'truncated': truncated,
+    });
+  }
+
+  Future<String> _runGrep(
+    String targetPath,
+    String pattern, {
+    required bool caseSensitive,
+    required void Function() checkCancelled,
+  }) async {
+    const maxMatches = 100;
+    const maxLineChars = 240;
+    try {
+      final args = <String>[
+        '--line-number',
+        '--no-heading',
+        '--color=never',
+        '--max-columns=240',
+        '--max-columns-preview',
+        if (!caseSensitive) '-i',
+        for (final dir in _ignoredSearchDirs) ...['--glob', '!$dir/**'],
+        pattern,
+        targetPath,
+      ];
+      final result = await Process.run('rg', args);
+      checkCancelled();
+      if (result.exitCode == 0 || result.exitCode == 1) {
+        final raw = result.stdout is String
+            ? result.stdout as String
+            : utf8.decode(result.stdout as List<int>, allowMalformed: true);
+        final lines = const LineSplitter()
+            .convert(raw)
+            .where((l) => l.isNotEmpty)
+            .toList();
+        final truncated = lines.length > maxMatches;
+        final capped = truncated ? lines.sublist(0, maxMatches) : lines;
+        return jsonEncode({
+          'matches': capped,
+          'count': capped.length,
+          'truncated': truncated,
+        });
+      }
+    } on ProcessException {
+      // rg not installed; fall back to pure Dart below.
+    }
+
+    late final RegExp regex;
+    try {
+      regex = RegExp(pattern, caseSensitive: caseSensitive);
+    } on FormatException {
+      regex = RegExp(RegExp.escape(pattern), caseSensitive: caseSensitive);
+    }
+    final matches = <String>[];
+    var truncated = false;
+    Future<void> scanFile(File file) async {
+      if (truncated) return;
+      try {
+        if (await file.length() > maxFileBytes) return;
+        final bytes = await file.readAsBytes();
+        if (bytes.contains(0)) return;
+        final text = utf8.decode(bytes, allowMalformed: true);
+        final lines = const LineSplitter().convert(text);
+        for (var i = 0; i < lines.length; i++) {
+          if (regex.hasMatch(lines[i])) {
+            final lineText = lines[i].length > maxLineChars
+                ? '${lines[i].substring(0, maxLineChars)}…'
+                : lines[i];
+            matches.add('${file.path}:${i + 1}:$lineText');
+            if (matches.length >= maxMatches) {
+              truncated = true;
+              return;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    final file = File(targetPath);
+    if (await file.exists()) {
+      await scanFile(file);
+    } else {
+      final dir = Directory(targetPath);
+      if (!await dir.exists()) {
+        throw const FileSystemException('Path does not exist');
+      }
+      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+        checkCancelled();
+        if (truncated) break;
+        if (entity is! File) continue;
+        final segments = entity.path.replaceAll('\\', '/').split('/');
+        if (segments.any(_ignoredSearchDirs.contains)) continue;
+        await scanFile(entity);
+      }
+    }
+    return jsonEncode({
+      'matches': matches,
+      'count': matches.length,
+      'truncated': truncated,
+    });
   }
 }

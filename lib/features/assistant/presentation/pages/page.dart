@@ -137,8 +137,9 @@ class _AssistantPageState extends State<AssistantPage> {
         echoCancellation: echoCancellation,
       );
 
-  void _showReply(String id) {
-    if (_historyWindow.currentState?.showReply(id) != true) {
+  void _showReply(String id, {bool alignBottom = false}) {
+    if (_historyWindow.currentState?.showReply(id, alignBottom: alignBottom) !=
+        true) {
       final zh = Localizations.localeOf(context).languageCode == 'zh';
       showAppNotice(
         ScaffoldMessenger.of(context),
@@ -1308,6 +1309,7 @@ class _AssistantPageState extends State<AssistantPage> {
           theme: theme,
           activeTurnId: _visibleTurnId,
           onJumpToMessage: _showReply,
+          onJumpToChanges: (id) => _showReply(id, alignBottom: true),
           onEditQueued: (id) => editQueuedMessage(
             id,
             assistant,

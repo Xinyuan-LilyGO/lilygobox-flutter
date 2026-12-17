@@ -356,7 +356,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'missing device');
     await tester.pumpAndSettle();
     expect(find.text('No matching devices'), findsOneWidget);
-    await tester.tap(find.text('Clear search'));
+    await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'spare');
     await tester.pumpAndSettle();

@@ -44,6 +44,10 @@ class ProcessTerminalBuffer {
   static const _limit = LocalProcessRunner.maxOutputCharacters;
   final _lines = ListQueue<String>();
   final _line = ListQueue<int>();
+  final _rawLines = ListQueue<String?>();
+  final _rawLine = ListQueue<int>();
+  final _csi = <int>[];
+  bool _hasAnsiInLine = false;
   int _size = 0;
   bool truncated = false;
   bool _return = false;
@@ -52,12 +56,19 @@ class ProcessTerminalBuffer {
   int get length => _lines.length + (_line.isEmpty ? 0 : 1);
   String operator [](int i) =>
       i < _lines.length ? _lines.elementAt(i) : String.fromCharCodes(_line);
+  String? rawLine(int i) => i < _rawLines.length
+      ? _rawLines.elementAt(i)
+      : (_hasAnsiInLine ? String.fromCharCodes(_rawLine) : null);
   String get text => [..._lines, String.fromCharCodes(_line)].join('\n');
 
   void add(String chunk, {bool reset = false}) {
     if (reset) {
       _lines.clear();
       _line.clear();
+      _rawLines.clear();
+      _rawLine.clear();
+      _csi.clear();
+      _hasAnsiInLine = false;
       _size = _escape = 0;
       _return = false;
       truncated = true;
@@ -73,9 +84,21 @@ class ProcessTerminalBuffer {
               40 || 41 => 5,
               _ => 0,
             };
+            if (_escape == 2) _csi.clear();
           case 2:
+            _csi.add(c);
             if (c >= 64 && c <= 126) {
               if (c == 75 && _return) _clearLine();
+              if (c == 109) {
+                if (!_hasAnsiInLine) {
+                  _rawLine.addAll(_line);
+                  _hasAnsiInLine = true;
+                }
+                _rawLine.add(27);
+                _rawLine.add(91);
+                _rawLine.addAll(_csi);
+              }
+              _csi.clear();
               _escape = 0;
             }
           case 3:
@@ -96,20 +119,26 @@ class ProcessTerminalBuffer {
         _return = true;
       } else if (c == 10) {
         _lines.add(String.fromCharCodes(_line));
+        _rawLines.add(_hasAnsiInLine ? String.fromCharCodes(_rawLine) : null);
         _line.clear();
+        _rawLine.clear();
+        _hasAnsiInLine = false;
         _return = false;
         _size++;
       } else if (c == 8 && _line.isNotEmpty) {
         _size -= _line.removeLast() > 65535 ? 2 : 1;
+        if (_hasAnsiInLine && _rawLine.isNotEmpty) _rawLine.removeLast();
       } else if (c == 9 || (c >= 32 && c != 127)) {
         if (_return) _clearLine();
         _line.add(c);
+        if (_hasAnsiInLine) _rawLine.add(c);
         _size += c > 65535 ? 2 : 1;
       }
       while (_size > _limit) {
         truncated = true;
         if (_lines.isNotEmpty) {
           _size -= _lines.removeFirst().length + 1;
+          _rawLines.removeFirst();
         } else {
           _size -= _line.removeFirst() > 65535 ? 2 : 1;
         }
@@ -120,6 +149,8 @@ class ProcessTerminalBuffer {
   void _clearLine() {
     _size -= _line.fold<int>(0, (size, c) => size + (c > 65535 ? 2 : 1));
     _line.clear();
+    _rawLine.clear();
+    _hasAnsiInLine = false;
     _return = false;
   }
 }
@@ -569,13 +600,31 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                   shrinkWrap: !widget.large,
                   padding: EdgeInsets.zero,
                   itemCount: _buffer.length == 0 ? 1 : _buffer.length,
-                  itemBuilder: (_, index) => Text(
-                    _buffer.length == 0
-                        ? (zh ? '暂无输出' : 'No output yet')
-                        : _buffer[index],
-                    softWrap: _softWrap,
-                    style: style,
-                  ),
+                  itemBuilder: (_, index) {
+                    if (_buffer.length == 0) {
+                      return Text(
+                        zh ? '暂无输出' : 'No output yet',
+                        softWrap: _softWrap,
+                        style: style,
+                      );
+                    }
+                    final raw = _buffer.rawLine(index);
+                    if (raw == null) {
+                      return Text(
+                        _buffer[index],
+                        softWrap: _softWrap,
+                        style: style,
+                      );
+                    }
+                    return Text.rich(
+                      _parseAnsiSpan(
+                        raw,
+                        style,
+                        dark: theme.type == ThemeType.dark,
+                      ),
+                      softWrap: _softWrap,
+                    );
+                  },
                 ),
               ),
             ),
@@ -701,4 +750,89 @@ class _TerminalPaneState extends State<_TerminalPane> {
       ),
     );
   }
+}
+
+final _sgrPattern = RegExp(r'\x1B\[([0-9;]*)m');
+
+TextSpan _parseAnsiSpan(
+  String raw,
+  TextStyle base, {
+  required bool dark,
+}) {
+  final spans = <TextSpan>[];
+  Color? fg;
+  var bold = false;
+  var dim = false;
+  var pos = 0;
+
+  Color? palette(int code, {required bool bright}) {
+    const darkPalette = [
+      Color(0xFF4F545C),
+      Color(0xFFF85149),
+      Color(0xFF3FB950),
+      Color(0xFFD29922),
+      Color(0xFF58A6FF),
+      Color(0xFFBC8CFF),
+      Color(0xFF39C5CF),
+      Color(0xFFE6EDF3),
+    ];
+    const lightPalette = [
+      Color(0xFF24292F),
+      Color(0xFFCF222E),
+      Color(0xFF1A7F37),
+      Color(0xFF9A6700),
+      Color(0xFF0969DA),
+      Color(0xFF8250DF),
+      Color(0xFF1B7C83),
+      Color(0xFF57606A),
+    ];
+    final colors = dark ? darkPalette : lightPalette;
+    final c = colors[code.clamp(0, 7)];
+    return bright && dark ? Color.lerp(c, Colors.white, 0.2) : c;
+  }
+
+  TextStyle currentStyle() {
+    var s = base;
+    final color = fg ?? base.color;
+    if (color != null) {
+      s = s.copyWith(color: dim ? color.withValues(alpha: 0.65) : color);
+    }
+    if (bold) s = s.copyWith(fontWeight: FontWeight.w600);
+    return s;
+  }
+
+  for (final m in _sgrPattern.allMatches(raw)) {
+    if (m.start > pos) {
+      spans.add(
+        TextSpan(text: raw.substring(pos, m.start), style: currentStyle()),
+      );
+    }
+    final params = (m.group(1) ?? '').split(';');
+    for (var i = 0; i < params.length; i++) {
+      final code = int.tryParse(params[i]) ?? 0;
+      if (code == 0) {
+        fg = null;
+        bold = false;
+        dim = false;
+      } else if (code == 1) {
+        bold = true;
+      } else if (code == 2) {
+        dim = true;
+      } else if (code == 22) {
+        bold = false;
+        dim = false;
+      } else if (code == 39) {
+        fg = null;
+      } else if (code >= 30 && code <= 37) {
+        fg = palette(code - 30, bright: false);
+      } else if (code >= 90 && code <= 97) {
+        fg = palette(code - 90, bright: true);
+      }
+    }
+    pos = m.end;
+  }
+  if (pos < raw.length) {
+    spans.add(TextSpan(text: raw.substring(pos), style: currentStyle()));
+  }
+  return TextSpan(style: base, children: spans);
 }
