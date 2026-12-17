@@ -265,18 +265,22 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
 
       return LayoutBuilder(
         builder: (context, constraints) {
-          if (_records.length <= 1) {
-            return buildTerminal(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            );
-          }
-          final maxH = (constraints.maxHeight * 0.65).clamp(120.0, 10000.0);
-          final listHeight = (_listHeight ?? _defaultListHeight).clamp(
-            72.0,
-            maxH,
-          );
           // 分割线两侧各留 7px 拖动热区，沿用原来的终端起始位置。
           const hitHalf = 7.0;
+          final naturalListHeight =
+              8.0 +
+              _records.length * AppCornerRadius.selectRowHeight +
+              (_records.length - 1) * 4.0 +
+              12.0;
+          final maxH = (constraints.maxHeight * 0.65).clamp(120.0, 10000.0);
+          final upperBound =
+              naturalListHeight < maxH ? naturalListHeight : maxH;
+          final lowerBound = upperBound < 72.0 ? upperBound : 72.0;
+          final listHeight = (_listHeight ?? _defaultListHeight).clamp(
+            lowerBound,
+            upperBound,
+          );
+          final canResize = upperBound > lowerBound + 0.5;
           final pixel = 1 / MediaQuery.devicePixelRatioOf(context);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -313,30 +317,42 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
               SizedBox(
                 height: hitHalf * 2,
                 child: MouseRegion(
-                  cursor: SystemMouseCursors.resizeUpDown,
+                  cursor: canResize
+                      ? SystemMouseCursors.resizeUpDown
+                      : SystemMouseCursors.basic,
                   child: GestureDetector(
                     key: const ValueKey('workspace-terminal-splitter'),
                     behavior: HitTestBehavior.opaque,
-                    onDoubleTap: () {
-                      setState(() => _listHeight = null);
-                      _saveListHeight();
-                    },
-                    onVerticalDragDown: (event) {
-                      _dragOrigin = listHeight - event.globalPosition.dy;
-                      setState(() => _draggingSplitter = true);
-                    },
-                    onVerticalDragUpdate: (event) => setState(() {
-                      _listHeight = (_dragOrigin + event.globalPosition.dy)
-                          .clamp(72.0, maxH);
-                    }),
-                    onVerticalDragEnd: (_) {
-                      setState(() => _draggingSplitter = false);
-                      _saveListHeight();
-                    },
-                    onVerticalDragCancel: () {
-                      setState(() => _draggingSplitter = false);
-                      _saveListHeight();
-                    },
+                    onDoubleTap: canResize
+                        ? () {
+                            setState(() => _listHeight = null);
+                            _saveListHeight();
+                          }
+                        : null,
+                    onVerticalDragDown: canResize
+                        ? (event) {
+                            _dragOrigin = listHeight - event.globalPosition.dy;
+                            setState(() => _draggingSplitter = true);
+                          }
+                        : null,
+                    onVerticalDragUpdate: canResize
+                        ? (event) => setState(() {
+                            _listHeight = (_dragOrigin + event.globalPosition.dy)
+                                .clamp(lowerBound, upperBound);
+                          })
+                        : null,
+                    onVerticalDragEnd: canResize
+                        ? (_) {
+                            setState(() => _draggingSplitter = false);
+                            _saveListHeight();
+                          }
+                        : null,
+                    onVerticalDragCancel: canResize
+                        ? () {
+                            setState(() => _draggingSplitter = false);
+                            _saveListHeight();
+                          }
+                        : null,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: Center(

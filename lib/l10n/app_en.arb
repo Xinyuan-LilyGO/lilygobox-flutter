@@ -1523,7 +1523,6 @@
   "aiWorkspaceOpenMain": "Back to main agent",
   "aiWorkspaceStop": "Stop agent",
   "aiWorkspaceTaskRequired": "Enter the work instructions.",
-  "aiWorkspaceOpenAction": "Open agent",
   "aiWorkspaceSpawnAction": "Create child agent",
   "aiWorkspaceConfigureAction": "Configure child agent model",
   "aiAgentDetailResume": "Resume agent",
@@ -1532,7 +1531,6 @@
   "aiAgentWaited": "Finished waiting for child agents",
   "aiAgentCreated": "Created child agent",
   "aiAgentResumed": "Resumed agent",
-  "aiAgentOpened": "Opened agent",
   "aiAgentHistoryRead": "Read agent history",
   "aiAgentConfigured": "Finished agent configuration",
   "aiAgentRenameDone": "Finished rename request",
@@ -2493,5 +2491,15 @@
   "speechPocketTtsFormat": "Pocket TTS",
   "speechEnglishPreviewText": "Hello, welcome to offline speech synthesis.",
   "speechDragModel": "Drag to reorder voice models",
-  "aiDragRoleplayCard": "Drag to reorder character cards"
+  "aiDragRoleplayCard": "Drag to reorder character cards",
+  "aiServiceRateLimitsLabel": "Concurrency and RPM limits",
+  "aiServiceRateLimitsDescription": "Optional service-level limits. Leave blank for unlimited requests (uses adaptive concurrency by default).",
+  "aiServiceMaxConcurrencyLabel": "Max concurrency",
+  "aiServiceRpmLimitLabel": "Requests per minute (RPM)",
+  "aiServiceLimitUnlimited": "Unlimited",
+  "aiServiceLimitInvalidHint": "Enter a whole number between 1 and 1,000,000, or leave blank.",
+  "aiServiceMaxConcurrencySummary": "Max concurrency: {count}",
+  "@aiServiceMaxConcurrencySummary": {"placeholders": {"count": {"type": "int"}}},
+  "aiServiceRpmLimitSummary": "RPM limit: {count}",
+  "@aiServiceRpmLimitSummary": {"placeholders": {"count": {"type": "int"}}}
 }

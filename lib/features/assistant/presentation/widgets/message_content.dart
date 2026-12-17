@@ -29,14 +29,12 @@ import '../../../speech/domain/speech_reply_text.dart';
 import '../../../speech/presentation/speech_labels.dart';
 import '../../../speech/state/speech_provider.dart';
 import '../../data/message_link_opener.dart';
-import '../../domain/agent_link.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
 import 'chat_content_window.dart';
 import 'chat_message_list.dart';
 import 'chat_text_segments.dart';
 import 'code_block.dart';
-import 'task_navigation_scope.dart';
 
 class ChatMessageBody extends StatefulWidget {
   static const textStyle = TextStyle(fontSize: 14, height: 1.5);
@@ -103,19 +101,6 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
   }
 
   Future<void> _openLink(BuildContext context, String? href) async {
-    if (isAgentLink(href)) {
-      final id = agentIdFromLink(href);
-      final navigation = TaskNavigationScope.maybeOf(context);
-      if (id == null || navigation == null) {
-        showAppNotice(
-          ScaffoldMessenger.of(context),
-          context.l10n.aiTaskLinkUnavailable,
-        );
-      } else {
-        navigation.openTask(id);
-      }
-      return;
-    }
     final opened = await widget.linkOpener.open(href, message: message);
     if (!opened && context.mounted) {
       showAppNotice(

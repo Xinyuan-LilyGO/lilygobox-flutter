@@ -350,6 +350,12 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
   }) {
     final l10n = context.l10n;
     final theme = widget.theme;
+    final limitParts = <String>[
+      if (service.maxConcurrency case final concurrency?)
+        l10n.aiServiceMaxConcurrencySummary(concurrency),
+      if (service.rpmLimit case final rpm?)
+        l10n.aiServiceRpmLimitSummary(rpm),
+    ];
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -370,6 +376,15 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 11, color: theme.textColorSecondary),
         ),
+        if (limitParts.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            limitParts.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: theme.textColorTertiary),
+          ),
+        ],
       ],
     );
     final actions = AppActionButton(

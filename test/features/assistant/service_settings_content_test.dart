@@ -379,6 +379,7 @@ void main() {
     await tester.tap(field('models'));
     await tester.pumpAndSettle();
     expect(error('key'), findsOneWidget);
+    await tester.ensureVisible(field('name'));
     await tester.tap(field('name'));
     await tester.pumpAndSettle();
     expect(error('models'), findsOneWidget);
@@ -1098,6 +1099,72 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'service editor configures optional max concurrency and rpm limits cleanly',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1120, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+
+      await open(tester);
+      await fill(tester);
+      await tester.ensureVisible(field('max-concurrency'));
+      await tester.enterText(field('max-concurrency'), '0');
+      await tester.enterText(field('rpm-limit'), '60');
+      await tester.ensureVisible(field('rpm-limit'));
+      await tester.tap(field('rpm-limit'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ai-service-maxConcurrency-error')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<AppActionButton>(
+              find.byKey(const ValueKey('ai-confirm-service')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      await tester.ensureVisible(field('max-concurrency'));
+      await tester.enterText(field('max-concurrency'), '3');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ai-service-maxConcurrency-error')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('ai-confirm-service')));
+      await tester.pumpAndSettle();
+
+      final service = scope.provider.services.single;
+      expect(service.maxConcurrency, 3);
+      expect(service.rpmLimit, 60);
+      expect(
+        find.text('Max concurrency: 3 · RPM limit: 60'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Edit service'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(field('max-concurrency'));
+      expect(tester.widget<TextField>(input('max-concurrency')).controller!.text, '3');
+      expect(tester.widget<TextField>(input('rpm-limit')).controller!.text, '60');
+
+      await tester.enterText(field('max-concurrency'), '');
+      await tester.enterText(field('rpm-limit'), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ai-confirm-service')));
+      await tester.pumpAndSettle();
+
+      expect(scope.provider.services.single.maxConcurrency, isNull);
+      expect(scope.provider.services.single.rpmLimit, isNull);
+      expect(find.textContaining('Max concurrency:'), findsNothing);
+      expect(find.textContaining('RPM limit:'), findsNothing);
     },
   );
 }

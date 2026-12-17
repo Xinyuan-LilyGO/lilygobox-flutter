@@ -2720,9 +2720,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiWorkspaceTaskRequired => '请填写工作内容。';
 
   @override
-  String get aiWorkspaceOpenAction => '打开智能体';
-
-  @override
   String get aiWorkspaceSpawnAction => '创建子智能体';
 
   @override
@@ -2745,9 +2742,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiAgentResumed => '已恢复智能体';
-
-  @override
-  String get aiAgentOpened => '已打开智能体';
 
   @override
   String get aiAgentHistoryRead => '已读取智能体历史记录';
@@ -4988,4 +4982,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiDragRoleplayCard => '拖动调整角色卡顺序';
+
+  @override
+  String get aiServiceRateLimitsLabel => '并发与频率限制';
+
+  @override
+  String get aiServiceRateLimitsDescription =>
+      '可选的服务级限流配置；留空表示不限制（默认沿用自适应并发控制）。';
+
+  @override
+  String get aiServiceMaxConcurrencyLabel => '最大并发数';
+
+  @override
+  String get aiServiceRpmLimitLabel => '每分钟请求数（RPM）';
+
+  @override
+  String get aiServiceLimitUnlimited => '不限制';
+
+  @override
+  String get aiServiceLimitInvalidHint => '请输入 1 到 1,000,000 的整数，或留空表示不限制。';
+
+  @override
+  String aiServiceMaxConcurrencySummary(int count) {
+    return '最大并发: $count';
+  }
+
+  @override
+  String aiServiceRpmLimitSummary(int count) {
+    return 'RPM 上限: $count';
+  }
 }

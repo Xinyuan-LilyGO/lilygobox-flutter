@@ -119,14 +119,14 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       return null;
     }
     int index;
-    if (position.pixels <= position.minScrollExtent + 1 &&
-        _start == 0 &&
-        !_content.hasEarlierFor(widget.messages.first.id)) {
-      index = 0;
-    } else if (position.extentAfter <= 1 &&
+    if (position.extentAfter <= 1 &&
         _end == widget.messages.length &&
         !_content.hasLaterFor(widget.messages.last.id)) {
       index = widget.messages.length - 1;
+    } else if (position.pixels <= position.minScrollExtent + 1 &&
+        _start == 0 &&
+        !_content.hasEarlierFor(widget.messages.first.id)) {
+      index = 0;
     } else {
       final probe = position.pixels + 72;
       final entry = _geometry.firstWhere(
@@ -409,6 +409,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       widget.controller.saveHistoryOffset();
       PageStorage.maybeOf(context)
           ?.writeState(context, range, identifier: storageId);
+      widget.onContentRangeChanged?.call();
     });
   }
 

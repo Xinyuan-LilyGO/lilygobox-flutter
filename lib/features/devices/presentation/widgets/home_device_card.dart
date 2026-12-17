@@ -82,7 +82,7 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
           _menu.close();
           widget.onPressed();
         },
-        borderRadius: AppCornerRadius.largeCard,
+        borderRadius: AppCornerRadius.extraLargeCard,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
           child: Column(
@@ -196,7 +196,7 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
       child: TiltCard(
         child: CardShadow(
           theme: theme,
-          borderRadius: AppCornerRadius.largeCard,
+          borderRadius: AppCornerRadius.extraLargeCard,
           child: card,
         ),
       ),

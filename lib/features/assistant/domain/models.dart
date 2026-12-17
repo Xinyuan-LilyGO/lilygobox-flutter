@@ -75,20 +75,26 @@ enum AiServicePreset {
 
 class AiServiceConfiguration {
   const AiServiceConfiguration({
+    this.serviceId,
     this.protocol = AiApiProtocol.openAiChatCompletions,
     this.baseUrl = '',
     this.model = '',
     this.reasoningEffort,
     this.processingSpeed = AiProcessingSpeed.standard,
     this.serviceTiers,
+    this.maxConcurrency,
+    this.rpmLimit,
   });
 
+  final String? serviceId;
   final AiApiProtocol protocol;
   final String baseUrl;
   final String model;
   final AiReasoningEffort? reasoningEffort;
   final AiProcessingSpeed processingSpeed;
   final List<String>? serviceTiers;
+  final int? maxConcurrency;
+  final int? rpmLimit;
 
   AiReasoningEffort? get effectiveReasoningEffort =>
       AiReasoningCapabilities.forModel(model).supportedEffort(reasoningEffort);
@@ -101,24 +107,56 @@ class AiServiceConfiguration {
   ).contains(processingSpeed) ? processingSpeed : null;
 
   AiServiceConfiguration copyWith({
+    String? serviceId,
     AiApiProtocol? protocol,
     String? baseUrl,
     String? model,
     AiReasoningEffort? reasoningEffort,
     AiProcessingSpeed? processingSpeed,
     List<String>? serviceTiers,
+    int? maxConcurrency,
+    int? rpmLimit,
   }) => AiServiceConfiguration(
+    serviceId: serviceId ?? this.serviceId,
     protocol: protocol ?? this.protocol,
     baseUrl: baseUrl ?? this.baseUrl,
     model: model ?? this.model,
     reasoningEffort: reasoningEffort ?? this.reasoningEffort,
     processingSpeed: processingSpeed ?? this.processingSpeed,
     serviceTiers: serviceTiers ?? this.serviceTiers,
+    maxConcurrency: maxConcurrency ?? this.maxConcurrency,
+    rpmLimit: rpmLimit ?? this.rpmLimit,
   );
 }
 
 /// 已确认保存的模型服务，模型标识由服务端发现或用户手动填写。
 class AiModelService {
+  static const int maxLimitValue = 1000000;
+
+  static int? parseOptionalLimit(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null || parsed < 1 || parsed > maxLimitValue) return null;
+    return parsed;
+  }
+
+  static int? _validateLimit(int? value, String name) {
+    if (value == null) return null;
+    if (value < 1 || value > maxLimitValue) {
+      throw RangeError.range(value, 1, maxLimitValue, name);
+    }
+    return value;
+  }
+
+  static int? _readLimit(Object? value) {
+    if (value == null) return null;
+    if (value is! int || value < 1 || value > maxLimitValue) {
+      throw const FormatException('Invalid AI service rate limit.');
+    }
+    return value;
+  }
+
   AiModelService({
     required this.id,
     required this.name,
@@ -128,6 +166,8 @@ class AiModelService {
     this.preset = AiServicePreset.custom,
     Map<String, AiImageInput> imageInputs = const {},
     Map<String, List<String>> serviceTiers = const {},
+    int? maxConcurrency,
+    int? rpmLimit,
   }) : models = List.unmodifiable(models),
        serviceTiers = Map.unmodifiable({
          for (final model in models)
@@ -137,7 +177,9 @@ class AiModelService {
        imageInputs = Map.unmodifiable({
          for (final model in models)
            if (imageInputs.containsKey(model)) model: imageInputs[model]!,
-       });
+       }),
+       maxConcurrency = _validateLimit(maxConcurrency, 'maxConcurrency'),
+       rpmLimit = _validateLimit(rpmLimit, 'rpmLimit');
 
   final String id;
   final String name;
@@ -147,6 +189,13 @@ class AiModelService {
   final AiServicePreset preset;
   final Map<String, List<String>> serviceTiers;
   final Map<String, AiImageInput> imageInputs;
+
+  /// 服务级最大并发请求数；为空表示不额外限制（沿用调度器自适应策略）。
+  final int? maxConcurrency;
+
+  /// 服务级每分钟请求数（RPM）上限；为空表示不限制。
+  final int? rpmLimit;
+
   AiImageInput imageInputFor(String model) =>
       imageInputs[model] ?? AiImageInput.unknown;
 
@@ -163,6 +212,8 @@ class AiModelService {
     'discoveredImageInputs': {
       for (final entry in imageInputs.entries) entry.key: entry.value.name,
     },
+    'maxConcurrency': ?maxConcurrency,
+    'rpmLimit': ?rpmLimit,
   };
 
   factory AiModelService.fromJson(Map<String, dynamic> json) {
@@ -200,6 +251,8 @@ class AiModelService {
         (preset) => preset.name == json['preset'],
         orElse: () => AiServicePreset.custom,
       ),
+      maxConcurrency: _readLimit(json['maxConcurrency']),
+      rpmLimit: _readLimit(json['rpmLimit']),
     );
   }
 }

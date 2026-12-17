@@ -981,7 +981,6 @@ IconData _toolIcon(String name) => switch (name) {
   'delete_memory' ||
   'consolidate_memory' => Symbols.memory,
   'compact_context' => Symbols.compress,
-  'open_agent' => Symbols.arrow_outward_rounded,
   'spawn_agent' || 'list_agents' => Symbols.account_tree_rounded,
   'resume_agent' => Symbols.play_arrow_rounded,
   'read_agent_history' => Symbols.history_rounded,
@@ -1414,7 +1413,6 @@ String _operationResultLabel(
           ? '${l10n.aiAgentCreated}: ${args['title']}'
           : l10n.aiAgentCreated,
     'resume_agent' => l10n.aiAgentResumed,
-    'open_agent' => l10n.aiAgentOpened,
     'read_agent_history' => l10n.aiAgentHistoryRead,
     'configure_agent' || 'configure_agents' => l10n.aiAgentConfigured,
     'rename_agent' => l10n.aiAgentRenameDone,

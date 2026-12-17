@@ -1901,12 +1901,15 @@ class AiAssistantProvider extends ChangeNotifier {
       }
       return (
         configuration: AiServiceConfiguration(
+          serviceId: service.id,
           protocol: service.protocol,
           baseUrl: service.baseUrl,
           model: selection.model,
           reasoningEffort: auxiliaryModelEffort(selection),
           processingSpeed: _repository.speedFor(service.id, selection.model),
           serviceTiers: service.serviceTiers[selection.model],
+          maxConcurrency: service.maxConcurrency,
+          rpmLimit: service.rpmLimit,
         ),
         apiKey: key,
       );
@@ -2118,7 +2121,11 @@ class AiAssistantProvider extends ChangeNotifier {
                 }
               },
               onHeaderWait: (duration, attempt) {
-                if (duration == null && attempt == 0) return;
+                if (attempt == 0) return;
+                if (duration == null &&
+                    currentStatus != AiResponseStatus.connecting) {
+                  return;
+                }
                 update(
                   status: AiResponseStatus.connecting,
                   headerWait: duration,
@@ -2915,7 +2922,7 @@ class AiAssistantProvider extends ChangeNotifier {
           tools: const [],
           maxTokens: outputLimit,
           onHeaderWait: (duration, attempt) {
-            if (duration != null && !cancelled()) reviewing();
+            if (duration != null && attempt > 0 && !cancelled()) reviewing();
           },
           onRetry: (retry) {
             if (cancelled()) return;
@@ -3227,12 +3234,15 @@ class AiAssistantProvider extends ChangeNotifier {
   });
 
   AiServiceConfiguration get configuration => AiServiceConfiguration(
+    serviceId: selectedService?.id,
     protocol: selectedService?.protocol ?? AiApiProtocol.openAiChatCompletions,
     baseUrl: selectedService?.baseUrl ?? '',
     model: selectedModel ?? '',
     reasoningEffort: reasoningEffort,
     processingSpeed: processingSpeed,
     serviceTiers: selectedService?.serviceTiers[selectedModel],
+    maxConcurrency: selectedService?.maxConcurrency,
+    rpmLimit: selectedService?.rpmLimit,
   );
   // 引导和插问立即上屏，到安全边界才写入协议历史。停止交接时恢复原队列位置。
   AiMessage? get _outgoingSteer =>
@@ -3415,8 +3425,10 @@ class AiAssistantProvider extends ChangeNotifier {
     AiServicePreset preset = AiServicePreset.custom,
     Map<String, AiImageInput>? imageInputs,
     Map<String, List<String>>? serviceTiers,
-  }) => _change(
-    () => _repository.save(
+    int? maxConcurrency,
+    int? rpmLimit,
+  }) => _change(() async {
+    final savedId = await _repository.save(
       id: id,
       name: name,
       protocol: protocol,
@@ -3426,14 +3438,34 @@ class AiAssistantProvider extends ChangeNotifier {
       preset: preset,
       imageInputs: imageInputs,
       serviceTiers: serviceTiers,
-    ),
-  );
+      maxConcurrency: maxConcurrency,
+      rpmLimit: rpmLimit,
+    );
+    if (_repository.find(savedId) case final saved?) {
+      ModelRequestScheduler.shared.setLimits(
+        Uri.parse(saved.baseUrl),
+        scope: saved.id,
+        maxConcurrency: saved.maxConcurrency,
+        rpmLimit: saved.rpmLimit,
+      );
+    }
+    return savedId;
+  });
 
   Future<String> exportServiceConfiguration() =>
       _change(() async => _repository.exportConfiguration());
 
-  Future<void> importServiceConfiguration(String source) =>
-      _change(() => _repository.importConfiguration(source));
+  Future<void> importServiceConfiguration(String source) => _change(() async {
+    await _repository.importConfiguration(source);
+    for (final service in _repository.services) {
+      ModelRequestScheduler.shared.setLimits(
+        Uri.parse(service.baseUrl),
+        scope: service.id,
+        maxConcurrency: service.maxConcurrency,
+        rpmLimit: service.rpmLimit,
+      );
+    }
+  });
 
   Future<void> selectModel(String serviceId, String model) => _change(() async {
     if (!_isWorkspace) {
@@ -4778,9 +4810,14 @@ class AiAssistantProvider extends ChangeNotifier {
           },
           onHeaderWait: (duration, attempt) {
             if (_disposed || _stopRequested || modelAbort.isCompleted) return;
-            _activeStatus = requestNumber > 1
+            final nextStatus = requestNumber > 1
                 ? AiResponseStatus.awaitingReply
                 : AiResponseStatus.connecting;
+            if (attempt == 0) {
+              if (duration != null) _recordStatus(nextStatus);
+              return;
+            }
+            _activeStatus = nextStatus;
             // 收到响应头后清除倒计时，即使前后状态相同。
             _appendStatusEvent(
               _activeStatus,
@@ -5888,10 +5925,15 @@ class AiAssistantProvider extends ChangeNotifier {
     AiReasoningEffort? reasoningEffort,
     AiProcessingSpeed? processingSpeed,
   }) {
-    if (operationId == null &&
-        _activeStatus == status &&
-        (toolName == null ||
-            _activeProcessEvents.lastOrNull?.toolName == toolName)) {
+    final last = _activeProcessEvents.lastOrNull;
+    if (operationId == null
+        ? (_activeStatus == status &&
+              (toolName == null || last?.toolName == toolName))
+        : (last != null &&
+              last.type == AiProcessEventType.status &&
+              last.operationId == operationId &&
+              last.status == status &&
+              last.toolName == toolName)) {
       return;
     }
     _activeStatus = status;

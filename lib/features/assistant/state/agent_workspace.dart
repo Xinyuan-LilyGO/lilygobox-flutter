@@ -1,7 +1,6 @@
 /*
  * @Description: 定义独立子智能体工作空间及模型会话信息。
  */
-import '../domain/agent_link.dart';
 import '../domain/models.dart';
 import '../domain/permissions.dart';
 import '../domain/reasoning.dart';
@@ -168,7 +167,6 @@ class AiAgentWorkspace implements AiCanvasNode {
     final reply = result;
     return {
       'agent_id': id,
-      'url': agentLink(id),
       'kind': kind.name,
       'parent_id': parentId,
       'title': title,

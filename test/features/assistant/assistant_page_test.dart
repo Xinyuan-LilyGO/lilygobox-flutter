@@ -1139,7 +1139,37 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('workspace-open')));
       await tester.pumpAndSettle();
-      expect(find.text('审阅'), findsOneWidget);
+      final changesToggle = find.byKey(
+        const ValueKey('message-changes-toggle-preview-reply'),
+      );
+      expect(
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: changesToggle,
+                matching: find.byIcon(Symbols.chevron_right_rounded),
+              ),
+            )
+            .dx,
+        lessThan(
+          tester
+              .getTopLeft(
+                find.descendant(
+                  of: changesToggle,
+                  matching: find.text('1 个文件已修改'),
+                ),
+              )
+              .dx,
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('message-review-preview-reply')),
+          matching: find.text('审阅'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('审阅'), findsNWidgets(2));
       expect(find.text('终端'), findsOneWidget);
       expect(find.text('chat.dart'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('review-file-lib/chat.dart')));
@@ -5571,6 +5601,101 @@ void main() {
       expect(navigation.currentPage, AppPage.home);
       expect(find.text('Add model service'), findsNothing);
       await capture(tester, 'model-selector-empty-compact');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'turn rail updates active dot to newly sent turn when following latest',
+    (tester) async {
+      await tester.runAsync(() => scope.provider.initialized);
+      final assistant = scope.provider;
+      await assistant.saveService(
+        name: 'Test',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['test'],
+        apiKey: 'key',
+      );
+      final now = DateTime(2026, 12, 17, 23, 40);
+      final messages = <Map<String, Object?>>[];
+      for (var i = 0; i < 10; i++) {
+        final userId = 'u-$i';
+        messages.add(
+          ConversationCodec.message(
+            AiMessage(
+              id: userId,
+              role: 'user',
+              content: 'Question $i',
+              createdAt: now.add(Duration(minutes: i * 2)),
+            ),
+          ),
+        );
+        messages.add(
+          ConversationCodec.message(
+            AiMessage(
+              id: 'a-$i',
+              role: 'assistant',
+              content: List.filled(4, 'Detailed answer for turn $i').join('\n'),
+              flowInputId: userId,
+              createdAt: now.add(Duration(minutes: i * 2 + 1)),
+              finishedAt: now.add(Duration(minutes: i * 2 + 1)),
+              status: AiResponseStatus.completed,
+            ),
+          ),
+        );
+      }
+      assistant.restoreWorkspaceConversation({
+        'messages': messages,
+        'history': <Map<String, Object?>>[],
+      });
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+
+      final theme = MaterialPalette.create(ThemeType.light);
+      Color? dotColor(String jumpId) {
+        final decoration =
+            tester
+                    .widget<AnimatedContainer>(
+                      find.descendant(
+                        of: find.byKey(ValueKey('outline-anchor-$jumpId')),
+                        matching: find.byType(AnimatedContainer),
+                      ),
+                    )
+                    .decoration!
+                as BoxDecoration;
+        return decoration.color;
+      }
+
+      // Scroll slightly up so an earlier turn becomes visible/active first,
+      // then scroll back down to turn 9 before sending turn 10.
+      final scroll = find.byKey(const ValueKey('ai-message-scroll'));
+      await tester.drag(scroll, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      await tester.drag(scroll, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(dotColor('u-9'), theme.basePrimary);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('ai-message-input')),
+        '你好',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('ai-send-button')));
+      await pumpAssistantUntilIdle(tester);
+      await tester.pumpAndSettle();
+
+      final newTurnId = assistant.chatMessages
+          .lastWhere((m) => m.role == 'user')
+          .id;
+      expect(newTurnId, isNot('u-9'));
+      final scrollPosition = tester
+          .widget<SingleChildScrollView>(scroll)
+          .controller!
+          .position;
+      expect(scrollPosition.extentAfter, lessThanOrEqualTo(1));
+      expect(dotColor(newTurnId), theme.basePrimary);
+      expect(dotColor('u-9'), isNot(theme.basePrimary));
       expect(tester.takeException(), isNull);
     },
   );

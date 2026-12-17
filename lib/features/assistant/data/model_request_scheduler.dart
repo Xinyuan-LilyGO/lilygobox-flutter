@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection' show ListQueue;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
@@ -6,14 +7,15 @@ import 'package:http/http.dart' as http;
 
 enum ModelRequestPriority { foreground, background }
 
-// 同一服务的模型、协议和密钥共享容量；键中不保存用户信息、查询参数或片段。
-typedef _Endpoint = (String, String, int, String);
+// 同一服务配置共享容量；未指定服务作用域时按键中的端点维度共享。
+typedef _Endpoint = (String, String, int, String, String);
 
-_Endpoint _key(Uri base) => (
+_Endpoint _key(Uri base, [String? scope]) => (
   base.scheme,
   base.host,
   base.port,
   base.path.replaceFirst(RegExp(r'/+$'), ''),
+  scope ?? '',
 );
 
 const maxModelRetryDelay = Duration(seconds: 30);
@@ -41,22 +43,30 @@ class _Window {
 
 /// 所有端点共享总额度，单端点还受独立上限约束。仅在 HTTP 尝试期间占用额度。
 class ModelRequestScheduler extends ChangeNotifier {
-  ModelRequestScheduler({int globalLimit = 4, int defaultLimit = 4})
-    : _globalLimit = _validate(globalLimit),
-      _defaultLimit = _validate(defaultLimit);
+  ModelRequestScheduler({
+    int globalLimit = 4,
+    int defaultLimit = 4,
+    DateTime Function()? clock,
+  }) : _globalLimit = _validate(globalLimit),
+       _defaultLimit = _validate(defaultLimit),
+       _now = clock ?? DateTime.now;
 
-  ModelRequestScheduler.adaptive()
+  ModelRequestScheduler.adaptive({DateTime Function()? clock})
     : _globalLimit = 16,
       _defaultLimit = 4,
       _autoGlobal = true,
-      _autoEndpoints = true;
+      _autoEndpoints = true,
+      _now = clock ?? DateTime.now;
   static final shared = ModelRequestScheduler.adaptive();
+  static const _rpmWindow = Duration(minutes: 1);
+  final DateTime Function() _now;
   bool _autoGlobal = false, _autoEndpoints = false;
   final _windows = <_Endpoint, _Window>{};
   Timer? _tick;
   int _slow = 0;
   final _clock = Stopwatch();
-  int limitFor(Uri uri) => _capacity(_key(uri));
+  int limitFor(Uri uri, {String? scope}) => _capacity(_key(uri, scope));
+  int? rpmLimitFor(Uri uri, {String? scope}) => _rpmLimits[_key(uri, scope)];
   int _capacity(_Endpoint k) =>
       _limits[k] ??
       (!_autoEndpoints
@@ -154,6 +164,10 @@ class ModelRequestScheduler extends ChangeNotifier {
     for (final w in _windows.values) {
       w.cooldown?.cancel();
     }
+    for (final timer in _rpmTimers.values) {
+      timer.cancel();
+    }
+    _rpmTimers.clear();
     super.dispose();
   }
 
@@ -166,6 +180,9 @@ class ModelRequestScheduler extends ChangeNotifier {
   ) => runZoned(body, zoneValues: {_priority: priority});
 
   final _limits = <_Endpoint, int>{};
+  final _rpmLimits = <_Endpoint, int>{};
+  final _rpmStarts = <_Endpoint, ListQueue<DateTime>>{};
+  final _rpmTimers = <_Endpoint, Timer>{};
   final _running = <_Endpoint, int>{};
   final _foreground = <_Pending>{};
   final _background = <_Pending>{};
@@ -199,26 +216,88 @@ class ModelRequestScheduler extends ChangeNotifier {
   }
 
   /// null 恢复默认值。扩容立即唤醒排队请求，缩容不打断已经开始的请求。
-  void setLimit(Uri endpoint, int? limit) {
-    final key = _key(endpoint);
-    if (limit == null) {
+  void setLimit(Uri endpoint, int? limit, {String? scope}) {
+    final key = _key(endpoint, scope);
+    final next = limit == null ? null : _validate(limit);
+    if (_limits[key] == next) return;
+    if (next == null) {
       _limits.remove(key);
     } else {
-      _limits[key] = _validate(limit);
+      _limits[key] = next;
+      if (_autoGlobal && next > _globalLimit) {
+        _globalLimit = next;
+      }
     }
     _drain();
+  }
+
+  /// 同时更新并发与 RPM 上限；均为 null 时表示不限制（并发回退调度器默认值）。
+  void setLimits(
+    Uri endpoint, {
+    String? scope,
+    int? maxConcurrency,
+    int? rpmLimit,
+  }) {
+    final key = _key(endpoint, scope);
+    final nextConcurrency = maxConcurrency == null
+        ? null
+        : _validate(maxConcurrency);
+    final nextRpm = rpmLimit == null ? null : _validate(rpmLimit);
+    var changed = false;
+    if (_limits[key] != nextConcurrency) {
+      changed = true;
+      if (nextConcurrency == null) {
+        _limits.remove(key);
+      } else {
+        _limits[key] = nextConcurrency;
+        if (_autoGlobal && nextConcurrency > _globalLimit) {
+          _globalLimit = nextConcurrency;
+        }
+      }
+    }
+    if (_rpmLimits[key] != nextRpm) {
+      changed = true;
+      _rpmTimers.remove(key)?.cancel();
+      if (nextRpm == null) {
+        _rpmLimits.remove(key);
+        _rpmStarts.remove(key);
+      } else {
+        _rpmLimits[key] = nextRpm;
+      }
+    }
+    if (changed) {
+      _drain();
+    }
   }
 
   /// 排队时取消会直接移除；开始后由传输层响应同一个取消信号并清理订阅。
   Future<T> run<T>(
     Uri endpoint,
     Completer<void> abort,
-    Future<T> Function() attempt,
-  ) async {
+    Future<T> Function() attempt, {
+    String? scope,
+    int? maxConcurrency,
+    int? rpmLimit,
+  }) async {
     if (abort.isCompleted) throw http.RequestAbortedException(endpoint);
-    final key = _key(endpoint);
-    if (_active < _globalLimit && _available(key)) {
-      _reserve(key);
+    final key = _key(endpoint, scope);
+    if (maxConcurrency != null) {
+      final next = _validate(maxConcurrency);
+      _limits[key] = next;
+      if (_autoGlobal && next > _globalLimit) {
+        _globalLimit = next;
+      }
+    }
+    if (rpmLimit != null) {
+      final next = _validate(rpmLimit);
+      if (_rpmLimits[key] != next) {
+        _rpmTimers.remove(key)?.cancel();
+        _rpmLimits[key] = next;
+      }
+    }
+    final now = _now();
+    if (_active < _globalLimit && _available(key, now)) {
+      _reserve(key, now);
       notifyListeners();
     } else {
       final lane = Zone.current[_priority] == ModelRequestPriority.background
@@ -226,10 +305,12 @@ class ModelRequestScheduler extends ChangeNotifier {
           : _foreground;
       final pending = _Pending(key);
       lane.add(pending);
+      _syncRpmTimers(now);
       unawaited(
         abort.future.then((_) {
           if (lane.remove(pending)) {
             pending.ready.completeError(http.RequestAbortedException(endpoint));
+            _syncRpmTimers(_now());
             notifyListeners();
           }
         }),
@@ -268,30 +349,96 @@ class ModelRequestScheduler extends ChangeNotifier {
     }
   }
 
-  bool _available(_Endpoint key) =>
+  ListQueue<DateTime>? _pruneRpm(_Endpoint key, DateTime now) {
+    final history = _rpmStarts[key];
+    if (history == null) return null;
+    final cutoff = now.subtract(_rpmWindow);
+    while (history.isNotEmpty && !history.first.isAfter(cutoff)) {
+      history.removeFirst();
+    }
+    if (history.isEmpty) {
+      _rpmStarts.remove(key);
+      return null;
+    }
+    return history;
+  }
+
+  bool _rpmReady(_Endpoint key, DateTime now) {
+    final rpmLimit = _rpmLimits[key];
+    if (rpmLimit == null) return true;
+    final history = _pruneRpm(key, now);
+    return history == null || history.length < rpmLimit;
+  }
+
+  bool _available(_Endpoint key, [DateTime? now]) =>
       (_running[key] ?? 0) < _capacity(key) &&
       (!_autoEndpoints ||
           _limits.containsKey(key) ||
-          _windows[key]?.cooldown == null);
+          _windows[key]?.cooldown == null) &&
+      _rpmReady(key, now ?? _now());
 
-  void _reserve(_Endpoint key) {
+  void _reserve(_Endpoint key, [DateTime? now]) {
     _sample();
     _active++;
     _running[key] = (_running[key] ?? 0) + 1;
+    if (_rpmLimits.containsKey(key)) {
+      final currentNow = now ?? _now();
+      final history = _rpmStarts.putIfAbsent(key, ListQueue<DateTime>.new);
+      final cutoff = currentNow.subtract(_rpmWindow);
+      while (history.isNotEmpty && !history.first.isAfter(cutoff)) {
+        history.removeFirst();
+      }
+      history.addLast(currentNow);
+    }
   }
 
   // 同级按到达顺序，已满端点不能阻塞另一个仍有额度的端点。
-  _Pending? _eligible(Set<_Pending> lane) {
+  _Pending? _eligible(Set<_Pending> lane, DateTime now) {
     for (final pending in lane) {
-      if (_available(pending.key)) return pending;
+      if (_available(pending.key, now)) return pending;
     }
     return null;
   }
 
+  void _syncRpmTimers(DateTime now) {
+    if (_rpmTimers.isEmpty && waitingCount == 0) return;
+    final waitingKeys = <_Endpoint>{
+      for (final p in _foreground) p.key,
+      for (final p in _background) p.key,
+    };
+    for (final key in _rpmTimers.keys.toList()) {
+      final rpmLimit = _rpmLimits[key];
+      final history = _pruneRpm(key, now);
+      if (!waitingKeys.contains(key) ||
+          rpmLimit == null ||
+          history == null ||
+          history.length < rpmLimit) {
+        _rpmTimers.remove(key)?.cancel();
+      }
+    }
+    for (final key in waitingKeys) {
+      final rpmLimit = _rpmLimits[key];
+      if (rpmLimit == null || _rpmTimers.containsKey(key)) continue;
+      final history = _pruneRpm(key, now);
+      if (history == null || history.length < rpmLimit) continue;
+      final releaseIndex = history.length - rpmLimit;
+      final target = history.elementAt(releaseIndex).add(_rpmWindow);
+      var wait = target.difference(now);
+      if (wait <= Duration.zero) {
+        wait = const Duration(milliseconds: 1);
+      }
+      _rpmTimers[key] = Timer(wait, () {
+        _rpmTimers.remove(key);
+        _drain();
+      });
+    }
+  }
+
   void _drain() {
+    final now = _now();
     while (_active < _globalLimit && waitingCount != 0) {
-      final foreground = _eligible(_foreground);
-      final background = _eligible(_background);
+      final foreground = _eligible(_foreground, now);
+      final background = _eligible(_background, now);
       if (foreground == null && background == null) break;
       // 两级均可执行时，最多连续接受三个前台请求。
       final serveBackground =
@@ -299,9 +446,10 @@ class ModelRequestScheduler extends ChangeNotifier {
       final next = serveBackground ? background! : foreground;
       (serveBackground ? _background : _foreground).remove(next);
       _streak = serveBackground || background == null ? 0 : _streak + 1;
-      _reserve(next.key);
+      _reserve(next.key, now);
       next.ready.complete();
     }
+    _syncRpmTimers(now);
     if (_active == 0 && waitingCount == 0) {
       _tick?.cancel();
       _tick = null;

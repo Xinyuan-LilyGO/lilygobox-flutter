@@ -3655,48 +3655,6 @@ void main() {
     },
   );
 
-  testWidgets('covered conversations reject navigation without replaying it', (
-    tester,
-  ) async {
-    final primary = (await tester.runAsync(
-      () => workspaces.createPrimary(title: 'Activity main', task: 'Wait'),
-    ))!;
-    final child = (await tester.runAsync(
-      () => workspaces.create(
-        title: 'Activity child',
-        task: 'Wait',
-        parentId: primary.id,
-      ),
-    ))!;
-    await tester.pumpWidget(app());
-    await tick(tester);
-    await tester.tap(find.byKey(ValueKey('topology-open-${primary.id}')));
-    await tester.pumpAndSettle();
-    expect(workspaces.activeConversationId, primary.id);
-    final topologyContext = tester.element(find.byType(TaskTopologyPage));
-    unawaited(
-      showDialog<void>(
-        context: topologyContext,
-        builder: (context) => const Dialog(child: Text('Activity modal')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(workspaces.activeConversationId, isNull);
-    final result = await tester.runAsync(
-      () => primary.assistant.workspaceToolHandler!('open_agent', {
-        'agent_id': child.id,
-      }),
-    );
-    expect(result!['navigation_requested'], isFalse);
-    Navigator.of(topologyContext).pop();
-    await tester.pumpAndSettle();
-    expect(workspaces.activeConversationId, primary.id);
-    expect(find.byKey(ValueKey('topology-chat-${primary.id}')), findsOneWidget);
-    expect(find.byKey(ValueKey('topology-chat-${child.id}')), findsNothing);
-    expect(tester.takeException(), isNull);
-    await finish(tester);
-  });
-
   testWidgets(
     'canvas transforms preserve agent semantics and the accessible open action',
     (tester) async {
@@ -5087,18 +5045,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('topology-chat-${root.id}')), findsOneWidget);
       await tester.enterText(input, '主智能体未发送草稿');
-      await tester.tap(find.byKey(const ValueKey('topology-back')));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(input).controller!.text, '子智能体未发送草稿');
-      final result = await tester.runAsync(
-        () => child.assistant.workspaceToolHandler!('open_agent', {
-          'agent_id': root.id,
-        }),
-      );
-      expect(result!['navigation_requested'], isTrue);
-      await tester.pumpAndSettle();
-      expect(find.byKey(ValueKey('topology-chat-${root.id}')), findsOneWidget);
-      expect(tester.widget<TextField>(input).controller!.text, '主智能体未发送草稿');
       await tester.tap(find.byKey(const ValueKey('topology-back')));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(input).controller!.text, '子智能体未发送草稿');

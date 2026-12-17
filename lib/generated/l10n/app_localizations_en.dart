@@ -2913,9 +2913,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiWorkspaceTaskRequired => 'Enter the work instructions.';
 
   @override
-  String get aiWorkspaceOpenAction => 'Open agent';
-
-  @override
   String get aiWorkspaceSpawnAction => 'Create child agent';
 
   @override
@@ -2938,9 +2935,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiAgentResumed => 'Resumed agent';
-
-  @override
-  String get aiAgentOpened => 'Opened agent';
 
   @override
   String get aiAgentHistoryRead => 'Read agent history';
@@ -5369,4 +5363,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiDragRoleplayCard => 'Drag to reorder character cards';
+
+  @override
+  String get aiServiceRateLimitsLabel => 'Concurrency and RPM limits';
+
+  @override
+  String get aiServiceRateLimitsDescription =>
+      'Optional service-level limits. Leave blank for unlimited requests (uses adaptive concurrency by default).';
+
+  @override
+  String get aiServiceMaxConcurrencyLabel => 'Max concurrency';
+
+  @override
+  String get aiServiceRpmLimitLabel => 'Requests per minute (RPM)';
+
+  @override
+  String get aiServiceLimitUnlimited => 'Unlimited';
+
+  @override
+  String get aiServiceLimitInvalidHint =>
+      'Enter a whole number between 1 and 1,000,000, or leave blank.';
+
+  @override
+  String aiServiceMaxConcurrencySummary(int count) {
+    return 'Max concurrency: $count';
+  }
+
+  @override
+  String aiServiceRpmLimitSummary(int count) {
+    return 'RPM limit: $count';
+  }
 }

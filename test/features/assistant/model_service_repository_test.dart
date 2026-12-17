@@ -778,6 +778,64 @@ void main() {
     expect(failingKeys.values.containsKey('new-service'), isFalse);
     expect(target.services, hasLength(1));
   });
+
+  test('service maxConcurrency and rpmLimit default to null, persist, clear, and round-trip in backups', () async {
+    final id = await repository.save(
+      name: 'RateLimited',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://limits.test/v1',
+      models: ['m1'],
+      apiKey: 'limit-secret',
+    );
+    expect(repository.find(id)!.maxConcurrency, isNull);
+    expect(repository.find(id)!.rpmLimit, isNull);
+
+    await repository.save(
+      id: id,
+      name: 'RateLimited',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://limits.test/v1',
+      models: ['m1'],
+      maxConcurrency: 6,
+      rpmLimit: 120,
+    );
+    final reloadedPrefs = await AppPreferences.load(storage: storage);
+    addTearDown(reloadedPrefs.dispose);
+    final restored = ModelServiceRepository(reloadedPrefs, keys);
+    await restored.load();
+    expect(restored.find(id)!.maxConcurrency, 6);
+    expect(restored.find(id)!.rpmLimit, 120);
+
+    final exported = restored.exportConfiguration();
+    final targetRepo = ModelServiceRepository(
+      await AppPreferences.load(storage: _Storage()),
+      MemoryAiCredentialStore(),
+    );
+    await targetRepo.load();
+    await targetRepo.importConfiguration(exported);
+    expect(targetRepo.find(id)!.maxConcurrency, 6);
+    expect(targetRepo.find(id)!.rpmLimit, 120);
+
+    final corrupted = jsonDecode(exported) as Map<String, dynamic>;
+    ((corrupted['services'] as List).single as Map<String, dynamic>)['rpmLimit'] =
+        0;
+    await expectLater(
+      targetRepo.importConfiguration(jsonEncode(corrupted)),
+      throwsFormatException,
+    );
+
+    await repository.save(
+      id: id,
+      name: 'RateLimited',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://limits.test/v1',
+      models: ['m1'],
+      maxConcurrency: null,
+      rpmLimit: null,
+    );
+    expect(repository.find(id)!.maxConcurrency, isNull);
+    expect(repository.find(id)!.rpmLimit, isNull);
+  });
 }
 
 class _Storage implements PreferencesStorage {

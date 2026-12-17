@@ -5142,12 +5142,6 @@ abstract class AppLocalizations {
   /// **'Enter the work instructions.'**
   String get aiWorkspaceTaskRequired;
 
-  /// No description provided for @aiWorkspaceOpenAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Open agent'**
-  String get aiWorkspaceOpenAction;
-
   /// No description provided for @aiWorkspaceSpawnAction.
   ///
   /// In en, this message translates to:
@@ -5195,12 +5189,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Resumed agent'**
   String get aiAgentResumed;
-
-  /// No description provided for @aiAgentOpened.
-  ///
-  /// In en, this message translates to:
-  /// **'Opened agent'**
-  String get aiAgentOpened;
 
   /// No description provided for @aiAgentHistoryRead.
   ///
@@ -9261,6 +9249,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Drag to reorder character cards'**
   String get aiDragRoleplayCard;
+
+  /// No description provided for @aiServiceRateLimitsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrency and RPM limits'**
+  String get aiServiceRateLimitsLabel;
+
+  /// No description provided for @aiServiceRateLimitsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional service-level limits. Leave blank for unlimited requests (uses adaptive concurrency by default).'**
+  String get aiServiceRateLimitsDescription;
+
+  /// No description provided for @aiServiceMaxConcurrencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Max concurrency'**
+  String get aiServiceMaxConcurrencyLabel;
+
+  /// No description provided for @aiServiceRpmLimitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests per minute (RPM)'**
+  String get aiServiceRpmLimitLabel;
+
+  /// No description provided for @aiServiceLimitUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get aiServiceLimitUnlimited;
+
+  /// No description provided for @aiServiceLimitInvalidHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number between 1 and 1,000,000, or leave blank.'**
+  String get aiServiceLimitInvalidHint;
+
+  /// No description provided for @aiServiceMaxConcurrencySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Max concurrency: {count}'**
+  String aiServiceMaxConcurrencySummary(int count);
+
+  /// No description provided for @aiServiceRpmLimitSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'RPM limit: {count}'**
+  String aiServiceRpmLimitSummary(int count);
 }
 
 class _AppLocalizationsDelegate

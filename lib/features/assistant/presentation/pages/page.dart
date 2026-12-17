@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,6 +104,7 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _scrollToEndPending = false;
   bool _animateScrollToEnd = false;
   bool _latestButtonUpdatePending = false;
+  bool _visibleTurnUpdatePending = false;
   int _scrollToEndVersion = 0;
   List<AiImageAttachment> _attachments = const [];
   String? _lastAutoReadMessageId;
@@ -220,6 +222,21 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  void _syncVisibleTurn() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_visibleTurnUpdatePending) return;
+      _visibleTurnUpdatePending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _visibleTurnUpdatePending = false;
+        _updateVisibleTurn();
+      });
+      return;
+    }
+    _updateVisibleTurn();
+  }
+
   void _updateLatestButton() {
     if (!mounted || !_scroll.hasClients) return;
     final show =
@@ -285,6 +302,7 @@ class _AssistantPageState extends State<AssistantPage> {
             !(_historyWindow.currentState?.hasLater ?? false);
       }
       _updateLatestButton();
+      _syncVisibleTurn();
     }
     return false;
   }
@@ -814,6 +832,7 @@ class _AssistantPageState extends State<AssistantPage> {
             return;
           }
           _updateLatestButton();
+          _updateVisibleTurn();
           if (_scroll.position.extentAfter <= 1) return;
         }
       } finally {
@@ -1368,7 +1387,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                     false,
                                 onContentRangeChanged: () {
                                   _updateLatestButton();
-                                  _updateVisibleTurn();
+                                  _syncVisibleTurn();
                                 },
                                 itemBuilder: (message) => _messageView(
                                   assistant.chatSegment(message),

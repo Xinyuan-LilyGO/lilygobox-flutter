@@ -81,7 +81,6 @@ const agentDetailTools = {
   'wait_agents',
   'list_agents',
   'read_agent_history',
-  'open_agent',
 };
 
 // 发送结果已有目标角色；同一条记录只解析一次，不缓存目标的回复正文。

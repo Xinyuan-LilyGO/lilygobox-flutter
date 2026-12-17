@@ -2,12 +2,16 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lilygobox/core/storage/preferences.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/command_display.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/process_terminal.dart';
 import 'package:lilygobox/features/assistant/state/provider.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'assistant_test_scope.dart';
 
 class _History extends ChangeNotifier implements AiAssistantProvider {
   _History(this.messages);
@@ -196,4 +200,137 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('workspace terminal still shows top command card when only one record exists', (
+    tester,
+  ) async {
+    final args = {
+      'executable': 'powershell.exe',
+      'arguments': ['-Command', 'Write-Output ok'],
+      'working_directory': '/example/project',
+    };
+    final assistant = _History([
+      AiMessage(
+        id: 'msg-single',
+        role: 'assistant',
+        content: '',
+        processingSteps: [
+          AiProcessingStep(
+            name: 'run_command',
+            arguments: args,
+            succeeded: true,
+            output: jsonEncode({
+              'process_id': 'only',
+              'output': 'ok',
+              'running': false,
+              'exit_code': 0,
+            }),
+          ),
+        ],
+      ),
+    ]);
+    final selected = ValueNotifier<String?>(null);
+    final theme = ThemeProvider();
+    addTearDown(assistant.dispose);
+    addTearDown(selected.dispose);
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 420,
+            height: 600,
+            child: WorkspaceTerminals(
+              assistant: assistant,
+              theme: theme,
+              selected: selected,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('workspace-command-only')), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('workspace-terminal-splitter')), findsOneWidget);
+    expect(find.byType(ProcessTerminal), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('terminal splitter caps height at command content height without trailing blank space', (
+    tester,
+  ) async {
+    final prefs = await AppPreferences.load(
+      storage: MemoryAssistantPreferencesStorage(),
+    );
+    addTearDown(prefs.dispose);
+    prefs.setValue('assistantTerminalListHeight', 320.0, notify: false);
+
+    AiProcessingStep step(String id) => AiProcessingStep(
+      name: 'run_command',
+      arguments: const {
+        'executable': 'tool',
+        'arguments': ['status'],
+        'working_directory': '/example/project',
+      },
+      succeeded: true,
+      output: jsonEncode({
+        'process_id': id,
+        'output': 'ok',
+        'running': false,
+        'exit_code': 0,
+      }),
+    );
+
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+
+    Widget buildWithCount(int count) {
+      final assistant = _History([
+        AiMessage(
+          id: 'msg-$count',
+          role: 'assistant',
+          content: '',
+          processingSteps: [for (var i = 0; i < count; i++) step('cmd-$i')],
+        ),
+      ]);
+      addTearDown(assistant.dispose);
+      final selected = ValueNotifier<String?>(null);
+      addTearDown(selected.dispose);
+      return ChangeNotifierProvider<AppPreferences?>.value(
+        value: prefs,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 420,
+              height: 600,
+              child: WorkspaceTerminals(
+                assistant: assistant,
+                theme: theme,
+                selected: selected,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 1 command with stale saved height=320 must still stay compact (~48px).
+    await tester.pumpWidget(buildWithCount(1));
+    await tester.pumpAndSettle();
+    final splitter = find.byKey(const ValueKey('workspace-terminal-splitter'));
+    expect(tester.getCenter(splitter).dy, lessThan(60));
+
+    // 3 commands (natural height 112px): dragging down +300px must clamp at 112px.
+    await tester.pumpWidget(buildWithCount(3));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(splitter).dy, closeTo(112.0, 1.0));
+    await tester.drag(splitter, const Offset(0, -30));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(splitter).dy, closeTo(82.0, 1.0));
+    await tester.drag(splitter, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(splitter).dy, closeTo(112.0, 1.0));
+  });
 }

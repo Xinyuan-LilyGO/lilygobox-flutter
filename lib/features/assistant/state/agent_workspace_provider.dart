@@ -231,12 +231,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
     });
   }
 
-  int _navigationRevision = 0;
-  ({int revision, String? sourceId, String targetId})? _navigationRequest;
-
-  /// One-shot UI request. Consumers track revision and only follow their active source.
-  ({int revision, String? sourceId, String targetId})? get navigationRequest =>
-      _navigationRequest;
   Timer? _saveTimer;
   bool _canvasOnlySave = false;
   Object? persistenceError;
@@ -3747,19 +3741,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
             characterOffset: offset,
           ),
         };
-      case 'open_agent':
-        final target = checked(args['agent_id'] as String);
-        if (target.closed) throw StateError('The target agent is closed');
-        if (activeConversationId != sourceId || sourceId == null) {
-          return {'navigation_requested': false, ...target.toToolResult()};
-        }
-        _navigationRequest = (
-          revision: ++_navigationRevision,
-          sourceId: sourceId,
-          targetId: target.id,
-        );
-        _notify();
-        return {'navigation_requested': true, ...target.toToolResult()};
       case 'send_agent_message':
         final target = checked(args['agent_id'] as String);
         if (target.closed) throw StateError('The target agent is closed');
@@ -4362,8 +4343,7 @@ final _tools = [
   ),
   _tool(
     'list_agents',
-    'List direct neighbors and, for a main, all descendants with IDs, URLs and states/results. '
-        'Use returned URLs for Markdown links; never invent IDs or URLs.',
+    'List direct neighbors and, for a main, all descendants with IDs and states/results.',
     {},
     [],
   ),
@@ -4377,16 +4357,6 @@ final _tools = [
       'agent_id': {'type': 'string'},
       'message_index': {'type': 'integer', 'minimum': 0},
       'character_offset': {'type': 'integer', 'minimum': 0},
-    },
-    ['agent_id'],
-  ),
-  _tool(
-    'open_agent',
-    'On user request, open a direct neighbor\'s chat or, for a main, any descendant\'s. '
-        'Use an exact agent_id from list_agents or spawn_agent; ask if ambiguous. '
-        'Only the currently viewed chat can navigate.',
-    {
-      'agent_id': {'type': 'string'},
     },
     ['agent_id'],
   ),

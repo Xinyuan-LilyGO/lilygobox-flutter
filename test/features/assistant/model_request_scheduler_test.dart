@@ -376,6 +376,287 @@ void main() {
         await transport.stream.close();
       },
     );
+
+    test('service scope isolates concurrency limits on identical endpoints', () async {
+      final pool = ModelRequestScheduler(globalLimit: 8, defaultLimit: 4);
+      addTearDown(pool.dispose);
+      final holdA = Completer<void>();
+      final holdB = Completer<void>();
+      final started = <String>[];
+
+      final a1 = pool.run(
+        _endpoint,
+        Completer<void>(),
+        () {
+          started.add('a1');
+          return holdA.future;
+        },
+        scope: 'svc-a',
+        maxConcurrency: 1,
+      );
+      final a2 = pool.run(
+        _endpoint,
+        Completer<void>(),
+        () {
+          started.add('a2');
+          return Future<void>.value();
+        },
+        scope: 'svc-a',
+        maxConcurrency: 1,
+      );
+      final b1 = pool.run(
+        _endpoint,
+        Completer<void>(),
+        () {
+          started.add('b1');
+          return holdB.future;
+        },
+        scope: 'svc-b',
+        maxConcurrency: 2,
+      );
+      final b2 = pool.run(
+        _endpoint,
+        Completer<void>(),
+        () {
+          started.add('b2');
+          return Future<void>.value();
+        },
+        scope: 'svc-b',
+        maxConcurrency: 2,
+      );
+
+      await Future<void>.delayed(Duration.zero);
+      expect(started, ['a1', 'b1', 'b2']);
+      expect(pool.limitFor(_endpoint, scope: 'svc-a'), 1);
+      expect(pool.limitFor(_endpoint, scope: 'svc-b'), 2);
+      expect(pool.waitingCount, 1);
+
+      holdA.complete();
+      holdB.complete();
+      await Future.wait([a1, a2, b1, b2]);
+      expect(started, ['a1', 'b1', 'b2', 'a2']);
+    });
+
+    testWidgets(
+      'rpm limit enforces rolling 60s window and dispatches queued requests when window expires',
+      (tester) async {
+        var now = DateTime(2026, 1, 1, 12, 0, 0);
+        final pool = ModelRequestScheduler(
+          globalLimit: 8,
+          defaultLimit: 4,
+          clock: () => now,
+        );
+        addTearDown(pool.dispose);
+        final ran = <int>[];
+
+        final f1 = pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => ran.add(1),
+          scope: 'svc-rpm',
+          rpmLimit: 2,
+        );
+        now = now.add(const Duration(seconds: 5));
+        final f2 = pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => ran.add(2),
+          scope: 'svc-rpm',
+          rpmLimit: 2,
+        );
+        await Future.wait([f1, f2]);
+        expect(ran, [1, 2]);
+        expect(pool.rpmLimitFor(_endpoint, scope: 'svc-rpm'), 2);
+
+        now = now.add(const Duration(seconds: 5)); // t = 10s
+        final f3 = pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => ran.add(3),
+          scope: 'svc-rpm',
+          rpmLimit: 2,
+        );
+        final f4 = pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => ran.add(4),
+          scope: 'svc-rpm',
+          rpmLimit: 2,
+        );
+        await tester.pump();
+        expect(ran, [1, 2]);
+        expect(pool.waitingCount, 2);
+
+        // First request started at t=0s -> expires at t=60s (50s from t=10s).
+        now = now.add(const Duration(seconds: 49));
+        await tester.pump(const Duration(seconds: 49));
+        expect(ran, [1, 2]);
+
+        now = now.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(ran, [1, 2, 3]);
+        expect(pool.waitingCount, 1);
+
+        // Second request started at t=5s -> expires at t=65s (5s from t=60s).
+        now = now.add(const Duration(seconds: 5));
+        await tester.pump(const Duration(seconds: 5));
+        await Future.wait([f3, f4]);
+        expect(ran, [1, 2, 3, 4]);
+        expect(pool.waitingCount, 0);
+      },
+    );
+
+    testWidgets(
+      'clearing service limits wakes queued requests immediately',
+      (tester) async {
+        var now = DateTime(2026, 1, 1, 12, 0, 0);
+        final pool = ModelRequestScheduler(
+          globalLimit: 8,
+          defaultLimit: 4,
+          clock: () => now,
+        );
+        addTearDown(pool.dispose);
+        final ran = <int>[];
+
+        await pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => ran.add(1),
+          scope: 'svc-clear',
+          maxConcurrency: 1,
+          rpmLimit: 1,
+        );
+
+        final queued = pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => ran.add(2),
+          scope: 'svc-clear',
+          maxConcurrency: 1,
+          rpmLimit: 1,
+        );
+        await tester.pump();
+        expect(pool.waitingCount, 1);
+
+        pool.setLimits(
+          _endpoint,
+          scope: 'svc-clear',
+          maxConcurrency: null,
+          rpmLimit: null,
+        );
+        await tester.pump();
+        await queued;
+        expect(ran, [1, 2]);
+        expect(pool.rpmLimitFor(_endpoint, scope: 'svc-clear'), isNull);
+        expect(pool.limitFor(_endpoint, scope: 'svc-clear'), 4);
+      },
+    );
+
+    testWidgets(
+      'aborting an rpm-queued request cancels cleanly without affecting later work',
+      (tester) async {
+        var now = DateTime(2026, 1, 1, 12, 0, 0);
+        final pool = ModelRequestScheduler(
+          globalLimit: 8,
+          defaultLimit: 4,
+          clock: () => now,
+        );
+        addTearDown(pool.dispose);
+
+        await pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => 'first',
+          scope: 'svc-abort-rpm',
+          rpmLimit: 1,
+        );
+
+        final abort = Completer<void>();
+        final cancelled = expectLater(
+          pool.run(
+            _endpoint,
+            abort,
+            () async => fail('cancelled before rpm slot'),
+            scope: 'svc-abort-rpm',
+            rpmLimit: 1,
+          ),
+          _aborted,
+        );
+        await tester.pump();
+        expect(pool.waitingCount, 1);
+        abort.complete();
+        await cancelled;
+        expect(pool.waitingCount, 0);
+
+        now = now.add(const Duration(minutes: 1));
+        final next = await pool.run(
+          _endpoint,
+          Completer<void>(),
+          () async => 'after-window',
+          scope: 'svc-abort-rpm',
+          rpmLimit: 1,
+        );
+        expect(next, 'after-window');
+      },
+    );
+
+    test('ChatCompletionClient applies service concurrency limit per serviceId', () async {
+      final firstStarted = Completer<void>();
+      final releaseFirst = Completer<void>();
+      var inFlight = 0;
+      var peak = 0;
+      final modelsSent = <String>[];
+      final client = ChatCompletionClient(
+        client: MockClient((request) async {
+          inFlight++;
+          if (inFlight > peak) peak = inFlight;
+          final name = jsonDecode(request.body)['model'] as String;
+          modelsSent.add(name);
+          if (name == 'first' && !firstStarted.isCompleted) {
+            firstStarted.complete();
+            await releaseFirst.future;
+          }
+          inFlight--;
+          return _ok();
+        }),
+      );
+      addTearDown(() {
+        ModelRequestScheduler.shared.setLimits(
+          _endpoint,
+          scope: 'svc-client-limit',
+          maxConcurrency: null,
+          rpmLimit: null,
+        );
+        client.close();
+      });
+
+      const config = AiServiceConfiguration(
+        serviceId: 'svc-client-limit',
+        baseUrl: _base,
+        model: 'first',
+        maxConcurrency: 1,
+      );
+      final req1 = client.complete(
+        configuration: config,
+        apiKey: 'fixture',
+        messages: const [],
+        tools: const [],
+      );
+      await firstStarted.future;
+      final req2 = client.complete(
+        configuration: config.copyWith(model: 'second'),
+        apiKey: 'fixture',
+        messages: const [],
+        tools: const [],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(modelsSent, ['first']);
+      expect(peak, 1);
+
+      releaseFirst.complete();
+      await Future.wait([req1, req2]);
+      expect(modelsSent, ['first', 'second']);
+    });
   });
 }
 

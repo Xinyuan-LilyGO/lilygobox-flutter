@@ -1515,7 +1515,6 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
       );
       final credentials = _card(
         theme,
-        radius: AppCornerRadius.settingsPanel,
         color: Color.alphaBlend(
           theme.textColorPrimary.withValues(alpha: .05),
           theme.primary,
@@ -1608,7 +1607,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     double? width,
     VoidCallback? onTap,
     Color? color,
-    BorderRadius radius = AppCornerRadius.largeCard,
+    BorderRadius radius = AppCornerRadius.extraLargeCard,
     EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(20, 18, 20, 20),
   }) {
     // 未连接时保留最近数据，内容淡化程度与设备概览的禁用卡片一致。

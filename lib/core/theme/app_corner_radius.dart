@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 abstract final class AppCornerRadius {
+  static const extraLargeCard = BorderRadius.all(Radius.circular(34));
   static const largeCard = BorderRadius.all(Radius.circular(28));
   static const standardDialog = largeCard;
   static const singleLineField = full;

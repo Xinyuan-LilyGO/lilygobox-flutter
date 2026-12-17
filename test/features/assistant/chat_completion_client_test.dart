@@ -1616,4 +1616,105 @@ void main() {
       },
     });
   });
+
+  test('sends LilygoBox User-Agent on completion and catalog requests', () async {
+    expect(ChatCompletionClient.userAgent, startsWith('LilygoBox/'));
+    final seen = <(String, String)>[];
+    final client = ChatCompletionClient(
+      client: MockClient((request) async {
+        seen.add((request.method, request.headers['User-Agent'] ?? ''));
+        if (request.method == 'GET') {
+          if (request.url.host == 'generativelanguage.googleapis.com') {
+            return http.Response(
+              jsonEncode({
+                'models': [
+                  {'name': 'models/gemini-2.5-flash'},
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'id': 'gpt-6.2-sol'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.host == 'generativelanguage.googleapis.com') {
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'OK'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'output': [
+              {
+                'type': 'message',
+                'content': [
+                  {'type': 'output_text', 'text': 'OK'},
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    await client.complete(
+      configuration: const AiServiceConfiguration(
+        protocol: AiApiProtocol.openAiResponses,
+        baseUrl: 'https://gateway.test/v1',
+        model: 'gpt-6.2-sol',
+      ),
+      apiKey: 'test',
+      messages: const [
+        {'role': 'user', 'content': 'Hi'},
+      ],
+      tools: const [],
+    );
+    await client.complete(
+      configuration: const AiServiceConfiguration(
+        protocol: AiApiProtocol.googleGemini,
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-2.5-flash',
+      ),
+      apiKey: 'gem-key',
+      messages: const [
+        {'role': 'user', 'content': 'Hi'},
+      ],
+      tools: const [],
+    );
+    await client.discoverModelCatalog(
+      baseUrl: 'https://gateway.test/v1',
+      apiKey: 'test',
+    );
+    await client.discoverModelCatalog(
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      apiKey: 'gem-key',
+      protocol: AiApiProtocol.googleGemini,
+    );
+
+    expect(seen, [
+      ('POST', ChatCompletionClient.userAgent),
+      ('POST', ChatCompletionClient.userAgent),
+      ('GET', ChatCompletionClient.userAgent),
+      ('GET', ChatCompletionClient.userAgent),
+    ]);
+  });
 }

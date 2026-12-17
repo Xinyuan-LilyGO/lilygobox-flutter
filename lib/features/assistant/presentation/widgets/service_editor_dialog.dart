@@ -2,6 +2,7 @@
  * @Description: 在独立弹窗中编辑模型服务，支持读取模型列表并在确认后提交。
  */
 
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,6 +42,8 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
   late final TextEditingController _name;
   late final TextEditingController _address;
   late final TextEditingController _models;
+  late final TextEditingController _maxConcurrency;
+  late final TextEditingController _rpmLimit;
   final _key = TextEditingController();
   final _formScrollController = ScrollController();
   final Map<String, AiImageInput> _imageInputs = {};
@@ -66,11 +69,22 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
       .split(RegExp(r'[,，\n\r]+'))
       .any((model) => model.trim().isNotEmpty);
 
+  bool _validOptionalLimit(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return true;
+    final parsed = int.tryParse(trimmed);
+    return parsed != null &&
+        parsed >= 1 &&
+        parsed <= AiModelService.maxLimitValue;
+  }
+
   bool _invalid(String key) => switch (key) {
     'name' => _name.text.trim().isEmpty,
     'address' => !_validAddress,
     'key' => _key.text.trim().isEmpty && !_canReuseKey,
     'models' => !_hasModel,
+    'maxConcurrency' => !_validOptionalLimit(_maxConcurrency.text),
+    'rpmLimit' => !_validOptionalLimit(_rpmLimit.text),
     _ => false,
   };
 
@@ -84,6 +98,7 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
             ? l.aiServiceAddressRequired
             : l.aiServiceAddressInvalidHint,
       'key' => l.aiServiceKeyRequiredHint,
+      'maxConcurrency' || 'rpmLimit' => l.aiServiceLimitInvalidHint,
       _ => l.aiServiceModelsRequiredHint,
     };
     return Focus(
@@ -119,6 +134,12 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     _name = TextEditingController(text: service?.name ?? '');
     _address = TextEditingController(text: service?.baseUrl ?? '');
     _models = TextEditingController(text: service?.models.join('\n') ?? '');
+    _maxConcurrency = TextEditingController(
+      text: service?.maxConcurrency?.toString() ?? '',
+    );
+    _rpmLimit = TextEditingController(
+      text: service?.rpmLimit?.toString() ?? '',
+    );
     _imageInputs.addAll(service?.imageInputs ?? {});
     _serviceTiers.addAll(service?.serviceTiers ?? {});
     _capabilityAddress = _baseUrl;
@@ -126,6 +147,8 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     _name.addListener(_formChanged);
     _key.addListener(_formChanged);
     _models.addListener(_formChanged);
+    _maxConcurrency.addListener(_formChanged);
+    _rpmLimit.addListener(_formChanged);
   }
 
   void _formChanged() {
@@ -148,6 +171,8 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     if (_working || _name.text.trim().isEmpty) return false;
     return _validAddress &&
         _hasModel &&
+        _validOptionalLimit(_maxConcurrency.text) &&
+        _validOptionalLimit(_rpmLimit.text) &&
         (_key.text.trim().isNotEmpty || _canReuseKey);
   }
 
@@ -187,6 +212,8 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     _name.dispose();
     _address.dispose();
     _models.dispose();
+    _maxConcurrency.dispose();
+    _rpmLimit.dispose();
     _key.dispose();
     _formScrollController.dispose();
     super.dispose();
@@ -209,6 +236,8 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
         apiKey: _key.text,
         imageInputs: _imageInputs,
         serviceTiers: _serviceTiers,
+        maxConcurrency: AiModelService.parseOptionalLimit(_maxConcurrency.text),
+        rpmLimit: AiModelService.parseOptionalLimit(_rpmLimit.text),
       );
       if (mounted) {
         setState(() => _working = false);
@@ -479,6 +508,81 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.aiServiceRateLimitsLabel,
+                    style: AppDialogStyle.fieldTitleStyle(theme),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.aiServiceRateLimitsDescription,
+                    style: AppDialogStyle.descriptionStyle(theme),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.aiServiceMaxConcurrencyLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: theme.textColorSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Semantics(
+                              label: l10n.aiServiceMaxConcurrencyLabel,
+                              child: _validated(
+                                'maxConcurrency',
+                                _field(
+                                  _maxConcurrency,
+                                  'ai-service-max-concurrency',
+                                  errorKey: 'maxConcurrency',
+                                  hintText: l10n.aiServiceLimitUnlimited,
+                                  numeric: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.aiServiceRpmLimitLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: theme.textColorSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Semantics(
+                              label: l10n.aiServiceRpmLimitLabel,
+                              child: _validated(
+                                'rpmLimit',
+                                _field(
+                                  _rpmLimit,
+                                  'ai-service-rpm-limit',
+                                  errorKey: 'rpmLimit',
+                                  hintText: l10n.aiServiceLimitUnlimited,
+                                  numeric: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                   if (_error case final error?)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -519,6 +623,8 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     TextEditingController controller,
     String key, {
     bool secret = false,
+    bool numeric = false,
+    String? hintText,
     required String errorKey,
   }) => SettingControlledTextField(
     hasError: _touched.contains(errorKey) && _invalid(errorKey),
@@ -526,6 +632,9 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
     theme: widget.theme,
     controller: controller,
     enabled: !_working,
+    hintText: hintText,
+    keyboardType: numeric ? TextInputType.number : null,
+    inputFormatters: numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
     obscureText: secret && !_showApiKey,
     suffixIcon: secret
         ? Padding(

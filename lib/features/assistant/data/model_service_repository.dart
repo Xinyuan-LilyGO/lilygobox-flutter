@@ -171,6 +171,8 @@ class ModelServiceRepository extends ChangeNotifier {
     AiServicePreset preset = AiServicePreset.custom,
     Map<String, AiImageInput>? imageInputs,
     Map<String, List<String>>? serviceTiers,
+    int? maxConcurrency,
+    int? rpmLimit,
   }) async {
     final address = validateAddress(preset.baseUrl ?? baseUrl);
     final cleanModels = models
@@ -219,6 +221,8 @@ class ModelServiceRepository extends ChangeNotifier {
                   old.protocol == (preset.protocol ?? protocol)
               ? old.imageInputs
               : const {}),
+      maxConcurrency: maxConcurrency,
+      rpmLimit: rpmLimit,
     );
     final next = [
       for (final item in _services)

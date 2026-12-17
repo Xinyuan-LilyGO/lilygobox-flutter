@@ -14,7 +14,6 @@ import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/data/agent_storage.dart';
 import 'package:lilygobox/features/assistant/data/chat_completion_client.dart';
 import 'package:lilygobox/features/assistant/data/conversation_codec.dart';
-import 'package:lilygobox/features/assistant/domain/agent_link.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/domain/permissions.dart';
 import 'package:lilygobox/features/assistant/domain/reasoning.dart';
@@ -2390,115 +2389,6 @@ void main() {
     expect(agent.assistant.selectedModel, isNull);
     expect(agent.assistant.hasServiceKey(service.id), isFalse);
     expect(agent.assistant.canSendMessage, isFalse);
-  });
-
-  group('Task links and navigation', () {
-    test('task URLs round trip exact IDs and reject malformed app links', () {
-      for (final id in ['1794640403602043-0', '123-456']) {
-        final link = agentLink(id);
-        expect(link, startsWith('lilygobox://agent/'));
-        expect(isAgentLink(link), isTrue);
-        expect(agentIdFromLink(link), id);
-      }
-      for (final link in [
-        null,
-        '',
-        'https://example.com',
-        'lilygobox://agent',
-        'lilygobox://agent/a/b',
-        'lilygobox://task/123-0',
-        'lilygobox://agent/agent-123-0',
-        'lilygobox://other/task',
-        'lilygobox://agent/id?query=1',
-        'lilygobox://agent/id#fragment',
-        'lilygobox://user@agent/id',
-        'lilygobox://agent:80/id',
-        'lilygobox://agent/%ZZ',
-      ]) {
-        expect(agentIdFromLink(link), isNull, reason: '$link');
-      }
-      expect(isAgentLink('LILYGOBOX:malformed'), isTrue);
-      expect(isAgentLink('https://example.com'), isFalse);
-    });
-
-    test('open tool emits exact target and source once per request without executing target', () async {
-      final root = await workspaces.createPrimary(title: 'Root', task: 'Plan');
-      await finish(root.id);
-      final child = await workspaces.create(
-        title: 'Same name',
-        task: 'Review',
-        parentId: root.id,
-        startImmediately: false,
-      );
-      final sibling = await workspaces.create(
-        title: 'Same name',
-        task: 'Other review',
-        parentId: root.id,
-        startImmediately: false,
-      );
-      final schema =
-          root.assistant.workspaceToolDefinitions.singleWhere(
-                (item) => (item['function'] as Map)['name'] == 'open_agent',
-              )['function']
-              as Map;
-      expect((schema['parameters'] as Map)['required'], ['agent_id']);
-      final requestCount = requests.length;
-      workspaces.activeConversationId = root.id;
-      final result = await root.assistant.workspaceToolHandler!('open_agent', {
-        'agent_id': child.id,
-      });
-      expect(result['navigation_requested'], isTrue);
-      expect(result['url'], agentLink(child.id));
-      expect(agentIdFromLink(child.toToolResult()['url'] as String), child.id);
-      expect(workspaces.navigationRequest!.sourceId, root.id);
-      expect(workspaces.navigationRequest!.targetId, child.id);
-      final revision = workspaces.navigationRequest!.revision;
-      await root.assistant.workspaceToolHandler!('open_agent', {
-        'agent_id': sibling.id,
-      });
-      expect(workspaces.navigationRequest!.revision, greaterThan(revision));
-      expect(workspaces.navigationRequest!.targetId, sibling.id);
-      expect(child.assistant.messages, isEmpty);
-      expect(sibling.assistant.messages, isEmpty);
-      expect(requests.length, requestCount);
-    });
-
-    test('background open returns link without stealing focus and rejects unavailable targets', () async {
-      final root = await workspaces.createPrimary(title: 'Root', task: 'Plan');
-      await finish(root.id);
-      final child = await workspaces.create(
-        title: 'Child',
-        task: 'Review',
-        parentId: root.id,
-        startImmediately: false,
-      );
-      final unrelated = await workspaces.createPrimary(
-        title: 'Other root',
-        task: 'Other plan',
-      );
-      await finish(unrelated.id);
-      workspaces.activeConversationId = unrelated.id;
-      final result = await root.assistant.workspaceToolHandler!('open_agent', {
-        'agent_id': child.id,
-      });
-      expect(result['navigation_requested'], isFalse);
-      expect(result['url'], agentLink(child.id));
-      expect(workspaces.navigationRequest, isNull);
-      for (final id in [unrelated.id, 'missing', root.title]) {
-        await expectLater(
-          root.assistant.workspaceToolHandler!('open_agent', {'agent_id': id}),
-          throwsStateError,
-        );
-      }
-      workspaces.remove(child.id);
-      await expectLater(
-        root.assistant.workspaceToolHandler!('open_agent', {
-          'agent_id': child.id,
-        }),
-        throwsStateError,
-      );
-      expect(workspaces.navigationRequest, isNull);
-    });
   });
 
   group('Automatic task names', () {

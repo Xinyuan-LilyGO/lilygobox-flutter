@@ -206,6 +206,16 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          AnimatedRotation(
+                            turns: _expanded ? .25 : 0,
+                            duration: const Duration(milliseconds: 150),
+                            child: Icon(
+                              Symbols.chevron_right_rounded,
+                              size: 16,
+                              color: color,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
                           Text(
                             zh
                                 ? '${changes.length} 个文件已修改'
@@ -238,16 +248,6 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                               ),
                             ),
                           ],
-                          const SizedBox(width: 4),
-                          AnimatedRotation(
-                            turns: _expanded ? .25 : 0,
-                            duration: const Duration(milliseconds: 150),
-                            child: Icon(
-                              Symbols.chevron_right_rounded,
-                              size: 16,
-                              color: color,
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -279,7 +279,7 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            'Review',
+                            zh ? '审阅' : 'Review',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
@@ -581,11 +581,11 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
               children: [
                 if (turn != null) ...[
             Container(
-              padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+              padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
                 color: cardColor,
-                borderRadius: AppCornerRadius.settingsPanel,
+                borderRadius: AppCornerRadius.full,
               ),
               child: Row(
                 children: [

@@ -280,7 +280,7 @@ class DeviceDashboard extends StatelessWidget {
     );
     // 设备信息和电池详情属于只读信息，离线时仍可打开查看。
     if (!enabled && !allowNavigationWhenDisabled) onTap = null;
-    const radius = AppCornerRadius.largeCard;
+    const radius = AppCornerRadius.extraLargeCard;
     // 特色卡片可能与全局主题明暗相反，点击波纹按实际底色选择对比色。
     final feedback =
         feedbackColor ??

@@ -89,7 +89,6 @@ String toolLabel(
   'get_current_time' => l10n.aiExecutingReadTime,
   'resume_agent' => l10n.aiAgentDetailResume,
   'read_agent_history' => l10n.aiAgentDetailHistory,
-  'open_agent' => l10n.aiWorkspaceOpenAction,
   'spawn_agent' => l10n.aiWorkspaceSpawnAction,
   'configure_agent' || 'configure_agents' => l10n.aiWorkspaceConfigureAction,
   'reparent_agent' => l10n.aiTopologyChooseParent,

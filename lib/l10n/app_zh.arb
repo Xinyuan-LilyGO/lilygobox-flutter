@@ -1135,7 +1135,6 @@
   "aiWorkspaceOpenMain": "返回主智能体",
   "aiWorkspaceStop": "停止智能体",
   "aiWorkspaceTaskRequired": "请填写工作内容。",
-  "aiWorkspaceOpenAction": "打开智能体",
   "aiWorkspaceSpawnAction": "创建子智能体",
   "aiWorkspaceConfigureAction": "配置子智能体模型",
   "aiAgentDetailResume": "恢复智能体",
@@ -1144,7 +1143,6 @@
   "aiAgentWaited": "已结束等待子智能体",
   "aiAgentCreated": "已创建子智能体",
   "aiAgentResumed": "已恢复智能体",
-  "aiAgentOpened": "已打开智能体",
   "aiAgentHistoryRead": "已读取智能体历史记录",
   "aiAgentConfigured": "已完成智能体配置操作",
   "aiAgentRenameDone": "已完成重命名操作",
@@ -2032,5 +2030,15 @@
   "speechPocketTtsFormat": "Pocket TTS 语音合成",
   "speechEnglishPreviewText": "Hello, welcome to offline speech synthesis.",
   "speechDragModel": "拖动调整语音模型顺序",
-  "aiDragRoleplayCard": "拖动调整角色卡顺序"
+  "aiDragRoleplayCard": "拖动调整角色卡顺序",
+  "aiServiceRateLimitsLabel": "并发与频率限制",
+  "aiServiceRateLimitsDescription": "可选的服务级限流配置；留空表示不限制（默认沿用自适应并发控制）。",
+  "aiServiceMaxConcurrencyLabel": "最大并发数",
+  "aiServiceRpmLimitLabel": "每分钟请求数（RPM）",
+  "aiServiceLimitUnlimited": "不限制",
+  "aiServiceLimitInvalidHint": "请输入 1 到 1,000,000 的整数，或留空表示不限制。",
+  "aiServiceMaxConcurrencySummary": "最大并发: {count}",
+  "@aiServiceMaxConcurrencySummary": {"placeholders": {"count": {"type": "int"}}},
+  "aiServiceRpmLimitSummary": "RPM 上限: {count}",
+  "@aiServiceRpmLimitSummary": {"placeholders": {"count": {"type": "int"}}}
 }

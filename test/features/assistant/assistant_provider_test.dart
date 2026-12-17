@@ -1547,4 +1547,153 @@ void main() {
     expect(nextRequest.headers['authorization'], 'Bearer key-updated');
     expect(jsonDecode(nextRequest.body)['model'], 'model-updated');
   });
+
+  test('initial request and inline auto-compaction do not duplicate connecting status events', () async {
+    final theme = ThemeProvider();
+    final language = LanguageProvider();
+    final shell = AppShellProvider();
+    final splitView = SplitViewProvider();
+    final scope = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: splitView,
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final system = (body['messages'] as List).first['content'] as String;
+        final isSummary = system.contains('Summarize the supplied conversation');
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': isSummary ? 'Compact summary.' : 'Final answer.',
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(scope.dispose);
+    addTearDown(theme.dispose);
+    addTearDown(language.dispose);
+    addTearDown(shell.dispose);
+    addTearDown(splitView.dispose);
+
+    await scope.provider.initialized;
+    await scope.provider.saveService(
+      name: 'Chat',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://chat.test/v1',
+      models: ['test-model'],
+      apiKey: 'secret',
+    );
+    await scope.provider.sendMessage('First normal turn');
+    final normalReply = scope.provider.messages.last;
+    expect(
+      normalReply.processEvents
+          .where(
+            (e) =>
+                e.operationId == null &&
+                e.status == AiResponseStatus.connecting,
+          ),
+      hasLength(1),
+    );
+  });
+
+  test('inline auto-compaction does not duplicate connecting status events', () async {
+    final theme = ThemeProvider();
+    final language = LanguageProvider();
+    final shell = AppShellProvider();
+    final splitView = SplitViewProvider();
+    var summaryRequests = 0;
+    final scope = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: splitView,
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final system = (body['messages'] as List).first['content'] as String;
+        final isSummary = system.contains('Summarize the supplied conversation');
+        if (isSummary) summaryRequests++;
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': isSummary ? 'Compact summary.' : 'Final answer.',
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(scope.dispose);
+    addTearDown(theme.dispose);
+    addTearDown(language.dispose);
+    addTearDown(shell.dispose);
+    addTearDown(splitView.dispose);
+
+    await scope.provider.initialized;
+    await scope.provider.saveService(
+      name: 'Chat',
+      protocol: AiApiProtocol.openAiChatCompletions,
+      baseUrl: 'https://chat.test/v1',
+      models: ['test-model'],
+      apiKey: 'secret',
+    );
+    scope.provider.restoreWorkspaceConversation({
+      'messages': [
+        for (var i = 0; i < 16; i++)
+          ConversationCodec.message(
+            AiMessage(
+              id: 'hist-$i',
+              role: i.isEven ? 'user' : 'assistant',
+              content: 'Turn $i ${'context ' * 20}',
+            ),
+          ),
+      ],
+      'history': [
+        for (var i = 0; i < 16; i++)
+          {
+            'role': i.isEven ? 'user' : 'assistant',
+            'content': 'Turn $i ${'context ' * 20}',
+          },
+      ],
+    });
+    scope.provider.contextBudgetTokens = 4000;
+    scope.provider.contextCompactionPercent = 20;
+    await scope.provider.sendMessage('Trigger auto compaction');
+
+    final compactedReply = scope.provider.messages.last;
+    final compactAction = compactedReply.processEvents.firstWhere(
+      (e) => e.action?.name == 'compact_context',
+    );
+    final compactOpEvents = compactedReply.processEvents
+        .where((e) => e.operationId == compactAction.operationId)
+        .toList();
+    expect(summaryRequests, greaterThanOrEqualTo(1));
+    expect(
+      compactOpEvents.where((e) => e.status == AiResponseStatus.connecting),
+      hasLength(summaryRequests),
+    );
+    for (var i = 1; i < compactedReply.processEvents.length; i++) {
+      final prev = compactedReply.processEvents[i - 1];
+      final curr = compactedReply.processEvents[i];
+      if (prev.type == AiProcessEventType.status &&
+          curr.type == AiProcessEventType.status) {
+        expect(
+          (prev.operationId, prev.status, prev.toolName) ==
+              (curr.operationId, curr.status, curr.toolName),
+          isFalse,
+          reason: 'Duplicate consecutive status at index $i: ${curr.status}',
+        );
+      }
+    }
+  });
 }

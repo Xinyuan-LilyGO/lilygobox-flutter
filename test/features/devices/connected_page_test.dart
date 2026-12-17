@@ -9,7 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/navigation/provider.dart';
+import 'package:lilygobox/core/theme/app_corner_radius.dart';
 import 'package:lilygobox/core/theme/provider.dart';
+import 'package:lilygobox/core/widgets/card_shadow.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
 import 'package:lilygobox/features/devices/data/lan_discovery.dart';
 import 'package:lilygobox/features/devices/data/firmware_update_service.dart';
@@ -17,6 +19,7 @@ import 'package:lilygobox/features/devices/domain/discovery_service.dart';
 import 'package:lilygobox/features/devices/domain/device_control.dart';
 import 'package:lilygobox/features/devices/presentation/pages/connected_page.dart';
 import 'package:lilygobox/features/devices/presentation/widgets/device_page_frame.dart';
+import 'package:lilygobox/features/devices/presentation/widgets/home_device_card.dart';
 import 'package:lilygobox/features/devices/state/lan_connection.dart';
 import 'package:lilygobox/features/devices/state/manager_provider.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
@@ -775,5 +778,75 @@ void main() {
     expect(find.text('Desk Glasses'), findsNWidgets(2));
     expect(find.text('1.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('device management main cards use extraLargeCard corner radius', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeProvider>.value(
+        value: theme,
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 240,
+              child: HomeDeviceCard(
+                name: _device.name,
+                model: _device.model,
+                connected: true,
+                connecting: false,
+                usesWifi: true,
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CardShadow>(find.byType(CardShadow).first).borderRadius,
+      AppCornerRadius.extraLargeCard,
+    );
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final infoShadow = find
+        .ancestor(
+          of: find.byKey(const ValueKey('device-card-information')),
+          matching: find.byType(CardShadow),
+        )
+        .first;
+    expect(
+      tester.widget<CardShadow>(infoShadow).borderRadius,
+      AppCornerRadius.extraLargeCard,
+    );
+    final batteryShadow = find
+        .ancestor(
+          of: find.byKey(const ValueKey('device-card-battery')),
+          matching: find.byType(CardShadow),
+        )
+        .first;
+    expect(
+      tester.widget<CardShadow>(batteryShadow).borderRadius,
+      AppCornerRadius.extraLargeCard,
+    );
+
+    await select(tester, 'info');
+    final infoShadows = tester
+        .widgetList<CardShadow>(find.byType(CardShadow))
+        .map((w) => w.borderRadius)
+        .toList();
+    expect(infoShadows, contains(AppCornerRadius.extraLargeCard));
+    expect(infoShadows, contains(AppCornerRadius.mediumCard));
+
+    await select(tester, 'connection');
+    final connectionShadows = tester
+        .widgetList<CardShadow>(find.byType(CardShadow))
+        .map((w) => w.borderRadius)
+        .toSet();
+    expect(connectionShadows, {AppCornerRadius.extraLargeCard});
   });
 }

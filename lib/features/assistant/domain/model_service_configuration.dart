@@ -91,6 +91,8 @@ class ModelServiceConfiguration {
           throw const FormatException();
         }
       }
+      _optionalLimit(entry['maxConcurrency']);
+      _optionalLimit(entry['rpmLimit']);
       keys[id] = _text(entry['apiKey']);
       services.add(
         AiModelService.fromJson({
@@ -135,6 +137,14 @@ class ModelServiceConfiguration {
       model: model as String?,
       reasoningEfforts: Map.unmodifiable(efforts.cast<String, String>()),
     );
+  }
+
+  static int? _optionalLimit(dynamic value) {
+    if (value == null) return null;
+    if (value is! int || value < 1 || value > AiModelService.maxLimitValue) {
+      throw const FormatException();
+    }
+    return value;
   }
 
   static String _text(dynamic value) {

@@ -181,7 +181,6 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   final List<String?> _conversationHistory = [];
   final _editingRoleplay = <String>{};
   final _visitedChats = <String>{};
-  int _lastNavigationRevision = 0;
   AiWorkspaceProvider? _navigationWorkspace;
   bool _pageActive = true;
   Size _viewport = Size.zero;
@@ -3094,21 +3093,6 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       _automaticPositions = const {};
       _defaultOriginAnchorId = null;
       workspaces.layoutCanvasGroup = _layoutCanvasGroup;
-      _lastNavigationRevision = workspaces.navigationRequest?.revision ?? 0;
-    }
-    final request = workspaces.navigationRequest;
-    if (request != null && request.revision > _lastNavigationRevision) {
-      _lastNavigationRevision = request.revision;
-      if (_pageActive && _openId != null && request.sourceId == _openId) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              identical(_navigationWorkspace, workspaces) &&
-              _pageActive &&
-              _openId == request.sourceId) {
-            _openLinkedTask(workspaces, request.targetId);
-          }
-        });
-      }
     }
     final sessions = workspaces.sessions;
     if (_prepareColdCanvas(sessions, theme) case final loading?) {

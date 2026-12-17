@@ -112,6 +112,12 @@ class ChatCompletionClient {
   final Duration retryDelay;
   final Duration responsesStreamIdleTimeout;
   static const maxRetries = 9;
+  static const _releaseVersion = String.fromEnvironment(
+    'LILYGOBOX_RELEASE_VERSION',
+  );
+  static const userAgent = _releaseVersion == ''
+      ? 'LilygoBox/1.0.0'
+      : 'LilygoBox/$_releaseVersion';
   // Successful header latency in seconds, shared by forks, not persisted.
   final Map<(String, String, AiApiProtocol), double> _headerHistory;
 
@@ -187,7 +193,16 @@ class ChatCompletionClient {
         );
         try {
           late double headerSeconds;
-          final completion = await ModelRequestScheduler.shared.run(
+          final scheduler = ModelRequestScheduler.shared;
+          if (configuration.serviceId case final serviceId?) {
+            scheduler.setLimits(
+              uri,
+              scope: serviceId,
+              maxConcurrency: configuration.maxConcurrency,
+              rpmLimit: configuration.rpmLimit,
+            );
+          }
+          final completion = await scheduler.run(
             uri,
             abort,
             () => _completeOnce(
@@ -212,6 +227,9 @@ class ChatCompletionClient {
               },
               onTextDelta: filter.add,
             ),
+            scope: configuration.serviceId,
+            maxConcurrency: configuration.maxConcurrency,
+            rpmLimit: configuration.rpmLimit,
           );
           final prior = _headerHistory.remove(key);
           if (_headerHistory.length >= 128) {
@@ -316,6 +334,7 @@ class ChatCompletionClient {
               'Authorization': 'Bearer $apiKey',
             'Content-Type': 'application/json; charset=utf-8',
             'Accept': 'text/event-stream, application/json',
+            'User-Agent': userAgent,
           })
           ..body = jsonEncode(
             gemini
@@ -686,6 +705,7 @@ class ChatCompletionClient {
               else
                 'Authorization': 'Bearer $apiKey',
               'Accept': 'application/json',
+              'User-Agent': userAgent,
             });
       final response = await _sendCancellable(
         get,
