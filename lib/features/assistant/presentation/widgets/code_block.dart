@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import 'chat_content_window.dart';
+import 'chat_find_markers.dart';
 import 'chat_text_segments.dart';
 
 /// 聊天 Markdown 与命令详情共用的代码面板，正文继续参与外层唯一选区。
@@ -167,9 +168,11 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: SelectionContainer.disabled(
+              MetaData(
+                metaData: const ChatFindIgnoreMarker(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: SelectionContainer.disabled(
                   child: Row(
                     children: [
                       Icon(
@@ -244,6 +247,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
                     ],
                   ),
                 ),
+              ),
               ),
               const SizedBox(height: 8),
               LayoutBuilder(

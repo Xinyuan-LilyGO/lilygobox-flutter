@@ -32,9 +32,75 @@ import '../../data/message_link_opener.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
 import 'chat_content_window.dart';
+import 'chat_find_markers.dart';
 import 'chat_message_list.dart';
 import 'chat_text_segments.dart';
 import 'code_block.dart';
+
+bool isStandaloneAgentInputMessage(AiMessage message) =>
+    message.role == 'user' &&
+    message.toolName == 'agent_message' &&
+    message.toolArguments?['source_agent_id'] != 'manual' &&
+    message.attachments.isEmpty;
+
+bool isHtmlChatMessage(String contentText) =>
+    _ChatMessageBodyState._htmlDocumentStart.hasMatch(contentText);
+
+List<md.Node> parseChatMarkdownNodes(
+  String data, {
+  List<md.BlockSyntax>? blockSyntaxes,
+  List<md.InlineSyntax>? inlineSyntaxes,
+  md.ExtensionSet? extensionSet,
+}) {
+  try {
+    return md.Document(
+      blockSyntaxes: blockSyntaxes,
+      inlineSyntaxes: inlineSyntaxes ?? [_CjkPunctuationStrongSyntax()],
+      extensionSet: extensionSet ?? md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+    ).parseLines(const LineSplitter().convert(data));
+  } catch (_) {
+    // A partial stream must remain renderable even when a third-party
+    // Markdown extension rejects an incomplete document.
+    return [
+      md.Element('p', [md.Text(data)]),
+    ];
+  }
+}
+
+bool shouldWindowChatMarkdown(String data, List<md.Node> nodes) =>
+    data.length >= 2048 ||
+    nodes.length > ChatContentWindowState.initialChildren ||
+    nodes.whereType<md.Element>().any(
+      (node) => _isSegmentedList(node) || _codeBlockCount(node) > 0,
+    );
+
+List<({md.Node node, int codeIndex, bool leadingSpacing})>
+buildChatMarkdownSegments(
+  List<md.Node> nodes, {
+  bool includeHtmlNodes = true,
+}) {
+  var codeIndex = 0;
+  final segments = <({md.Node node, int codeIndex, bool leadingSpacing})>[];
+  for (final source in nodes) {
+    for (final segment in _markdownSegments(
+      source,
+      hasPreviousBlock: segments.isNotEmpty,
+    )) {
+      final node = segment.node;
+      if (!includeHtmlNodes && node is md.Element && node.tag == 'html') {
+        continue;
+      }
+      segments.add((
+        node: node,
+        codeIndex: codeIndex,
+        leadingSpacing: segment.leadingSpacing,
+      ));
+      codeIndex += _codeBlockCount(node);
+    }
+  }
+  return segments;
+}
 
 class ChatMessageBody extends StatefulWidget {
   static const textStyle = TextStyle(fontSize: 14, height: 1.5);
@@ -111,13 +177,16 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
   }
 
   @override
-  Widget build(BuildContext context) => TextFieldTapRegion(
-    onTapOutside: (event) {
-      if (event.buttons == kPrimaryMouseButton && _selectionFocus.hasFocus) {
-        _selectionFocus.unfocus();
-      }
-    },
-    child: _buildContent(context),
+  Widget build(BuildContext context) => MetaData(
+    metaData: ChatFindMessageMarker(message.id),
+    child: TextFieldTapRegion(
+      onTapOutside: (event) {
+        if (event.buttons == kPrimaryMouseButton && _selectionFocus.hasFocus) {
+          _selectionFocus.unfocus();
+        }
+      },
+      child: _buildContent(context),
+    ),
   );
 
   Widget _buildContent(BuildContext context) {
@@ -473,55 +542,22 @@ class _ChatMarkdownBodyState extends State<ChatMarkdownBody>
       return;
     }
     if (_nodes == null) {
-      late final List<md.Node> nodes;
-      try {
-        nodes = md.Document(
-          blockSyntaxes: widget.blockSyntaxes,
-          inlineSyntaxes: widget.inlineSyntaxes,
-          extensionSet: widget.extensionSet ?? md.ExtensionSet.gitHubFlavored,
-          encodeHtml: false,
-        ).parseLines(const LineSplitter().convert(widget.data));
-      } catch (_) {
-        // A partial stream must remain renderable even when a third-party
-        // Markdown extension rejects an incomplete document.
-        nodes = [
-          md.Element('p', [md.Text(widget.data)]),
-        ];
-      }
+      final nodes = parseChatMarkdownNodes(
+        widget.data,
+        blockSyntaxes: widget.blockSyntaxes,
+        inlineSyntaxes: widget.inlineSyntaxes,
+        extensionSet: widget.extensionSet,
+      );
       _nodes = nodes;
-      _needsBlockWindow =
-          widget.data.length >= 2048 ||
-          nodes.length > ChatContentWindowState.initialChildren ||
-          nodes.whereType<md.Element>().any(
-            (node) => _isSegmentedList(node) || _codeBlockCount(node) > 0,
-          );
+      _needsBlockWindow = shouldWindowChatMarkdown(widget.data, nodes);
     }
     _styleSheet = styleSheet;
     if (_windowed && _needsBlockWindow) {
       if (_segments.isEmpty) {
-        var codeIndex = 0;
-        final segments =
-            <({md.Node node, int codeIndex, bool leadingSpacing})>[];
-        for (final source in _nodes!) {
-          for (final segment in _markdownSegments(
-            source,
-            hasPreviousBlock: segments.isNotEmpty,
-          )) {
-            final node = segment.node;
-            if (node is md.Element &&
-                node.tag == 'html' &&
-                !widget.builders.containsKey('html')) {
-              continue;
-            }
-            segments.add((
-              node: node,
-              codeIndex: codeIndex,
-              leadingSpacing: segment.leadingSpacing,
-            ));
-            codeIndex += _codeBlockCount(node);
-          }
-        }
-        _segments = segments;
+        _segments = buildChatMarkdownSegments(
+          _nodes!,
+          includeHtmlNodes: widget.builders.containsKey('html'),
+        );
       }
       _children = const [];
       _disposeRecognizers();

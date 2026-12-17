@@ -23,6 +23,7 @@
 - [模型接口排障与回归](assistant-protocols.md)：流式超时、工具调用完成条件、跨协议历史回放与离线测试。
 - [模型请求重试与其他操作的恢复策略](model-request-retries.md)：各类模型请求的统一退避、等待与取消，以及网络、设备和本地存储的取舍。
 - [AI 回复耗时与详情](assistant-response-details.md)：回复状态与用时、请求重试、错误记录、设置操作详情、Markdown 渲染、复制与消息时间。
+- [聊天页内搜索](assistant-chat-find.md)：右上角 `Ctrl+F` 浮层样式、橙色同行高亮、分段连续补载防偏移稳态定位与切页静默收起。
 
 ## 功能说明
 

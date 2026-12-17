@@ -9297,6 +9297,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'RPM limit: {count}'**
   String aiServiceRpmLimitSummary(int count);
+
+  /// No description provided for @aiFindInChatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Find in chat'**
+  String get aiFindInChatHint;
+
+  /// No description provided for @aiFindMatchCase.
+  ///
+  /// In en, this message translates to:
+  /// **'Match case'**
+  String get aiFindMatchCase;
+
+  /// No description provided for @aiFindWholeWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Match whole word'**
+  String get aiFindWholeWord;
+
+  /// No description provided for @aiFindRegex.
+  ///
+  /// In en, this message translates to:
+  /// **'Use regular expression'**
+  String get aiFindRegex;
+
+  /// No description provided for @aiFindPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous match'**
+  String get aiFindPrevious;
+
+  /// No description provided for @aiFindNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next match'**
+  String get aiFindNext;
+
+  /// No description provided for @aiFindClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get aiFindClose;
+
+  /// No description provided for @aiFindResultCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{current} of {total}'**
+  String aiFindResultCount(int current, int total);
+
+  /// No description provided for @aiFindNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No results'**
+  String get aiFindNoResults;
+
+  /// No description provided for @aiFindInvalidRegex.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid regex'**
+  String get aiFindInvalidRegex;
 }
 
 class _AppLocalizationsDelegate

@@ -61,6 +61,8 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
   String? _replyTarget;
   bool _replyAlignBottom = false;
   bool _seekScheduled = false;
+  bool _findSeeking = false;
+  VoidCallback? _onSeekSettled;
   bool get _usesLogicalNavigation =>
       _start > 0 || _end < widget.messages.length || hasUnloadedContent;
 
@@ -155,14 +157,44 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
   bool showReply(String id, {bool alignBottom = false}) {
     final index = widget.messages.indexWhere((message) => message.id == id);
     if (index < 0 || widget.controller.positions.length != 1) return false;
+    _findSeeking = false;
+    _onSeekSettled = null;
     _replyTarget = id;
     _replyAlignBottom = alignBottom;
     _seekIndex(index, index / widget.messages.length);
     return true;
   }
 
+  /// 将目标消息（及长消息对应分段）定位到视图内并在布局收敛后回调，供页内搜索精细对齐。
+  /// 在调用 [endFindSeek] 前暂时冻结分页裁切，防止分段窗口在精确定位前把目标段裁掉或拉回。
+  bool revealMessageMatch(
+    String id,
+    double fractionInMessage, {
+    VoidCallback? onSettled,
+  }) {
+    final index = widget.messages.indexWhere((message) => message.id == id);
+    if (index < 0 || widget.controller.positions.length != 1) return false;
+    _replyTarget = null;
+    _replyAlignBottom = false;
+    _findSeeking = true;
+    _onSeekSettled = onSettled;
+    final clamped = fractionInMessage.clamp(0.0, 0.999999);
+    _seekIndex(index, (index + clamped) / widget.messages.length);
+    return true;
+  }
+
+  /// 释放页内搜索的窗口锁定并触发常规的邻近预载与尾部裁切。
+  void endFindSeek() {
+    if (!_findSeeking) return;
+    _findSeeking = false;
+    _scheduleUpdate();
+    _content.scheduleWindows();
+  }
+
   void _seek(double fraction, bool logicalNavigation) {
     _replyTarget = null;
+    _findSeeking = false;
+    _onSeekSettled = null;
     if (widget.messages.isEmpty) return;
     if (!widget.controller.hasClients ||
         widget.controller.positions.length != 1 ||
@@ -226,6 +258,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
         _replyTarget = null;
         _replyAlignBottom = false;
         _pendingSeek = null;
+        _onSeekSettled = null;
         _scheduleUpdate();
         return;
       }
@@ -239,12 +272,15 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       }
       _replyTarget = null;
       _replyAlignBottom = false;
+      final settled = _onSeekSettled;
+      _onSeekSettled = null;
       final entry = _geometry
           .where((entry) => entry.index == index)
           .firstOrNull;
       if (entry == null) {
         _pendingSeek = null;
         _scheduleUpdate();
+        settled?.call();
         return;
       }
       final bodyOffset = replyId == null
@@ -267,7 +303,8 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       widget.controller.jumpTo(
         offset.clamp(position.minScrollExtent, position.maxScrollExtent),
       );
-      _scheduleUpdate();
+      if (!_findSeeking) _scheduleUpdate();
+      settled?.call();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -292,7 +329,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
     storageId: widget.historyId,
     followsLatest: () => widget.followsLatest(),
     hasSelection: () => widget.hasSelection(),
-    isSeeking: () => _pendingSeek != null,
+    isSeeking: () => _pendingSeek != null || _findSeeking,
     onChanged: () => widget.onContentRangeChanged?.call(),
   );
 
@@ -458,6 +495,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
       _updatePending = false;
       if (!mounted ||
           _pendingSeek != null ||
+          _findSeeking ||
           !widget.controller.hasClients ||
           _trackPointers.isNotEmpty) {
         return;
@@ -652,7 +690,7 @@ class ChatHistoryWindowState extends State<ChatHistoryWindow> {
           controller: widget.controller,
           readLogicalFraction: _logicalScrollFraction,
           seek: _seek,
-          isSeeking: () => _pendingSeek != null,
+          isSeeking: () => _pendingSeek != null || _findSeeking,
           readUnits: () =>
               math.max(widget.messages.length, _content.navigationUnits),
           usesLogicalNavigation: () => _usesLogicalNavigation,

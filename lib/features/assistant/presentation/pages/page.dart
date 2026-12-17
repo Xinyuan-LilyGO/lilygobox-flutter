@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +44,8 @@ import '../widgets/ai_duration.dart';
 import '../widgets/chat_bottom_fade.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chat_content_window.dart';
+import '../widgets/chat_find.dart';
+import '../widgets/chat_find_bar.dart';
 import '../widgets/chat_history_selection.dart';
 import '../widgets/chat_history_window.dart';
 import '../widgets/chat_workspace.dart';
@@ -92,10 +95,25 @@ class _AssistantPageState extends State<AssistantPage> {
         !(_scrollToEndPending && _animateScrollToEnd),
   );
   final _inputFocus = FocusNode();
+  final _findInput = TextEditingController();
+  final _findFocus = FocusNode();
   final _conversationSelectionFocus = FocusNode(skipTraversal: true);
   final _inputScroll = ScrollController();
   final _historyWindow = GlobalKey<ChatHistoryWindowState>();
   final _historySelection = GlobalKey<ChatHistorySelectionState>();
+  final _findScopeKey = GlobalKey();
+  final _findPaintKey = GlobalKey();
+  late final _findController = ChatFindController(
+    historyWindowKey: _historyWindow,
+    scopeKey: _findScopeKey,
+    paintKey: _findPaintKey,
+    onNavigate: () {
+      _followLatest = false;
+      _scrollToEndVersion++;
+      _scrollToEndPending = false;
+    },
+  );
+  List<AiMessage> _findMessages = const [];
   final _visibleTurnId = ValueNotifier<String?>(null);
   bool _showLatest = false;
   // 仅在用户仍停留在底部时跟随流式内容；手动向上滚动后暂停跟随。
@@ -158,6 +176,41 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  void _openFind() {
+    _followLatest = false;
+    _scrollToEndVersion++;
+    _scrollToEndPending = false;
+    _findController.updateMessages(_findMessages);
+    _findController.open();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_findController.isOpen) return;
+      _findFocus.requestFocus();
+      _findInput.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _findInput.text.length,
+      );
+    });
+  }
+
+  void _closeFind() {
+    if (!_findController.isOpen) return;
+    final hadFocus = _findFocus.hasFocus;
+    _findController.close();
+    if (hadFocus && mounted) {
+      _inputFocus.requestFocus();
+    }
+  }
+
+  void _findNextMatch() {
+    if (!_findController.isOpen) return;
+    _findController.nextMatch();
+  }
+
+  void _findPreviousMatch() {
+    if (!_findController.isOpen) return;
+    _findController.previousMatch();
+  }
+
   Widget _messageView(
     AiMessage message,
     AppTheme theme,
@@ -212,6 +265,48 @@ class _AssistantPageState extends State<AssistantPage> {
     _input.text = widget.initialDraft;
     _scroll.addListener(_updateLatestButton);
     _scroll.addListener(_updateVisibleTurn);
+    HardwareKeyboard.instance.addHandler(_handleHardwareFindKey);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) {
+      // 离开聊天页（切回拓扑/设备/设置等）时立即静默收起搜索栏与高亮层，保留窗口过渡动画流畅度；
+      // 搜索输入词仍保留在 _findInput 中，回到页面按 Ctrl+F 即可直接恢复查找。
+      _findController.closeQuietly();
+    }
+  }
+
+  @override
+  void deactivate() {
+    _findController.closeQuietly();
+    super.deactivate();
+  }
+
+  bool _handleHardwareFindKey(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.keyF) return false;
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    final hasModifier =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    final hasExtraModifier =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight) ||
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    if (!hasModifier || hasExtraModifier) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    final scopeContext = _findScopeKey.currentContext;
+    if (scopeContext != null && !TickerMode.valuesOf(scopeContext).enabled) {
+      return false;
+    }
+    _openFind();
+    return true;
   }
 
   void _updateVisibleTurn() {
@@ -257,6 +352,10 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _handleScrollNotification(Notification notification) {
     if (notification is AppUserScrollNotification) {
       if (_scroll.hasClients &&
+          identical(notification.position, _scroll.position)) {
+        _findController.cancelPostJumpSettling();
+      }
+      if (_scroll.hasClients &&
           identical(notification.position, _scroll.position) &&
           notification.delta < 0) {
         final cancelFollowAnimation = _scrollToEndPending;
@@ -280,6 +379,19 @@ class _AssistantPageState extends State<AssistantPage> {
     final depth = notification is ScrollNotification
         ? notification.depth
         : (notification as ScrollMetricsNotification).depth;
+    if (notification is UserScrollNotification &&
+        depth == 0 &&
+        metrics.axis == Axis.vertical &&
+        notification.direction != ScrollDirection.idle) {
+      _findController.cancelPostJumpSettling();
+    }
+    if (notification is ScrollMetricsNotification &&
+        depth == 0 &&
+        metrics.axis == Axis.vertical) {
+      _findController.notifyLayoutChanged();
+    } else {
+      _findController.notifyViewportChanged();
+    }
     if (metrics.axis != Axis.vertical || depth != 0) return false;
     if ((notification is UserScrollNotification &&
             notification.direction == ScrollDirection.forward) ||
@@ -309,6 +421,7 @@ class _AssistantPageState extends State<AssistantPage> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleHardwareFindKey);
     for (final subscription in _lanVoiceActionSubs.values) {
       subscription.cancel();
     }
@@ -317,6 +430,9 @@ class _AssistantPageState extends State<AssistantPage> {
     final speech = _speech;
     scheduleMicrotask(() => speech?.stopConversation(_speechConversation));
     _input.dispose();
+    _findInput.dispose();
+    _findFocus.dispose();
+    _findController.dispose();
     _scroll.dispose();
     _visibleTurnId.dispose();
     _inputFocus.dispose();
@@ -1318,6 +1434,17 @@ class _AssistantPageState extends State<AssistantPage> {
       _lastPushedLanSubtitle = null;
     }
 
+    if (!identical(_findMessages, messages)) {
+      _findMessages = messages;
+      if (_findController.isOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _findController.isOpen) {
+            _findController.updateMessages(_findMessages);
+          }
+        });
+      }
+    }
+
     return ClipRRect(
       borderRadius: const BorderRadius.only(topLeft: Radius.circular(10)),
       child: ColoredBox(
@@ -1337,8 +1464,91 @@ class _AssistantPageState extends State<AssistantPage> {
             _attachments,
             (items) => setState(() => _attachments = items),
           ),
-          child: CustomMultiChildLayout(
-            delegate: _ConversationLayout(hasMessages: messages.isNotEmpty),
+          child: ListenableBuilder(
+            listenable: _findController,
+            builder: (context, child) => CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                    _openFind,
+                const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                    _openFind,
+                if (_findController.isOpen) ...{
+                  const SingleActivator(LogicalKeyboardKey.f3): _findNextMatch,
+                  const SingleActivator(LogicalKeyboardKey.f3, shift: true):
+                      _findPreviousMatch,
+                  const SingleActivator(LogicalKeyboardKey.escape): _closeFind,
+                },
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  child!,
+                  Positioned(
+                    top: 8,
+                    left: 16,
+                    right: 48,
+                    child: IgnorePointer(
+                      ignoring: !_findController.isOpen,
+                      child: ExcludeFocus(
+                        excluding: !_findController.isOpen,
+                        child: Align(
+                          alignment: Alignment.topRight,
+                          child: !TickerMode.valuesOf(context).enabled
+                              ? const SizedBox.shrink()
+                              : AnimatedSwitcher(
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 200),
+                                  reverseDuration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 180),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: (currentChild, previousChildren) =>
+                                Stack(
+                                  alignment: Alignment.topRight,
+                                  children: [
+                                    ...previousChildren,
+                                    ?currentChild,
+                                  ],
+                                ),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, -0.14),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: _findController.isOpen
+                                ? KeyedSubtree(
+                                    key: const ValueKey('ai-find-visible'),
+                                    child: ChatFindBar(
+                                      controller: _findController,
+                                      textController: _findInput,
+                                      inputFocusNode: _findFocus,
+                                      theme: theme,
+                                      onClose: _closeFind,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(
+                                    key: ValueKey('ai-find-hidden'),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            child: CustomMultiChildLayout(
+              delegate: _ConversationLayout(hasMessages: messages.isNotEmpty),
             children: [
               LayoutId(
                 id: _ConversationSlot.messages,
@@ -1388,6 +1598,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                 onContentRangeChanged: () {
                                   _updateLatestButton();
                                   _syncVisibleTurn();
+                                  _findController.notifyLayoutChanged();
                                 },
                                 itemBuilder: (message) => _messageView(
                                   assistant.chatSegment(message),
@@ -1404,23 +1615,40 @@ class _AssistantPageState extends State<AssistantPage> {
                                     ChatBottomFade(
                                       backgroundColor: theme.secondary,
                                       topFadeHeight: chatTopFadeHeight,
-                                      child: ScrollConfiguration(
-                                        behavior: const AppScrollBehavior(
-                                          scrollbars: false,
-                                        ),
-                                        child: SingleChildScrollView(
-                                          key: const ValueKey(
-                                            'ai-message-scroll',
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          KeyedSubtree(
+                                            key: _findScopeKey,
+                                            child: ScrollConfiguration(
+                                              behavior: const AppScrollBehavior(
+                                                scrollbars: false,
+                                              ),
+                                              child: SingleChildScrollView(
+                                                key: const ValueKey(
+                                                  'ai-message-scroll',
+                                                ),
+                                                controller: _scroll,
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                      24,
+                                                      chatTopFadeHeight,
+                                                      24,
+                                                      56,
+                                                    ),
+                                                child: child,
+                                              ),
+                                            ),
                                           ),
-                                          controller: _scroll,
-                                          padding: const EdgeInsets.fromLTRB(
-                                            24,
-                                            chatTopFadeHeight,
-                                            24,
-                                            56,
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: ChatFindHighlightOverlay(
+                                                controller: _findController,
+                                                theme: theme,
+                                              ),
+                                            ),
                                           ),
-                                          child: child,
-                                        ),
+                                        ],
                                       ),
                                     ),
                               ),
@@ -1521,6 +1749,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -2069,11 +2298,7 @@ bool _emptySwitchSegment(AiMessage item) =>
   return (rows ?? source, incoming, beforeUser ?? const <String>{});
 }
 
-bool _isAgentInput(AiMessage message) =>
-    message.role == 'user' &&
-    message.toolName == 'agent_message' &&
-    message.toolArguments?['source_agent_id'] != 'manual' &&
-    message.attachments.isEmpty;
+bool _isAgentInput(AiMessage message) => isStandaloneAgentInputMessage(message);
 
 class _MessageView extends StatefulWidget {
   const _MessageView({

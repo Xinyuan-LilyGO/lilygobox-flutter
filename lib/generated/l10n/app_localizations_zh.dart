@@ -5011,4 +5011,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String aiServiceRpmLimitSummary(int count) {
     return 'RPM 上限: $count';
   }
+
+  @override
+  String get aiFindInChatHint => '在聊天中查找';
+
+  @override
+  String get aiFindMatchCase => '区分大小写';
+
+  @override
+  String get aiFindWholeWord => '全字匹配';
+
+  @override
+  String get aiFindRegex => '使用正则表达式';
+
+  @override
+  String get aiFindPrevious => '上一项';
+
+  @override
+  String get aiFindNext => '下一项';
+
+  @override
+  String get aiFindClose => '关闭';
+
+  @override
+  String aiFindResultCount(int current, int total) {
+    return '第 $current 项，共 $total 项';
+  }
+
+  @override
+  String get aiFindNoResults => '无结果';
+
+  @override
+  String get aiFindInvalidRegex => '正则无效';
 }

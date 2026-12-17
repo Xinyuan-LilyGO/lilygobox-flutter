@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'chat_find_markers.dart';
 import 'chat_message_list.dart';
 import 'conversation_scroll_controller.dart';
 
@@ -64,8 +65,15 @@ class ChatContentRegistry {
   double? messageFraction(String messageId) =>
       _messageWindow(messageId)?._visibleFraction();
 
-  bool revealMessage(String messageId, double fraction) =>
-      _messageWindow(messageId)?._revealFraction(fraction) ?? false;
+  bool revealMessage(String messageId, double fraction) {
+    if (_messageWindow(messageId)?._revealFraction(fraction) == true) {
+      return true;
+    }
+    for (final bubble in _bubbleRegistries) {
+      if (bubble.revealMessage(messageId, fraction)) return true;
+    }
+    return false;
+  }
 
   double? messageOffset(String messageId, double fraction) =>
       _messageWindow(messageId)?._offsetForFraction(fraction);
@@ -119,6 +127,8 @@ class ChatContentRegistry {
     if (_windows.isEmpty) controller.removeListener(_scheduleWindows);
     _notifyChanged();
   }
+
+  void scheduleWindows() => _scheduleWindows();
 
   void _scheduleWindows() {
     for (final window in _windows.toList()) {
@@ -239,6 +249,7 @@ class ChatContentWindowState extends State<ChatContentWindow> {
   bool _initialized = false;
   bool _updatePending = false;
   bool _pendingTail = false;
+  bool _revealedTarget = false;
   _ContentAnchor? _anchor;
 
   bool get hasEarlier => _start > 0;
@@ -277,6 +288,7 @@ class ChatContentWindowState extends State<ChatContentWindow> {
       widget.childCount - .000001,
     );
     final index = target.floor();
+    _revealedTarget = index > 0;
     if (index < _start || index >= _end) {
       setState(() {
         _anchor = null;
@@ -367,6 +379,7 @@ class ChatContentWindowState extends State<ChatContentWindow> {
   void _reset() {
     final previousStart = _start;
     final previousEnd = _end;
+    _revealedTarget = false;
     _knownCount = widget.childCount;
     final saved = PageStorage.maybeOf(context)
         ?.readState(context, identifier: _storageId);
@@ -469,6 +482,7 @@ class ChatContentWindowState extends State<ChatContentWindow> {
   }
 
   bool _startsBelowReader(_ContentViewport viewport) {
+    if (_revealedTarget) return false;
     final position = _registry!.controller.position;
     return viewport.visible.top < 0 &&
         position.hasContentDimensions &&
@@ -667,11 +681,14 @@ class ChatContentWindowState extends State<ChatContentWindow> {
       onLayout: _handleLayout,
       children: [
         for (var index = _start; index < _end; index++)
-          _ContentParentScope(
+          MetaData(
             key: ValueKey((widget.storageId, index)),
-            state: this,
-            index: index,
-            child: widget.itemBuilder(context, index),
+            metaData: ChatFindSegmentMarker(index),
+            child: _ContentParentScope(
+              state: this,
+              index: index,
+              child: widget.itemBuilder(context, index),
+            ),
           ),
       ],
     ),
@@ -680,7 +697,6 @@ class ChatContentWindowState extends State<ChatContentWindow> {
 
 class _ContentParentScope extends InheritedWidget {
   const _ContentParentScope({
-    super.key,
     required this.state,
     required this.index,
     required super.child,

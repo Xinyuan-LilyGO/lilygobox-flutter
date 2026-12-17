@@ -4940,6 +4940,7 @@ void main() {
           closeTo(row.left - menuRect.left, .1),
         );
         final pinned = find.byKey(const ValueKey('ai-model-pinned-service'));
+        expect(tester.getRect(pinned).top, closeTo(viewport.top - 1, .1));
         expect(row.top, closeTo(tester.getRect(pinned).bottom, 1));
         expect(row.bottom, lessThanOrEqualTo(viewport.bottom));
         expect(controller.offset, greaterThan(0));

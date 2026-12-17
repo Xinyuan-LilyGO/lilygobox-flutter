@@ -5393,4 +5393,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String aiServiceRpmLimitSummary(int count) {
     return 'RPM limit: $count';
   }
+
+  @override
+  String get aiFindInChatHint => 'Find in chat';
+
+  @override
+  String get aiFindMatchCase => 'Match case';
+
+  @override
+  String get aiFindWholeWord => 'Match whole word';
+
+  @override
+  String get aiFindRegex => 'Use regular expression';
+
+  @override
+  String get aiFindPrevious => 'Previous match';
+
+  @override
+  String get aiFindNext => 'Next match';
+
+  @override
+  String get aiFindClose => 'Close';
+
+  @override
+  String aiFindResultCount(int current, int total) {
+    return '$current of $total';
+  }
+
+  @override
+  String get aiFindNoResults => 'No results';
+
+  @override
+  String get aiFindInvalidRegex => 'Invalid regex';
 }

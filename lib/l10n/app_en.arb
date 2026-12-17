@@ -2501,5 +2501,16 @@
   "aiServiceMaxConcurrencySummary": "Max concurrency: {count}",
   "@aiServiceMaxConcurrencySummary": {"placeholders": {"count": {"type": "int"}}},
   "aiServiceRpmLimitSummary": "RPM limit: {count}",
-  "@aiServiceRpmLimitSummary": {"placeholders": {"count": {"type": "int"}}}
+  "@aiServiceRpmLimitSummary": {"placeholders": {"count": {"type": "int"}}},
+  "aiFindInChatHint": "Find in chat",
+  "aiFindMatchCase": "Match case",
+  "aiFindWholeWord": "Match whole word",
+  "aiFindRegex": "Use regular expression",
+  "aiFindPrevious": "Previous match",
+  "aiFindNext": "Next match",
+  "aiFindClose": "Close",
+  "aiFindResultCount": "{current} of {total}",
+  "@aiFindResultCount": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "aiFindNoResults": "No results",
+  "aiFindInvalidRegex": "Invalid regex"
 }

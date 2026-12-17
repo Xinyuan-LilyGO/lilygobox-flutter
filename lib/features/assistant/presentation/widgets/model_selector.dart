@@ -205,12 +205,17 @@ class _ModelSelectorState extends State<ModelSelector> {
     });
   }
 
-  Widget _serviceHeading(String name, {Key? key, double? height}) {
+  Widget _serviceHeading(
+    String name, {
+    Key? key,
+    double? height,
+    double topBleed = 0,
+  }) {
     final child = ColoredBox(
       key: key,
       color: _serviceHeadingColor,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.only(top: 8 + topBleed, bottom: 8),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(
@@ -227,7 +232,9 @@ class _ModelSelectorState extends State<ModelSelector> {
         ),
       ),
     );
-    return height == null ? child : SizedBox(height: height, child: child);
+    return height == null
+        ? child
+        : SizedBox(height: height + topBleed, child: child);
   }
 
   @override
@@ -656,11 +663,12 @@ class _ModelSelectorState extends State<ModelSelector> {
                 child: ValueListenableBuilder<String?>(
                   valueListenable: _pinnedService,
                   builder: (context, name, child) => Stack(
+                    clipBehavior: Clip.none,
                     children: [
                       child!,
                       if (name != null)
                         Positioned(
-                          top: 0,
+                          top: -1,
                           left: _modelListInset,
                           right: _modelListInset,
                           child: IgnorePointer(
@@ -668,6 +676,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                               name,
                               key: const ValueKey('ai-model-pinned-service'),
                               height: headingHeight,
+                              topBleed: 1,
                             ),
                           ),
                         ),
