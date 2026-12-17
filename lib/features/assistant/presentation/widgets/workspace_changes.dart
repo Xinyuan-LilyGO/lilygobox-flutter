@@ -1155,24 +1155,21 @@ class _DiffPreviewState extends State<_DiffPreview> {
     final maxHeight = math.max(560.0, MediaQuery.sizeOf(context).height * 0.68);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Scrollbar(
+      child: AppScrollbar(
         controller: _scrollController,
         interactive: true,
         child: SelectionArea(
           focusNode: _selectionFocus,
           contextMenuBuilder: AppTextSelectionMenu.buildRegion,
           child: visible.length <= 400
-              ? ScrollConfiguration(
-                  behavior: const AppScrollBehavior(scrollbars: false),
-                  child: SingleChildScrollView(
-                    key: widget.listKey,
-                    controller: _scrollController,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final entry in visible) buildEntry(entry),
-                      ],
-                    ),
+              ? SingleChildScrollView(
+                  key: widget.listKey,
+                  controller: _scrollController,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final entry in visible) buildEntry(entry),
+                    ],
                   ),
                 )
               : AppLazyListView(

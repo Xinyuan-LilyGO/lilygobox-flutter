@@ -706,22 +706,22 @@ class _TerminalPaneState extends State<_TerminalPane> {
       ),
     );
     if (!widget.softWrap) {
-      body = ScrollbarTheme(
-        data: ScrollbarTheme.of(context)
-            .copyWith(crossAxisMargin: inset, mainAxisMargin: 0),
-        child: Scrollbar(
-          key: ValueKey('terminal-${widget.name}-horizontal'),
-          controller: _horizontal,
-          interactive: true,
-          notificationPredicate: (event) =>
-              event.metrics.axis == Axis.horizontal,
-          child: body,
-        ),
+      body = AppScrollbar(
+        scrollbarKey: ValueKey('terminal-${widget.name}-horizontal'),
+        controller: _horizontal,
+        crossAxisMargin: inset,
+        mainAxisMargin: 0,
+        interactive: true,
+        notificationPredicate: (event) =>
+            event.metrics.axis == Axis.horizontal,
+        child: body,
       );
     }
-    body = Scrollbar(
-      key: ValueKey('terminal-${widget.name}-vertical'),
+    body = AppScrollbar(
+      scrollbarKey: ValueKey('terminal-${widget.name}-vertical'),
       controller: widget.vertical,
+      crossAxisMargin: inset,
+      mainAxisMargin: inset,
       interactive: true,
       notificationPredicate: (event) => event.metrics.axis == Axis.vertical,
       child: Padding(
@@ -734,16 +734,7 @@ class _TerminalPaneState extends State<_TerminalPane> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: ScrollbarTheme(
-              data: ScrollbarTheme.of(context)
-                  .copyWith(crossAxisMargin: inset, mainAxisMargin: inset),
-              child: ScrollConfiguration(
-                behavior: const AppScrollBehavior(scrollbars: false),
-                child: body,
-              ),
-            ),
-          ),
+          Expanded(child: body),
           widget.copy,
           const SizedBox(width: 12),
         ],

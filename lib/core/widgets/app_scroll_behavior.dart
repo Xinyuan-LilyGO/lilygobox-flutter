@@ -210,6 +210,68 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
+/// 统一侧边/横向滚动条入口：自动抑制内层重复滚动条，并让滑块与边距区同样参与平滑滚轮仲裁。
+class AppScrollbar extends StatelessWidget {
+  const AppScrollbar({
+    super.key,
+    this.scrollbarKey,
+    required this.controller,
+    this.crossAxisMargin,
+    this.mainAxisMargin,
+    this.thumbVisibility,
+    this.interactive,
+    this.notificationPredicate,
+    this.suppressChildScrollbars = true,
+    required this.child,
+  });
+
+  final Key? scrollbarKey;
+  final ScrollController? controller;
+  final double? crossAxisMargin;
+  final double? mainAxisMargin;
+  final bool? thumbVisibility;
+  final bool? interactive;
+  final ScrollNotificationPredicate? notificationPredicate;
+  final bool suppressChildScrollbars;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final inherited = ScrollConfiguration.of(context);
+    final content = suppressChildScrollbars
+        ? ScrollConfiguration(
+            behavior: inherited is AppScrollBehavior
+                ? inherited.copyWith(scrollbars: false)
+                : AppScrollBehavior._(
+                    scrollbars: false,
+                    configuration: inherited,
+                  ),
+            child: child,
+          )
+        : child;
+    Widget bar = Scrollbar(
+      key: scrollbarKey,
+      controller: controller,
+      thumbVisibility: thumbVisibility,
+      interactive: interactive,
+      notificationPredicate:
+          notificationPredicate ?? defaultScrollNotificationPredicate,
+      child: content,
+    );
+    if (crossAxisMargin != null || mainAxisMargin != null) {
+      final base = ScrollbarTheme.of(context);
+      bar = ScrollbarTheme(
+        data: base.copyWith(
+          crossAxisMargin: crossAxisMargin ?? base.crossAxisMargin,
+          mainAxisMargin: mainAxisMargin ?? base.mainAxisMargin,
+        ),
+        child: bar,
+      );
+    }
+    return _ScrollbarWheelProxy(controller: controller, child: bar);
+  }
+}
+
 class AppScrollDecoration extends InheritedWidget {
   const AppScrollDecoration({
     super.key,
@@ -245,6 +307,7 @@ class _WheelRegion extends StatefulWidget {
 class _WheelRegionState extends State<_WheelRegion>
     with WidgetsBindingObserver {
   static final _regionsByPosition = Expando<_WheelRegionState>();
+  static final _regionsByController = Expando<_WheelRegionState>();
   static const _readerChannel = MethodChannel('lilygobox/reader_mode');
   static int _nextReader = 0;
   static int? _activeReader;
@@ -258,6 +321,7 @@ class _WheelRegionState extends State<_WheelRegion>
   @override
   void initState() {
     super.initState();
+    _regionsByController[widget.controller] = this;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -273,6 +337,12 @@ class _WheelRegionState extends State<_WheelRegion>
   @override
   void didUpdateWidget(covariant _WheelRegion oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      if (identical(_regionsByController[oldWidget.controller], this)) {
+        _regionsByController[oldWidget.controller] = null;
+      }
+      _regionsByController[widget.controller] = this;
+    }
     if (oldWidget.controller != widget.controller ||
         oldWidget.direction != widget.direction) {
       _stopReader();
@@ -299,6 +369,9 @@ class _WheelRegionState extends State<_WheelRegion>
   void dispose() {
     _stopReader();
     _stopWheelScroll();
+    if (identical(_regionsByController[widget.controller], this)) {
+      _regionsByController[widget.controller] = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -566,15 +639,11 @@ class _WheelSimulation extends Simulation {
 
   void retarget(double target, {required double from, required bool reverse}) {
     final velocity = dx(_time);
-    final interval = (_time - _startTime) * Duration.microsecondsPerSecond;
     _from = from;
     _target = target;
     _startTime = _time;
     final distance = target - from;
-    if (interval > WheelScrollAcceleration._interval.inMicroseconds) {
-      _startVelocity = 3 * distance / _duration;
-      return;
-    }
+    // 在动画活跃期内始终从当前瞬时速度平滑接续，避免出现先顿再加速的二段手感。
     // 此斜率范围可确保曲线段在受限边界附近保持单调。
     _startVelocity = reverse || velocity * distance < 0
         ? 0
@@ -670,6 +739,68 @@ class _WheelRenderRegion extends RenderProxyBox {
         );
         return;
       }
+    }
+  }
+}
+
+class _ScrollbarWheelProxy extends SingleChildRenderObjectWidget {
+  const _ScrollbarWheelProxy({required this.controller, required super.child});
+
+  final ScrollController? controller;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderScrollbarWheelProxy(controller);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderScrollbarWheelProxy renderObject,
+  ) {
+    renderObject.controller = controller;
+  }
+}
+
+class _RenderScrollbarWheelProxy extends RenderProxyBox {
+  _RenderScrollbarWheelProxy(this.controller);
+
+  ScrollController? controller;
+  List<_WheelRenderRegion> _regions = const [];
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    hitTestChildren(result, position: position);
+    _regions = result.path
+        .map((entry) => entry.target)
+        .whereType<_WheelRenderRegion>()
+        .toList()
+        .reversed
+        .toList();
+    return true;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, HitTestEntry entry) {
+    if (event is! PointerScrollEvent) return;
+    for (final region in _regions) {
+      if (region.state.accepts(event)) {
+        GestureBinding.instance.pointerSignalResolver.register(
+          event,
+          region.state.scroll,
+        );
+        return;
+      }
+    }
+    final fallback = controller == null
+        ? null
+        : _WheelRegionState._regionsByController[controller!];
+    if (fallback != null && fallback.accepts(event)) {
+      GestureBinding.instance.pointerSignalResolver.register(
+        event,
+        fallback.scroll,
+      );
     }
   }
 }

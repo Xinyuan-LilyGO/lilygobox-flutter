@@ -340,27 +340,20 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
         child: body,
       );
     }
-    return ScrollbarTheme(
-      data: ScrollbarTheme.of(context).copyWith(
-        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-        mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-      ),
-      child: Scrollbar(
-        key: const ValueKey('ai-code-horizontal-scrollbar'),
-        controller: _scroll,
-        interactive: true,
-        notificationPredicate: (notification) =>
-            notification.metrics.axis == Axis.horizontal,
-        child: ScrollConfiguration(
-          behavior: const AppScrollBehavior(scrollbars: false),
-          child: ClipRect(
-            key: const ValueKey('ai-code-scroll-gutter'),
-            clipper: _CodeBodyClipper(
-              EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
-            ),
-            child: body,
-          ),
+    return AppScrollbar(
+      scrollbarKey: const ValueKey('ai-code-horizontal-scrollbar'),
+      controller: _scroll,
+      crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+      mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+      interactive: true,
+      notificationPredicate: (notification) =>
+          notification.metrics.axis == Axis.horizontal,
+      child: ClipRect(
+        key: const ValueKey('ai-code-scroll-gutter'),
+        clipper: _CodeBodyClipper(
+          EdgeInsets.fromLTRB(12, 0, 12, _bottomPadding()),
         ),
+        child: body,
       ),
     );
   }
@@ -441,9 +434,11 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       child: body,
     );
     if (vertical) {
-      body = Scrollbar(
-        key: const ValueKey('ai-code-vertical-scrollbar'),
+      body = AppScrollbar(
+        scrollbarKey: const ValueKey('ai-code-vertical-scrollbar'),
         controller: _verticalScroll,
+        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+        mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
         interactive: true,
         notificationPredicate: (notification) =>
             notification.metrics.axis == Axis.vertical,
@@ -451,24 +446,20 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
       );
     }
     if (horizontal) {
-      body = Scrollbar(
-        key: const ValueKey('ai-code-horizontal-scrollbar'),
+      body = AppScrollbar(
+        scrollbarKey: const ValueKey('ai-code-horizontal-scrollbar'),
         controller: _scroll,
+        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+        mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
         interactive: true,
         notificationPredicate: (notification) =>
             notification.metrics.axis == Axis.horizontal,
         child: body,
       );
     }
-    return ScrollbarTheme(
-      data: ScrollbarTheme.of(context).copyWith(
-        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-        mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-      ),
-      child: ScrollConfiguration(
-        behavior: const AppScrollBehavior(scrollbars: false),
-        child: body,
-      ),
+    return ScrollConfiguration(
+      behavior: const AppScrollBehavior(scrollbars: false),
+      child: body,
     );
   }
 }

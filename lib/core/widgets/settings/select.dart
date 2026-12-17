@@ -335,52 +335,52 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final overflows = widget.maxOffset > 0;
-    final list = ScrollConfiguration(
-      behavior: const AppScrollBehavior(scrollbars: false),
-      child: ListView.builder(
-        controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(
-          _panelInset,
-          _panelInset,
-          _panelInset,
-          _panelInset - _optionGap,
-        ),
-        itemExtent: _optionExtent,
-        itemCount: widget.items.length,
-        itemBuilder: (context, index) {
-          final item = widget.items[index];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: _optionGap),
-            child: RightClickMenuBuilder.buildMenuItem(
-              theme: theme,
-              menuWidth: double.infinity,
-              itemColor: theme.popupSurfaceColor,
-              selectedColor: theme.primaryTextHoverColor,
-              selectedForegroundColor: theme.type == ThemeType.light
-                  ? Colors.black
-                  : null,
-              hoverColor: theme.basePrimary,
-              borderRadius: AppCornerRadius.selectRow,
-              height: AppCornerRadius.selectRowHeight,
-              item: RightClickMenuItem(
-                label: '',
-                labelWidget: item.child,
-                isSelected: item.value == widget.value,
-                isEnabled: item.enabled,
-                onTap: () => widget.onSelected(item.value),
-              ),
-            ),
-          );
-        },
+    final list = ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(
+        _panelInset,
+        _panelInset,
+        _panelInset,
+        _panelInset - _optionGap,
       ),
+      itemExtent: _optionExtent,
+      itemCount: widget.items.length,
+      itemBuilder: (context, index) {
+        final item = widget.items[index];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: _optionGap),
+          child: RightClickMenuBuilder.buildMenuItem(
+            theme: theme,
+            menuWidth: double.infinity,
+            itemColor: theme.popupSurfaceColor,
+            selectedColor: theme.primaryTextHoverColor,
+            selectedForegroundColor: theme.type == ThemeType.light
+                ? Colors.black
+                : null,
+            hoverColor: theme.basePrimary,
+            borderRadius: AppCornerRadius.selectRow,
+            height: AppCornerRadius.selectRowHeight,
+            item: RightClickMenuItem(
+              label: '',
+              labelWidget: item.child,
+              isSelected: item.value == widget.value,
+              isEnabled: item.enabled,
+              onTap: () => widget.onSelected(item.value),
+            ),
+          ),
+        );
+      },
     );
     return PopupMenuSurface(
       theme: theme,
       padding: EdgeInsets.zero,
       borderRadius: AppCornerRadius.selectPanel,
       child: overflows
-          ? Scrollbar(controller: _scroll, interactive: true, child: list)
-          : list,
+          ? AppScrollbar(controller: _scroll, interactive: true, child: list)
+          : ScrollConfiguration(
+              behavior: const AppScrollBehavior(scrollbars: false),
+              child: list,
+            ),
     );
   }
 }

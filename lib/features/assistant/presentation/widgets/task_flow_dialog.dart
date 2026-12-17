@@ -9,6 +9,7 @@ import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_lazy_list_view.dart';
+import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/dialog_style.dart';
@@ -603,45 +604,42 @@ class _FlowPanelState extends State<_FlowPanel> {
       );
     }
     final end = start + queued.length;
-    return Scrollbar(
+    return AppScrollbar(
       controller: _scrollController,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: CustomScrollView(
-          key: const PageStorageKey(('task-list', false)),
-          controller: _scrollController,
-          primary: false,
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-              sliver: SliverMainAxisGroup(
-                slivers: [
-                  SliverList.builder(itemCount: start, itemBuilder: card),
-                  SliverReorderableList(
-                    // 更换队列或搜索结果时结束旧拖动，避免旧下标指向新任务。
-                    key: ValueKey((
-                      Object.hashAll(ids),
-                      owner.pendingTurnSteerId,
-                    )),
-                    itemCount: queued.length,
-                    proxyDecorator: queueDragProxy,
-                    itemBuilder: (context, i) => card(context, start + i),
-                    onReorderItem: (from, to) {
-                      if (from == to || !movable.contains(ids[to])) return;
-                      owner.reorderPendingGuidance(ids[from], ids[to]);
-                      // 不等流式消息的 150ms 节流刷新，避免松手时卡片跳回原位。
-                      setState(() {});
-                    },
-                  ),
-                  SliverList.builder(
-                    itemCount: rows.length - end,
-                    itemBuilder: (context, i) => card(context, end + i),
-                  ),
-                ],
-              ),
+      child: CustomScrollView(
+        key: const PageStorageKey(('task-list', false)),
+        controller: _scrollController,
+        primary: false,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverList.builder(itemCount: start, itemBuilder: card),
+                SliverReorderableList(
+                  // 更换队列或搜索结果时结束旧拖动，避免旧下标指向新任务。
+                  key: ValueKey((
+                    Object.hashAll(ids),
+                    owner.pendingTurnSteerId,
+                  )),
+                  itemCount: queued.length,
+                  proxyDecorator: queueDragProxy,
+                  itemBuilder: (context, i) => card(context, start + i),
+                  onReorderItem: (from, to) {
+                    if (from == to || !movable.contains(ids[to])) return;
+                    owner.reorderPendingGuidance(ids[from], ids[to]);
+                    // 不等流式消息的 150ms 节流刷新，避免松手时卡片跳回原位。
+                    setState(() {});
+                  },
+                ),
+                SliverList.builder(
+                  itemCount: rows.length - end,
+                  itemBuilder: (context, i) => card(context, end + i),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -659,28 +657,25 @@ class _FlowPanelState extends State<_FlowPanel> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: _buildPlanCard(context, theme, zh, labels, plans[index]),
     );
-    return Scrollbar(
+    return AppScrollbar(
       controller: _scrollController,
       interactive: true,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: CustomScrollView(
-          controller: _scrollController,
-          primary: false,
-          key: PageStorageKey(('linked-plan', _focus)),
-          center: center,
-          slivers: [
-            SliverList.builder(
-              itemCount: start,
-              itemBuilder: (_, i) => card(start - i - 1),
-            ),
-            SliverList.builder(
-              key: center,
-              itemCount: plans.length - start,
-              itemBuilder: (_, i) => card(start + i),
-            ),
-          ],
-        ),
+      child: CustomScrollView(
+        controller: _scrollController,
+        primary: false,
+        key: PageStorageKey(('linked-plan', _focus)),
+        center: center,
+        slivers: [
+          SliverList.builder(
+            itemCount: start,
+            itemBuilder: (_, i) => card(start - i - 1),
+          ),
+          SliverList.builder(
+            key: center,
+            itemCount: plans.length - start,
+            itemBuilder: (_, i) => card(start + i),
+          ),
+        ],
       ),
     );
   }

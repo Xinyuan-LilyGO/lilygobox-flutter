@@ -706,26 +706,21 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                   ),
                 ),
                 Flexible(
-                  child: ScrollbarTheme(
-                    data: ScrollbarTheme.of(context).copyWith(
-                      crossAxisMargin: _subpage
-                          ? AppScrollBehavior.scrollbarEdgeInset
-                          : AppScrollBehavior.scrollbarEdgeInset - 4,
-                    ),
-                    child: Scrollbar(
-                      key: const ValueKey('ai-permissions-scrollbar'),
+                  child: AppScrollbar(
+                    scrollbarKey: const ValueKey('ai-permissions-scrollbar'),
+                    controller: _scroll,
+                    crossAxisMargin: _subpage
+                        ? AppScrollBehavior.scrollbarEdgeInset
+                        : AppScrollBehavior.scrollbarEdgeInset - 4,
+                    notificationPredicate: (notification) =>
+                        notification.depth == 0,
+                    child: SingleChildScrollView(
+                      key: const ValueKey('ai-permissions-scroll'),
                       controller: _scroll,
-                      notificationPredicate: (notification) =>
-                          notification.depth == 0,
-                      child: ScrollConfiguration(
-                        behavior: const AppScrollBehavior(scrollbars: false),
-                        child: SingleChildScrollView(
-                          key: const ValueKey('ai-permissions-scroll'),
-                          controller: _scroll,
-                          padding: _subpage
-                              ? const EdgeInsets.symmetric(horizontal: 12)
-                              : EdgeInsets.zero,
-                          child: Column(
+                      padding: _subpage
+                          ? const EdgeInsets.symmetric(horizontal: 12)
+                          : EdgeInsets.zero,
+                      child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -911,33 +906,23 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                       constraints: const BoxConstraints(
                                         maxHeight: 144,
                                       ),
-                                      child: ScrollConfiguration(
-                                        behavior: const AppScrollBehavior(
-                                          scrollbars: false,
+                                      child: AppScrollbar(
+                                        scrollbarKey: const ValueKey(
+                                          'ai-permission-folders-scrollbar',
                                         ),
-                                        child: ScrollbarTheme(
-                                          data: ScrollbarTheme.of(context)
-                                              .copyWith(
-                                                crossAxisMargin:
-                                                    AppScrollBehavior
-                                                        .scrollbarEdgeInset,
-                                              ),
-                                          child: Scrollbar(
-                                            key: const ValueKey(
-                                              'ai-permission-folders-scrollbar',
-                                            ),
-                                            controller: _foldersScroll,
-                                            notificationPredicate: (
-                                              notification,
-                                            ) => notification.depth == 0,
-                                            child: SingleChildScrollView(
-                                              key: const ValueKey(
-                                                'ai-permission-folders-scroll',
-                                              ),
-                                              controller: _foldersScroll,
-                                              primary: false,
-                                              padding: EdgeInsets.zero,
-                                              child: Column(
+                                        controller: _foldersScroll,
+                                        crossAxisMargin: AppScrollBehavior
+                                            .scrollbarEdgeInset,
+                                        notificationPredicate: (notification) =>
+                                            notification.depth == 0,
+                                        child: SingleChildScrollView(
+                                          key: const ValueKey(
+                                            'ai-permission-folders-scroll',
+                                          ),
+                                          controller: _foldersScroll,
+                                          primary: false,
+                                          padding: EdgeInsets.zero,
+                                          child: Column(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   for (final folder
@@ -1085,8 +1070,6 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ),
                                     ),
                                 ],
                                 Padding(
@@ -1102,8 +1085,6 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
                         ),
                       ),
                     ),
-                  ),
-                ),
               ],
             ),
           ),

@@ -2318,23 +2318,19 @@ class _MessageViewState extends State<_MessageView> {
                 constraints: const BoxConstraints(
                   maxHeight: _maxUserBubbleHeight,
                 ),
-                child: ScrollbarTheme(
-                  data: ScrollbarTheme.of(context).copyWith(
+                child: ScrollableSelectionGuard(
+                  child: AppScrollbar(
+                    controller: _ensureUserBubbleScrollController(),
                     crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                  ),
-                  child: ScrollableSelectionGuard(
-                    child: Scrollbar(
+                    child: SingleChildScrollView(
+                      key: ValueKey('ai-user-bubble-scroll-${message.id}'),
                       controller: _ensureUserBubbleScrollController(),
-                      child: SingleChildScrollView(
-                        key: ValueKey('ai-user-bubble-scroll-${message.id}'),
-                        controller: _ensureUserBubbleScrollController(),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: horizontalPadding,
-                        ),
-                        child: ChatMessageBody.usesContentSegments(message)
-                            ? _windowBubbleContent(bubbleContent)
-                            : bubbleContent,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontalPadding,
                       ),
+                      child: ChatMessageBody.usesContentSegments(message)
+                          ? _windowBubbleContent(bubbleContent)
+                          : bubbleContent,
                     ),
                   ),
                 ),

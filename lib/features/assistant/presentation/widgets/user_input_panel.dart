@@ -299,24 +299,17 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                     ),
                     const SizedBox(height: 12),
                     Flexible(
-                      child: ScrollbarTheme(
-                        data: ScrollbarTheme.of(context).copyWith(
-                          crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                        ),
-                        child: Scrollbar(
-                          key: const ValueKey('ai-user-input-scrollbar'),
+                      child: AppScrollbar(
+                        scrollbarKey: const ValueKey('ai-user-input-scrollbar'),
+                        controller: _scroll,
+                        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                        child: SingleChildScrollView(
+                          key: const ValueKey('ai-user-input-scroll'),
                           controller: _scroll,
-                          child: ScrollConfiguration(
-                            behavior: const AppScrollBehavior(
-                              scrollbars: false,
-                            ),
-                            child: SingleChildScrollView(
-                              key: const ValueKey('ai-user-input-scroll'),
-                              controller: _scroll,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: Column(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                          ),
+                          child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   for (
@@ -335,9 +328,7 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Wrap(

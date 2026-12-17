@@ -289,17 +289,10 @@ class _SettingTextScrollRegionState extends State<_SettingTextScrollRegion> {
   }
 
   @override
-  Widget build(BuildContext context) => ScrollbarTheme(
-    data: ScrollbarTheme.of(context).copyWith(
-      crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-      mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-    ),
-    child: Scrollbar(
-      controller: _scroll,
-      child: ScrollConfiguration(
-        behavior: const AppScrollBehavior(scrollbars: false),
-        child: widget.builder(_scroll),
-      ),
-    ),
+  Widget build(BuildContext context) => AppScrollbar(
+    controller: _scroll,
+    crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+    mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+    child: widget.builder(_scroll),
   );
 }

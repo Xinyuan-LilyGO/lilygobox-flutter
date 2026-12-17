@@ -4881,22 +4881,15 @@ class _TaskTitleScrollState extends State<_TaskTitleScroll> {
                 return ConstrainedBox(
                   constraints: BoxConstraints.tightFor(width: width)
                       .copyWith(maxHeight: height),
-                  child: ScrollConfiguration(
-                    behavior: const AppScrollBehavior(scrollbars: false),
-                    child: ScrollbarTheme(
-                      data: ScrollbarTheme.of(context).copyWith(
-                        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                        mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                      ),
-                      child: Scrollbar(
-                        controller: _scroll,
-                        thumbVisibility: false,
-                        child: SingleChildScrollView(
-                          controller: _scroll,
-                          primary: false,
-                          child: Text(widget.title, style: titleStyle),
-                        ),
-                      ),
+                  child: AppScrollbar(
+                    controller: _scroll,
+                    crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                    mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                    thumbVisibility: false,
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      primary: false,
+                      child: Text(widget.title, style: titleStyle),
                     ),
                   ),
                 );

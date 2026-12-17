@@ -167,21 +167,16 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                   ),
                   const SizedBox(height: 12),
                   Flexible(
-                    child: ScrollbarTheme(
-                      data: ScrollbarTheme.of(context).copyWith(
-                        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-                      ),
-                      child: Scrollbar(
-                        key: const ValueKey('ai-approval-scrollbar'),
+                    child: AppScrollbar(
+                      scrollbarKey: const ValueKey('ai-approval-scrollbar'),
+                      controller: _scroll,
+                      crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+                      child: SingleChildScrollView(
+                        key: const ValueKey('ai-approval-scroll'),
                         controller: _scroll,
-                        child: ScrollConfiguration(
-                          behavior: const AppScrollBehavior(scrollbars: false),
-                          child: SingleChildScrollView(
-                            key: const ValueKey('ai-approval-scroll'),
-                            controller: _scroll,
-                            // 左右保持对称留白，滚动条直接悬浮绘制在视口边缘上方。
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: SelectionArea(
+                        // 左右保持对称留白，滚动条直接悬浮绘制在视口边缘上方。
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: SelectionArea(
                               child: Column(
                                 key: const ValueKey(
                                   'ai-approval-scroll-content',
@@ -275,9 +270,7 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: AppDialogScope(

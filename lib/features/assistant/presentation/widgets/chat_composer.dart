@@ -532,20 +532,16 @@ class ChatComposer extends StatelessWidget {
                                 1.5 *
                                 8,
                           ),
-                          child: Scrollbar(
-                            key: const ValueKey('ai-input-scrollbar'),
+                          child: AppScrollbar(
+                            scrollbarKey: const ValueKey('ai-input-scrollbar'),
                             controller: scrollController,
-                            child: ScrollConfiguration(
-                              behavior: const AppScrollBehavior(
-                                scrollbars: false,
+                            child: SingleChildScrollView(
+                              controller: scrollController,
+                              primary: false,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
                               ),
-                              child: SingleChildScrollView(
-                                controller: scrollController,
-                                primary: false,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: TextField(
+                              child: TextField(
                                   key: const ValueKey('ai-message-input'),
                                   contextMenuBuilder: (menuContext, editable) =>
                                       AppTextSelectionMenu.buildWithPaste(
@@ -588,7 +584,6 @@ class ChatComposer extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 16),
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 10),
@@ -1913,20 +1908,15 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
               ),
             ),
             Flexible(
-              child: ScrollbarTheme(
-                data: ScrollbarTheme.of(context).copyWith(
-                  crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
-                ),
-                child: Scrollbar(
+              child: AppScrollbar(
+                controller: _scroll,
+                crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
+                child: ReorderableList(
+                  key: const ValueKey('ai-pending-guidance-scroll'),
                   controller: _scroll,
-                  child: ScrollConfiguration(
-                    behavior: const AppScrollBehavior(scrollbars: false),
-                    child: ReorderableList(
-                      key: const ValueKey('ai-pending-guidance-scroll'),
-                      controller: _scroll,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      proxyDecorator: queueDragProxy,
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  proxyDecorator: queueDragProxy,
                       onReorderStart: (_) => _dragIds = [
                         for (final message in messages) message.id,
                       ],
@@ -1951,10 +1941,8 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
       ),
     );
   }
@@ -2202,24 +2190,19 @@ class _ComposerAttachmentsState extends State<_ComposerAttachments> {
         padding: EdgeInsets.only(top: widget.topInset, bottom: 7),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: size * 2 + gap),
-          child: ScrollbarTheme(
-            data: ScrollbarTheme.of(context).copyWith(
-              crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
-            ),
-            child: Scrollbar(
-              key: const ValueKey('ai-attachments-scrollbar'),
+          child: AppScrollbar(
+            scrollbarKey: const ValueKey('ai-attachments-scrollbar'),
+            controller: _scroll,
+            crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset - 4,
+            child: SingleChildScrollView(
+              key: const ValueKey('ai-attachments-scroll'),
               controller: _scroll,
-              child: ScrollConfiguration(
-                behavior: const AppScrollBehavior(scrollbars: false),
-                child: SingleChildScrollView(
-                  key: const ValueKey('ai-attachments-scroll'),
-                  controller: _scroll,
-                  primary: false,
-                  // 左右对称留白，右侧滚动条也位于这段留白内。
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: horizontalInset,
-                  ),
-                  child: Wrap(
+              primary: false,
+              // 左右对称留白，右侧滚动条也位于这段留白内。
+              padding: const EdgeInsets.symmetric(
+                horizontal: horizontalInset,
+              ),
+              child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
@@ -2243,9 +2226,7 @@ class _ComposerAttachmentsState extends State<_ComposerAttachments> {
                 ),
               ),
             ),
-          ),
-        ),
-      );
+          );
     },
   );
 }

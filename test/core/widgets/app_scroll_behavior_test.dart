@@ -385,14 +385,15 @@ void main() {
         await tester.pump();
         await tester.pump(frame);
         final firstFrame = (controller.offset - start).abs();
-        await tester.pump(const Duration(milliseconds: 129));
+        await tester.pump(const Duration(milliseconds: 185));
         final beforeNext = controller.offset;
         await wheel(
           tester,
           point,
           delta,
-          timeStamp: const Duration(milliseconds: 1145),
+          timeStamp: const Duration(milliseconds: 1201),
         );
+        await tester.pump();
         await tester.pump(frame);
         expect(
           (controller.offset - beforeNext).abs(),
@@ -402,6 +403,92 @@ void main() {
         expect(controller.offset, closeTo(start + 2 * delta, .01));
       }
     });
+
+    testWidgets(
+      'mid-animation wheel input after 100ms continues smoothly without a velocity spike',
+      (tester) async {
+        final controller = ScrollController(initialScrollOffset: 1000);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            scrollBehavior: const AppScrollBehavior(),
+            home: ListView(
+              controller: controller,
+              children: const [SizedBox(height: 4000)],
+            ),
+          ),
+        );
+        const point = Offset(200, 200);
+        const frame = Duration(milliseconds: 16);
+        final start = controller.offset;
+        await wheel(
+          tester,
+          point,
+          100,
+          timeStamp: const Duration(seconds: 1),
+        );
+        await tester.pump();
+        await tester.pump(frame);
+        final firstFrame = controller.offset - start;
+        await tester.pump(const Duration(milliseconds: 129));
+        final beforeSecond = controller.offset;
+        await wheel(
+          tester,
+          point,
+          100,
+          timeStamp: const Duration(milliseconds: 1145),
+        );
+        await tester.pump(frame);
+        final continuationStep = controller.offset - beforeSecond;
+        expect(continuationStep, greaterThan(0));
+        expect(continuationStep, lessThan(firstFrame));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(start + 200, .01));
+      },
+    );
+
+    testWidgets(
+      'AppScrollbar prevents duplicate scrollbars and smooths wheel over gutter padding',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            scrollBehavior: const AppScrollBehavior(),
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 200,
+                child: AppScrollbar(
+                  scrollbarKey: const ValueKey('unified-scrollbar'),
+                  controller: controller,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 24),
+                    child: SingleChildScrollView(
+                      controller: controller,
+                      child: const SizedBox(height: 1500),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(Scrollbar), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('unified-scrollbar')),
+          findsOneWidget,
+        );
+        // Hover/wheel directly over the right gutter where the scrollbar sits.
+        await wheel(tester, const Offset(292, 100), 120);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(controller.offset, inExclusiveRange(0, 120));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(120, .1));
+      },
+    );
 
     testWidgets(
       'continuous wheel input advances during every frame without restarting the activity',

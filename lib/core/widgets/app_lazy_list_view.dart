@@ -37,32 +37,34 @@ class AppLazyListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = ScrollConfiguration(
-      behavior: const AppScrollBehavior(scrollbars: false),
-      child: separatorBuilder == null
-          ? ListView.builder(
-              key: listKey,
-              controller: controller,
-              primary: primary,
-              shrinkWrap: shrinkWrap,
-              padding: padding,
-              scrollCacheExtent: scrollCacheExtent,
-              itemCount: itemCount,
-              itemBuilder: itemBuilder,
-            )
-          : ListView.separated(
-              key: listKey,
-              controller: controller,
-              primary: primary,
-              shrinkWrap: shrinkWrap,
-              padding: padding,
-              scrollCacheExtent: scrollCacheExtent,
-              itemCount: itemCount,
-              itemBuilder: itemBuilder,
-              separatorBuilder: separatorBuilder!,
-            ),
-    );
-    if (!showScrollbar) return list;
-    return Scrollbar(controller: controller, child: list);
+    final list = separatorBuilder == null
+        ? ListView.builder(
+            key: listKey,
+            controller: controller,
+            primary: primary,
+            shrinkWrap: shrinkWrap,
+            padding: padding,
+            scrollCacheExtent: scrollCacheExtent,
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
+          )
+        : ListView.separated(
+            key: listKey,
+            controller: controller,
+            primary: primary,
+            shrinkWrap: shrinkWrap,
+            padding: padding,
+            scrollCacheExtent: scrollCacheExtent,
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
+            separatorBuilder: separatorBuilder!,
+          );
+    if (!showScrollbar) {
+      return ScrollConfiguration(
+        behavior: const AppScrollBehavior(scrollbars: false),
+        child: list,
+      );
+    }
+    return AppScrollbar(controller: controller, child: list);
   }
 }

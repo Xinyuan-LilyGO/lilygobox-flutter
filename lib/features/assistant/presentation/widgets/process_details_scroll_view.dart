@@ -148,16 +148,13 @@ class _ProcessDetailsScrollViewState extends State<ProcessDetailsScrollView> {
   @override
   Widget build(BuildContext context) => NotificationListener<Notification>(
     onNotification: _handleScroll,
-    child: Scrollbar(
+    child: AppScrollbar(
       controller: _scroll,
-      child: ScrollConfiguration(
-        behavior: const AppScrollBehavior(scrollbars: false),
-        child: SingleChildScrollView(
-          key: const ValueKey('ai-process-details-scroll'),
-          controller: _scroll,
-          primary: false,
-          child: widget.child,
-        ),
+      child: SingleChildScrollView(
+        key: const ValueKey('ai-process-details-scroll'),
+        controller: _scroll,
+        primary: false,
+        child: widget.child,
       ),
     ),
   );
