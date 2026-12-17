@@ -321,6 +321,10 @@ bool TrayIcon::EnsureIcon() {
   return Shell_NotifyIcon(NIM_ADD, &icon_) != FALSE;
 }
 
+void TrayIcon::RequestExit() {
+  if (channel_) channel_->InvokeMethod("exit", nullptr);
+}
+
 bool TrayIcon::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   if (message == WM_TIMER && wparam == kMenuWarmupTimer) {
     KillTimer(owner_, kMenuWarmupTimer);

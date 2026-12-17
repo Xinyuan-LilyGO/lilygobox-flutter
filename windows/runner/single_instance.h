@@ -11,9 +11,15 @@ inline constexpr wchar_t kInstanceName[] =
     L"Local\\LilygoBox.Main.5D67190D-7E46-4EA8-A99B-9C2E25668A0D";
 inline constexpr wchar_t kWindowMarker[] =
     L"LilygoBox.MainWindow.5D67190D-7E46-4EA8-A99B-9C2E25668A0D";
+inline constexpr wchar_t kExitMessageMarker[] =
+    L"LilygoBox.Exit.5D67190D-7E46-4EA8-A99B-9C2E25668A0D";
 
 inline UINT ActivateWindowMessage() {
   return RegisterWindowMessageW(kWindowMarker);
+}
+
+inline UINT ExitApplicationMessage() {
+  return RegisterWindowMessageW(kExitMessageMarker);
 }
 
 // 通过应用专属属性查找主窗口，避免误命中其他 Flutter 程序或托盘菜单。

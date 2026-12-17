@@ -19,6 +19,7 @@ class TrayIcon {
   ~TrayIcon();
   static int RunMenuHost(const flutter::DartProject& project, HWND owner);
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+  void RequestExit();
 
  private:
   bool EnsureIcon();

@@ -471,6 +471,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     SetForegroundWindow(hwnd);
     return 0;
   }
+  // 安装器或卸载器请求安全退出：经由托盘同款退出通道完成保存与清理，不强杀进程。
+  if (message == lilygobox::ExitApplicationMessage()) {
+    if (!destroying_ && tray_) tray_->RequestExit();
+    return 0;
+  }
   if (tray_ && tray_->HandleMessage(message, wparam, lparam)) return 0;
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

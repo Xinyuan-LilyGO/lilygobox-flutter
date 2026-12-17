@@ -20,7 +20,6 @@ OutputBaseFilename=LilygoBox-windows-x64-setup-{#AppVersion}
 SetupIconFile=..\..\windows\runner\resources\app_icon.ico
 Compression=lzma2
 SolidCompression=yes
-AppMutex=Local\LilygoBox.Main.5D67190D-7E46-4EA8-A99B-9C2E25668A0D
 CloseApplications=no
 RestartApplications=no
 UninstallDisplayName=LilygoBox
@@ -46,6 +45,8 @@ english.ContinueUninstall=Uninstall
 english.UninstallEntryFailed=Unable to configure the uninstall entry. Please reinstall LilygoBox before uninstalling.
 english.ExitBeforeUninstall=Please fully exit LilygoBox, including its tray process, before uninstalling.
 english.ExitBeforeInstall=Please fully exit LilygoBox, including its tray process, before installing. If a device firmware update is in progress, wait for it to finish first, then exit the application and retry.
+english.ConfirmCloseBeforeInstall=LilygoBox is currently running. Click "OK" to close it safely and continue installing. If a device firmware update is in progress, wait for it to finish or click "Cancel".
+english.ConfirmCloseBeforeUninstall=LilygoBox is currently running. Click "OK" to close it safely and continue uninstalling.
 english.UserDataDeleteFailed=Some LilygoBox user data could not be deleted. Close any programs using these folders, then remove them manually:
 english.UninstallSucceeded=LilygoBox has been uninstalled successfully.
 english.UninstallSucceededDataKept=LilygoBox has been uninstalled successfully. Your user data was kept.
@@ -59,6 +60,8 @@ chinesesimplified.ContinueUninstall=卸载
 chinesesimplified.UninstallEntryFailed=无法配置卸载入口，请重新安装 LilygoBox 后再卸载。
 chinesesimplified.ExitBeforeUninstall=请先完全退出 LilygoBox（包括托盘进程），再进行卸载。
 chinesesimplified.ExitBeforeInstall=请先完全退出 LilygoBox（包括托盘进程），再进行安装。如果正在更新设备固件，请等待更新结束后再退出应用并重试。
+chinesesimplified.ConfirmCloseBeforeInstall=LilygoBox 正在运行，点击“确定”安全关闭程序后继续安装。如果正在更新设备固件，请等待完成或点击“取消”。
+chinesesimplified.ConfirmCloseBeforeUninstall=LilygoBox 正在运行，点击“确定”安全关闭程序后继续卸载。
 chinesesimplified.UserDataDeleteFailed=部分 LilygoBox 用户数据未能删除。请关闭占用这些目录的程序后手动清理：
 chinesesimplified.UninstallSucceeded=LilygoBox 已成功卸载。
 chinesesimplified.UninstallSucceededDataKept=LilygoBox 已成功卸载，用户数据已保留。
@@ -77,9 +80,42 @@ Name: "{userdesktop}\LilygoBox"; Filename: "{app}\lilygobox-windows-x64.exe"; Wo
 Filename: "{app}\lilygobox-windows-x64.exe"; Description: "{cm:LaunchProgram,LilygoBox}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  AppMutexName = 'Local\LilygoBox.Main.5D67190D-7E46-4EA8-A99B-9C2E25668A0D';
+  ExitMessageName = 'LilygoBox.Exit.5D67190D-7E46-4EA8-A99B-9C2E25668A0D';
+
+function RegisterWindowMessage(lpString: String): Cardinal;
+  external 'RegisterWindowMessageW@user32.dll stdcall';
+function PostMessage(hWnd: HWND; Msg: Cardinal; wParam, lParam: Longint): BOOL;
+  external 'PostMessageW@user32.dll stdcall';
+
 var
   RemoveUserData: Boolean;
   ShowUninstallResult: Boolean;
+
+function CloseRunningAppSafely(): Boolean;
+var
+  ExitMsg: Cardinal;
+  Attempt: Integer;
+begin
+  Result := not CheckForMutexes(AppMutexName);
+  if Result then
+    Exit;
+  ExitMsg := RegisterWindowMessage(ExitMessageName);
+  if ExitMsg <> 0 then
+    PostMessage(HWND_BROADCAST, ExitMsg, 0, 0);
+  // 仅发安全退出信号并等待互斥锁释放；超时说明应用拒绝退出（如正在升级或旧版本），不强杀进程。
+  for Attempt := 1 to 55 do
+  begin
+    Sleep(150);
+    if not CheckForMutexes(AppMutexName) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+  Result := False;
+end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
@@ -98,7 +134,17 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if CheckForMutexes('Local\LilygoBox.Main.5D67190D-7E46-4EA8-A99B-9C2E25668A0D') then
+  if not CheckForMutexes(AppMutexName) then
+    Exit;
+  if not WizardSilent then
+  begin
+    if MsgBox(CustomMessage('ConfirmCloseBeforeInstall'), mbConfirmation, MB_OKCANCEL) <> IDOK then
+    begin
+      Result := CustomMessage('ExitBeforeInstall');
+      Exit;
+    end;
+  end;
+  if not CloseRunningAppSafely() then
     Result := CustomMessage('ExitBeforeInstall');
 end;
 
@@ -116,11 +162,19 @@ begin
   for ParameterIndex := 1 to ParamCount do
     if CompareText(ParamStr(ParameterIndex), '/LILYGOBOXINTERACTIVE') = 0 then
       ShowUninstallResult := True;
-  if CheckForMutexes('Local\LilygoBox.Main.5D67190D-7E46-4EA8-A99B-9C2E25668A0D') then
+  if CheckForMutexes(AppMutexName) then
   begin
     if ShowUninstallResult then
-      MsgBox(CustomMessage('ExitBeforeUninstall'), mbInformation, MB_OK);
-    Exit;
+    begin
+      if (MsgBox(CustomMessage('ConfirmCloseBeforeUninstall'), mbConfirmation, MB_OKCANCEL) <> IDOK) or
+         (not CloseRunningAppSafely()) then
+      begin
+        MsgBox(CustomMessage('ExitBeforeUninstall'), mbInformation, MB_OK);
+        Exit;
+      end;
+    end
+    else if not CloseRunningAppSafely() then
+      Exit;
   end;
   if not ShowUninstallResult then
   begin
