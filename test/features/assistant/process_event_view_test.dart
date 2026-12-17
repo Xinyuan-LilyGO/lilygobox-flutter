@@ -648,7 +648,7 @@ void main() {
       await tester.pumpAndSettle();
       for (final text in [
         switch (item.$3) {
-          '已送达' => '立即引导 · 已送达',
+          '已送达' => '引导任务 · 已送达',
           '重复消息，未再次投递' => '排队发送 · 重复消息，未再次投递',
           _ => item.$3,
         },
@@ -703,6 +703,78 @@ void main() {
         }
       },
     );
+  }
+
+  for (final (mode, status, zhTitle, enTitle, zhDetail, enDetail) in [
+    ('queue', 'queued', '智能体消息已排队', 'Agent message queued', '已排队', 'Queued'),
+    (
+      'insert',
+      'inserted',
+      '已插入智能体任务',
+      'Agent task inserted',
+      '插入任务 · 已插入',
+      'Insert task · Inserted',
+    ),
+    (
+      'guide',
+      'guided',
+      '已引导智能体任务',
+      'Agent task guided',
+      '引导任务 · 已引导',
+      'Guide task · Guided',
+    ),
+    (
+      'edit',
+      'edited',
+      '已编辑排队消息',
+      'Queued message edited',
+      '编辑排队消息 · 已编辑',
+      'Edit queued message · Edited',
+    ),
+    (
+      'cancel',
+      'cancelled',
+      '已取消排队消息',
+      'Queued message cancelled',
+      '取消排队消息 · 已取消',
+      'Cancel queued message · Cancelled',
+    ),
+  ]) {
+    for (final zh in [true, false]) {
+      testWidgets('agent message $mode status $status zh=$zh', (tester) async {
+        final event = AiProcessEvent(
+          type: AiProcessEventType.action,
+          elapsed: Duration.zero,
+          action: AiProcessingStep(
+            name: 'send_agent_message',
+            arguments: {
+              'mode': mode,
+              'message_id': 'queued-1',
+              if (mode == 'edit') 'message': 'Updated',
+            },
+            succeeded: true,
+            output: jsonEncode({
+              'kind': 'primary',
+              'delivered': true,
+              'mode': mode,
+              'message_id': 'queued-1',
+              'delivery_status': status,
+            }),
+          ),
+        );
+        await tester.pumpWidget(host(event, locale: zh ? 'zh' : 'en'));
+        expect(processText(zh ? zhTitle : enTitle), findsOneWidget);
+        await tester.tap(find.byType(InkWell).first);
+        await tester.pumpAndSettle();
+        expect(processText(zh ? zhDetail : enDetail), findsOneWidget);
+        expect(
+          processText(zh ? '消息 ID · queued-1' : 'Message ID · queued-1'),
+          findsOneWidget,
+        );
+        expect(processText(zh ? '已送达' : 'Delivered'), findsNothing);
+        if (mode == 'edit') expect(processText('Updated'), findsOneWidget);
+      });
+    }
   }
 
   for (final (kind, title) in [
@@ -864,20 +936,25 @@ void main() {
       status: AiResponseStatus.awaitingReply,
       processEvents: const [timeout, header],
     );
-    final first = active.copyWith(processEvents: const [
-      AiProcessEvent(
-        type: AiProcessEventType.status,
-        elapsed: Duration.zero,
-        status: AiResponseStatus.awaitingReply,
-        toolArguments: {
-          'headerRetryAttempt': 0,
-          'headerRetryTotal': 9,
-          'headerWaitSeconds': 60,
-        },
-      ),
-    ]);
+    final first = active.copyWith(
+      processEvents: const [
+        AiProcessEvent(
+          type: AiProcessEventType.status,
+          elapsed: Duration.zero,
+          status: AiResponseStatus.awaitingReply,
+          toolArguments: {
+            'headerRetryAttempt': 0,
+            'headerRetryTotal': 9,
+            'headerWaitSeconds': 60,
+          },
+        ),
+      ],
+    );
     expect(aiMessageShowsModelRetry(first), isFalse);
-    expect(aiMessageProcessSummary(context, first)!.label, isNot(contains('剩余')));
+    expect(
+      aiMessageProcessSummary(context, first)!.label,
+      isNot(contains('剩余')),
+    );
     expect(aiMessageProcessSummary(context, first)!.highlight, isFalse);
     expect(aiMessageShowsModelRetry(active), isTrue);
     expect(
@@ -892,11 +969,14 @@ void main() {
     const queue = AiRequestException('等待可用容量已达到排队时限，请稍后重试');
     final zh = AppLocalizations.of(context);
     expect(aiRetryReason(zh, queue), '模型服务繁忙，排队超时');
-    expect(aiErrorText(zh, queue), '模型服务繁忙，排队超时。请稍后重试。');
-    expect(aiRetryReason(zh, const AiRequestException('Input exceeds capacity')),
-        'Input exceeds capacity');
+    expect(aiErrorText(zh, queue), '模型服务繁忙，排队超时。');
+    expect(
+      aiRetryReason(zh, const AiRequestException('Input exceeds capacity')),
+      'Input exceeds capacity',
+    );
     final en = await AppLocalizations.delegate.load(const Locale('en'));
     expect(aiRetryReason(en, queue), contains('timed out in the queue'));
+    expect(aiErrorText(en, queue), 'The model service is busy and the request timed out in the queue.');
     final other = active.copyWith(processEvents: const [retry, header]);
     expect(
       aiMessageProcessSummary(context, other)!.label,

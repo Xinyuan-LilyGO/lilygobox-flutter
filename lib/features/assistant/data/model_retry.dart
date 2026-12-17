@@ -87,6 +87,8 @@ bool _transientModelFailure(Object error) {
     }
     // 有些代理在 HTTP 200 的 SSE 帧或响应正文中才报告临时故障。
     if (const {
+      'stream_interrupted',
+      'upstream_stream_interrupted',
       'server_error',
       'internal',
       'internal_error',
@@ -102,7 +104,8 @@ bool _transientModelFailure(Object error) {
       return true;
     }
     // 代理可能附带自定义错误码，不能因此忽略明确的上游过载信息。
-    return _wrappedOverload.hasMatch(error.message);
+    return _wrappedOverload.hasMatch(error.message) ||
+        error.message.toLowerCase().contains('upstream response stream was interrupted');
   }
   return switch (error) {
     TimeoutException() ||

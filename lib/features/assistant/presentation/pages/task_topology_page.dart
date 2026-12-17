@@ -126,6 +126,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   final _sceneKey = GlobalKey();
   final _viewportKey = GlobalKey();
   final _selectedIds = <String>{};
+  bool _multiSelect = false;
   final _frontOrder = <String>[];
   List<AiTaskCardCopy> _copiedCards = const [];
   Map<String, Offset> _copiedPositions = const {};
@@ -738,6 +739,21 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   bool get _canvasShiftPressed =>
       !_ignoreStaleShift && HardwareKeyboard.instance.isShiftPressed;
 
+  void _startMultiSelect(AiWorkspaceProvider workspaces, AiCanvasNode session) {
+    _lastTapId = null;
+    _viewMotion.stop();
+    _canvasFocus.requestFocus();
+    setState(() {
+      if (!_multiSelect && !_selectedIds.contains(session.id)) {
+        _selectedIds.clear();
+      }
+      _multiSelect = true;
+      _selectedEdges.clear();
+      _selectedIds.add(session.id);
+    });
+    workspaces.select(session.id);
+  }
+
   void _selectNode(
     AiWorkspaceProvider workspaces,
     AiCanvasNode session, {
@@ -748,7 +764,9 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     setState(() {
       if (contextMenu && _selectedIds.contains(session.id)) return;
       if (contextMenu || !_extendSelection) _selectedEdges.clear();
-      if (!contextMenu && _extendSelection) {
+      if (_multiSelect && contextMenu) {
+        _selectedIds.add(session.id);
+      } else if (!contextMenu && (_multiSelect || _extendSelection)) {
         if (!_selectedIds.add(session.id)) _selectedIds.remove(session.id);
       } else {
         _selectedIds
@@ -815,6 +833,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     _lastTapId = null;
     _closeCanvasMenus();
     setState(() {
+      _multiSelect = false;
       _selectedIds.clear();
       _selectedEdges.clear();
     });
@@ -826,7 +845,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     AiAgentWorkspace session,
     PointerUpEvent event,
   ) {
-    if (_extendSelection ||
+    if (_multiSelect ||
+        _extendSelection ||
         HardwareKeyboard.instance.isLogicalKeyPressed(
           LogicalKeyboardKey.space,
         )) {
@@ -1805,6 +1825,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     }
     setState(() {
       _selectedIds.removeAll(ids);
+      if (_selectedIds.isEmpty) _multiSelect = false;
       _selectedEdges.clear();
     });
   }
@@ -2209,6 +2230,20 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
               );
             },
           );
+    final multiItem = _multiSelect
+        ? null
+        : RightClickMenuItem(
+            key: const ValueKey('topology-context-multi-select'),
+            showDivider: true,
+            label: Localizations.localeOf(context).languageCode == 'zh'
+                ? '多选'
+                : 'Multi-select',
+            icon: Symbols.checklist_rounded,
+            onTap: () {
+              closeMenu();
+              _startMultiSelect(workspaces, session);
+            },
+          );
     final deleteItem = RightClickMenuItem(
       key: const ValueKey('topology-context-delete'),
       label: multipleTargets
@@ -2216,6 +2251,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
           : l10n.aiTopologyDelete,
       icon: Symbols.delete_outline_rounded,
       isEnabled:
+          !workspaces.restoreFailed &&
           !workspaces.recycleBusy &&
           (!includesUnavailable || workspaces.canRecycleUnavailable),
       onTap: () {
@@ -2248,7 +2284,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                     },
             )
           : null;
-      return [?reloadItem, ?bringToFront, deleteItem];
+      return [?reloadItem, ?bringToFront, ?multiItem, deleteItem];
     }
     final canMakeMain =
         session.kind != AiWorkspaceKind.primary &&
@@ -2497,6 +2533,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             _disconnectNodes(workspaces, Set.of(_selectedIds));
           },
         ),
+      ?multiItem,
       deleteItem,
     ];
   }
@@ -3100,6 +3137,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       return true;
     });
     _selectedIds.removeWhere(missing);
+    if (sessionIds.isEmpty && _unavailable.isEmpty) _multiSelect = false;
     final connectionIds = workspaces.connections
         .map((connection) => connection.id)
         .toSet();
@@ -3225,7 +3263,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                   children: [
                     AbsorbPointer(absorbing: true, child: canvas),
                     Positioned.fill(
-                      child: IgnorePointer(
+                      child: ColoredBox(
+                        color: theme.secondary,
                         child: Center(
                           child: _canvasLoading(
                             theme,
@@ -3717,12 +3756,14 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       excludeFromSemantics: overview,
       behavior: HitTestBehavior.opaque,
       dragStartBehavior: DragStartBehavior.down,
+      onLongPress: () => _startMultiSelect(workspaces, session),
       onTap: () {
         if (!HardwareKeyboard.instance.isLogicalKeyPressed(
           LogicalKeyboardKey.space,
         )) {
           final size = _size(session.id);
-          if (overview &&
+          if (!_multiSelect &&
+              overview &&
               session is AiAgentWorkspace &&
               Rect.fromLTWH(
                 size.width - 38,
@@ -3764,7 +3805,10 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       onPanCancel: () => overview && _connectingSource == session.id
           ? _cancelConnection()
           : _endNodeDrag(workspaces),
-      child: MouseRegion(cursor: SystemMouseCursors.click, child: child),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: IgnorePointer(ignoring: _multiSelect, child: child),
+      ),
     ),
   );
 
@@ -4343,10 +4387,20 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       return width;
     }
 
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final exitLabel = zh ? '退出多选' : 'Exit selection';
+    final deleteLabel = _selectedIds.length > 1
+        ? l10n.aiTopologyDeleteSelected
+        : l10n.aiTopologyDelete;
     final labels = [
-      l10n.aiTopologyCreatePrimary,
-      l10n.aiTopologyCreateChild,
-      l10n.aiTopologyDelete,
+      if (_multiSelect) ...[
+        exitLabel,
+        l10n.cardSelectAll,
+      ] else ...[
+        l10n.aiTopologyCreatePrimary,
+        l10n.aiTopologyCreateChild,
+      ],
+      if (_multiSelect || _selectedIds.isNotEmpty) deleteLabel,
     ];
     final toolbarWidth = labels.fold<double>(
       12 + (labels.length - 1) * 4,
@@ -4451,31 +4505,50 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
             spacing: 4,
             runSpacing: 4,
             children: [
-              action(
-                const ValueKey('topology-new-primary'),
-                l10n.aiTopologyCreatePrimary,
-                Symbols.hub_rounded,
-                () => _create(workspaces),
-              ),
-              action(
-                const ValueKey('topology-new-child'),
-                l10n.aiTopologyCreateChild,
-                Symbols.account_tree_rounded,
-                parent == null
-                    ? null
-                    : () => _create(workspaces, parent: parent),
-              ),
-              action(
-                const ValueKey('topology-delete'),
-                l10n.aiTopologyDelete,
-                Symbols.delete_outline_rounded,
-                _selectedIds.isEmpty ||
-                        workspaces.recycleBusy ||
-                        (_selectedIds.any(_unavailable.containsKey) &&
-                            !workspaces.canRecycleUnavailable)
-                    ? null
-                    : () => _delete(workspaces),
-              ),
+              if (_multiSelect) ...[
+                action(
+                  const ValueKey('topology-exit-selection'),
+                  exitLabel,
+                  Symbols.close_rounded,
+                  () => _clearSelection(workspaces),
+                ),
+                action(
+                  const ValueKey('topology-select-cards'),
+                  l10n.cardSelectAll,
+                  Symbols.select_all_rounded,
+                  () => setState(() {
+                    _selectedIds.addAll(_positions.keys);
+                  }),
+                ),
+              ] else ...[
+                action(
+                  const ValueKey('topology-new-primary'),
+                  l10n.aiTopologyCreatePrimary,
+                  Symbols.hub_rounded,
+                  () => _create(workspaces),
+                ),
+                action(
+                  const ValueKey('topology-new-child'),
+                  l10n.aiTopologyCreateChild,
+                  Symbols.account_tree_rounded,
+                  parent == null
+                      ? null
+                      : () => _create(workspaces, parent: parent),
+                ),
+              ],
+              if (_multiSelect || _selectedIds.isNotEmpty)
+                action(
+                  const ValueKey('topology-delete'),
+                  deleteLabel,
+                  Symbols.delete_outline_rounded,
+                  _selectedIds.isEmpty ||
+                          workspaces.restoreFailed ||
+                          workspaces.recycleBusy ||
+                          (_selectedIds.any(_unavailable.containsKey) &&
+                              !workspaces.canRecycleUnavailable)
+                      ? null
+                      : () => _delete(workspaces),
+                ),
             ],
           ),
         ),
@@ -5030,29 +5103,23 @@ class _TaskNode extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  AppTooltip(
-                    message: l10n.aiAgentModelServiceValue(modelLabel),
-                    child: Text(
-                      l10n.aiAgentModelServiceValue(modelLabel),
-                      key: ValueKey('topology-model-label-${session.id}'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: theme.textColorTertiary,
-                      ),
+                  Text(
+                    l10n.aiAgentModelServiceValue(modelLabel),
+                    key: ValueKey('topology-model-label-${session.id}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: theme.textColorTertiary,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  AppTooltip(
-                    message: session.id,
-                    child: Text(
-                      l10n.aiAgentIdValue(session.id),
-                      key: ValueKey('topology-task-id-${session.id}'),
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: theme.textColorTertiary,
-                      ),
+                  Text(
+                    l10n.aiAgentIdValue(session.id),
+                    key: ValueKey('topology-task-id-${session.id}'),
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: theme.textColorTertiary,
                     ),
                   ),
                   const SizedBox(height: 7),
@@ -5313,10 +5380,10 @@ Color? _taskLampColor(
 ) {
   if (session.closed) return null;
   if (session.needsAttention) return theme.warningColor;
-  if (session.busy) return theme.basePrimary;
+  if (session.busy) return MaterialPalette.terminalIndicatorGreen;
   return switch (session.unreadTurnResult) {
     AiResponseStatus.failed => Theme.of(context).colorScheme.error,
-    AiResponseStatus.completed => theme.taskSuccessIndicatorColor,
+    AiResponseStatus.completed => theme.basePrimary,
     _ => null,
   };
 }
@@ -5881,8 +5948,9 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     if (_invalidBudget ||
         _invalidPercent ||
         _invalidCompactionBudget ||
-        _invalidCompactionPercent)
+        _invalidCompactionPercent) {
       return;
+    }
     final task = _task.text.trim();
     if (_requiresTask && task.isEmpty) {
       setState(() => _missing = true);

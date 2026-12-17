@@ -9,6 +9,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/context_menu/right_click_menu.dart';
 import '../../../core/files/export_file_name.dart';
 import '../../../core/files/package_transfer.dart';
 import '../../../core/files/zstd_file.dart';
@@ -17,8 +18,8 @@ import '../../../core/l10n/language_provider.dart';
 import '../../../core/theme/definition.dart';
 import '../../../core/widgets/action_button.dart';
 import '../../../core/widgets/app_notice.dart';
+import '../../../core/widgets/card_selection.dart';
 import '../../../core/widgets/card_transfer_dialog.dart';
-import '../../../core/widgets/desktop_card_selection.dart';
 import '../../../core/widgets/dialog_style.dart';
 import '../../../core/widgets/library_delete_dialog.dart';
 import '../../../core/widgets/package_transfer_progress_dialog.dart';
@@ -39,15 +40,22 @@ class SpeechSettingsContent extends StatefulWidget {
 }
 
 class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
-  final _selection = DesktopCardSelection();
-  final _selectionFocus = FocusNode();
+  final _selection = CardSelection<String>();
   bool _pickingFile = false;
 
   AppTheme get theme => widget.theme;
 
   @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_refreshSelection);
+  }
+
+  void _refreshSelection() => setState(() {});
+
+  @override
   void dispose() {
-    _selectionFocus.dispose();
+    _selection.dispose();
     super.dispose();
   }
 
@@ -63,7 +71,7 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
     );
     final models = speech.library.models;
     final ids = [for (final model in models) model.id];
-    _selection.retain(ids);
+    _selection.sync(ids);
     final exportable = models.where((model) => model.available).toList();
     final blocked = speech.busy || !speech.loaded || _pickingFile;
     final canDeleteSelected =
@@ -82,31 +90,29 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
           title: l10n.speechTitle,
           description: l10n.speechDescription,
         ),
-        DesktopCardSelectionTarget(
-          child: SettingsSection(
-            theme: theme,
-            title: l10n.speechLibraryTitle,
-            description: l10n.speechLibraryDescription,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                AppActionButton.settings(
-                  key: const ValueKey('speech-export'),
-                  theme: theme,
-                  label: l10n.speechExport,
-                  onPressed: blocked || exportable.isEmpty
-                      ? null
-                      : () => unawaited(_export(speech, exportable, usage)),
-                ),
-                AppActionButton.settings(
-                  key: const ValueKey('speech-import'),
-                  theme: theme,
-                  label: l10n.speechImport,
-                  onPressed: blocked ? null : () => unawaited(_import(speech)),
-                ),
-              ],
-            ),
+        SettingsSection(
+          theme: theme,
+          title: l10n.speechLibraryTitle,
+          description: l10n.speechLibraryDescription,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AppActionButton.settings(
+                key: const ValueKey('speech-export'),
+                theme: theme,
+                label: l10n.speechExport,
+                onPressed: blocked || exportable.isEmpty
+                    ? null
+                    : () => unawaited(_export(speech, exportable, usage)),
+              ),
+              AppActionButton.settings(
+                key: const ValueKey('speech-import'),
+                theme: theme,
+                label: l10n.speechImport,
+                onPressed: blocked ? null : () => unawaited(_import(speech)),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 20),
@@ -125,29 +131,18 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
               ),
             ),
         ] else ...[
-          DesktopCardSelectionTarget(
-            child: SettingsCollectionHeader(
-              theme: theme,
-              title: l10n.speechImportedModels,
-              description: l10n.speechImportedModelsDescription,
-              extraAction: Visibility(
-                visible: _selection.selected.isNotEmpty,
-                maintainState: true,
-                maintainAnimation: true,
-                maintainSize: true,
-                child: AppActionButton.compact(
-                  key: _selection.selected.isEmpty
-                      ? null
-                      : const ValueKey('speech-delete-selected'),
-                  theme: theme,
-                  label: l10n.settingsDeleteSelected(
-                    _selection.selected.length,
-                  ),
-                  destructive: true,
-                  onPressed: canDeleteSelected ? deleteSelected : null,
-                ),
-              ),
-            ),
+          SettingsCollectionHeader(
+            theme: theme,
+            title: l10n.speechImportedModels,
+            description: l10n.speechImportedModelsDescription,
+            extraAction: _selection.active
+                ? CardSelectionBar<String>(
+                    selection: _selection,
+                    theme: theme,
+                    inline: true,
+                    onDelete: canDeleteSelected ? deleteSelected : null,
+                  )
+                : null,
           ),
           const SizedBox(height: 12),
           if (models.isEmpty)
@@ -158,35 +153,21 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
         ],
       ],
     );
-    return DesktopCardSelectionRegion(
-      focusNode: _selectionFocus,
-      selection: _selection,
-      ids: ids,
-      enabled: !blocked,
-      onChanged: () => setState(() {}),
-      onDelete: canDeleteSelected ? deleteSelected : null,
-      child: SettingsReorderableScrollView(
-        listKey: const ValueKey('speech-model-list'),
-        scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
-        header: header,
-        itemCount: speech.loaded ? models.length : 0,
-        onReorderStart: (index) {
-          final id = ids[index];
-          _selectionFocus.requestFocus();
-          if (!_selection.selected.contains(id)) {
-            setState(() => _selection.select(id, ids));
-          }
-        },
-        onReorderItem: (oldIndex, newIndex) =>
-            unawaited(_reorder(speech, oldIndex, newIndex)),
-        itemBuilder: (context, index) => _modelRow(
-          speech,
-          models[index],
-          index,
-          models.length,
-          usage[models[index].id] ?? 0,
-          canDelete,
-        ),
+    return SettingsReorderableScrollView(
+      listKey: const ValueKey('speech-model-list'),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
+      header: header,
+      itemCount: speech.loaded ? models.length : 0,
+      onReorderStart: (_) {},
+      onReorderItem: (oldIndex, newIndex) =>
+          unawaited(_reorder(speech, oldIndex, newIndex)),
+      itemBuilder: (context, index) => _modelRow(
+        speech,
+        models[index],
+        index,
+        models.length,
+        usage[models[index].id] ?? 0,
+        canDelete,
       ),
     );
   }
@@ -201,57 +182,55 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
   ) {
     final l10n = context.l10n;
     final blocked = speech.busy || _pickingFile;
-    final canDrag = !blocked && total > 1;
+    final canDrag = !_selection.active && !blocked && total > 1;
     return RepaintBoundary(
       key: ValueKey(model.id),
       child: Padding(
         padding: EdgeInsets.only(bottom: index == total - 1 ? 0 : 8),
-        child: DesktopSelectableCard(
-        id: model.id,
-        theme: theme,
-        selectedOutsideRegion: true,
-        child: SettingsLibraryCard(
-          key: ValueKey('speech-model-${model.id}'),
+        child: SelectableCard<String>(
+          selection: _selection,
+          id: model.id,
           theme: theme,
-          leading: SettingsDragHandle(
-            key: ValueKey('speech-drag-model-${model.id}'),
+          enabled: !blocked,
+          menu: [
+            RightClickMenuItem(
+              key: ValueKey('speech-delete-${model.id}'),
+              label: l10n.delete,
+              icon: Symbols.delete_outline_rounded,
+              isEnabled: !blocked && canDelete,
+              onTap: () => _delete(speech, [model]),
+            ),
+          ],
+          child: SettingsLibraryCard(
+            key: ValueKey('speech-model-${model.id}'),
             theme: theme,
-            index: index,
-            total: total,
-            enabled: canDrag,
-            label: l10n.speechDragModel,
-            onMove: (oldIndex, newIndex) =>
-                unawaited(_reorder(speech, oldIndex, newIndex)),
+            leading: SettingsDragHandle(
+              key: ValueKey('speech-drag-model-${model.id}'),
+              theme: theme,
+              index: index,
+              total: total,
+              enabled: canDrag,
+              label: l10n.speechDragModel,
+              onMove: (oldIndex, newIndex) =>
+                  unawaited(_reorder(speech, oldIndex, newIndex)),
+            ),
+            details: SpeechModelInfo(
+              theme: theme,
+              model: model,
+              boundCount: boundCount,
+            ),
+            actions: [
+              AppActionButton(
+                key: ValueKey('speech-details-${model.id}'),
+                theme: theme,
+                label: l10n.speechViewDetails,
+                onPressed: blocked
+                    ? null
+                    : () => unawaited(_view(speech, model)),
+              ),
+            ],
           ),
-          details: SpeechModelInfo(
-            theme: theme,
-            model: model,
-            boundCount: boundCount,
-          ),
-        actions: [
-          AppActionButton(
-            key: ValueKey('speech-details-${model.id}'),
-            theme: theme,
-            label: l10n.speechViewDetails,
-            onPressed: blocked ? null : () => unawaited(_view(speech, model)),
-          ),
-          AppActionButton(
-            key: ValueKey('speech-delete-${model.id}'),
-            theme: theme,
-            label: l10n.delete,
-            destructive: true,
-            icon: Symbols.delete_outline_rounded,
-            iconSize: 16,
-            iconSpacing: 6,
-            fontSize: 12,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            onPressed: blocked || !canDelete
-                ? null
-                : () => unawaited(_delete(speech, [model])),
-          ),
-        ],
-      ),
-      ),
+        ),
       ),
     );
   }
@@ -324,7 +303,10 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
               firstError ??= error;
             }
           }
-          transfer.reportBatch(completed: sources.length, total: sources.length);
+          transfer.reportBatch(
+            completed: sources.length,
+            total: sources.length,
+          );
           return (imported: imported, failed: failed, firstError: firstError);
         },
       );
@@ -418,6 +400,7 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
     if (models.isEmpty || speech.busy || _pickingFile) return;
     final l10n = context.l10n;
     final workspaces = context.read<AiWorkspaceProvider?>();
+    if (workspaces?.canDeleteSpeechModel == false) return;
     final confirmedUsage = {
       for (final model in models)
         model:
@@ -467,7 +450,7 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
     }
 
     if (workspaces == null) {
-      await removeModels();
+      if (await removeModels() && batch && mounted) _selection.exit();
     } else if (!await workspaces.deleteSpeechModels(
           confirmedUsage,
           removeModels: removeModels,
@@ -478,6 +461,8 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
             ? l10n.speechDeleteBindingsChanged
             : l10n.speechDeleteUnavailable,
       );
+    } else if (mounted && batch) {
+      _selection.exit();
     }
   }
 

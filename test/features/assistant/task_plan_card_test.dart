@@ -9,6 +9,7 @@ import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_composer.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_workspace.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'assistant_test_scope.dart';
@@ -119,21 +120,20 @@ void main() {
         await tester.tap(metric, buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
         await tester.pumpAndSettle();
         expect(find.text('步骤 0'), findsNothing);
-        await tap(find.text('管理任务流'));
+        await tap(find.text('管理任务计划'));
         expect(openedTasks, isTrue);
         await tap(metric);
-        for (final title in ['步骤 0', '步骤 1']) {
-          expect(tester.widget<Text>(find.text(title)).style!.fontSize, 13);
+        for (final title in ['步骤 0', '步骤 1', '步骤 2']) {
+          final style = tester.widget<Text>(find.text(title)).style!;
+          expect(style.fontSize, 13);
+          expect(style.fontWeight, FontWeight.w400);
         }
-        expect(tester.widget<Text>(find.text('步骤 2')).style!.fontSize, 13.5);
-        expect(
-          tester.widget<Text>(find.text('步骤 2')).style!.fontWeight,
-          FontWeight.w500,
+        final running = assistant.taskPlan.tasks[2];
+        final icons = find.descendant(
+          of: find.byKey(ValueKey('task-${running.id}')),
+          matching: find.byIcon(Symbols.radio_button_unchecked_rounded),
         );
-        expect(
-          tester.widget<Text>(find.text('步骤 0')).style!.fontWeight,
-          FontWeight.w400,
-        );
+        expect(tester.widget<Icon>(icons).size, 16);
         final note = find.text('执行备注示例');
         expect(note, findsOneWidget);
         expect(tester.widget<Text>(note).style!.fontSize, 12);
@@ -183,7 +183,8 @@ void main() {
       } else {
         const longTitle =
             'Review all task controls and confirm that the complete text wraps without truncation on narrow screens';
-        expect(find.text('Task plan'), findsNWidgets(2));
+        expect(find.text('Plan Progress'), findsOneWidget);
+    expect(find.text('Current Plan'), findsOneWidget);
         expect(find.byTooltip('Add task'), findsNothing);
         assistant.editTaskPlan([
           {'op': 'create', 'id': 'draft', 'title': 'Draft'},
@@ -197,25 +198,14 @@ void main() {
         expect(find.text('Edit'), findsNothing);
         expect(find.byType(CheckboxListTile), findsNothing);
         await tap(find.byTooltip('Cancel task').last);
+        await tap(find.byKey(const ValueKey('confirm-task-cancel')));
         expect(assistant.taskPlan.tasks.last.status, 'cancelled');
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        await mouse.addPointer(location: const Offset(1, 1));
-        addTearDown(mouse.removePointer);
-        await tester.pump();
-        expect(find.byTooltip('Delete'), findsWidgets);
-        final deletes = find.byTooltip('Delete');
-        final visibleCount = deletes.evaluate().length;
-        await tester.ensureVisible(deletes.first);
-        await tester.pumpAndSettle();
-        await mouse.moveTo(tester.getCenter(deletes.first));
-        await tester.pump();
-        final tip = tester.widget<Tooltip>(
-          find.ancestor(of: deletes.first, matching: find.byType(Tooltip)).first,
-        );
-        expect(tip.verticalOffset, tester.getSize(deletes.first).height / 2 + 8);
-        await mouse.moveTo(const Offset(1, 1));
-        await tester.pumpAndSettle();
-        expect(deletes, findsNWidgets(visibleCount));
+        expect(find.byTooltip('Delete'), findsNothing);
+        Future<void> deleteStep() async {
+          await tester.tap(find.text(longTitle), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+          await tester.pumpAndSettle();
+          await tap(find.text('Delete'));
+        }
         expect(find.byTooltip('Cancel task'), findsOneWidget);
         await tap(find.byTooltip('Resume'));
         expect(assistant.taskPlan.tasks.last.status, 'pending');
@@ -227,15 +217,16 @@ void main() {
         await tap(find.byTooltip('Retry'));
         expect(assistant.taskPlan.tasks.last.status, 'pending');
         await tap(find.byTooltip('Cancel task').last);
+        await tap(find.byKey(const ValueKey('confirm-task-cancel')));
         assistant.editTaskPlan([
           {'op': 'update', 'id': 'draft', 'status': 'completed'},
         ], expectedRevision: assistant.taskPlan.revision);
         await tester.pumpAndSettle();
-        expect(find.textContaining('1/1'), findsOneWidget);
-        await tap(find.byTooltip('Delete').last);
+        expect(find.textContaining('1/2'), findsOneWidget);
+        await deleteStep();
         await tap(find.byKey(const ValueKey('cancel-task-delete')));
         expect(assistant.taskPlan.tasks, hasLength(2));
-        await tap(find.byTooltip('Delete').last);
+        await deleteStep();
         await tap(find.byKey(const ValueKey('confirm-task-delete')));
         expect(assistant.taskPlan.tasks.single.id, 'draft');
         await tap(metric);
@@ -250,12 +241,22 @@ void main() {
           newGroupTitle: '单独的需求',
           expectedRevision: original.revision,
         );
+        // A newly queued plan must not displace the running one.
+        expect(assistant.viewedPlan.groupId, original.groupId);
+        final freshGroup = assistant.taskPlan.groupId;
+        assistant.editTaskPlan([
+          {'op': 'update', 'id': original.tasks.firstWhere((t) => t.status == 'running').id, 'status': 'completed'},
+        ], groupId: original.groupId, expectedRevision: assistant.taskPlan.revision);
+        assistant.editTaskPlan([
+          {'op': 'update', 'id': 'fresh', 'status': 'running'},
+        ], groupId: freshGroup, expectedRevision: assistant.taskPlan.revision);
+        expect(assistant.viewedPlan.groupId, freshGroup);
         await tester.pumpAndSettle();
         await tap(metric);
-        final heading = find.textContaining('任务计划 · 单独的需求');
+        final heading = find.textContaining('当前计划 · 单独的需求');
         expect(heading, findsOneWidget);
         final style = tester.widget<Text>(heading).style!;
-        expect(style.fontSize, 14);
+        expect(style.fontSize, 13);
         expect(style.fontWeight, FontWeight.w600);
         expect(find.text('新需求的第一步'), findsOneWidget);
         expect(find.text('步骤 0'), findsNothing);

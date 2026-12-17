@@ -20,7 +20,7 @@ import 'task_flow_dialog.dart';
 import 'workspace_changes.dart';
 import 'workspace_outline.dart';
 
-/// 从底部计划栏或快捷入口通知右侧工作区展开「任务流」标签页。
+/// 从底部计划栏或快捷入口通知右侧工作区展开「计划」标签页。
 class WorkspaceOpenTasks extends Notification {
   bool handled = false;
   void accept() => handled = true;
@@ -34,6 +34,7 @@ class ChatWorkspace extends StatefulWidget {
     required this.theme,
     this.header,
     this.onJumpToMessage,
+    this.onEditQueued,
     this.activeTurnId,
     required this.child,
   });
@@ -42,6 +43,7 @@ class ChatWorkspace extends StatefulWidget {
   final AppTheme theme;
   final Widget? header;
   final ValueChanged<String>? onJumpToMessage;
+  final ValueChanged<String>? onEditQueued;
   final ValueListenable<String?>? activeTurnId;
   final Widget child;
 
@@ -90,7 +92,18 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   bool _full = false;
-  int _tab = 0; // 0: 审阅, 1: 终端
+  int _tab = 2; // 0: 审阅, 1: 终端, 2: 任务, 3: 计划
+  String? _focusPlanId;
+  int _planRequest = 0;
+
+  void _selectTab(int tab, {String? planId}) {
+    _tab = tab;
+    _focusPlanId = planId;
+    if (planId != null) _planRequest++;
+  }
+
+  void _openPlan(String id) => setState(() => _selectTab(3, planId: id));
+
   double _width = 0;
   double _dragOrigin = 0;
   double? _dragWidth;
@@ -110,6 +123,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _dragWidth = show ? _width : 0;
       if (_open != show) {
         _open = show;
+        if (!show) _focusPlanId = null;
         _snap = true;
         _syncButton(_host);
       } else if (show) {
@@ -137,6 +151,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.assistant != widget.assistant) {
       _selected.value = null;
+      _focusPlanId = null;
       _reviewMessageId = null;
       _reviewFilePath = null;
       _showAllReview = false;
@@ -158,6 +173,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   void _close() => setState(() {
     _open = false;
+    _focusPlanId = null;
     _syncButton(_host);
     _full = false;
   });
@@ -168,7 +184,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() {
       _open = true;
       _syncButton(_host);
-      _tab = 1;
+      _selectTab(1);
     });
     return true;
   }
@@ -178,7 +194,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() {
       _open = true;
       _syncButton(_host);
-      _tab = 0;
+      _selectTab(0);
       _reviewMessageId = event.messageId;
       _reviewFilePath = event.filePath;
       _showAllReview = false;
@@ -191,7 +207,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() {
       _open = true;
       _syncButton(_host);
-      _tab = 2;
+      _selectTab(3);
     });
     return true;
   }
@@ -207,8 +223,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             theme: widget.theme,
             isFocused: true,
             surfaceColor: widget.theme.primary,
-            backgroundColor: Colors.transparent,
-            hoverColor: widget.theme.primary,
+            backgroundColor: id == 'open'
+                ? Colors.transparent
+                : widget.theme.primary,
+            hoverColor: id == 'open' ? widget.theme.primary : null,
             size: 28,
             iconSize: 18,
             icon: icon,
@@ -220,8 +238,29 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   Widget _panel(bool narrow) {
     final theme = widget.theme;
     final labels = _zh
-        ? ['审阅', '终端', '任务流']
-        : ['Review', 'Terminal', 'Task flows'];
+        ? ['审阅', '终端', '任务', '计划']
+        : ['Review', 'Terminal', 'Tasks', 'Plans'];
+    const order = [2, 3, 0, 1];
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    const labelStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w500);
+    // Reserve the selected weight so switching tabs never shifts the row.
+    double tabWidth(String label) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: DefaultTextStyle.of(context).style.merge(labelStyle),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = painter.width.ceilToDouble();
+      painter.dispose();
+      return width;
+    }
+
+    final textWidths = labels.map(tabWidth).toList();
     final background = Color.alphaBlend(
       theme.secondary.withValues(alpha: .6),
       theme.primary,
@@ -237,61 +276,159 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               children: [
                 const SizedBox(width: 12),
                 Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Container(
-                      key: const ValueKey('workspace-tabs'),
-                      height: 34,
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: background,
-                        borderRadius: AppCornerRadius.settingsPanel,
-                      ),
-                      child: Row(
-                        spacing: 4,
-                        children: [
-                          for (var i = 0; i < labels.length; i++)
-                            MenuItemSurface(
-                              key: ValueKey('workspace-tab-$i'),
-                              theme: theme,
-                              isSelected: _tab == i,
-                              onPressed: () => setState(() => _tab = i),
-                              backgroundColor: background,
-                              hoverColor: theme.secondaryTextHoverColor,
-                              selectedColor: theme.basePrimary,
-                              borderRadius: AppCornerRadius.actionButton,
-                              child: Semantics(
-                                selected: _tab == i,
-                                button: true,
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 46,
-                                    minHeight: 26,
-                                  ),
-                                  alignment: Alignment.center,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                  ),
-                                  child: Text(
-                                    labels[i],
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: _tab == i
-                                          ? FontWeight.w500
-                                          : FontWeight.w400,
-                                      color: _tab == i
-                                          ? theme.materialColors.onPrimary
-                                          : theme.textColorSecondary,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final normal = textWidths
+                          .map((w) => math.max(50.0, w + 20))
+                          .toList();
+                      final compact = textWidths
+                          .map((w) => math.max(38.0, w + 12))
+                          .toList();
+                      double total(List<double> sizes, double gap) =>
+                          6 +
+                          gap * (sizes.length - 1) +
+                          sizes.reduce((a, b) => a + b);
+                      final full = total(normal, 4);
+                      final squeeze =
+                          ((full - constraints.maxWidth) /
+                                  (full - total(compact, 2)))
+                              .clamp(0.0, 1.0);
+                      final gap = 4 - 2 * squeeze;
+                      final widths = [
+                        for (final i in normal.indexed)
+                          i.$2 + (compact[i.$1] - i.$2) * squeeze,
+                      ];
+                      final start = order
+                          .takeWhile((i) => i != _tab)
+                          .fold<double>(
+                            0,
+                            (offset, i) => offset + widths[i] + gap,
+                          );
+                      return Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Container(
+                            key: const ValueKey('workspace-tabs'),
+                            height: 38,
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: background,
+                              borderRadius: AppCornerRadius.settingsPanel,
+                            ),
+                            child: Stack(
+                              children: [
+                                AnimatedPositionedDirectional(
+                                  start: start,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: widths[_tab],
+                                  duration: duration,
+                                  curve: Curves.easeInOutCubic,
+                                  child: DecoratedBox(
+                                    key: const ValueKey(
+                                      'workspace-tab-indicator',
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: theme.adaptiveColor(
+                                        dark: theme.primary,
+                                        light: theme.popupSurfaceColor,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0x14000000),
+                                          blurRadius: 3,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                      borderRadius:
+                                          AppCornerRadius.actionButton,
                                     ),
                                   ),
                                 ),
-                              ),
+                                Row(
+                                  spacing: gap,
+                                  children: [
+                                    for (final i in order)
+                                      MenuItemSurface(
+                                        key: ValueKey('workspace-tab-$i'),
+                                        theme: theme,
+                                        isSelected: _tab == i,
+                                        onPressed: () =>
+                                            setState(() => _selectTab(i)),
+                                        backgroundColor: Colors.transparent,
+                                        hoverColor: Colors.transparent,
+                                        highlightColor: Colors.transparent,
+                                        splashColor: Colors.transparent,
+                                        selectedColor: Colors.transparent,
+                                        borderRadius:
+                                            AppCornerRadius.actionButton,
+                                        child: Semantics(
+                                          selected: _tab == i,
+                                          button: true,
+                                          child: Container(
+                                            width: widths[i],
+                                            alignment: Alignment.center,
+                                            child: Builder(
+                                              builder: (context) {
+                                                final hovered =
+                                                    MenuItemSurface.isHoveredOf(
+                                                      context,
+                                                    );
+                                                // Animate interaction only; theme colors must follow the current frame even when tickers were muted.
+                                                return TweenAnimationBuilder<
+                                                  double
+                                                >(
+                                                  tween: Tween(
+                                                    end: _tab == i || hovered
+                                                        ? 1.0
+                                                        : 0.0,
+                                                  ),
+                                                  duration: duration,
+                                                  curve: Curves.easeInOutCubic,
+                                                  builder:
+                                                      (
+                                                        context,
+                                                        emphasis,
+                                                        child,
+                                                      ) => DefaultTextStyle.merge(
+                                                        style: labelStyle.copyWith(
+                                                          fontWeight: _tab == i
+                                                              ? FontWeight.w500
+                                                              : FontWeight.w400,
+                                                          color: Color.lerp(
+                                                            theme
+                                                                .textColorSecondary,
+                                                            theme
+                                                                .textColorPrimary,
+                                                            emphasis,
+                                                          ),
+                                                        ),
+                                                        child: child!,
+                                                      ),
+                                                  child: Text(
+                                                    labels[i],
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
                             ),
-                        ],
-                      ),
-                    ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
+                const SizedBox(width: 6),
                 if (!narrow) ...[
                   _button(
                     'maximize',
@@ -322,31 +459,57 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               fadeHeight: 0,
               child: PageStorage(
                 bucket: _bucket,
-                child: KeyedSubtree(
-                  key: PageStorageKey((widget.assistant, _tab)),
-                  child: switch (_tab) {
-                    1 => WorkspaceTerminals(
-                      assistant: widget.assistant,
-                      theme: context.read<ThemeProvider>(),
-                      selected: _selected,
-                    ),
-                    2 => WorkspaceTasks(
-                      assistant: widget.assistant,
-                      theme: theme,
-                    ),
-                    _ => WorkspaceChanges(
-                      assistant: widget.assistant,
-                      theme: theme,
-                      filterMessageId: _reviewMessageId,
-                      initialFilePath: _reviewFilePath,
-                      showAll: _showAllReview,
-                      onClearFilter: () => setState(() {
-                        _reviewMessageId = null;
-                        _reviewFilePath = null;
-                        _showAllReview = true;
-                      }),
-                    ),
-                  },
+                child: AnimatedSwitcher(
+                  key: const ValueKey('workspace-page-switcher'),
+                  duration: duration,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (final page in previous)
+                        IgnorePointer(key: page.key, child: page),
+                      if (current != null)
+                        IgnorePointer(
+                          key: current.key,
+                          ignoring: false,
+                          child: current,
+                        ),
+                    ],
+                  ),
+                  child: KeyedSubtree(
+                    key: PageStorageKey((widget.assistant, _tab)),
+                    child: switch (_tab) {
+                      1 => WorkspaceTerminals(
+                        assistant: widget.assistant,
+                        theme: context.read<ThemeProvider>(),
+                        selected: _selected,
+                      ),
+                      2 || 3 => WorkspaceTasks(
+                        // Do not restore an earlier scroll offset for a new jump.
+                        key: _focusPlanId == null
+                            ? null
+                            : PageStorageKey(_planRequest),
+                        plansOnly: _tab == 3,
+                        onOpenPlan: _openPlan,
+                        focusPlanId: _focusPlanId,
+                        onJumpToMessage: widget.onJumpToMessage,
+                        onEditQueued: widget.onEditQueued,
+                        assistant: widget.assistant,
+                        theme: theme,
+                      ),
+                      _ => WorkspaceChanges(
+                        assistant: widget.assistant,
+                        theme: theme,
+                        filterMessageId: _reviewMessageId,
+                        initialFilePath: _reviewFilePath,
+                        showAll: _showAllReview,
+                        onClearFilter: () => setState(() {
+                          _reviewMessageId = null;
+                          _reviewFilePath = null;
+                          _showAllReview = true;
+                        }),
+                      ),
+                    },
+                  ),
                 ),
               ),
             ),

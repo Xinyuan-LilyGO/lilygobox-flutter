@@ -204,6 +204,64 @@ void main() {
     expect((await _send(client, retries)).text, 'OK');
     expect(retries.single.attempt, 1);
   });
+  for (final delta in [
+    '{"reasoning_content":"draft"}',
+    '{"content":"<think>draft</think>"}',
+    '{"role":"assistant"}',
+  ]) {
+    test(
+      'reasoning-only interruption preserves tool history: $delta',
+      () async {
+        final bodies = <String>[];
+        final retries = <AiRequestRetry>[];
+        final text = <String>[];
+        final thoughts = <String>[];
+        final client = ChatCompletionClient(
+          retryDelay: Duration.zero,
+          client: MockClient((request) async {
+            bodies.add(request.body);
+            if (bodies.length > 1) return _ok();
+            return http.Response(
+              'data: {"choices":[{"delta":$delta}]}\n\n'
+              'data: {"error":{"code":"gateway_failure","message":"Upstream response stream was interrupted"}}\n\n',
+              200,
+              headers: {'content-type': 'text/event-stream'},
+            );
+          }),
+        );
+        addTearDown(client.close);
+        final result = await client.complete(
+          configuration: const AiServiceConfiguration(),
+          apiKey: 'test',
+          messages: const [
+            {
+              'role': 'assistant',
+              'tool_calls': [
+                {
+                  'id': 'a',
+                  'type': 'function',
+                  'function': {'name': 'read_process', 'arguments': '{}'},
+                },
+              ],
+            },
+            {'role': 'tool', 'tool_call_id': 'a', 'content': 'saved-result'},
+          ],
+          tools: const [],
+          onRetry: retries.add,
+          onTextDelta: text.add,
+          onReasoningDelta: thoughts.add,
+        );
+        expect(bodies, hasLength(2));
+        expect(bodies.first, contains('saved-result'));
+        expect(bodies.last, bodies.first);
+        expect(retries.single.attempt, 1);
+        expect(thoughts.join(), delta.contains('draft') ? 'draft' : '');
+        expect(text.join(), 'OK');
+        expect(result.reasoning, isEmpty);
+        expect(result.toolCalls, isEmpty);
+      },
+    );
+  }
   test('wrapped errors explain why retry stopped', () async {
     for (final (response, reason) in [
       (

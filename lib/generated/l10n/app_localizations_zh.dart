@@ -390,10 +390,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiContinue => '继续生成';
 
   @override
-  String get aiIndependentTurn => '临时插问';
+  String get aiIndependentTurn => '插入任务';
 
   @override
-  String get aiIndependentTurnHint => '优先回答此问题，完成后自动继续原任务。';
+  String get aiIndependentTurnHint => '先执行此任务，完成后自动继续原任务。';
+
+  @override
+  String get aiGuideTask => '引导任务';
+
+  @override
+  String get aiQueueTask => '排队任务';
+
+  @override
+  String get aiQueueTaskHint => '按排队顺序执行，不打断当前任务。';
 
   @override
   String get aiGuideNowHint => '调整当前任务的执行方向，按此消息继续处理。';
@@ -532,7 +541,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiWebConnection => '连接中断或无法建立连接，请检查网络后重试。';
 
   @override
-  String get aiWebTimeout => '网页读取超时，请稍后重试。';
+  String get aiWebTimeout => '网页读取超时。';
 
   @override
   String get aiWebTls => '无法建立安全连接，请检查网站证书和系统时间。';
@@ -547,11 +556,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiWebNotFound => '网页不存在（HTTP 404），请检查网址。';
 
   @override
-  String get aiWebRateLimited => '网站限制访问频率（HTTP 429），请稍后重试。';
+  String get aiWebRateLimited => '网站限制访问频率（HTTP 429）。';
 
   @override
   String aiWebServerError(int status) {
-    return '网站服务异常（HTTP $status），请稍后重试。';
+    return '网站服务异常（HTTP $status）。';
   }
 
   @override
@@ -702,7 +711,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiRetryingRequest => '正在重试模型请求';
 
   @override
-  String get aiModelConnectionInterrupted => '与模型服务的连接中断，请检查网络或稍后重试。';
+  String get aiModelConnectionInterrupted => '与模型服务的连接中断，请检查网络。';
 
   @override
   String aiRetryWithReason(String status, String reason) {
@@ -710,22 +719,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aiRetryStopOutput => '已收到部分输出，为避免重复执行，未自动重试。';
-
-  @override
-  String get aiRetryStopLimit => '已达到自动重试次数上限。';
-
-  @override
-  String get aiRetryStopServerDelay => '服务端要求等待超过 5 分钟，未自动重试。';
-
-  @override
-  String get aiRetryStopNotTransient => '未识别为可自动重试的临时错误。';
-
-  @override
   String get aiRetryQueueTimeout => '模型服务繁忙，排队超时';
 
   @override
-  String get aiQueueTimeout => '模型服务繁忙，排队超时。请稍后重试。';
+  String get aiQueueTimeout => '模型服务繁忙，排队超时。';
 
   @override
   String get aiRetryTimeout => '模型服务响应超时。';
@@ -2176,7 +2173,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiRequestFailed => '连接模型服务失败，请检查地址、网络与密钥后重试。';
 
   @override
-  String get aiRequestTimeout => '服务响应超时，请稍后重试。';
+  String get aiRequestTimeout => '服务响应超时。';
 
   @override
   String get aiCopyMessage => '复制消息';

@@ -145,6 +145,107 @@ final class TaskPlan {
     List.unmodifiable([for (final g in groups) g._flat(revision)]),
   );
 
+  TaskPlan renameGroup(
+    String id,
+    String title, {
+    required int expectedRevision,
+  }) {
+    _checkDirectoryRevision(expectedRevision);
+    final renamed = _text(title, 120);
+    final all = groups.toList();
+    final index = all.indexWhere((group) => group.groupId == id);
+    if (index < 0) throw const FormatException('Unknown plan group');
+    final target = all[index];
+    all[index] = TaskPlan._view(
+      target,
+      revision + 1,
+      target.groupId,
+      renamed,
+      const [],
+    );
+    return _directoryResult(all, revision + 1, groupId);
+  }
+
+  // A group may exceed the per-tool operation limit. Commit it as one edit.
+  TaskPlan cancelGroup(String id, {required int expectedRevision}) {
+    _checkDirectoryRevision(expectedRevision);
+    final all = groups.toList();
+    final index = all.indexWhere((group) => group.groupId == id);
+    if (index < 0) throw const FormatException('Unknown plan group');
+    final target = all[index];
+    final changes = [...target.history, 'v${revision + 1} user cancel group'];
+    if (changes.length > _maxHistory) changes.removeAt(0);
+    final cancelled = TaskPlan._(
+      revision + 1,
+      [
+        for (final task in target.tasks)
+          if (task.status == 'completed' || task.status == 'cancelled')
+            task
+          else
+            PlanTask._({
+              ...task.toJson(),
+              'status': 'cancelled',
+              'userStopped': true,
+            }),
+      ],
+      changes,
+      manualOrder: target.manualOrder,
+    );
+    all[index] = TaskPlan._view(
+      cancelled, revision + 1, id, target.groupTitle, const [],
+    );
+    return _directoryResult(all, revision + 1, groupId);
+  }
+
+  TaskPlan deleteGroup(String id, {required int expectedRevision}) {
+    _checkDirectoryRevision(expectedRevision);
+    final all = groups.toList();
+    final removed = all.indexWhere((group) => group.groupId == id);
+    if (removed < 0) throw const FormatException('Unknown plan group');
+    all.removeAt(removed);
+    final nextRevision = revision + 1;
+    if (all.isEmpty) {
+      return TaskPlan._view(
+        const TaskPlan.empty(),
+        nextRevision,
+        'legacy',
+        '',
+        const [],
+      );
+    }
+    return _directoryResult(
+      all,
+      nextRevision,
+      groupId == id ? all.first.groupId : groupId,
+    );
+  }
+
+  void _checkDirectoryRevision(int expectedRevision) {
+    if (expectedRevision != revision || revision >= 9007199254740991) {
+      throw FormatException('Revision conflict: current revision $revision');
+    }
+  }
+
+  TaskPlan _directoryResult(
+    List<TaskPlan> all,
+    int nextRevision,
+    String preferredId,
+  ) {
+    final index = all.indexWhere((group) => group.groupId == preferredId);
+    final currentIndex = index < 0 ? 0 : index;
+    final current = all[currentIndex];
+    return TaskPlan._view(
+      current,
+      nextRevision,
+      current.groupId,
+      current.groupTitle,
+      List.unmodifiable([
+        for (final (i, group) in all.indexed)
+          if (i != currentIndex) group._flat(nextRevision),
+      ]),
+    );
+  }
+
   TaskPlan pauseInterrupted() {
     var result = this;
     for (final group in groups) {

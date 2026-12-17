@@ -533,6 +533,91 @@ void main() {
     };
   }
 
+  for (final action in ['guide', 'insert']) {
+    test('queued agent message ownership, edit, cancel and $action', () async {
+      final leader = await create('Leader');
+      final parent = await create('Parent', parent: leader.id);
+      final child = await create('Child', parent: parent.id);
+      final peer = await create('Peer', parent: parent.id);
+      workspace.connectTasks(peer.id, child.id);
+      final timer = await timerTool(child, 'start_timer', {
+        'duration_seconds': 60,
+        'objective': 'Hold the current turn',
+      });
+      requestTimerWait(timer['timer_id'] as String);
+      final operation = child.assistant.sendMessage('Original premise');
+      await waitUntil(() => requests.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(child.assistant.busy, isTrue);
+
+      Future<String> queue(String text) async {
+        final result = await timerTool(parent, 'send_agent_message', {
+          'agent_id': child.id,
+          'message': text,
+        });
+        expect(result['delivery_status'], 'queued');
+        expect(result['message_id'], allOf(isA<String>(), isNotEmpty));
+        return result['message_id'] as String;
+      }
+
+      Future<Map<String, Object?>> control(
+        AiAgentWorkspace sender,
+        String id,
+        String mode,
+      ) => timerTool(sender, 'send_agent_message', {
+        'agent_id': child.id,
+        'message_id': id,
+        'mode': mode,
+        if (mode == 'edit') 'message': 'Revised instruction',
+      });
+
+      await child.assistant.sendMessage('Human follow-up');
+      final humanId = child.assistant.pendingGuidance.single.id;
+      for (final mode in ['edit', 'cancel', action]) {
+        await expectLater(control(parent, humanId, mode), throwsStateError);
+      }
+      final obsolete = await queue('Withdraw this');
+      final retained = await queue('Ordinary follow-up');
+      final selected = await queue('Outdated instruction');
+      expect({obsolete, retained, selected}, hasLength(3));
+      // A connected peer lacks management rights; the main is not the author.
+      for (final sender in [peer, leader]) {
+        for (final mode in ['edit', 'cancel', action]) {
+          await expectLater(control(sender, selected, mode), throwsStateError);
+        }
+      }
+      final cancelled = await control(parent, obsolete, 'cancel');
+      expect(cancelled['delivery_status'], 'cancelled');
+      for (final mode in ['edit', 'cancel', action]) {
+        await expectLater(control(parent, obsolete, mode), throwsStateError);
+      }
+      final edited = await control(parent, selected, 'edit');
+      expect(edited['delivery_status'], 'edited');
+      final promoted = await control(parent, selected, action);
+      expect(
+        promoted['delivery_status'],
+        action == 'guide' ? 'guided' : 'inserted',
+      );
+      now = now.add(const Duration(seconds: 60));
+      await timerTool(child, 'get_timer');
+      await operation;
+      await waitUntil(() => !child.assistant.busy);
+      final turns = requests
+          .map((request) => jsonEncode(request['messages']))
+          .toList();
+      expect(turns.join(), isNot(contains('Withdraw this')));
+      expect(turns.join(), isNot(contains('Outdated instruction')));
+      final first = turns.firstWhere(
+        (turn) => turn.contains('Revised instruction'),
+      );
+      expect(first, contains(parent.id));
+      expect(first, isNot(contains('Ordinary follow-up')));
+      expect(turns.last, contains('Ordinary follow-up'));
+      expect(child.assistant.pendingGuidance, isEmpty);
+      await expectLater(control(parent, selected, action), throwsStateError);
+    });
+  }
+
   for (final fromMain in [true, false]) {
     test(
       '${fromMain ? 'Main' : 'Direct parent'} guidance preserves a child timer wait and its queued messages',

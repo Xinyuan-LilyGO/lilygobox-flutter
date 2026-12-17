@@ -52,6 +52,18 @@ String? planToolLabel(
   };
 }
 
+String? agentMessageOperation(AppLocalizations l, Object? mode) {
+  final zh = l.localeName.startsWith('zh');
+  return switch (mode) {
+    'insert' => l.aiIndependentTurn,
+    'edit' => l.aiEditQueuedMessage,
+    'cancel' => zh ? '取消排队消息' : 'Cancel queued message',
+    'guide' => l.aiGuideTask,
+    'queue' => l.aiGuideTurn,
+    _ => null,
+  };
+}
+
 String toolLabel(
   AppLocalizations l10n,
   String? toolName, {
@@ -82,7 +94,9 @@ String toolLabel(
   'configure_agent' || 'configure_agents' => l10n.aiWorkspaceConfigureAction,
   'reparent_agent' => l10n.aiTopologyChooseParent,
   'layout_workflow' => l10n.aiTopologyAutoLayout,
-  'send_agent_message' => l10n.aiWorkspaceSendAction,
+  'send_agent_message' =>
+    agentMessageOperation(l10n, toolArguments?['mode']) ??
+        l10n.aiWorkspaceSendAction,
   'connect_agents' => l10n.aiWorkspaceConnectAction,
   'disconnect_agents' => l10n.aiWorkspaceDisconnectAction,
   'wait_agents' => l10n.aiWorkspaceWaitAction,

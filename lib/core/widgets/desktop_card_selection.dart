@@ -72,6 +72,30 @@ class DesktopCardSelection {
     if (!visible.contains(anchor)) anchor = visible.firstOrNull;
   }
 
+  (int, int)? _rangeBounds(List<String> visibleIds) {
+    var minIdx = -1;
+    var maxIdx = -1;
+    for (var i = 0; i < visibleIds.length; i++) {
+      if (!selected.contains(visibleIds[i])) continue;
+      if (minIdx < 0) minIdx = i;
+      maxIdx = i;
+    }
+    if (minIdx < 0 || minIdx >= maxIdx) return null;
+    for (var i = minIdx; i <= maxIdx; i++) {
+      if (!selected.contains(visibleIds[i])) return (minIdx, maxIdx);
+    }
+    return null;
+  }
+
+  bool canSelectRange(List<String> visibleIds) =>
+      _rangeBounds(visibleIds) != null;
+
+  void selectRange(List<String> visibleIds) {
+    final bounds = _rangeBounds(visibleIds);
+    if (bounds == null) return;
+    selected.addAll(visibleIds.sublist(bounds.$1, bounds.$2 + 1));
+  }
+
   void clear() {
     selected.clear();
     anchor = null;
@@ -197,12 +221,14 @@ class DesktopCardSelectionMenu extends StatefulWidget {
     required this.id,
     required this.theme,
     required this.child,
+    this.topExtraItems,
     this.extraItems,
   });
 
   final String id;
   final AppTheme theme;
   final Widget child;
+  final List<RightClickMenuItem> Function(VoidCallback close)? topExtraItems;
   final List<RightClickMenuItem> Function(VoidCallback close)? extraItems;
 
   @override
@@ -286,6 +312,7 @@ class _DesktopCardSelectionMenuState extends State<DesktopCardSelectionMenu> {
         .region;
     final l10n = context.l10n;
     final selected = region.selection.selected.contains(widget.id);
+    final topExtraItems = widget.topExtraItems?.call(_menu.close) ?? const [];
     final extraItems = widget.extraItems?.call(_menu.close) ?? const [];
     return DesktopCardSelectionTarget(
       child: RightClickMenuBuilder.buildMenuAnchor(
@@ -293,7 +320,11 @@ class _DesktopCardSelectionMenuState extends State<DesktopCardSelectionMenu> {
         controller: _menu,
         theme: widget.theme,
         menuTapRegionGroupId: region.selection,
-        onSecondaryTap: region.enabled || extraItems.isNotEmpty ? () {} : null,
+        onSecondaryTap: region.enabled ||
+                topExtraItems.isNotEmpty ||
+                extraItems.isNotEmpty
+            ? () {}
+            : null,
         menuItems: [
           RightClickMenuItem(
             label: selected ? l10n.cardDeselect : l10n.cardSelect,
@@ -308,11 +339,11 @@ class _DesktopCardSelectionMenuState extends State<DesktopCardSelectionMenu> {
               region.onChanged();
             },
           ),
+          ...topExtraItems,
           RightClickMenuItem(
             label: l10n.cardSelectAll,
             icon: Symbols.select_all,
             isEnabled: region.enabled,
-            showDivider: extraItems.isNotEmpty,
             onTap: () {
               _menu.close();
               region.focusNode.requestFocus();

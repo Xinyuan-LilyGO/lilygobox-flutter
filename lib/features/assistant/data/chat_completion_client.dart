@@ -172,7 +172,6 @@ class ChatCompletionClient {
         onStatus?.call(AiResponseStatus.connecting);
         void emitReasoning(String text) {
           if (text.isEmpty) return;
-          outputStarted = true;
           onStatus?.call(AiResponseStatus.thinking);
           onReasoningDelta?.call(text);
         }
@@ -180,6 +179,7 @@ class ChatCompletionClient {
         final filter = ReasoningTextFilter(
           onText: (text) {
             if (text.isEmpty) return;
+            outputStarted = true;
             onStatus?.call(AiResponseStatus.streaming);
             onTextDelta?.call(text);
           },
@@ -210,10 +210,7 @@ class ChatCompletionClient {
                 }
                 onStatus?.call(status);
               },
-              onTextDelta: (text) {
-                if (text.isNotEmpty) outputStarted = true;
-                filter.add(text);
-              },
+              onTextDelta: filter.add,
             ),
           );
           final prior = _headerHistory.remove(key);
@@ -249,7 +246,7 @@ class ChatCompletionClient {
         } on _StreamUsageUnsupported catch (error) {
           _withoutStreamUsage.add(error.endpoint);
         } catch (error) {
-          // 已输出推理、正文或工具调用后不重发，避免重复回复或重复执行设置。
+          // 仅思考或状态帧可安全重试。已输出正文或开始工具调用后禁止重放。
           if (abort.isCompleted) rethrow;
           final delay = _retryWait(
             error,

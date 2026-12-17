@@ -39,6 +39,7 @@ import 'chat_workspace.dart';
 import 'composer_metric_style.dart';
 import 'model_selector.dart';
 import 'permissions_button.dart';
+import 'queue_reorder.dart';
 import 'task_plan_card.dart';
 import 'usage_chart_colors.dart';
 import 'user_input_panel.dart';
@@ -46,6 +47,29 @@ import 'user_input_panel.dart';
 enum _ComposerTool { permissions, model }
 
 /// 后层承载队列与附件，前层保留独立文字输入区。
+void editQueuedMessage(
+  String id,
+  AiAssistantProvider assistant,
+  TextEditingController input,
+  FocusNode focusNode,
+  List<AiImageAttachment> attachments,
+  ValueChanged<List<AiImageAttachment>> onAttachmentsChanged,
+) {
+  final message = assistant.takePendingGuidance(id);
+  if (message == null) return;
+  final draft = input.text;
+  final text = [
+    message.content,
+    if (draft.isNotEmpty) draft,
+  ].where((part) => part.isNotEmpty).join('\n');
+  input.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+  onAttachmentsChanged([...message.attachments, ...attachments]);
+  focusNode.requestFocus();
+}
+
 class ChatComposer extends StatelessWidget {
   static const _attachmentButtonSize = 28.0;
   static const _toolGap = 4.0;
@@ -199,24 +223,14 @@ class ChatComposer extends StatelessWidget {
                   bottomInset: attachments.isNotEmpty ? 0 : 7,
                   theme: theme,
                   assistant: assistant,
-                  onEdit: (id) {
-                    final message = assistant.takePendingGuidance(id);
-                    if (message == null) return;
-                    final draft = input.text;
-                    final text = [
-                      message.content,
-                      if (draft.isNotEmpty) draft,
-                    ].where((part) => part.isNotEmpty).join('\n');
-                    input.value = TextEditingValue(
-                      text: text,
-                      selection: TextSelection.collapsed(offset: text.length),
-                    );
-                    onAttachmentsChanged([
-                      ...message.attachments,
-                      ...attachments,
-                    ]);
-                    focusNode.requestFocus();
-                  },
+                  onEdit: (id) => editQueuedMessage(
+                    id,
+                    assistant,
+                    input,
+                    focusNode,
+                    attachments,
+                    onAttachmentsChanged,
+                  ),
                 ),
               if (attachments.isNotEmpty &&
                   assistant.pendingGuidance.isNotEmpty)
@@ -255,13 +269,15 @@ class ChatComposer extends StatelessWidget {
     required AppTheme theme,
     required Key key,
     required String label,
+    String? hint,
     required IconData icon,
     double size = 32,
     required VoidCallback? onPressed,
   }) => AppTooltip(
-    message: label,
+    message: hint == null ? label : '$label\n$hint',
     child: Semantics(
       label: label,
+      hint: hint,
       button: true,
       child: TitleBarIconButton(
         key: key,
@@ -666,13 +682,20 @@ class ChatComposer extends StatelessWidget {
                                       )
                                     : _actionButton(
                                         theme: theme,
-                                        key: const ValueKey('ai-send-button'),
+                                        key: assistant.busy
+                                            ? const ValueKey('ai-queue-button')
+                                            : const ValueKey('ai-send-button'),
                                         label: assistant.busy
-                                            ? l10n.aiGuideTurn
+                                            ? l10n.aiQueueTask
                                             : ready
                                             ? l10n.aiSend
                                             : l10n.aiSetupAction,
-                                        icon: Symbols.arrow_upward_rounded,
+                                        hint: assistant.busy
+                                            ? l10n.aiQueueTaskHint
+                                            : null,
+                                        icon: assistant.busy
+                                            ? Symbols.playlist_add_rounded
+                                            : Symbols.arrow_upward_rounded,
                                         size: _sendButtonSize,
                                         onPressed:
                                             voiceRecording ||
@@ -795,22 +818,36 @@ class _ComposerMetrics extends StatelessWidget {
               detailTitle: l10n.aiContextUsageDetails,
               figures:
                   '~${_compactTokenCount(assistant.estimatedContextTokens)} / ${_compactTokenCount(assistant.contextBudgetTokens)}',
-              summaryRatio: math.min(
-                assistant.estimatedSummaryTokens /
+              progress: _ContextUsageProgressBar(
+                theme: theme,
+                totalRatio: assistant.contextUsageRatio,
+                summaryRatio:
+                    assistant.estimatedSummaryTokens /
                     assistant.contextBudgetTokens,
-                assistant.contextUsageRatio,
+                toolOutputRatio:
+                    assistant.estimatedToolOutputTokens /
+                    assistant.contextBudgetTokens,
+                attachmentRatio:
+                    assistant.estimatedAttachmentTokens /
+                    assistant.contextBudgetTokens,
+                roleplayRatio:
+                    assistant.estimatedRoleplayTokens /
+                    assistant.contextBudgetTokens,
+                streamedRatio:
+                    assistant.estimatedStreamedTokens /
+                    assistant.contextBudgetTokens,
               ),
               details: _ContextUsageDetails(theme: theme, assistant: assistant),
             ),
             _ComposerMetric(
               key: const ValueKey('ai-task-plan-metric'),
               theme: theme,
-              label: zh ? '任务计划' : 'Task plan',
+              label: zh ? '计划进度' : 'Plan Progress',
               ratio: plan.total == 0 ? null : plan.done / plan.total,
               reading: plan.total == 0
                   ? '--'
                   : '${(plan.done * 100 / plan.total).round()}%',
-              hint: zh ? '左键查看详情，右键管理任务流' : 'Left-click for details, right-click to manage task flows',
+              hint: zh ? '查看当前计划' : 'View Current Plan',
               detailTitle: plan.tasks.isEmpty ? '' : plan.groupTitle,
               popupWidth: 540,
               detailReading: plan.tasks.isEmpty ? '' : plan.progress,
@@ -939,7 +976,6 @@ class _ComposerMetric extends StatefulWidget {
     required this.detailTitle,
     required this.details,
     this.figures,
-    this.summaryRatio = 0,
     this.detailBarColor,
     this.reading,
     this.hint,
@@ -957,7 +993,6 @@ class _ComposerMetric extends StatefulWidget {
   final String detailTitle;
   final Widget details;
   final String? figures;
-  final double summaryRatio;
   final Color? detailBarColor;
   final double popupWidth;
   final String? reading, hint, detailReading;
@@ -993,18 +1028,21 @@ class _ComposerMetricState extends State<_ComposerMetric> {
         widget.reading ??
         (ratio == null ? l10n.aiCacheNotReported : percentText);
     final owner = widget.taskOwner;
-    final menuItems = owner == null ? widget.contextMenuItems : (VoidCallback close) => [
-      RightClickMenuItem(
-        key: const ValueKey('ai-task-plan-menu-manage'),
-        label: Localizations.localeOf(context).languageCode == 'zh'
-            ? '管理任务流' : 'Manage task flows',
-        icon: Symbols.assignment_rounded,
-        onTap: () {
-          close();
-          WorkspaceOpenTasks().dispatch(context);
-        },
-      ),
-    ];
+    final menuItems = owner == null
+        ? widget.contextMenuItems
+        : (VoidCallback close) => [
+            RightClickMenuItem(
+              key: const ValueKey('ai-task-plan-menu-manage'),
+              label: Localizations.localeOf(context).languageCode == 'zh'
+                  ? '管理任务计划'
+                  : 'Manage task plans',
+              icon: Symbols.assignment_rounded,
+              onTap: () {
+                close();
+                WorkspaceOpenTasks().dispatch(context);
+              },
+            ),
+          ];
     final tooltip =
         widget.hint ??
         widget.busyHint ??
@@ -1065,18 +1103,24 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                     ),
                     child: SingleChildScrollView(
                       primary: false,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       child: _MetricDetailsFrame(
                         theme: theme,
                         title: widget.detailTitle,
                         reading: widget.detailReading ?? percentText,
-                        prefix: widget.detailReading == null
+                        prefix: owner != null
+                            ? (Localizations.localeOf(context).languageCode == 'zh'
+                                  ? '当前计划'
+                                  : 'Current Plan')
+                            : widget.detailReading == null
                             ? null
                             : widget.label,
                         progress: widget.progress,
                         figures: widget.figures,
                         ratio: ratio,
-                        summaryRatio: widget.summaryRatio,
                         barColor: widget.detailBarColor ?? theme.basePrimary,
                         child: widget.details,
                       ),
@@ -1359,10 +1403,7 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    statusText,
-                    style: ComposerMetricStyle.barValue(theme),
-                  ),
+                  Text(statusText, style: ComposerMetricStyle.barValue(theme)),
                 ],
               ),
             ),
@@ -1399,7 +1440,6 @@ class _MetricDetailsFrame extends StatelessWidget {
     required this.reading,
     required this.figures,
     required this.ratio,
-    required this.summaryRatio,
     this.prefix,
     this.progress,
     required this.barColor,
@@ -1412,7 +1452,6 @@ class _MetricDetailsFrame extends StatelessWidget {
   final String reading;
   final String? figures;
   final double? ratio;
-  final double summaryRatio;
   final Widget child;
   final Widget? progress;
   final Color barColor;
@@ -1439,32 +1478,18 @@ class _MetricDetailsFrame extends StatelessWidget {
             style: ComposerMetricStyle.heading(theme),
           ),
           if (figures != null)
-            Text(
-              figures!,
-              style: ComposerMetricStyle.value(theme),
-            ),
+            Text(figures!, style: ComposerMetricStyle.value(theme)),
         ],
       ),
       const SizedBox(height: 8),
       progress ??
           ClipRRect(
             borderRadius: AppCornerRadius.linearProgress,
-            child: Stack(
-              children: [
-                LinearProgressIndicator(
-                  value: ratio ?? 0,
-                  minHeight: 4,
-                  color: barColor,
-                  backgroundColor: theme.dividerColor,
-                ),
-                if (summaryRatio > 0)
-                  LinearProgressIndicator(
-                    value: summaryRatio,
-                    minHeight: 4,
-                    color: UsageChartColors.blue,
-                    backgroundColor: Colors.transparent,
-                  ),
-              ],
+            child: LinearProgressIndicator(
+              value: ratio ?? 0,
+              minHeight: 4,
+              color: barColor,
+              backgroundColor: theme.dividerColor,
             ),
           ),
       const SizedBox(height: 10),
@@ -1519,7 +1544,17 @@ class _ContextUsageDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final lastCompaction = assistant.lastCompaction;
+    final toolOutputTokens = assistant.estimatedToolOutputTokens;
+    final attachmentTokens = assistant.estimatedAttachmentTokens;
+    final roleplayTokens = assistant.estimatedRoleplayTokens;
+    final streamedTokens = assistant.estimatedStreamedTokens;
+    final untilCompaction = math.max(
+      0,
+      assistant.contextCompactionThresholdTokens -
+          assistant.estimatedContextTokens,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1531,18 +1566,44 @@ class _ContextUsageDetails extends StatelessWidget {
         ),
         _MetricDetailRow(
           theme: theme,
-          label: l10n.aiContextChatHistory,
-          value: l10n.aiMetricTokenCount(
-            assistant.estimatedContextTokens - assistant.estimatedSummaryTokens,
-          ),
+          label: zh ? '对话消息' : 'Messages',
+          value: l10n.aiMetricTokenCount(assistant.estimatedMessageTokens),
           swatch: UsageChartColors.green,
         ),
+        if (toolOutputTokens > 0)
+          _MetricDetailRow(
+            theme: theme,
+            label: zh ? '工具输出' : 'Tool outputs',
+            value: l10n.aiMetricTokenCount(toolOutputTokens),
+            swatch: UsageChartColors.orange,
+          ),
+        if (attachmentTokens > 0)
+          _MetricDetailRow(
+            theme: theme,
+            label: zh ? '附件' : 'Attachments',
+            value: l10n.aiMetricTokenCount(attachmentTokens),
+            swatch: UsageChartColors.indigo,
+          ),
         _MetricDetailRow(
           theme: theme,
           label: l10n.aiContextSummaryUsage,
           value: l10n.aiMetricTokenCount(assistant.estimatedSummaryTokens),
           swatch: UsageChartColors.blue,
         ),
+        if (roleplayTokens > 0)
+          _MetricDetailRow(
+            theme: theme,
+            label: zh ? '角色卡设定' : 'Roleplay prompt',
+            value: l10n.aiMetricTokenCount(roleplayTokens),
+            swatch: UsageChartColors.teal,
+          ),
+        if (streamedTokens > 0)
+          _MetricDetailRow(
+            theme: theme,
+            label: zh ? '当前生成中' : 'Streaming output',
+            value: l10n.aiMetricTokenCount(streamedTokens),
+            swatch: UsageChartColors.amber,
+          ),
         _MetricDetailRow(
           theme: theme,
           label: l10n.agentStorageContextBudget,
@@ -1557,12 +1618,95 @@ class _ContextUsageDetails extends StatelessWidget {
         ),
         _MetricDetailRow(
           theme: theme,
+          label: zh ? '距自动压缩还剩' : 'Until auto-compact',
+          value: l10n.aiMetricTokenCount(untilCompaction),
+        ),
+        _MetricDetailRow(
+          theme: theme,
           label: l10n.aiContextLastCompaction,
           value: lastCompaction == null
               ? l10n.aiContextNoCompaction
               : '${_compactTokenCount(lastCompaction.before)} → ${_compactTokenCount(lastCompaction.after)}',
         ),
       ],
+    );
+  }
+}
+
+class _ContextUsageProgressBar extends StatelessWidget {
+  const _ContextUsageProgressBar({
+    required this.theme,
+    required this.totalRatio,
+    required this.summaryRatio,
+    required this.toolOutputRatio,
+    required this.attachmentRatio,
+    required this.roleplayRatio,
+    required this.streamedRatio,
+  });
+
+  final AppTheme theme;
+  final double totalRatio;
+  final double summaryRatio;
+  final double toolOutputRatio;
+  final double attachmentRatio;
+  final double roleplayRatio;
+  final double streamedRatio;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = totalRatio.clamp(0.0, 1.0);
+    final summary = math.min(summaryRatio, total);
+    final toolOutputEnd = math.min(summary + toolOutputRatio, total);
+    final attachmentEnd = math.min(toolOutputEnd + attachmentRatio, total);
+    final roleplayEnd = math.min(attachmentEnd + roleplayRatio, total);
+    final streamedEnd = math.min(roleplayEnd + streamedRatio, total);
+    return ClipRRect(
+      borderRadius: AppCornerRadius.linearProgress,
+      child: Stack(
+        children: [
+          LinearProgressIndicator(
+            value: total,
+            minHeight: 4,
+            color: UsageChartColors.green,
+            backgroundColor: theme.dividerColor,
+          ),
+          if (streamedRatio > 0)
+            LinearProgressIndicator(
+              value: streamedEnd,
+              minHeight: 4,
+              color: UsageChartColors.amber,
+              backgroundColor: Colors.transparent,
+            ),
+          if (roleplayRatio > 0)
+            LinearProgressIndicator(
+              value: roleplayEnd,
+              minHeight: 4,
+              color: UsageChartColors.teal,
+              backgroundColor: Colors.transparent,
+            ),
+          if (attachmentRatio > 0)
+            LinearProgressIndicator(
+              value: attachmentEnd,
+              minHeight: 4,
+              color: UsageChartColors.indigo,
+              backgroundColor: Colors.transparent,
+            ),
+          if (toolOutputRatio > 0)
+            LinearProgressIndicator(
+              value: toolOutputEnd,
+              minHeight: 4,
+              color: UsageChartColors.orange,
+              backgroundColor: Colors.transparent,
+            ),
+          if (summary > 0)
+            LinearProgressIndicator(
+              value: summary,
+              minHeight: 4,
+              color: UsageChartColors.blue,
+              backgroundColor: Colors.transparent,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -1605,10 +1749,7 @@ class _MetricDetailRow extends StatelessWidget {
               const SizedBox(width: 6),
             ],
             Flexible(
-              child: Text(
-                label,
-                style: ComposerMetricStyle.label(theme),
-              ),
+              child: Text(label, style: ComposerMetricStyle.label(theme)),
             ),
           ],
         ),
@@ -1674,6 +1815,19 @@ class _PendingGuidance extends StatefulWidget {
 
 class _PendingGuidanceState extends State<_PendingGuidance> {
   final _scroll = ScrollController();
+  List<String> _dragIds = const [];
+
+  void _reorder(int from, int to) {
+    final ids = _dragIds;
+    _dragIds = const [];
+    final current = widget.assistant.pendingGuidance;
+    // Never apply stale drag indices to a queue that changed during the drag.
+    if (from == to || ids.length != current.length) return;
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i] != current[i].id) return;
+    }
+    widget.assistant.reorderPendingGuidance(ids[from], ids[to]);
+  }
 
   @override
   void dispose() {
@@ -1685,6 +1839,9 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final assistant = widget.assistant;
+    final messages = assistant.pendingGuidance;
+    final steering = assistant.pendingTurnSteerId;
+    final canReorder = messages.where((m) => m.id != steering).length > 1;
     return Padding(
       key: const ValueKey('ai-pending-guidance'),
       padding: EdgeInsets.only(top: 7, bottom: widget.bottomInset),
@@ -1697,7 +1854,7 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 5),
               child: Text(
-                '${context.l10n.aiGuidancePending} (${assistant.pendingGuidance.length})',
+                '${context.l10n.aiGuidancePending} (${messages.length})',
                 key: const ValueKey('ai-pending-guidance-heading'),
                 style: TextStyle(color: theme.textColorTertiary, fontSize: 11),
               ),
@@ -1711,25 +1868,33 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
                   controller: _scroll,
                   child: ScrollConfiguration(
                     behavior: const AppScrollBehavior(scrollbars: false),
-                    child: SingleChildScrollView(
+                    child: ReorderableList(
                       key: const ValueKey('ai-pending-guidance-scroll'),
                       controller: _scroll,
+                      shrinkWrap: true,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Column(
-                        spacing: 5,
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final message in assistant.pendingGuidance)
-                            _QueuedMessage(
-                              key: ValueKey(message.id),
-                              message: message,
-                              theme: theme,
-                              assistant: assistant,
-                              onEdit: widget.onEdit,
-                            ),
-                        ],
-                      ),
+                      proxyDecorator: queueDragProxy,
+                      onReorderStart: (_) => _dragIds = [
+                        for (final message in messages) message.id,
+                      ],
+                      onReorderItem: _reorder,
+                      itemCount: messages.length,
+                      itemBuilder: (context, index) {
+                        final message = messages[index];
+                        return Padding(
+                          key: ValueKey(message.id),
+                          padding: EdgeInsets.only(top: index == 0 ? 0 : 5),
+                          child: _QueuedMessage(
+                            dragIndex: canReorder && message.id != steering
+                                ? index
+                                : null,
+                            message: message,
+                            theme: theme,
+                            assistant: assistant,
+                            onEdit: widget.onEdit,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -1744,13 +1909,14 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
 
 class _QueuedMessage extends StatefulWidget {
   const _QueuedMessage({
-    super.key,
+    required this.dragIndex,
     required this.message,
     required this.theme,
     required this.assistant,
     required this.onEdit,
   });
   final ValueChanged<String> onEdit;
+  final int? dragIndex;
   final AiMessage message;
   final AppTheme theme;
   final AiAssistantProvider assistant;
@@ -1825,96 +1991,111 @@ class _QueuedMessageState extends State<_QueuedMessage> {
         child: Padding(
           padding: _padding,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.dragIndex case final index?)
+                SizedBox(
+                  height: _actionSize,
+                  child: QueueDragHandle(
+                    key: ValueKey('ai-queue-drag-${message.id}'),
+                    index: index,
+                    theme: theme,
+                  ),
+                ),
               Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (message.toolName == 'agent_message')
-                      AgentMessageSource(message: message, theme: theme),
-                    if (message.attachments.isNotEmpty)
-                      Wrap(
-                        spacing: 5,
-                        runSpacing: 5,
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final attachment in message.attachments)
-                            ImageClipboardMenu(
-                              bytes: attachment.bytes,
-                              theme: theme,
-                              child: ClipRRect(
-                                borderRadius: AppCornerRadius.chatThumbnail,
-                                child: Image.memory(
-                                  attachment.bytes,
-                                  width: 64,
-                                  height: 64,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stack) =>
-                                      const SizedBox(width: 64, height: 64),
+                          if (message.toolName == 'agent_message')
+                            AgentMessageSource(message: message, theme: theme),
+                          if (message.attachments.isNotEmpty)
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 5,
+                              children: [
+                                for (final attachment in message.attachments)
+                                  ImageClipboardMenu(
+                                    bytes: attachment.bytes,
+                                    theme: theme,
+                                    child: ClipRRect(
+                                      borderRadius: AppCornerRadius.chatThumbnail,
+                                      child: Image.memory(
+                                        attachment.bytes,
+                                        width: 64,
+                                        height: 64,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (context, error, stack) =>
+                                            const SizedBox(width: 64, height: 64),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          if (message.attachments.isNotEmpty &&
+                              message.content.isNotEmpty)
+                            const SizedBox(height: 8),
+                          if (message.content.isNotEmpty)
+                            Text(
+                              message.content,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: _messageStyle.copyWith(
+                                color: theme.textColorPrimary,
+                              ),
+                            ),
+                          if (waitingToSteer)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                l10n.aiGuidanceAwaitingBoundary,
+                                style: TextStyle(
+                                  color: theme.textColorSecondary,
+                                  fontSize: 12,
                                 ),
                               ),
                             ),
                         ],
                       ),
-                    if (message.attachments.isNotEmpty &&
-                        message.content.isNotEmpty)
-                      const SizedBox(height: 8),
-                    if (message.content.isNotEmpty)
-                      Text(
-                        message.content,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: _messageStyle.copyWith(
-                          color: theme.textColorPrimary,
-                        ),
+                    ),
+                    if (message.toolName != 'agent_message')
+                      _button(
+                        'independent',
+                        l10n.aiIndependentTurn,
+                        Symbols.bolt_rounded,
+                        assistant.canGuideNow
+                            ? () => assistant.promoteIndependent(message.id)
+                            : null,
+                        hint: l10n.aiIndependentTurnHint,
                       ),
-                    if (waitingToSteer)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l10n.aiGuidanceAwaitingBoundary,
-                          style: TextStyle(
-                            color: theme.textColorSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
+                    _button(
+                      'steer',
+                      l10n.aiGuideTask,
+                      Symbols.near_me_rounded,
+                      assistant.canGuideNow
+                          ? () => unawaited(assistant.steerPendingMessage(message.id))
+                          : null,
+                      hint: l10n.aiGuideNowHint,
+                    ),
+                    _button(
+                      'edit',
+                      l10n.aiEditQueuedMessage,
+                      Symbols.edit_rounded,
+                      assistant.canGuideNow ? () => widget.onEdit(message.id) : null,
+                    ),
+                    _button(
+                      'remove',
+                      l10n.aiRemoveGuidance,
+                      Symbols.close_rounded,
+                      assistant.canRemovePendingGuidance(message.id)
+                          ? () => assistant.removePendingGuidance(message.id)
+                          : null,
+                    ),
                   ],
                 ),
-              ),
-              if (message.toolName != 'agent_message')
-                _button(
-                  'independent',
-                  l10n.aiIndependentTurn,
-                  Symbols.quickreply_rounded,
-                  assistant.canGuideNow
-                      ? () => assistant.promoteIndependent(message.id)
-                      : null,
-                  hint: l10n.aiIndependentTurnHint,
-                ),
-              _button(
-                'steer',
-                l10n.aiSendPendingGuidance,
-                Symbols.alt_route_rounded,
-                assistant.canGuideNow
-                    ? () => unawaited(assistant.steerPendingMessage(message.id))
-                    : null,
-                hint: l10n.aiGuideNowHint,
-              ),
-              _button(
-                'edit',
-                l10n.aiEditQueuedMessage,
-                Symbols.edit_rounded,
-                assistant.canGuideNow ? () => widget.onEdit(message.id) : null,
-              ),
-              _button(
-                'remove',
-                l10n.aiRemoveGuidance,
-                Symbols.close_rounded,
-                assistant.canRemovePendingGuidance(message.id)
-                    ? () => assistant.removePendingGuidance(message.id)
-                    : null,
               ),
             ],
           ),

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
@@ -9,6 +10,7 @@ import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
+import 'package:lilygobox/core/widgets/card_selection.dart';
 import 'package:lilygobox/core/widgets/confirmation_dialog.dart';
 import 'package:lilygobox/features/assistant/data/agent_storage.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
@@ -147,7 +149,41 @@ void main() {
         .widgetList<ListTile>(cards)
         .where((card) => card.selected)
         .length;
+    Future<void> openMenu() async {
+      await tester.ensureVisible(cards.first);
+      await tester.pumpAndSettle();
+      await tester.tap(cards.first, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+    }
+    await openMenu();
+    await tester.tap(find.byKey(const ValueKey('storage-memory-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cancel-delete-memory')));
+    await tester.pumpAndSettle();
+    await openMenu();
+    await tester.tap(find.text('Multi-select'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete (1)'), findsOneWidget);
+    await tester.ensureVisible(cards.at(1));
+    await tester.tap(find.ancestor(
+      of: cards.at(1),
+      matching: find.byType(SelectableCard<String>),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete (2)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete selected'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cancel-delete-selected-memory')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete (2)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Exit selection'));
+    await tester.pumpAndSettle();
+    expect(selectedCount(), 0);
     await tapCard(0);
+    expect(selectedCount(), 0);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tapCard(0);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     expect(selectedCount(), 1);
     await tester.tap(find.byKey(const ValueKey('storage-memory-search')));
     await tester.pump();
@@ -173,6 +209,11 @@ void main() {
     expect(selectedCount(), 0);
     expect(tester.getSize(cards.at(0)), firstSize);
     await tapCard(0);
+    expect(selectedCount(), 0);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tapCard(0);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(selectedCount(), 1);
     expect(find.byType(AppDialog), findsOneWidget);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tapCard(1);

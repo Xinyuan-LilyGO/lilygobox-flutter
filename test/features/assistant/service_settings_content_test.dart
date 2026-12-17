@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -547,12 +548,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(scope.provider.hasApiKey, isTrue);
       expect(scope.provider.services.single.name, 'Renamed service');
-      await tester.tap(find.widgetWithText(AppActionButton, 'Delete'));
+      expect(find.widgetWithText(AppActionButton, 'Delete'), findsNothing);
+      await tester.tap(card, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('cancel-ai-service')));
       await tester.pumpAndSettle();
       expect(scope.provider.services, hasLength(1));
-      await tester.tap(find.widgetWithText(AppActionButton, 'Delete'));
+      expect(find.widgetWithText(AppActionButton, 'Delete'), findsNothing);
+      await tester.tap(card, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('confirm-ai-service')));
       await tester.pumpAndSettle();
@@ -845,18 +852,9 @@ void main() {
               matching: find.byType(AppActionButton),
             ),
           );
-          expect(serviceButtons, hasLength(2));
-          expect(serviceButtons.first.tertiaryBackground, isFalse);
-          expect(serviceButtons.last.destructive, isTrue);
-          expect(
-            serviceButtons.last.padding,
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          );
-          expect(
-            serviceButtons.last.borderRadius,
-            serviceButtons.first.borderRadius,
-          );
-          expect(serviceButtons.last.fontSize, serviceButtons.first.fontSize);
+          expect(serviceButtons, hasLength(1));
+          expect(serviceButtons.single.tertiaryBackground, isFalse);
+          expect(serviceButtons.single.destructive, isFalse);
           expect(find.text('Edit service'), findsOneWidget);
           expect(
             theme.themeData.tertiarySurfaceButtonColors.background,

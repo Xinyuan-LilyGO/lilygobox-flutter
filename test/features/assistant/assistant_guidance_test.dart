@@ -10,10 +10,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
+import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
+
+import 'package:lilygobox/features/assistant/presentation/widgets/task_flow_dialog.dart';
+import 'package:lilygobox/generated/l10n/app_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'assistant_test_scope.dart';
 
@@ -128,6 +133,132 @@ void main() {
     language.dispose();
     shell.dispose();
     split.dispose();
+  });
+
+  testWidgets('reorder from task records and hide single queue handle', (
+    tester,
+  ) async {
+    final a = scope.provider;
+    late Future<void> send;
+    await tester.runAsync(() async {
+      send = a.sendMessage('Start');
+      await started.future;
+      await a.sendMessage('First');
+      await a.sendMessage('Second');
+    });
+    final [first, second] = a.pendingGuidance;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: appLocalizationDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: WorkspaceTasks(
+            assistant: a,
+            theme: theme.themeData,
+            plansOnly: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder handle(String id) => find.byKey(ValueKey('record-drag-$id'));
+    expect(find.text('Queued · #2'), findsOneWidget);
+    final origin = tester.getCenter(handle(first.id));
+    final target = tester.getCenter(handle(second.id));
+    final drag = await tester.startGesture(origin);
+    await tester.pump();
+    for (var i = 1; i <= 12; i++) {
+      await drag.moveTo(Offset.lerp(origin, target, i / 10)!);
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(a.pendingGuidance, [second, first]);
+    expect(tester.getTopLeft(handle(second.id)).dy,
+        lessThan(tester.getTopLeft(handle(first.id)).dy));
+    a.removePendingGuidance(first.id);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(handle(second.id), findsNothing);
+    expect(find.text('Queued · #1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      release.complete();
+      await send;
+    });
+  });
+
+  test('reorder updates both queue views and actual send order', () async {
+    final a = scope.provider;
+    final send = a.sendMessage('Start');
+    await started.future;
+    for (final text in ['A', 'B', 'C']) {
+      await a.sendMessage(text);
+    }
+    final [first, middle, last] = a.pendingGuidance;
+    final visible = <List<String>>[];
+    final queue = <List<String>>[];
+    void composer() => visible.add(a.pendingGuidance.map((m) => m.content).toList());
+    void dialog() => queue.add(a.queuedTasks.map((m) => m.content).toList());
+    a.addListener(composer);
+    a.addListener(dialog);
+    a.reorderPendingGuidance(first.id, last.id);
+    a.reorderPendingGuidance(last.id, middle.id);
+    a.reorderPendingGuidance(first.id, first.id);
+    a.reorderPendingGuidance(first.id, 'stale');
+    a.removeListener(composer);
+    a.removeListener(dialog);
+    expect(visible, [
+      ['B', 'C', 'A'],
+      ['C', 'B', 'A'],
+    ]);
+    expect(queue, visible);
+    release.complete();
+    await send;
+    expect(requests.map((r) => (r['messages'] as List).last['content']), [
+      'Start', 'C', 'B', 'A',
+    ]);
+  });
+
+  test('priority and confirmed items keep their scheduler slots', () async {
+    final a = scope.provider;
+    final send = a.sendMessage('Start');
+    await started.future;
+    await a.sendMessage('A');
+    await a.sendMessage('Priority', independent: true);
+    await a.sendMessage('Confirmed');
+    a.queueIndependent(a.pendingGuidance.last.id);
+    await a.sendMessage('B');
+    final [first, priority, confirmed, last] = a.queuedTasks.toList();
+    a.reorderPendingGuidance(priority.id, first.id);
+    a.reorderPendingGuidance(last.id, confirmed.id);
+    a.reorderPendingGuidance(last.id, first.id);
+    expect(a.queuedTasks, [last, priority, confirmed, first]);
+    expect(a.pendingGuidance, [last, first]);
+    release.complete();
+    await send;
+    expect(requests.map((r) => (r['messages'] as List).last['content']), [
+      'Start', 'Priority', 'B', 'Confirmed', 'A',
+    ]);
+  });
+
+  test('an automatic steering handoff cannot be moved or targeted', () async {
+    final a = scope.provider;
+    final send = a.sendMessage('Start');
+    await started.future;
+    await a.sendMessage('A');
+    await a.sendMessage('B');
+    final handoff = a.sendMessage('Guide', steer: true);
+    final [first, second, guide] = a.pendingGuidance;
+    expect(a.pendingTurnSteerId, guide.id);
+    a.reorderPendingGuidance(guide.id, first.id);
+    a.reorderPendingGuidance(first.id, guide.id);
+    expect(a.pendingGuidance, [first, second, guide]);
+    a.reorderPendingGuidance(second.id, first.id);
+    expect(a.pendingGuidance, [second, first, guide]);
+    release.complete();
+    await handoff;
+    await send;
   });
 
   test(

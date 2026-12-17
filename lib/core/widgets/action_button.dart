@@ -80,6 +80,7 @@ class AppActionButton extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
     bool destructive = false,
+    Color? backgroundColor,
     Color? surfaceColor,
   }) => AppActionButton(
     key: key,
@@ -87,6 +88,7 @@ class AppActionButton extends StatelessWidget {
     label: label,
     onPressed: onPressed,
     destructive: destructive,
+    backgroundColor: backgroundColor,
     surfaceColor: surfaceColor,
     fontSize: 12,
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),

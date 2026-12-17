@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
@@ -12,10 +12,9 @@ import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
 import 'package:lilygobox/core/widgets/dialog_style.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
-import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/settings/presentation/widgets/content_layout.dart';
-import 'package:lilygobox/features/speech/data/speech_audio_output.dart';
 import 'package:lilygobox/features/speech/data/speech_audio_input.dart';
+import 'package:lilygobox/features/speech/data/speech_audio_output.dart';
 import 'package:lilygobox/features/speech/data/speech_engine.dart';
 import 'package:lilygobox/features/speech/data/speech_model_store.dart';
 import 'package:lilygobox/features/speech/domain/speech_model.dart';
@@ -258,6 +257,7 @@ void main() {
             home: Scaffold(
               body: MediaQuery(
                 data: MediaQueryData(
+                  size: Size(width, 600),
                   textScaler: TextScaler.linear(width == 320 ? 1.5 : 1),
                 ),
                 child: Align(
@@ -385,7 +385,7 @@ void main() {
               of: card,
               matching: find.byType(Text, skipOffstage: false),
             ),
-            findsNWidgets(5),
+            findsNWidgets(4),
           );
           final detailsBounds = tester.getRect(details);
           final nameBounds = tester.getRect(name);
@@ -647,6 +647,9 @@ void main() {
       await tester.pumpAndSettle();
       final delete = find.byKey(ValueKey('speech-delete-${model.id}'));
       final confirmDelete = find.byKey(const ValueKey('confirm-speech-delete'));
+      expect(delete, findsNothing);
+      await tester.tap(name, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
       await tester.tap(delete);
       await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(tester.element(confirmDelete));
@@ -672,27 +675,26 @@ void main() {
       expect(speech.library.models, contains(model));
       expect(agent.assistant.speechBindings.voice, selection);
 
-      final deleteSelected = find.byKey(
-        const ValueKey('speech-delete-selected'),
-      );
+      final deleteSelected = find.byTooltip('Delete selected');
       expect(deleteSelected, findsNothing);
-      await tester.tap(name);
+      await tester.tap(name, buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<AppActionButton>(deleteSelected).label,
-        l10n.settingsDeleteSelected(1),
-      );
+      await tester.tap(find.text('Multi-select'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete (1)'), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.tap(find.text(recognition.name));
+      await tester.tapAt(tester.getCenter(find.text(recognition.name)));
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<AppActionButton>(deleteSelected).label,
-        l10n.settingsDeleteSelected(2),
-      );
+      expect(find.text('Delete (2)'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(deleteSelected, findsNothing);
+      await tester.tap(name, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Multi-select'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete (1)'), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);

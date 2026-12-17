@@ -201,7 +201,7 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
     case WM_ERASEBKGND:
-      if (child_content_ != nullptr) return TRUE;
+      if (child_content_ != nullptr && !IsZoomed(hwnd)) return TRUE;
       break;
 
     case WM_SIZING:

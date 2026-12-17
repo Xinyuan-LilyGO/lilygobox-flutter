@@ -840,6 +840,8 @@ void main() {
         lessThanOrEqualTo(tester.getRect(find.text(message.content)).top),
       );
     }
+    await tester.drag(queueList, const Offset(0, -120));
+    await tester.pumpAndSettle();
     expect(find.text('Human follow-up'), findsOneWidget);
     expect(
       find.byKey(ValueKey('agent-message-source-${messages.last.id}')),
@@ -887,18 +889,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(queueList, findsOneWidget);
     expect(focus.hasFocus, isTrue);
+    Finder handle(String id) => find.byKey(ValueKey('ai-queue-drag-$id'));
+    expect(handle(provider.pendingGuidance.single.id), findsNothing);
     await provider.sendMessage('Second queued');
     await tester.pumpAndSettle();
     expect(queueList, findsOneWidget);
-    for (final item in provider.pendingGuidance) {
-      provider.removePendingGuidance(item.id);
+    final ids = provider.pendingGuidance.map((m) => m.id).toList();
+    expect(ids, hasLength(2));
+    for (final id in ids) {
+      expect(find.byKey(ValueKey('ai-queue-guidance-$id')), findsNothing);
+      expect(
+        find.byKey(ValueKey('ai-independent-guidance-$id')),
+        findsOneWidget,
+      );
+      expect(provider.isIndependentPending(id), isFalse);
     }
+    expect(provider.queuedTasks.map((m) => m.id), orderedEquals(ids));
+    final first = handle(ids.first);
+    final second = handle(ids.last);
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    final target = tester.getCenter(second);
+    final gesture = await tester.startGesture(tester.getCenter(first));
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await gesture.moveTo(target - const Offset(0, 10));
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
     await tester.pumpAndSettle();
-    expect(queueList, findsNothing);
-    expect(find.byKey(const ValueKey('ai-task-plan-metric')), findsOneWidget);
-    provider.stopGeneration();
+    expect(provider.queuedTasks.map((m) => m.id), orderedEquals(ids.reversed));
+    expect(requests, 1);
     responseGate!.complete();
     await pumpAssistantUntilIdle(tester);
+    expect(queueList, findsNothing);
+    expect(find.byKey(const ValueKey('ai-task-plan-metric')), findsOneWidget);
+    expect(provider.queuedTasks, isEmpty);
+    expect(
+      provider.messages.where((m) => m.role == 'user').map((m) => m.content),
+      orderedEquals(['Start', 'Second queued', 'First queued']),
+    );
   });
   testWidgets('queued message heading stays fixed while items scroll', (
     tester,
@@ -914,9 +943,17 @@ void main() {
     responseGate = Completer<void>();
     unawaited(scope.provider.sendMessage('Start'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    final image = AiImageAttachment(
+      name: 'draft.png',
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      ),
+      mimeType: 'image/png',
+    );
     for (var i = 0; i < 9; i++) {
       await scope.provider.sendMessage(
         i == 1 ? 'First line\nSecond line' : 'Queued item $i',
+        attachments: i == 2 ? [image] : const [],
       );
     }
     await tester.pumpWidget(app());
@@ -931,7 +968,7 @@ void main() {
 
     expectQueueInsideComposer();
     expect(scope.provider.pendingGuidance, hasLength(9));
-    final controller = tester.widget<SingleChildScrollView>(list).controller!;
+    final controller = tester.widget<ReorderableList>(list).controller!;
     expect(
       ScrollbarTheme.of(tester.element(list)).crossAxisMargin,
       AppScrollBehavior.scrollbarEdgeInset - 4,
@@ -955,11 +992,18 @@ void main() {
     expect(tester.getSize(multiLine).height, greaterThan(singleHeight));
     expect(radiusOf(singleLine), BorderRadius.circular(singleHeight / 2));
     expect(radiusOf(multiLine), radiusOf(singleLine));
+    expect(tester.getSize(surfaceAt(2)).height, greaterThan(64));
+    for (var i = 0; i < 3; i++) {
+      final id = scope.provider.pendingGuidance[i].id;
+      final handle = find.byKey(ValueKey('ai-queue-drag-$id'));
+      expect(tester.getCenter(handle).dy, tester.getCenter(surfaceAt(i)).dy);
+    }
     final headingRect = tester.getRect(
       find.descendant(of: queueTab, matching: find.byType(Text)).first,
     );
     final firstItem = find.byKey(
       ValueKey(scope.provider.pendingGuidance.first.id),
+      skipOffstage: false,
     );
     final initialItemTop = tester.getTopLeft(firstItem).dy;
     expect(controller.position.maxScrollExtent, greaterThan(0));
@@ -980,15 +1024,7 @@ void main() {
       headingRect,
     );
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onAttachmentsChanged(
-      [
-        AiImageAttachment(
-          name: 'draft.png',
-          bytes: base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
-          ),
-          mimeType: 'image/png',
-        ),
-      ],
+      [image],
     );
     await tester.pumpAndSettle();
     expectQueueInsideComposer();
@@ -1180,12 +1216,18 @@ void main() {
     await tester.pumpAndSettle();
     final tabs = tester.getSize(find.byKey(const ValueKey('workspace-tabs')));
     expect(tabs.height, 34);
-    expect(tabs.width, lessThan(180));
-    for (var i = 0; i < 3; i++) {
-      expect(tester.getSize(find.byKey(ValueKey('workspace-tab-$i'))).height, 28);
+    final order = [
+      for (final i in [2, 3, 0, 1])
+        tester.getTopLeft(find.byKey(ValueKey('workspace-tab-$i'))).dx,
+    ];
+    expect(order, orderedEquals([...order]..sort()));
+    for (var i = 0; i < 4; i++) {
+      expect(
+        tester.getSize(find.byKey(ValueKey('workspace-tab-$i'))).height,
+        28,
+      );
     }
-    await tester.tap(find.byKey(const ValueKey('workspace-tab-2')));
-    await tester.pumpAndSettle();
+    // The first open should show task records without a tab click.
     final panel = find.byKey(const ValueKey('workspace-panel'));
     expect(
       find.descendant(of: panel, matching: find.text('暂无任务')),
@@ -1195,6 +1237,9 @@ void main() {
       find.descendant(of: panel, matching: find.text('Just chatting')),
       findsNothing,
     );
+    await tester.tap(find.byKey(const ValueKey('workspace-tab-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无计划'), findsOneWidget);
     expect(scope.provider.messages.first.content, 'Just chatting');
   });
 
@@ -1221,8 +1266,8 @@ void main() {
         );
         expect(button.size, 28);
         expect(button.iconSize, 18);
-        expect(button.backgroundColor, Colors.transparent);
-        expect(button.hoverColor, button.theme.primary);
+        expect(button.backgroundColor, button.theme.primary);
+        expect(button.hoverColor, isNull);
         expect(button.surfaceColor, button.theme.primary);
       }
       final width = tester.getSize(panel).width;
@@ -1251,7 +1296,10 @@ void main() {
       await drag.up();
       await tester.pumpAndSettle();
       for (final tab in [1, 0]) {
-        await tester.tap(find.byKey(ValueKey('workspace-tab-$tab')));
+        final target = find.byKey(ValueKey('workspace-tab-$tab'));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
@@ -1667,10 +1715,15 @@ void main() {
     expect(scope.provider.busy, isTrue);
     await tester.enterText(field, 'Please use Chinese');
     await tester.pump();
-    final send = find.byKey(const ValueKey('ai-send-button'));
+    final send = find.byKey(const ValueKey('ai-queue-button'));
     expect(send, findsOneWidget);
     expect(find.byKey(const ValueKey('ai-steer-button')), findsNothing);
-    expect(find.byKey(const ValueKey('ai-queue-button')), findsNothing);
+    expect(find.byKey(const ValueKey('ai-send-button')), findsNothing);
+    expect(find.bySemanticsLabel('Queue task'), findsOneWidget);
+    expect(
+      tester.widget<TitleBarIconButton>(send).icon,
+      Symbols.playlist_add_rounded,
+    );
     await tester.tap(send);
     await tester.pumpAndSettle();
     expect(queueTab, findsOneWidget);
@@ -1698,6 +1751,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('workspace-panel')), findsOneWidget);
     expect(find.byType(AppDialog), findsNothing);
+    Finder action(String name) =>
+        find.byKey(ValueKey('queued-$name-${queued.id}'));
+    final buttons = ['insert', 'guide', 'edit', 'remove'].map(action).toList();
+    expect(buttons.map((f) => tester.widget<TitleBarIconButton>(f).icon), [
+      Symbols.bolt_rounded,
+      Symbols.near_me_rounded,
+      Symbols.edit_rounded,
+      Symbols.close_rounded,
+    ]);
+    for (var i = 1; i < buttons.length; i++) {
+      expect(
+        tester.getCenter(buttons[i]).dx,
+        greaterThan(tester.getCenter(buttons[i - 1]).dx),
+      );
+    }
     await tester.tap(find.byKey(const ValueKey('workspace-close')));
     await tester.pumpAndSettle();
     final independent = find.byKey(
@@ -1705,12 +1773,14 @@ void main() {
     );
     expect(
       tester.widget<TitleBarIconButton>(independent).icon,
-      Symbols.quickreply_rounded,
+      Symbols.bolt_rounded,
     );
+    expect(find.bySemanticsLabel('Insert task'), findsOneWidget);
+    expect(find.bySemanticsLabel('Guide task'), findsOneWidget);
     final guide = find.byKey(ValueKey('ai-steer-guidance-${queued.id}'));
     expect(
       tester.widget<TitleBarIconButton>(guide).icon,
-      Symbols.alt_route_rounded,
+      Symbols.near_me_rounded,
     );
     await tester.tap(find.byKey(ValueKey('ai-edit-guidance-${queued.id}')));
     await tester.pumpAndSettle();
@@ -1724,6 +1794,22 @@ void main() {
       find.byKey(ValueKey('ai-edit-queue-input-${queued.id}')),
       findsNothing,
     );
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    final next = scope.provider.pendingGuidance.single;
+    await tester.enterText(field, 'Draft');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('workspace-open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('queued-edit-${next.id}')));
+    await tester.pumpAndSettle();
+    expect(scope.provider.pendingGuidance, isEmpty);
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'Please use Chinese\nDraft',
+    );
+    await tester.tap(find.byKey(const ValueKey('workspace-close')));
+    await tester.pumpAndSettle();
     await tester.enterText(field, 'Use Chinese briefly');
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

@@ -29,7 +29,6 @@ import 'package:lilygobox/core/widgets/app_tooltip.dart';
 import 'package:lilygobox/core/widgets/card_shadow.dart';
 import 'package:lilygobox/core/widgets/interaction_decoration.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
-import 'package:lilygobox/core/widgets/popup_menu_option.dart';
 import 'package:lilygobox/core/widgets/popup_menu_surface.dart';
 import 'package:lilygobox/core/widgets/popup_menu_transition.dart';
 import 'package:lilygobox/core/widgets/search_clear_button.dart';
@@ -1028,7 +1027,7 @@ void main() {
       await tester.pump();
       Color? lampColor() =>
           (tester.widget<DecoratedBox>(lamp).decoration as BoxDecoration).color;
-      expect(lampColor(), theme.themeData.basePrimary);
+      expect(lampColor(), MaterialPalette.terminalIndicatorGreen);
       await tester.runAsync(() async {
         gate.complete();
         await running.timeout(const Duration(seconds: 5));
@@ -1038,7 +1037,7 @@ void main() {
         lampColor(),
         failed
             ? Theme.of(tester.element(lamp)).colorScheme.error
-            : theme.themeData.taskSuccessIndicatorColor,
+            : theme.themeData.basePrimary,
       );
       await tester.tap(find.byKey(ValueKey('topology-open-${session.id}')));
       await tester.pumpAndSettle();
@@ -2528,15 +2527,13 @@ void main() {
     expect(first, findsOneWidget);
     expect(last, findsNothing);
 
-    await tester.tap(first);
+    await tester.longPress(first);
+    await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    final batch = find.byKey(
-      const ValueKey('roleplay-library-delete-selected'),
-    );
-    expect(tester.widget<AppActionButton>(batch).label, '删除选中（40）');
+    expect(find.text('已选择 40 项'), findsOneWidget);
 
     await tester.scrollUntilVisible(last, 400);
     expect(last, findsOneWidget);
@@ -2544,103 +2541,113 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('roleplay library uses row buttons for details and deletion', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(840, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final card = AiRoleplayCard.fromFields({
-      'name': 'Library character',
-      'tags': ['Adventure', 'Mystery'],
-      'creator_notes': 'Use a quiet opening.',
-    });
-    final agent = (await tester.runAsync(
-      () => workspaces.createPrimary(
-        title: 'Bound agent',
-        task: '',
-        roleplay: AiRoleplayBinding(card: card, playerName: 'Guest'),
-      ),
-    ))!;
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: workspaces,
-        child: MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: appLocalizationDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: RoleplayLibraryContent(theme: theme.themeData)),
+  testWidgets(
+    'roleplay library uses details button and context menu deletion',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(840, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final card = AiRoleplayCard.fromFields({
+        'name': 'Library character',
+        'tags': ['Adventure', 'Mystery'],
+        'creator_notes': 'Use a quiet opening.',
+      });
+      final agent = (await tester.runAsync(
+        () => workspaces.createPrimary(
+          title: 'Bound agent',
+          task: '',
+          roleplay: AiRoleplayBinding(card: card, playerName: 'Guest'),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final fingerprint = card.templateFingerprint;
-    final importButton = find.byKey(const ValueKey('roleplay-library-import'));
-    final exportButton = find.byKey(const ValueKey('roleplay-library-export'));
-    final heading = find.text('已导入的角色卡');
-    expect(find.text('SillyTavern 角色卡 · PNG / JSON'), findsOneWidget);
-    expect(
-      tester.getCenter(importButton).dy,
-      closeTo(tester.getCenter(exportButton).dy, .01),
-    );
-    expect(
-      tester.getBottomLeft(importButton).dy,
-      lessThan(tester.getTopLeft(heading).dy),
-    );
-    final cardRow = find.byKey(ValueKey('roleplay-library-card-$fingerprint'));
-    final details = find.byKey(
-      ValueKey('roleplay-library-details-$fingerprint'),
-    );
-    final delete = find.byKey(ValueKey('roleplay-library-delete-$fingerprint'));
-    final cardName = find.text(card.name);
-    final cancel = find.byKey(const ValueKey('cancel-roleplay-library-delete'));
-    final confirm = find.byKey(
-      const ValueKey('confirm-roleplay-library-delete'),
-    );
-    final closeLabel = tester.element(details).l10n.close;
-    expect(
-      tester.getRect(details).right,
-      lessThan(tester.getRect(delete).left),
-    );
-    expect(tester.getCenter(details).dy, tester.getCenter(delete).dy);
-    expect(tester.widget<AppActionButton>(delete).destructive, isTrue);
-    await tester.tap(cardName);
-    await tester.pumpAndSettle();
-    expect(find.byType(RoleplayCardDetails), findsNothing);
-    await tester.tap(details);
-    await tester.pumpAndSettle();
-    expect(find.text('标签：Adventure, Mystery'), findsOneWidget);
-    expect(find.text('作者说明'), findsOneWidget);
-    expect(find.text('Use a quiet opening.'), findsOneWidget);
-    await tester.tap(find.text(closeLabel));
-    await tester.pumpAndSettle();
-
-    await tester.binding.setSurfaceSize(const Size(450, 640));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getBottomLeft(importButton).dy,
-      lessThan(tester.getTopLeft(heading).dy),
-    );
-    expect(
-      tester.getTopLeft(details).dy,
-      greaterThan(tester.getBottomLeft(cardName).dy),
-    );
-    for (final action in [cancel, confirm]) {
-      await tester.tap(delete);
+      ))!;
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: workspaces,
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: appLocalizationDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: RoleplayLibraryContent(theme: theme.themeData),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final fingerprint = card.templateFingerprint;
+      final importButton = find.byKey(
+        const ValueKey('roleplay-library-import'),
+      );
+      final exportButton = find.byKey(
+        const ValueKey('roleplay-library-export'),
+      );
+      final heading = find.text('已导入的角色卡');
+      expect(find.text('SillyTavern 角色卡 · PNG / JSON'), findsOneWidget);
+      expect(
+        tester.getCenter(importButton).dy,
+        closeTo(tester.getCenter(exportButton).dy, .01),
+      );
+      expect(
+        tester.getBottomLeft(importButton).dy,
+        lessThan(tester.getTopLeft(heading).dy),
+      );
+      final cardRow = find.byKey(
+        ValueKey('roleplay-library-card-$fingerprint'),
+      );
+      final details = find.byKey(
+        ValueKey('roleplay-library-details-$fingerprint'),
+      );
+      final delete = find.byKey(
+        ValueKey('roleplay-library-delete-$fingerprint'),
+      );
+      final cardName = find.text(card.name);
+      final cancel = find.byKey(
+        const ValueKey('cancel-roleplay-library-delete'),
+      );
+      final confirm = find.byKey(
+        const ValueKey('confirm-roleplay-library-delete'),
+      );
+      final closeLabel = tester.element(details).l10n.close;
+      expect(delete, findsNothing);
+      await tester.tap(cardName);
       await tester.pumpAndSettle();
       expect(find.byType(RoleplayCardDetails), findsNothing);
-      expect(find.text('将解绑的智能体（1）'), findsOneWidget);
-      expect(find.text('将删除的角色卡（1）'), findsNothing);
-      expect(find.text('Bound agent'), findsOneWidget);
-      expect(find.text('智能体 ID：${agent.id}'), findsOneWidget);
-      expect(agent.assistant.roleplayBinding, isNotNull);
-      await tester.tap(action);
+      await tester.tap(details);
       await tester.pumpAndSettle();
-    }
-    expect(agent.assistant.roleplayBinding, isNull);
-    expect(cardRow, findsNothing);
-    expect(tester.takeException(), isNull);
-    await finish(tester);
-  });
+      expect(find.text('标签：Adventure, Mystery'), findsOneWidget);
+      expect(find.text('作者说明'), findsOneWidget);
+      expect(find.text('Use a quiet opening.'), findsOneWidget);
+      await tester.tap(find.text(closeLabel));
+      await tester.pumpAndSettle();
+
+      await tester.binding.setSurfaceSize(const Size(450, 640));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(importButton).dy,
+        lessThan(tester.getTopLeft(heading).dy),
+      );
+      expect(
+        tester.getTopLeft(details).dy,
+        greaterThan(tester.getBottomLeft(cardName).dy),
+      );
+      for (final action in [cancel, confirm]) {
+        await tester.tap(cardName, buttons: kSecondaryMouseButton);
+        await tester.pumpAndSettle();
+        await tester.tap(delete);
+        await tester.pumpAndSettle();
+        expect(find.byType(RoleplayCardDetails), findsNothing);
+        expect(find.text('将解绑的智能体（1）'), findsOneWidget);
+        expect(find.text('将删除的角色卡（1）'), findsNothing);
+        expect(find.text('Bound agent'), findsOneWidget);
+        expect(find.text('智能体 ID：${agent.id}'), findsOneWidget);
+        expect(agent.assistant.roleplayBinding, isNotNull);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+      expect(agent.assistant.roleplayBinding, isNull);
+      expect(cardRow, findsNothing);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
 
   testWidgets('selected roleplay cards are confirmed together and unbound', (
     tester,
@@ -2662,7 +2669,7 @@ void main() {
             title: 'Bound agent $index',
             task: '',
             roleplay: AiRoleplayBinding(card: cards.first, playerName: 'Guest'),
-          ))!,
+          )),
       ],
     );
     for (final card in cards.skip(1)) {
@@ -2687,10 +2694,7 @@ void main() {
     final firstCard = find.byKey(
       ValueKey('roleplay-library-card-${cards.first.templateFingerprint}'),
     );
-    final importButton = find.byKey(const ValueKey('roleplay-library-import'));
-    final batch = find.byKey(
-      const ValueKey('roleplay-library-delete-selected'),
-    );
+    final batch = find.byTooltip('删除选中');
     final outline = find.ancestor(
       of: firstCard,
       matching: find.byWidgetPredicate(
@@ -2704,44 +2708,31 @@ void main() {
       return ((decoration as BoxDecoration).border! as Border).top.color;
     }
 
-    final initialCard = tester.getRect(firstCard);
     expect(outlineColor().a, 0);
     final firstName = find.text(cards.first.name);
-    await tester.tap(firstName);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(outlineColor().a, inExclusiveRange(0, 1));
+    await tester.tap(firstName, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('多选'));
     await tester.pumpAndSettle();
     expect(outlineColor(), theme.themeData.basePrimary);
-    expect(tester.getRect(firstCard), initialCard);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(outlineColor().a, inExclusiveRange(0, 1));
     await tester.pumpAndSettle();
     expect(outlineColor().a, 0);
     expect(batch, findsNothing);
 
-    await tester.tap(firstName);
+    await tester.longPress(firstName);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.tap(find.text(cards[1].name));
+    await tester.tapAt(tester.getCenter(find.text(cards[1].name)));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
-    final batchButton = tester.widget<AppActionButton>(batch);
-    expect(batchButton.label, '删除选中（2）');
-    expect(batchButton.fontSize, 12);
-    expect(
-      batchButton.padding,
-      const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-    );
+    expect(find.text('已选择 2 项'), findsOneWidget);
     for (final width in [540.0, 450.0, 540.0]) {
       await tester.binding.setSurfaceSize(Size(width, 420));
       await tester.pumpAndSettle();
-      expect(tester.getRect(batch).right, tester.getRect(firstCard).right);
-      expect(
-        tester.getTopLeft(batch).dy,
-        greaterThan(tester.getBottomLeft(importButton).dy),
-      );
+      expect(batch.hitTestable(), findsOneWidget);
     }
     await tester.tap(batch);
     await tester.pumpAndSettle();
@@ -3479,7 +3470,10 @@ void main() {
       copied = null;
       final selection = tester.state<SelectableRegionState>(detailSelection);
       selection.selectAll(SelectionChangedCause.keyboard);
-      selection.copySelection(SelectionChangedCause.keyboard);
+      await tester.pump();
+      selection.contextMenuButtonItems
+          .firstWhere((item) => item.type == ContextMenuButtonType.copy)
+          .onPressed!();
       await tester.pumpAndSettle();
       expect(copied, contains(characterName));
       expect(copied, contains('Card Author'));
@@ -4205,6 +4199,70 @@ void main() {
     });
   }
 
+  for (final longPress in [true, false]) {
+    testWidgets(
+      'canvas multi-select by ${longPress ? 'long press' : 'context menu'} preserves group drag and recycles selected cards',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1440, 960));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final first = (await tester.runAsync(
+          () => workspaces.createPrimary(title: 'First', task: 'First'),
+        ))!;
+        final second = (await tester.runAsync(
+          () => workspaces.createPrimary(title: 'Second', task: 'Second'),
+        ))!;
+        await tester.pumpWidget(app());
+        await tick(tester);
+        final a = find.byKey(ValueKey('topology-node-${first.id}'));
+        final b = find.byKey(ValueKey('topology-node-${second.id}'));
+        final delete = find.byKey(const ValueKey('topology-delete'));
+        expect(delete, findsNothing);
+        if (longPress) {
+          await tester.longPress(a);
+        } else {
+          await tester.tap(a, buttons: kSecondaryMouseButton);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('topology-context-multi-select')),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(selected(tester, first.id), isTrue);
+        await tester.tapAt(tester.getCenter(b));
+        await tester.pumpAndSettle();
+        expect(selected(tester, first.id), isTrue);
+        expect(selected(tester, second.id), isTrue);
+        final before = tester.getCenter(b);
+        await tester.dragFrom(tester.getCenter(a), const Offset(60, 0));
+        await tester.pumpAndSettle();
+        expect((tester.getCenter(b) - before).dx, closeTo(60, 2));
+        await tester.tapAt(tester.getCenter(b));
+        await tester.pumpAndSettle();
+        expect(selected(tester, second.id), isFalse);
+        if (longPress) {
+          await tester.tap(
+            find.byKey(const ValueKey('topology-exit-selection')),
+          );
+          await tester.pumpAndSettle();
+          expect(delete, findsNothing);
+          expect(workspaces.sessions, hasLength(2));
+          await tester.longPress(a);
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('topology-select-cards')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(delete);
+        await tick(tester);
+        expect(
+          workspaces.recycledAgents.map((entry) => entry.id),
+          unorderedEquals([first.id, if (longPress) second.id]),
+        );
+        expect(workspaces.sessions, hasLength(longPress ? 0 : 1));
+        await finish(tester);
+      },
+    );
+  }
+
   testWidgets('toolbar deletion skips confirmation and keeps a recycled copy', (
     tester,
   ) async {
@@ -4243,7 +4301,7 @@ void main() {
     final tools = find.byKey(const ValueKey('topology-action-toolbar'));
     final initialSize = tester.getSize(tools);
     expect(tester.widget<MenuItemSurface>(child).onPressed, isNull);
-    expect(tester.widget<MenuItemSurface>(delete).onPressed, isNull);
+    expect(delete, findsNothing);
     await tester.tap(child);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('topology-create-confirm')), findsNothing);
@@ -4251,7 +4309,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<MenuItemSurface>(child).onPressed, isNotNull);
     expect(tester.widget<MenuItemSurface>(delete).onPressed, isNotNull);
-    expect(tester.getSize(tools), initialSize);
+    expect(tester.getSize(tools).width, greaterThan(initialSize.width));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer();
     for (final type in [ThemeType.light, ThemeType.dark]) {
@@ -4285,7 +4343,7 @@ void main() {
     await tester.tapAt(const Offset(20, 200));
     await tester.pumpAndSettle();
     expect(tester.widget<MenuItemSurface>(child).onPressed, isNull);
-    expect(tester.widget<MenuItemSurface>(delete).onPressed, isNull);
+    expect(delete, findsNothing);
     expect(tester.getSize(tools), initialSize);
     await finish(tester);
   });
@@ -8978,6 +9036,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(ValueKey('topology-node-${first.id}')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('topology-delete')));
     await tick(tester);
     expect(workspaces.sessions, isEmpty);
@@ -11165,8 +11224,9 @@ void main() {
           final initialScale = transform.value.entry(0, 0);
           final scene = transform.toScene(pointer - origin);
           await drag.up();
-          if (zoom)
+          if (zoom) {
             await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          }
           await tester.sendEventToBinding(
             PointerScrollEvent(
               position: pointer,
@@ -11401,8 +11461,9 @@ class _CanvasWriteTrackingStorage extends AgentStorage {
     String operation, [
     Map<String, Object?> args = const {},
   ]) {
-    if (operation == 'saveCanvas' || operation == 'saveWorkflow')
+    if (operation == 'saveCanvas' || operation == 'saveWorkflow') {
       writes.add(operation);
+    }
     return super.request(operation, args);
   }
 }

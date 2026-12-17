@@ -78,16 +78,12 @@ String aiErrorText(AppLocalizations l10n, Object error) => switch (error) {
   AiRequestException(code: 'tools_require_responses') =>
     l10n.aiToolsRequireResponses,
   // 服务端错误保留原文；本地错误始终使用本地化消息。
-  AiRequestException(:final message, :final statusCode, :final retryStop) => [
-    if (_queueTimedOut(message))
-      l10n.aiQueueTimeout
-    else if (statusCode == null || message == 'HTTP $statusCode')
-      message
-    else
-      'HTTP $statusCode: $message',
-    if (retryStop == AiRetryStop.output) l10n.aiRetryStopOutput,
-    if (retryStop == AiRetryStop.limit) l10n.aiRetryStopLimit,
-  ].join('\n'),
+  AiRequestException(:final message, :final statusCode) =>
+    _queueTimedOut(message)
+        ? l10n.aiQueueTimeout
+        : statusCode == null || message == 'HTTP $statusCode'
+        ? message
+        : 'HTTP $statusCode: $message',
   http.RequestAbortedException() => l10n.aiResponseStopped,
   http.ClientException() => l10n.aiModelConnectionInterrupted,
   _ => l10n.aiRequestFailed,

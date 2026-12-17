@@ -11,6 +11,7 @@ import '../../domain/reasoning.dart';
 import 'agent_message_source.dart';
 import 'ai_duration.dart';
 import 'reasoning_effort_label.dart';
+import 'tool_label.dart';
 
 Widget operationDetailTitle(String title, AppTheme theme) => Padding(
   padding: const EdgeInsets.only(bottom: 4),
@@ -28,8 +29,8 @@ Widget agentDeliveryLine(
   String? status,
 }) {
   final label = [
-    if (mode == 'guide') l.aiSendPendingGuidance,
-    if (mode == 'queue' && status != l.aiAgentDetailQueued) l.aiGuideTurn,
+    if (mode != 'queue' || status != l.aiAgentDetailQueued)
+      ?agentMessageOperation(l, mode),
     ?status,
   ].join(' · ');
   if (label.isEmpty) return const SizedBox.shrink();
@@ -39,9 +40,13 @@ Widget agentDeliveryLine(
       children: [
         Icon(
           icon ??
-              (mode == 'guide'
-                  ? Symbols.alt_route_rounded
-                  : Symbols.schedule_send_rounded),
+              switch (mode) {
+                'guide' => Symbols.alt_route_rounded,
+                'insert' => Symbols.quickreply_rounded,
+                'edit' => Symbols.edit_rounded,
+                'cancel' => Symbols.cancel_rounded,
+                _ => Symbols.schedule_send_rounded,
+              },
           size: 12,
           fill: 0,
           color: theme.textColorTertiary,
@@ -96,15 +101,64 @@ Map _decodeTarget(AiProcessingStep action) {
   return const {};
 }
 
-String agentSendResultLabel(AppLocalizations l, AiProcessingStep action) =>
-    switch (_sendTarget(action)) {
-      {'cancelled': true} => l.aiCompactionCancelledStatus,
-      {'duplicate': true} => l.aiAgentDetailDuplicate,
-      {'delivered': false} => l.aiAgentDetailFailed,
-      {'kind': 'primary'} => l.aiAgentSendMain,
-      {'kind': 'permanent'} => l.aiAgentSendChild,
-      _ => l.aiAgentSent,
+String? _messageOutcome(AppLocalizations l, Map result, Object? mode) {
+  final zh = l.localeName.startsWith('zh');
+  if (result['duplicate'] == true) return l.aiAgentDetailDuplicate;
+  if (result['cancelled'] == true) return l.aiCompactionCancelledStatus;
+  if (result['delivered'] == false) {
+    return switch (mode) {
+      'edit' ||
+      'cancel' ||
+      'insert' ||
+      'guide' => zh ? '操作失败' : 'Operation failed',
+      _ => l.aiAgentDetailFailed,
     };
+  }
+  return switch (result['delivery_status']) {
+    'queued' => l.aiAgentDetailQueued,
+    'inserted' => zh ? '已插入' : 'Inserted',
+    'edited' => zh ? '已编辑' : 'Edited',
+    'cancelled' => zh ? '已取消' : 'Cancelled',
+    'guided' => zh ? '已引导' : 'Guided',
+    _ => null,
+  };
+}
+
+String agentSendResultLabel(AppLocalizations l, AiProcessingStep action) {
+  final result = _sendTarget(action);
+  final mode = result['mode'] ?? action.arguments['mode'];
+  final outcome = _messageOutcome(l, result, mode);
+  if (outcome != null) {
+    if (result['duplicate'] == true || result['cancelled'] == true) {
+      return outcome;
+    }
+    final zh = l.localeName.startsWith('zh');
+    if (result['delivered'] != false) {
+      switch (result['delivery_status']) {
+        case 'queued':
+          return zh ? '智能体消息已排队' : 'Agent message queued';
+        case 'inserted':
+          return zh ? '已插入智能体任务' : 'Agent task inserted';
+        case 'edited':
+          return zh ? '已编辑排队消息' : 'Queued message edited';
+        case 'cancelled':
+          return zh ? '已取消排队消息' : 'Queued message cancelled';
+        case 'guided':
+          return zh ? '已引导智能体任务' : 'Agent task guided';
+      }
+    }
+    final operation = agentMessageOperation(l, mode ?? 'queue');
+    return operation == null ? outcome : '$operation · $outcome';
+  }
+  if (mode == 'cancel' || mode == 'edit' || mode == 'insert') {
+    return agentMessageOperation(l, mode)!;
+  }
+  return switch (result['kind']) {
+    'primary' => l.aiAgentSendMain,
+    'permanent' => l.aiAgentSendChild,
+    _ => l.aiAgentSent,
+  };
+}
 
 // 其他工具仅在展开期间解析，不展示目标的回复正文。
 
@@ -278,29 +332,30 @@ class _AgentOperationDetailsState extends State<AgentOperationDetails> {
     }
     if (name == 'send_agent_message') {
       final mode = result['mode'] ?? args['mode'] ?? 'queue';
-      final (icon, status) = switch (result) {
-        {'cancelled': true} => (
-          Symbols.cancel_rounded,
-          l.aiCompactionCancelledStatus,
-        ),
-        {'duplicate': true} => (
-          Symbols.content_copy_rounded,
-          l.aiAgentDetailDuplicate,
-        ),
-        {'delivered': false} => (Symbols.error_rounded, l.aiAgentDetailFailed),
-        {'delivery_status': 'queued'} => (
-          Symbols.schedule_rounded,
-          l.aiAgentDetailQueued,
-        ),
-        {'delivered': true} || {'delivery_status': 'accepted'} => (
-          Symbols.check_circle_rounded,
-          l.aiAgentDetailDelivered,
-        ),
-        _ when !action.succeeded => (
-          Symbols.error_rounded,
-          l.aiAgentDetailFailed,
-        ),
-        _ => (null, null),
+      final messageId = result['message_id'] ?? args['message_id'];
+      if (messageId is String && messageId.isNotEmpty) {
+        final label = l.localeName.startsWith('zh') ? '消息 ID' : 'Message ID';
+        line('$label · $messageId');
+      }
+      final failed = !action.succeeded || result['delivered'] == false;
+      final status =
+          _messageOutcome(
+            l,
+            action.succeeded ? result : const {'delivered': false},
+            mode,
+          ) ??
+          (result['delivered'] == true ||
+                  result['delivery_status'] == 'accepted'
+              ? l.aiAgentDetailDelivered
+              : null);
+      final icon = switch (result) {
+        {'cancelled': true} => Symbols.cancel_rounded,
+        {'duplicate': true} => Symbols.content_copy_rounded,
+        _ when failed => Symbols.error_rounded,
+        {'delivery_status': 'queued'} => Symbols.schedule_rounded,
+        {'delivery_status': 'cancelled'} => Symbols.cancel_rounded,
+        _ when status != null => Symbols.check_circle_rounded,
+        _ => null,
       };
       final delivery = agentDeliveryLine(
         l,

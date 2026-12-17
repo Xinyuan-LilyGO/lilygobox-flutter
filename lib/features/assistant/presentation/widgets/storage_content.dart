@@ -19,6 +19,7 @@ import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/desktop_card_selection.dart';
 import '../../../../core/widgets/dialog_style.dart';
@@ -71,7 +72,9 @@ class AgentStorageContent extends StatefulWidget {
 class _AgentStorageContentState extends State<AgentStorageContent> {
   late final AgentStorageController controller;
   final search = TextEditingController();
+  Timer? _searchDebounce;
   final _memorySelection = DesktopCardSelection();
+  final _multi = CardSelection<String>();
   final _memoryScroll = ScrollController();
   final _memoryListFocus = FocusNode(debugLabel: 'memory card selection');
   String? _memorySelectionOwner;
@@ -106,6 +109,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       ..owner = widget.owner ?? ''
       ..resolveOwner();
     controller.addListener(_changed);
+    _multi.addListener(_changed);
     if (widget._manager == null) {
       _refreshOverview();
       return;
@@ -174,9 +178,11 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
   void dispose() {
     controller.removeListener(_changed);
     controller.dispose();
+    _searchDebounce?.cancel();
     search.dispose();
     _memoryScroll.dispose();
     _memoryListFocus.dispose();
+    _multi.dispose();
     _contextBudget.dispose();
     _contextPercent.dispose();
     _compactionBudget.dispose();
@@ -525,6 +531,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                       if (controller.owner != value) {
                         _includeChildren = false;
                         _memorySelection.clear();
+                        _multi.exit();
                       }
                       controller.owner = value;
                       if (forMemory) {
@@ -1225,10 +1232,10 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
   }
 
   Future<void> _deleteSelectedMemories([String? singleId]) async {
-    if (controller.busy) return;
+    if (controller.busy || controller.replacingMemories) return;
     final owner = controller.owner;
     final ids = singleId == null
-        ? _memorySelection.selected.toSet()
+        ? (_multi.active ? _multi.selected : _memorySelection.selected.toSet())
         : {singleId};
     if (ids.isEmpty || controller.workspaces.find(owner) == null) return;
     final l = context.l10n;
@@ -1250,11 +1257,13 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         !mounted ||
         controller.busy ||
         controller.owner != owner ||
+        controller.replacingMemories ||
         controller.workspaces.find(owner) == null) {
       return;
     }
     await _run(() async {
       await controller.deleteMemories(ids);
+      if (mounted) _multi.exit();
       _memorySelection.clear();
     });
   }
@@ -1266,7 +1275,8 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
   }) {
     final theme = widget.theme;
     final l = context.l10n;
-    if (!identical(_memorySource, controller.memories)) {
+    final sourceChanged = !identical(_memorySource, controller.memories);
+    if (sourceChanged) {
       _memorySource = controller.memories;
       _memoryIds = controller.memories.map((m) => m['id'] as String).toList();
       _memoryViews.clear();
@@ -1277,14 +1287,18 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         controller.replacingMemories || controller.appendingMemories;
     final readFailed = controller.memoryReadError != null;
     final showStatus = memories.isEmpty || loading || readFailed;
-    if (_memorySelectionOwner != controller.owner) {
+    final ownerChanged = _memorySelectionOwner != controller.owner;
+    if (ownerChanged) {
+      _multi.sync(const []);
       _memorySelectionOwner = controller.owner;
       _memorySelection.clear();
     }
     final canAdd =
         !controller.busy && workspaces.find(controller.owner) != null;
     final enabled = canAdd && !controller.replacingMemories;
-    final environment = (theme, l, enabled, controller.owner);
+    if (ownerChanged || sourceChanged) _multi.sync(ids);
+    final checked = _multi.active ? _multi.selected : _memorySelection.selected;
+    final environment = (theme, l, enabled, controller.owner, _multi.active);
     if (_memoryEnvironment != environment) {
       _memoryEnvironment = environment;
       _memoryViews.clear();
@@ -1293,7 +1307,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       focusNode: _memoryListFocus,
       selection: _memorySelection,
       ids: ids,
-      enabled: enabled,
+      enabled: enabled && !_multi.active,
       onChanged: () => setState(() {}),
       onDelete: enabled ? () => _deleteSelectedMemories() : null,
       child: ScrollbarTheme(
@@ -1313,40 +1327,93 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
               theme: theme,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final searchField = DesktopCardSelectionTarget(
-                    child: Semantics(
-                      label: l.agentStorageSearch,
-                      child: SettingSearchField(
-                        key: const ValueKey('storage-memory-search'),
-                        theme: theme,
-                        controller: search,
-                        enabled: !controller.busy,
-                        onClear: () {
-                          search.clear();
-                          _refreshMemories();
-                        },
-                        hintText: l.agentStorageSearch,
-                        onChanged: (_) => setState(() {}),
-                        onSubmitted: (value) {
-                          _refreshMemories(query: value);
-                        },
+                  final searchField = CardSelectionTarget<String>(
+                    selection: _multi,
+                    child: DesktopCardSelectionTarget(
+                      child: Semantics(
+                        label: l.agentStorageSearch,
+                        child: SettingSearchField(
+                          key: const ValueKey('storage-memory-search'),
+                          theme: theme,
+                          controller: search,
+                          enabled: !controller.busy,
+                          onClear: () {
+                            _searchDebounce?.cancel();
+                            search.clear();
+                            _refreshMemories();
+                          },
+                          hintText: l.agentStorageSearch,
+                          onChanged: (value) {
+                            setState(() {});
+                            _searchDebounce?.cancel();
+                            _searchDebounce = Timer(
+                              const Duration(milliseconds: 180),
+                              () {
+                                if (mounted) _refreshMemories(query: value);
+                              },
+                            );
+                          },
+                          onSubmitted: (value) {
+                            _searchDebounce?.cancel();
+                            _refreshMemories(query: value);
+                          },
+                        ),
                       ),
                     ),
                   );
-                  final addButton = AppActionButton(
-                    theme: theme,
-                    label: l.agentStorageAdd,
-                    icon: Symbols.add_rounded,
-                    iconSize: 16,
-                    iconSpacing: 6,
-                    fontSize: 12,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 7,
-                    ),
-                    onPressed: canAdd ? () => _edit() : null,
+                  if (_multi.active) {
+                    final bar = CardSelectionBar<String>(
+                      selection: _multi,
+                      theme: theme,
+                      inline: true,
+                      onDelete: enabled ? () => _deleteSelectedMemories() : null,
+                    );
+                    if (constraints.maxWidth < 560) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          searchField,
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: bar,
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: searchField),
+                        const SizedBox(width: 8),
+                        bar,
+                      ],
+                    );
+                  }
+                  final zh = Localizations.localeOf(context).languageCode == 'zh';
+                  final hasMemorySelection = _memorySelection.selected.isNotEmpty;
+                  final allMemoriesSelected =
+                      ids.isNotEmpty &&
+                      ids.every(_memorySelection.selected.contains);
+                  final canRangeSelect = _memorySelection.canSelectRange(
+                    ids,
                   );
-                  final deleteButton = _memorySelection.selected.isEmpty
+                  final addButton = hasMemorySelection
+                      ? null
+                      : AppActionButton(
+                          theme: theme,
+                          label: l.agentStorageAdd,
+                          icon: Symbols.add_rounded,
+                          iconSize: 16,
+                          iconSpacing: 6,
+                          fontSize: 12,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 7,
+                          ),
+                          onPressed: canAdd ? () => _edit() : null,
+                        );
+                  final deleteButton = !hasMemorySelection
                       ? null
                       : AppActionButton(
                           key: const ValueKey('storage-memory-delete-selected'),
@@ -1366,10 +1433,48 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                         );
                   final actions = DesktopCardSelectionTarget(
                     child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       alignment: WrapAlignment.end,
-                      children: [addButton, ?deleteButton],
+                      children: hasMemorySelection
+                          ? [
+                              AppActionButton.compact(
+                                theme: theme,
+                                label: zh ? '取消' : 'Cancel',
+                                onPressed: () =>
+                                    setState(_memorySelection.clear),
+                              ),
+                              AppActionButton.compact(
+                                theme: theme,
+                                label: zh ? '区间选择' : 'Select range',
+                                onPressed: canRangeSelect
+                                    ? () => setState(
+                                        () => _memorySelection.selectRange(
+                                          ids,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              AppActionButton.compact(
+                                theme: theme,
+                                label: allMemoriesSelected
+                                    ? (zh ? '取消全选' : 'Deselect all')
+                                    : (zh ? '全选' : 'Select all'),
+                                onPressed: ids.isEmpty
+                                    ? null
+                                    : () => setState(() {
+                                        if (allMemoriesSelected) {
+                                          _memorySelection.clear();
+                                        } else {
+                                          _memorySelection.selectAll(
+                                            ids,
+                                          );
+                                        }
+                                      }),
+                              ),
+                              ?deleteButton,
+                            ]
+                          : [?addButton],
                     ),
                   );
                   double labelWidth(String label, FontWeight weight) {
@@ -1387,24 +1492,30 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                     return width;
                   }
 
-                  final actionsWidth =
-                      labelWidth(l.agentStorageAdd, FontWeight.w400) +
-                      16 +
-                      6 +
-                      16 +
-                      (deleteButton == null
-                          ? 0
-                          : 8 +
-                                16 +
-                                labelWidth(
-                                  l.agentStorageDeleteSelected(
-                                    _memorySelection.selected.length,
-                                  ),
-                                  FontWeight.w600,
-                                ));
+                  final actionsWidth = hasMemorySelection
+                      ? labelWidth(zh ? '取消' : 'Cancel', FontWeight.w400) +
+                            labelWidth(
+                              zh ? '区间选择' : 'Select range',
+                              FontWeight.w400,
+                            ) +
+                            labelWidth(
+                              allMemoriesSelected
+                                  ? (zh ? '取消全选' : 'Deselect all')
+                                  : (zh ? '全选' : 'Select all'),
+                              FontWeight.w400,
+                            ) +
+                            labelWidth(
+                              l.agentStorageDeleteSelected(
+                                _memorySelection.selected.length,
+                              ),
+                              FontWeight.w600,
+                            ) +
+                            170
+                      : labelWidth(l.agentStorageAdd, FontWeight.w400) + 38;
                   // 为搜索框保留可用宽度；当操作按钮的
                   // 本地化文字和字体无法同排容纳时，将按钮移到下方。
-                  if (actionsWidth + 8 + 140 > constraints.maxWidth) {
+                  if (actionsWidth + 8 + (hasMemorySelection ? 220 : 140) >
+                      constraints.maxWidth) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1479,7 +1590,7 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                   }
                   final memory = memories[index];
                   final id = memory['id'] as String;
-                  final selected = _memorySelection.selected.contains(id);
+                  final selected = checked.contains(id);
                   if (_memoryViews.lookup(id, selected) case final view?) {
                     return view;
                   }
@@ -1517,13 +1628,40 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     final l = context.l10n;
     final id = memory['id'] as String;
     final selected = _memorySelection.selected.contains(id);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: DesktopCardSelectionMenu(
+    void start() {
+      _memorySelection.clear();
+      _multi.start(id);
+    }
+    final card = DesktopCardSelectionMenu(
         key: ValueKey(id),
         theme: theme,
         id: id,
-        extraItems: (close) => [_copyMemoryIdItem(l, id, close)],
+        topExtraItems: (close) => [_copyMemoryIdItem(l, id, close)],
+        extraItems: (close) => [
+          if (enabled) ...[
+            RightClickMenuItem(
+              key: const ValueKey('storage-memory-multi'),
+              showDivider: true,
+              label: Localizations.localeOf(context).languageCode == 'zh'
+                  ? '多选'
+                  : 'Multi-select',
+              icon: Symbols.select_all_rounded,
+              onTap: () {
+                close();
+                start();
+              },
+            ),
+            RightClickMenuItem(
+              key: const ValueKey('storage-memory-delete'),
+              label: l.delete,
+              icon: Symbols.delete,
+              onTap: () {
+                close();
+                _deleteSelectedMemories(id);
+              },
+            ),
+          ],
+        ],
         child: Semantics(
           selected: selected,
           child: Material(
@@ -1576,43 +1714,44 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                     ? null
                     : () {
                         final keyboard = HardwareKeyboard.instance;
+                        final focused = FocusManager.instance.primaryFocus != null;
+                        final control =
+                            focused &&
+                            (keyboard.isControlPressed ||
+                                keyboard.isMetaPressed);
+                        final shift = focused && keyboard.isShiftPressed;
+                        if (!control &&
+                            !shift &&
+                            _memorySelection.selected.isEmpty) {
+                          return;
+                        }
                         setState(
                           () => _memorySelection.select(
                             id,
                             ids,
-                            control:
-                                keyboard.isControlPressed ||
-                                keyboard.isMetaPressed,
-                            shift: keyboard.isShiftPressed,
+                            control: control,
+                            shift: shift,
                           ),
                         );
                         _memoryListFocus.requestFocus();
                       },
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _MemoryActionButton(
-                      theme: theme,
-                      tooltip: l.agentStorageEditMemory,
-                      icon: Symbols.edit_rounded,
-                      onPressed: enabled ? () => _edit(memory) : null,
-                    ),
-                    const SizedBox(width: 4),
-                    _MemoryActionButton(
-                      theme: theme,
-                      tooltip: l.delete,
-                      icon: Symbols.delete,
-                      onPressed: enabled
-                          ? () => _deleteSelectedMemories(id)
-                          : null,
-                    ),
-                  ],
+                onLongPress: enabled ? start : null,
+                trailing: _MemoryActionButton(
+                  theme: theme,
+                  tooltip: l.agentStorageEditMemory,
+                  icon: Symbols.edit_rounded,
+                  onPressed: enabled ? () => _edit(memory) : null,
                 ),
               ),
             ),
           ),
         ),
-      ),
+      );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _multi.active ? SelectableCard<String>(
+        selection: _multi, id: id, theme: theme, enabled: enabled, child: card,
+      ) : card,
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lilygobox/core/widgets/card_selection.dart';
 import 'package:lilygobox/core/widgets/desktop_card_selection.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -91,5 +92,23 @@ void main() {
     expect(selection.selected, isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);
     expect(deletions, 1);
+  });
+
+  test('CardSelection retains selections across search filters when allIds is set', () {
+    final selection = CardSelection<String>();
+    selection.sync(['a', 'b', 'c'], allIds: ['a', 'b', 'c']);
+    selection.start('a');
+    selection.sync(['b', 'c'], allIds: ['a', 'b', 'c']);
+    expect(selection.active, isTrue);
+    expect(selection.selected, {'a'});
+    expect(selection.all, isFalse);
+    selection.selectAll();
+    expect(selection.selected, {'a', 'b', 'c'});
+    expect(selection.all, isTrue);
+    selection.sync([], allIds: ['a', 'b', 'c']);
+    expect(selection.active, isTrue);
+    expect(selection.selected, {'a', 'b', 'c'});
+    selection.sync(['b'], allIds: ['b', 'c']);
+    expect(selection.selected, {'b', 'c'});
   });
 }

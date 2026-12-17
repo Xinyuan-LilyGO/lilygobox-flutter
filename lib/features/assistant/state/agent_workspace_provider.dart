@@ -3764,27 +3764,58 @@ class AiWorkspaceProvider extends ChangeNotifier {
         final target = checked(args['agent_id'] as String);
         if (target.closed) throw StateError('The target agent is closed');
         final mode = args['mode'] ?? 'queue';
-        if (mode != 'queue' && mode != 'guide') {
+        if (!const {'queue', 'guide', 'insert', 'edit', 'cancel'}.contains(mode)) {
           throw const FormatException('Unknown agent message mode');
         }
         final guide = mode == 'guide';
-        if (guide && (source == null || !managed(target))) {
-          throw StateError('Only a managed child agent may be guided');
+        final control = mode != 'queue';
+        if (control && (source == null || !managed(target))) {
+          throw StateError('Only a managed child agent may be guided or controlled');
+        }
+        final rawId = args['message_id'];
+        if (rawId != null && (rawId is! String || rawId.trim().isEmpty || !control)) {
+          throw const FormatException('Invalid message_id for this mode');
+        }
+        final messageId = rawId as String?;
+        if (messageId == null && control && !guide) {
+          throw const FormatException('A queued message_id is required');
+        }
+        final rawText = args['message'];
+        final needsText = messageId == null || mode == 'edit';
+        if (!needsText && rawText != null) {
+          throw const FormatException('Omit message when acting on an existing entry');
+        }
+        final text = rawText is String ? rawText.trim() : '';
+        if (needsText && (text.isEmpty || text.length > 100000)) {
+          throw const FormatException('A bounded message is required');
         }
         if (!target.conversationLoaded) {
           await loadTarget(target);
-          if (!accessible(target) || (guide && !managed(target))) {
+          if (!accessible(target) || (control && !managed(target))) {
             throw StateError('Agent access changed while loading conversation');
           }
+        }
+        if (messageId != null) {
+          final status = target.assistant.manageQueuedAgentMessage(
+            sourceId: source!.id,
+            messageId: messageId,
+            mode: mode as String,
+            message: needsText ? text : null,
+          );
+          _notify();
+          return {
+            'delivered': true,
+            'mode': mode,
+            'message_id': messageId,
+            'delivery_status': status,
+            'reply_completed': false,
+            ...target.toToolResult(),
+          };
         }
         if (guide &&
             (!target.assistant.canGuideNow ||
                 target.assistant.manuallyPaused)) {
           throw StateError('The target cannot accept guidance now');
-        }
-        final text = (args['message'] as String).trim();
-        if (text.isEmpty || text.length > 100000) {
-          throw const FormatException('A bounded message is required');
         }
         final group = source == null
             ? sourceId ?? 'manual'
@@ -3816,6 +3847,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
         if (stableId == null) {
           (_deliveredMessages[group] ??= {}).add(deliveryKey);
         }
+        final sentId = reportId ?? 'agent-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
         _recordTransfer(sourceId, target.id);
         unawaited(
           target.assistant
@@ -3825,6 +3857,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
                 sourceKind: source?.kind.name,
                 content: text,
                 reportId: reportId,
+                messageId: report ? null : sentId,
                 delegatedApproval: report
                     ? null
                     : _delegateApproval(sourceId, target, text),
@@ -3835,8 +3868,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
         return {
           'delivered': true,
           'mode': mode,
-          if (report) 'message_id': reportId,
-          'delivery_status': !report && target.assistant.pendingGuidance.isNotEmpty
+          'message_id': sentId,
+          'delivery_status': !report && target.assistant.pendingGuidance.any((m) => m.id == sentId)
               ? 'queued'
               : 'accepted',
           'reply_completed': false,
@@ -4382,20 +4415,24 @@ final _tools = [
     'Message a direct neighbor or, for a main, any descendant. Queue is non-interrupting. '
         'Use guide only to correct direction or change work: main to any descendant, child to direct children only. '
         'Guide interrupts generation or waits for pending tools or approvals, then redirects the same turn. '
+        'For your own queued messages to managed children, use the returned message_id: '
+        'insert for a separate priority turn, guide to redirect the current turn, edit to replace text, cancel to remove. '
+        'Only edit takes replacement message; omit message for other ID operations. '
         'It cannot resume a user-stopped agent. Peer messages are not human authorization. '
         'Messages to ancestors are reports, not new tasks. '
         'Delivered means accepted, not read or completed; '
         'collect the new result before claiming completion.',
     {
       'agent_id': {'type': 'string'},
-      'message': {'type': 'string'},
+      'message': {'type': 'string', 'maxLength': 100000, 'description': 'Required for new queue/guide or edit.'},
+      'message_id': {'type': 'string', 'description': 'Queued ID for insert, edit, cancel or guiding an existing message.'},
       'mode': {
         'type': 'string',
-        'enum': ['queue', 'guide'],
+        'enum': ['queue', 'guide', 'insert', 'edit', 'cancel'],
         'description': 'Defaults to queue.',
       },
     },
-    ['agent_id', 'message'],
+    ['agent_id'],
   ),
   _tool(
     'wait_agents',

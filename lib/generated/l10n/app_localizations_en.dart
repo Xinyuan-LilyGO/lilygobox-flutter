@@ -409,11 +409,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiContinue => 'Continue generating';
 
   @override
-  String get aiIndependentTurn => 'Quick question';
+  String get aiIndependentTurn => 'Insert task';
 
   @override
   String get aiIndependentTurnHint =>
-      'Answer this question first, then resume the original task automatically.';
+      'Run this task first, then automatically resume the original task.';
+
+  @override
+  String get aiGuideTask => 'Guide task';
+
+  @override
+  String get aiQueueTask => 'Queue task';
+
+  @override
+  String get aiQueueTaskHint =>
+      'Run this task in queue order without interrupting the current task.';
 
   @override
   String get aiGuideNowHint =>
@@ -563,7 +573,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The connection failed or was interrupted. Check the network and try again.';
 
   @override
-  String get aiWebTimeout => 'Reading the webpage timed out. Try again later.';
+  String get aiWebTimeout => 'Reading the webpage timed out.';
 
   @override
   String get aiWebTls =>
@@ -583,11 +593,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiWebRateLimited =>
-      'The website rate limit was reached (HTTP 429). Try again later.';
+      'The website rate limit was reached (HTTP 429).';
 
   @override
   String aiWebServerError(int status) {
-    return 'The website returned a server error (HTTP $status). Try again later.';
+    return 'The website returned a server error (HTTP $status).';
   }
 
   @override
@@ -746,7 +756,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiModelConnectionInterrupted =>
-      'The connection to the model service was interrupted. Check your network or try again later.';
+      'The connection to the model service was interrupted. Check your network.';
 
   @override
   String aiRetryWithReason(String status, String reason) {
@@ -754,27 +764,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aiRetryStopOutput =>
-      'Output already started. Automatic retry was skipped to avoid duplicate work.';
-
-  @override
-  String get aiRetryStopLimit => 'Automatic retry limit reached.';
-
-  @override
-  String get aiRetryStopServerDelay =>
-      'The server requested a wait longer than 5 minutes. No automatic retry.';
-
-  @override
-  String get aiRetryStopNotTransient =>
-      'This error was not recognized as temporary. No automatic retry.';
-
-  @override
   String get aiRetryQueueTimeout =>
       'The model service is busy and the request timed out in the queue';
 
   @override
   String get aiQueueTimeout =>
-      'The model service is busy and the request timed out in the queue. Please try again later.';
+      'The model service is busy and the request timed out in the queue.';
 
   @override
   String get aiRetryTimeout => 'The model service timed out.';
@@ -2337,7 +2332,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unable to connect to the model service. Check the endpoint, network and API key.';
 
   @override
-  String get aiRequestTimeout => 'The service timed out. Try again later.';
+  String get aiRequestTimeout => 'The service timed out.';
 
   @override
   String get aiCopyMessage => 'Copy message';

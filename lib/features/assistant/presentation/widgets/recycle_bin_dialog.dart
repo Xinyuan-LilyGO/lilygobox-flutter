@@ -12,6 +12,7 @@ import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
+import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/desktop_card_selection.dart';
 import '../../../../core/widgets/dialog_style.dart';
@@ -46,6 +47,21 @@ class _RecycleBinState extends State<_RecycleBin> {
   final search = TextEditingController();
   final searchFieldKey = GlobalKey();
   final selection = DesktopCardSelection();
+  final multi = CardSelection<String>();
+
+  @override
+  void initState() {
+    super.initState();
+    multi.addListener(_changed);
+  }
+
+  void _changed() => setState(() {});
+
+  void _startSelection(String id) {
+    selection.clear();
+    multi.start(id);
+  }
+
   final selectionFocus = FocusNode(debugLabel: 'recycle-card-selection');
   List<AiRecycledAgent>? _sourceEntries;
   List<AiRecycledAgent> _filteredEntries = const [];
@@ -59,6 +75,7 @@ class _RecycleBinState extends State<_RecycleBin> {
   void dispose() {
     search.dispose();
     selectionFocus.dispose();
+    multi.dispose();
     super.dispose();
   }
 
@@ -112,9 +129,10 @@ class _RecycleBinState extends State<_RecycleBin> {
               : l.agentRecycleDeleteHint,
           confirmLabel: l.agentRecycleDelete,
         ) &&
-        mounted) {
+        mounted && !workspace.recycleBusy) {
       await run(() async {
         await workspace.permanentlyDeleteRecycledAgents(deleting);
+        if (mounted) multi.exit();
         selection.retain(workspace.recycledAgents.map((entry) => entry.id));
       });
     }
@@ -139,7 +157,10 @@ class _RecycleBinState extends State<_RecycleBin> {
       if (!confirmed || !mounted || workspace.recycleBusy) return;
     }
     await run(
-      () => workspace.restoreRecycledAgents(ids),
+      () async {
+        await workspace.restoreRecycledAgents(ids);
+        if (mounted) multi.exit();
+      },
       failureMessage: l.agentRecycleRestoreFailed,
     );
   }
@@ -219,12 +240,17 @@ class _RecycleBinState extends State<_RecycleBin> {
                 )
                 .toList();
       _visibleIds = _filteredEntries.map((entry) => entry.id).toList();
+      multi.sync(
+      _visibleIds,
+      allIds: snapshot.entries.map((entry) => entry.id),
+    );
     }
     final entries = _filteredEntries;
     final environment = (
       theme,
       l,
       disabled,
+      multi.active,
       snapshot.retention,
       DateTime.now().millisecondsSinceEpoch ~/ 60000,
     );
@@ -242,7 +268,6 @@ class _RecycleBinState extends State<_RecycleBin> {
     Widget buildContent({
       required List<Widget> controls,
       required Widget toolbar,
-      required Widget empty,
       required Widget cards,
     }) => CustomScrollView(
       key: const ValueKey('recycle-agent-list-scroll'),
@@ -260,29 +285,62 @@ class _RecycleBinState extends State<_RecycleBin> {
           ),
         ),
         StoragePinnedToolbar(theme: theme, child: toolbar),
-        if (entries.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(padding: contentInset, child: empty),
-          )
-        else
-          SliverPadding(padding: contentInset, sliver: cards),
+        SliverPadding(padding: contentInset, sliver: cards),
       ],
     );
 
-    final searchField = DesktopCardSelectionTarget(
-      child: SettingSearchField(
-        key: searchFieldKey,
-        theme: theme,
-        controller: search,
-        hintText: l.agentRecycleSearch,
-        onChanged: (_) => setState(() {}),
-        onClear: () => setState(search.clear),
+    final searchField = CardSelectionTarget<String>(
+      selection: multi,
+      child: DesktopCardSelectionTarget(
+        child: SettingSearchField(
+          key: searchFieldKey,
+          theme: theme,
+          controller: search,
+          hintText: l.agentRecycleSearch,
+          onChanged: (_) => setState(() {}),
+          onClear: () => setState(search.clear),
+        ),
       ),
     );
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final allVisibleSelected =
+        _visibleIds.isNotEmpty &&
+        _visibleIds.every(selection.selected.contains);
+    final canRangeSelect = selection.canSelectRange(_visibleIds);
     final batchActions = DesktopCardSelectionTarget(
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          AppActionButton.compact(
+            theme: theme,
+            label: zh ? '取消' : 'Cancel',
+            onPressed: () => setState(selection.clear),
+          ),
+          const SizedBox(width: 6),
+          AppActionButton.compact(
+            theme: theme,
+            label: zh ? '区间选择' : 'Select range',
+            onPressed: canRangeSelect
+                ? () => setState(() => selection.selectRange(_visibleIds))
+                : null,
+          ),
+          const SizedBox(width: 6),
+          AppActionButton.compact(
+            theme: theme,
+            label: allVisibleSelected
+                ? (zh ? '取消全选' : 'Deselect all')
+                : (zh ? '全选' : 'Select all'),
+            onPressed: _visibleIds.isEmpty
+                ? null
+                : () => setState(() {
+                    if (allVisibleSelected) {
+                      selection.clear();
+                    } else {
+                      selection.selectAll(_visibleIds);
+                    }
+                  }),
+          ),
+          const SizedBox(width: 6),
           AppActionButton.compact(
             key: const ValueKey('recycle-restore-selected'),
             theme: theme,
@@ -304,7 +362,7 @@ class _RecycleBinState extends State<_RecycleBin> {
         ],
       ),
     );
-    final bulkActionsDisabled = disabled || snapshot.entries.isEmpty;
+    final bulkActionsDisabled = disabled || multi.active || snapshot.entries.isEmpty;
     final bulkActions = DesktopCardSelectionTarget(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -339,7 +397,7 @@ class _RecycleBinState extends State<_RecycleBin> {
       focusNode: selectionFocus,
       selection: selection,
       ids: _visibleIds,
-      enabled: !disabled,
+      enabled: !disabled && !multi.active,
       onChanged: () => setState(() {}),
       onDelete: disabled ? null : () => delete(workspace, selection.selected),
       child: AppDialog(
@@ -438,50 +496,82 @@ class _RecycleBinState extends State<_RecycleBin> {
                   ),
                 const SizedBox(height: 8),
               ],
-              toolbar: selection.selected.isEmpty
+              toolbar: multi.active
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        final bar = CardSelectionBar<String>(
+                          selection: multi,
+                          theme: theme,
+                          inline: true,
+                          deleteLabel: l.agentRecycleDelete,
+                          onDelete: disabled
+                              ? null
+                              : () => delete(workspace, multi.selected),
+                          onRestore: disabled
+                              ? null
+                              : () => restore(workspace, multi.selected),
+                        );
+                        if (constraints.maxWidth < 700) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              searchField,
+                              const SizedBox(height: 6),
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: bar,
+                              ),
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: searchField),
+                            const SizedBox(width: 8),
+                            bar,
+                          ],
+                        );
+                      },
+                    )
+                  : selection.selected.isEmpty
                   ? searchField
-                  : LayoutBuilder(
-                      builder: (context, constraints) => Row(
-                        children: [
-                          Expanded(child: searchField),
-                          const SizedBox(width: 8),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth * .65,
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: batchActions,
-                            ),
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchField,
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: batchActions,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-              empty: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text(
-                  l.agentRecycleEmpty,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: theme.textColorSecondary,
-                  ),
-                ),
-              ),
               cards: SuperSliverList.builder(
                 delayPopulatingCacheArea: false,
-                itemCount: entries.length,
+                itemCount: entries.isEmpty ? 1 : entries.length,
                 itemBuilder: (context, index) {
-                  final entry = entries[index];
-                  final selected = selection.selected.contains(entry.id);
-                  if (_cardViews.lookup(entry.id, selected) case final view?) {
-                    return view;
+                  if (entries.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        l.agentRecycleEmpty,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.5,
+                          color: theme.textColorSecondary,
+                        ),
+                      ),
+                    );
                   }
-                  final card = Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: DesktopCardSelectionMenu(
+                  final entry = entries[index];
+                  final item = DesktopCardSelectionMenu(
                       key: ValueKey(entry.id),
                       id: entry.id,
                       theme: theme,
@@ -497,29 +587,49 @@ class _RecycleBinState extends State<_RecycleBin> {
                                   restore(workspace, {entry.id});
                                 },
                               ),
+                              RightClickMenuItem(
+                                key: ValueKey('recycle-multi-${entry.id}'),
+                                showDivider: true,
+                                label: Localizations.localeOf(context).languageCode == 'zh' ? '多选' : 'Multi-select',
+                                icon: Symbols.select_all_rounded,
+                                onTap: () { close(); _startSelection(entry.id); },
+                              ),
+                              RightClickMenuItem(
+                                key: ValueKey('recycle-delete-${entry.id}'),
+                                label: l.agentRecycleDelete,
+                                icon: Symbols.delete,
+                                onTap: () { close(); delete(workspace, [entry.id]); },
+                              ),
                             ],
                       child: Semantics(
                         selected: selection.selected.contains(entry.id),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
+                          onLongPress: disabled ? null : () => _startSelection(entry.id),
                           onTap: disabled
                               ? null
                               : () {
+                                  final keyboard = HardwareKeyboard.instance;
+                                  final focused =
+                                      FocusManager.instance.primaryFocus != null;
+                                  final control =
+                                      focused &&
+                                      (keyboard.isControlPressed ||
+                                          keyboard.isMetaPressed);
+                                  final shift =
+                                      focused && keyboard.isShiftPressed;
+                                  if (!control &&
+                                      !shift &&
+                                      selection.selected.isEmpty) {
+                                    return;
+                                  }
                                   selectionFocus.requestFocus();
                                   setState(
                                     () => selection.select(
                                       entry.id,
                                       _visibleIds,
-                                      control:
-                                          HardwareKeyboard
-                                              .instance
-                                              .isControlPressed ||
-                                          HardwareKeyboard
-                                              .instance
-                                              .isMetaPressed,
-                                      shift: HardwareKeyboard
-                                          .instance
-                                          .isShiftPressed,
+                                      control: control,
+                                      shift: shift,
                                     ),
                                   );
                                 },
@@ -538,80 +648,56 @@ class _RecycleBinState extends State<_RecycleBin> {
                               borderRadius: AppCornerRadius.mediumCard,
                             ),
                             child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisSize: MainAxisSize.min,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
                                           entry.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w600,
                                             color: theme.textColorPrimary,
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    '${l.aiTopologyTaskId}: ${entry.id}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: theme.textColorTertiary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    remainingTime(
-                                      workspace.recycleExpiry(entry),
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: theme.textColorTertiary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    alignment: WrapAlignment.end,
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      AppActionButton(
-                                        theme: theme,
-                                        label: l.agentRecycleRestore,
-                                        surfaceColor: cardSurface,
-                                        backgroundColor: restoreBackground,
-                                        fontSize: 12,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 7,
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${l.aiTopologyTaskId}: ${entry.id} · ${remainingTime(workspace.recycleExpiry(entry))}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: theme.textColorTertiary,
+                                          ),
                                         ),
-                                        onPressed: disabled
-                                            ? null
-                                            : () => restore(workspace, {
-                                                entry.id,
-                                              }),
-                                      ),
-                                      AppActionButton(
-                                        theme: theme,
-                                        label: l.agentRecycleDelete,
-                                        destructive: true,
-                                        fontSize: 12,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 7,
-                                        ),
-                                        onPressed: disabled
-                                            ? null
-                                            : () =>
-                                                  delete(workspace, [entry.id]),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  AppActionButton(
+                                    theme: theme,
+                                    label: l.agentRecycleRestore,
+                                    surfaceColor: cardSurface,
+                                    backgroundColor: restoreBackground,
+                                    fontSize: 12,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
+                                    ),
+                                    onPressed: disabled
+                                        ? null
+                                        : () => restore(workspace, {entry.id}),
                                   ),
                                 ],
                               ),
@@ -619,9 +705,19 @@ class _RecycleBinState extends State<_RecycleBin> {
                           ),
                         ),
                       ),
-                    ),
+                    );
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: multi.active
+                        ? SelectableCard<String>(
+                            selection: multi,
+                            id: entry.id,
+                            theme: theme,
+                            enabled: !disabled,
+                            child: item,
+                          )
+                        : item,
                   );
-                  return _cardViews.store(entry.id, selected, card);
                 },
               ),
             ),

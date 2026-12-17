@@ -71,6 +71,24 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final splitter = find.byKey(
+        const ValueKey('workspace-terminal-splitter'),
+      );
+      final line = find.descendant(
+        of: splitter,
+        matching: find.byType(Divider),
+      );
+      final center = tester.getCenter(line);
+      expect(tester.getCenter(splitter), center);
+      for (final offset in [-6.0, 6.0]) {
+        expect(
+          tester
+              .hitTestOnBinding(center + Offset(0, offset))
+              .path
+              .map((e) => e.target),
+          contains(tester.renderObject(splitter)),
+        );
+      }
       Finder control(String key) => find.byKey(ValueKey('terminal-$key'));
       expect(find.text(formatAiCommand(args)), findsOneWidget);
       expect(find.text('project'), findsOneWidget);

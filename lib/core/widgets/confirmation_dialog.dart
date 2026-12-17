@@ -80,6 +80,7 @@ Future<bool> showAppConfirmation({
   required String description,
   required String confirmLabel,
   bool destructive = false,
+  Widget? extra,
   BoxConstraints? constraints,
 }) async {
   final cancelLabel = context.l10n.settingsCancel;
@@ -91,12 +92,21 @@ Future<bool> showAppConfirmation({
       constraints: dialogConstraints,
       theme: theme,
       title: title,
-      content: Text(
-        description,
-        style: TextStyle(
-          fontSize: 13,
-          height: 1.5,
-          color: theme.textColorSecondary,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              description,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: theme.textColorSecondary,
+              ),
+            ),
+            if (extra != null) ...[const SizedBox(height: 12), extra],
+          ],
         ),
       ),
       actions: [

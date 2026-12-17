@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
@@ -156,7 +157,9 @@ void main() {
     'failed append preserves cards and selection until manual retry',
     (tester) async {
       final storage = await openMemories(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.tap(find.byKey(const ValueKey('storage-memory-card-m0')));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(region(tester).selection.selected, {'m0'});
       await scrollNearEnd(tester, 48);

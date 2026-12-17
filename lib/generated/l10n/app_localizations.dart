@@ -825,14 +825,32 @@ abstract class AppLocalizations {
   /// No description provided for @aiIndependentTurn.
   ///
   /// In en, this message translates to:
-  /// **'Quick question'**
+  /// **'Insert task'**
   String get aiIndependentTurn;
 
   /// No description provided for @aiIndependentTurnHint.
   ///
   /// In en, this message translates to:
-  /// **'Answer this question first, then resume the original task automatically.'**
+  /// **'Run this task first, then automatically resume the original task.'**
   String get aiIndependentTurnHint;
+
+  /// No description provided for @aiGuideTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide task'**
+  String get aiGuideTask;
+
+  /// No description provided for @aiQueueTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue task'**
+  String get aiQueueTask;
+
+  /// No description provided for @aiQueueTaskHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Run this task in queue order without interrupting the current task.'**
+  String get aiQueueTaskHint;
 
   /// No description provided for @aiGuideNowHint.
   ///
@@ -1095,7 +1113,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiWebTimeout.
   ///
   /// In en, this message translates to:
-  /// **'Reading the webpage timed out. Try again later.'**
+  /// **'Reading the webpage timed out.'**
   String get aiWebTimeout;
 
   /// No description provided for @aiWebTls.
@@ -1125,13 +1143,13 @@ abstract class AppLocalizations {
   /// No description provided for @aiWebRateLimited.
   ///
   /// In en, this message translates to:
-  /// **'The website rate limit was reached (HTTP 429). Try again later.'**
+  /// **'The website rate limit was reached (HTTP 429).'**
   String get aiWebRateLimited;
 
   /// No description provided for @aiWebServerError.
   ///
   /// In en, this message translates to:
-  /// **'The website returned a server error (HTTP {status}). Try again later.'**
+  /// **'The website returned a server error (HTTP {status}).'**
   String aiWebServerError(int status);
 
   /// No description provided for @aiWebHttpStatus.
@@ -1395,7 +1413,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiModelConnectionInterrupted.
   ///
   /// In en, this message translates to:
-  /// **'The connection to the model service was interrupted. Check your network or try again later.'**
+  /// **'The connection to the model service was interrupted. Check your network.'**
   String get aiModelConnectionInterrupted;
 
   /// No description provided for @aiRetryWithReason.
@@ -1403,30 +1421,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{status}: {reason}'**
   String aiRetryWithReason(String status, String reason);
-
-  /// No description provided for @aiRetryStopOutput.
-  ///
-  /// In en, this message translates to:
-  /// **'Output already started. Automatic retry was skipped to avoid duplicate work.'**
-  String get aiRetryStopOutput;
-
-  /// No description provided for @aiRetryStopLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic retry limit reached.'**
-  String get aiRetryStopLimit;
-
-  /// No description provided for @aiRetryStopServerDelay.
-  ///
-  /// In en, this message translates to:
-  /// **'The server requested a wait longer than 5 minutes. No automatic retry.'**
-  String get aiRetryStopServerDelay;
-
-  /// No description provided for @aiRetryStopNotTransient.
-  ///
-  /// In en, this message translates to:
-  /// **'This error was not recognized as temporary. No automatic retry.'**
-  String get aiRetryStopNotTransient;
 
   /// No description provided for @aiRetryQueueTimeout.
   ///
@@ -1437,7 +1431,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiQueueTimeout.
   ///
   /// In en, this message translates to:
-  /// **'The model service is busy and the request timed out in the queue. Please try again later.'**
+  /// **'The model service is busy and the request timed out in the queue.'**
   String get aiQueueTimeout;
 
   /// No description provided for @aiRetryTimeout.
@@ -4125,7 +4119,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiRequestTimeout.
   ///
   /// In en, this message translates to:
-  /// **'The service timed out. Try again later.'**
+  /// **'The service timed out.'**
   String get aiRequestTimeout;
 
   /// No description provided for @aiCopyMessage.

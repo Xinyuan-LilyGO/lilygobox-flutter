@@ -40,6 +40,7 @@ dependencies:
   material_ui: 1.11.0
 
 dev_dependencies:
+  file_selector_platform_interface: ^2.7.0
   ffi: ^2.2.0
   integration_test:
     sdk: flutter

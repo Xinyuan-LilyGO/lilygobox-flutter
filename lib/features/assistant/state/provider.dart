@@ -31,11 +31,13 @@ import '../domain/permissions.dart';
 import '../domain/reasoning.dart';
 import '../domain/roleplay_card.dart';
 import '../domain/task_plan.dart';
+import '../domain/task_plan_links.dart';
 import '../domain/user_input.dart';
 import '../domain/web_failure.dart';
 
 part 'agent_report_inbox.dart';
 part 'task_flows.dart';
+part 'task_records.dart';
 part 'task_planning.dart';
 part 'task_scheduler.dart';
 
@@ -77,6 +79,7 @@ class AiConversationFork {
   AiConversationFork._(
     this._messages,
     this._history,
+    this._historyOwners,
     this.summary,
     this.useMemory,
     this.autoSaveMemory,
@@ -105,6 +108,7 @@ class AiConversationFork {
   final bool memoryFollowsChat;
   final List<AiMessage> _messages;
   final List<Map<String, Object?>> _history;
+  final List<String?> _historyOwners;
   final Map<String, Object?>? _roleplaySnapshot;
 }
 
@@ -209,21 +213,31 @@ class AiAssistantProvider extends ChangeNotifier {
   TaskPlan get taskPlan => _taskPlan;
 
   // Viewing a plan does not change the group bound to model requests or flows.
-  String? _viewGroup;
+  final _hiddenTaskInputs = <String>{};
+  bool taskRecordHidden(String id) => _hiddenTaskInputs.contains(id);
+  void hideTaskRecord(String id) {
+    if (!_disposed && _hiddenTaskInputs.add(id)) _notify();
+  }
+
+  void deleteTaskRecord(String inputId, {Set<String> planIds = const {}}) =>
+      deleteTaskRecords({inputId}, planIds: planIds);
+
+  void deleteTaskRecords(Set<String> inputIds, {Set<String> planIds = const {}}) =>
+      _deleteTaskRecords(inputIds, planIds);
+
+  // The footer follows execution, independently of expanded workspace cards.
   TaskPlan get viewedPlan {
-    final id = _viewGroup;
-    if (id == null || !_taskPlan.otherGroups.any((g) => g.groupId == id)) {
-      return _taskPlan;
+    final flow = _flows.current;
+    final foreground = flow?.schedule?.group ?? flow?.planGroup;
+    String? running;
+    for (final group in _taskPlan.groups) {
+      if (!group.tasks.any((task) => task.status == 'running')) continue;
+      if (group.groupId == foreground) return _taskPlan.selectGroup(foreground);
+      running ??= group.groupId;
+      if (foreground == null) break;
     }
-    return _taskPlan.selectGroup(id);
+    return _taskPlan.selectGroup(running);
   }
-
-  void viewPlanGroup(String id) {
-    if (_disposed || !_taskPlan.groups.any((g) => g.groupId == id)) return;
-    _viewGroup = id;
-    _notify();
-  }
-
 
   void editTaskPlan(
     List<Map<String, dynamic>> operations, {
@@ -239,7 +253,6 @@ class AiAssistantProvider extends ChangeNotifier {
       user: true,
       expectedRevision: expectedRevision,
     );
-    if (newGroupTitle != null) _viewGroup = _taskPlan.groupId;
     _flows.wake();
     _notify();
   }
@@ -559,6 +572,7 @@ class AiAssistantProvider extends ChangeNotifier {
         _copyForkMessage(message),
     ];
     final history = _history.map(_copyConversationMap).toList();
+    final owners = [..._historyOwners];
     // A source may be waiting for approval halfway through a tool batch.
     // Close unanswered calls in the branch without executing them again.
     final pending = <String>{};
@@ -571,6 +585,7 @@ class AiAssistantProvider extends ChangeNotifier {
       if (message['role'] == 'tool') pending.remove(message['tool_call_id']);
     }
     for (final id in pending) {
+      owners.add(_historyOwners.lastOrNull);
       history.add({
         'role': 'tool',
         'tool_call_id': id,
@@ -583,11 +598,13 @@ class AiAssistantProvider extends ChangeNotifier {
     if (_activeOutput != null &&
         _forkStreamingContent.isNotEmpty &&
         _history.length == _forkStreamingHistoryLength) {
+      owners.add(_flows.current?.input.id ?? '');
       history.add({'role': 'assistant', 'content': _forkStreamingContent});
     }
     return AiConversationFork._(
       messages,
       history,
+      owners,
       _contextSummary,
       useMemory,
       autoSaveMemory,
@@ -614,9 +631,9 @@ class AiAssistantProvider extends ChangeNotifier {
       fork._messages.map((message) => _copyForkMessage(message, ids)),
     );
     _history.addAll(fork._history.map(_copyConversationMap));
-    _viewGroup = null;
+    _historyOwners.addAll(fork._historyOwners.map((id) => id == '' ? '' : ids[id]));
     _taskPlan = _restorePlan(fork._plan.toJson());
-    _historyTokens = null;
+    _historyBreakdown = null;
     _setContextSummary(fork.summary);
     useMemory = fork.useMemory;
     autoSaveMemory = fork.autoSaveMemory;
@@ -805,21 +822,78 @@ class AiAssistantProvider extends ChangeNotifier {
   ValueListenable<bool> get compacting => _compacting;
   ({int before, int after})? _lastCompaction;
   ({int before, int after})? get lastCompaction => _lastCompaction;
-  int? _historyTokens;
+  ({int total, int messages, int toolOutputs, int attachments})?
+  _historyBreakdown;
   int _summaryTokens = 0;
   int _streamedContextContentUnits = 0;
   int _streamedContextReasoningUnits = 0;
   int get estimatedSummaryTokens => _summaryTokens;
 
-  int get estimatedContextTokens =>
-      (_historyTokens ??= _history.fold<int>(
-        0,
-        (total, message) => total + estimateContextTokens(message),
-      )) +
-      _summaryTokens +
-      _estimateRoleplayContextTokens() +
+  int get estimatedRoleplayTokens => _estimateRoleplayContextTokens();
+
+  int get estimatedStreamedTokens =>
       contextTokensFromTextUnits(_streamedContextContentUnits) +
       contextTokensFromTextUnits(_streamedContextReasoningUnits);
+
+  ({int total, int messages, int toolOutputs, int attachments})
+  _classifyHistoryMessage(Map<String, Object?> message) {
+    final tokens = estimateContextTokens(message);
+    if (message['role'] == 'tool') {
+      return (total: tokens, messages: 0, toolOutputs: tokens, attachments: 0);
+    }
+    var attach = 0;
+    if (message['images'] case final List images when images.isNotEmpty) {
+      attach += estimateContextTokens(images);
+    }
+    if (message['content'] case final List items) {
+      for (final item in items) {
+        if (item is Map &&
+            (item['type'] == 'image_url' || item['type'] == 'input_image')) {
+          attach += 1024;
+        }
+      }
+    }
+    if (attach > tokens) attach = tokens;
+    return (
+      total: tokens,
+      messages: tokens - attach,
+      toolOutputs: 0,
+      attachments: attach,
+    );
+  }
+
+  ({int total, int messages, int toolOutputs, int attachments})
+  get _ensureHistoryBreakdown {
+    if (_historyBreakdown case final cached?) return cached;
+    var total = 0;
+    var messages = 0;
+    var toolOutputs = 0;
+    var attachments = 0;
+    for (final message in _history) {
+      final part = _classifyHistoryMessage(message);
+      total += part.total;
+      messages += part.messages;
+      toolOutputs += part.toolOutputs;
+      attachments += part.attachments;
+    }
+    return _historyBreakdown = (
+      total: total,
+      messages: messages,
+      toolOutputs: toolOutputs,
+      attachments: attachments,
+    );
+  }
+
+  int get estimatedHistoryTokens => _ensureHistoryBreakdown.total;
+  int get estimatedMessageTokens => _ensureHistoryBreakdown.messages;
+  int get estimatedToolOutputTokens => _ensureHistoryBreakdown.toolOutputs;
+  int get estimatedAttachmentTokens => _ensureHistoryBreakdown.attachments;
+
+  int get estimatedContextTokens =>
+      estimatedHistoryTokens +
+      _summaryTokens +
+      estimatedRoleplayTokens +
+      estimatedStreamedTokens;
 
   double get contextUsageRatio =>
       (estimatedContextTokens / contextBudgetTokens).clamp(0.0, 1.0);
@@ -837,10 +911,21 @@ class AiAssistantProvider extends ChangeNotifier {
     _summaryTokens = estimateContextTokens(summary);
   }
 
-  void _appendHistory(Map<String, Object?> message) {
+  // Persist ownership separately; these IDs must never enter model requests.
+  // Empty is global context; null marks an ambiguous legacy row.
+  final _historyOwners = <String?>[];
+
+  void _appendHistory(Map<String, Object?> message, {String? owner}) {
+    _historyOwners.add(owner ?? _flows.current?.input.id ?? '');
     _history.add(message);
-    if (_historyTokens case final total?) {
-      _historyTokens = total + estimateContextTokens(message);
+    if (_historyBreakdown case final current?) {
+      final part = _classifyHistoryMessage(message);
+      _historyBreakdown = (
+        total: current.total + part.total,
+        messages: current.messages + part.messages,
+        toolOutputs: current.toolOutputs + part.toolOutputs,
+        attachments: current.attachments + part.attachments,
+      );
     }
   }
 
@@ -1029,8 +1114,9 @@ class AiAssistantProvider extends ChangeNotifier {
         .map((m) => _encodedMessages[m] ??= ConversationCodec.message(m))
         .toList(),
     'history': List<Map<String, Object?>>.of(_history),
+    if (_history.isNotEmpty) 'historyOwners': _historyOwners.toList(),
     'agentReports': _reports.snapshot(),
-    if (_viewGroup != null) 'viewPlanGroup': _viewGroup,
+    if (_hiddenTaskInputs.isNotEmpty) 'hiddenTaskInputs': _hiddenTaskInputs.toList(),
     if (_taskPlan.revision != 0) 'taskPlan': _taskPlan.toJson(),
     'summary': _contextSummary,
     'workspaceRelationship': _workspaceRelationship,
@@ -1137,7 +1223,10 @@ class AiAssistantProvider extends ChangeNotifier {
     final messages = conversation.messages;
     _reports.restore(snapshot['agentReports']);
     _taskPlan = _restorePlan(snapshot['taskPlan']);
-    _viewGroup = snapshot['viewPlanGroup'] is String ? snapshot['viewPlanGroup'] as String : null;
+    _hiddenTaskInputs.clear();
+    if (snapshot['hiddenTaskInputs'] case final List ids) {
+      _hiddenTaskInputs.addAll(ids.whereType<String>());
+    }
     // 恢复收件箱不改变工作区原有的空闲状态，待显式启动后再交付。
     _deferReportWake = _reports.isNotEmpty;
     _messages.addAll(messages);
@@ -1152,7 +1241,8 @@ class AiAssistantProvider extends ChangeNotifier {
     }
     _lastCompaction = _findLastCompaction(messages);
     _history.addAll(conversation.history);
-    _historyTokens = null;
+    _restoreHistoryOwners(snapshot['historyOwners']);
+    _historyBreakdown = null;
     final pending = <String>{};
     for (final message in _history) {
       if (message['tool_calls'] case final List calls) {
@@ -1170,7 +1260,7 @@ class AiAssistantProvider extends ChangeNotifier {
           'cancelled': true,
           'reason': 'restored_history',
         }),
-      });
+      }, owner: _historyOwners.lastOrNull);
     }
     _setContextSummary(snapshot['summary'] as String? ?? '');
     restoreWorkspaceMetadata(snapshot, notify: false);
@@ -2437,8 +2527,12 @@ class AiAssistantProvider extends ChangeNotifier {
         }
         return AiContextCompactionOutcome.unchanged;
       }
+      _historyOwners.replaceRange(0, plan.cut, [
+        if (plan.retainedUserIndex case final index?) _historyOwners[index],
+        if (assistantTail != null) _historyOwners.last,
+      ]);
       _history.replaceRange(0, plan.cut, retained);
-      _historyTokens = _historyTokens! - removed + tailTokens;
+      _historyBreakdown = null;
       _setContextSummary(summary);
       _lastCompaction = (before: before, after: estimatedContextTokens);
       return AiContextCompactionOutcome.compacted;
@@ -3132,7 +3226,8 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   List<AiMessage> get pendingGuidance => List.unmodifiable(
-    queuedTasks.where((item) => !isIndependentPending(item.id)),
+    queuedTasks.where((item) =>
+        !isIndependentPending(item.id) && _confirmedQueue[item] != true),
   );
   String? get pendingTurnSteerId => _pendingTurnSteerId;
   bool get canGuideNow => canSendMessage && _pendingTurnSteerId == null;
@@ -3169,6 +3264,18 @@ class AiAssistantProvider extends ChangeNotifier {
       _disposed ? null : _tools.processSnapshot(id, cursor);
 
   bool isIndependentPending(String id) => _flows.priority.containsKey(id);
+  // Keep a single FIFO. This UI flag lives only as long as the pending input.
+  final _confirmedQueue = Expando<bool>();
+
+  void queueIndependent(String id) {
+    if (_disposed || id == _pendingTurnSteerId) return;
+    final input = queuedTasks.where((m) => m.id == id).firstOrNull;
+    if (input == null || input.toolName == 'agent_message') return;
+    _flows.priority.remove(id);
+    _confirmedQueue[input] = true;
+    _notify();
+  }
+
   void promoteIndependent(String id) {
     if (!canGuideNow ||
         !_pendingGuidance.any(
@@ -3495,6 +3602,7 @@ class AiAssistantProvider extends ChangeNotifier {
     String content, {
     List<AiImageAttachment> attachments = const [],
     String? queuedMessageId,
+    String? agentMessageId,
     String? sourceAgentId,
     String? sourceAgentTitle,
     String? sourceAgentKind,
@@ -3502,12 +3610,22 @@ class AiAssistantProvider extends ChangeNotifier {
     AiDelegatedApproval? delegatedApproval,
     bool steer = false,
     bool independent = false,
+    bool queueOnly = false,
     bool resumePaused = false,
   }) async {
     if (!_busy && workspaceTurnAllowed?.call() == false) {
       _error = const AiConfigurationException(AiProblem.busy);
       _notify();
       return;
+    }
+    if (agentMessageId != null &&
+        (sourceAgentId == null || sourceAgentId.trim().isEmpty ||
+            agentMessageId.trim().isEmpty || content.trim().isEmpty ||
+            _reports.has(agentMessageId) ||
+            _messages.any((m) => m.id == agentMessageId) ||
+            _pendingGuidance.any((m) => m.id == agentMessageId) ||
+            _flows.priority.values.any((p) => p.reply.id == agentMessageId))) {
+      throw const FormatException('Invalid or duplicate agent message ID');
     }
     final text = content.trim();
     final reportsOnly =
@@ -3560,6 +3678,7 @@ class AiAssistantProvider extends ChangeNotifier {
     }
     AiMessage newInput() {
       final input = _message(
+        id: agentMessageId,
         role: 'user',
         content: text,
         sourceAgentId: sourceAgentId,
@@ -3587,7 +3706,7 @@ class AiAssistantProvider extends ChangeNotifier {
       final current = _flows.current;
       final paused = current != null &&
           (current.paused || _atBreakpoint(current));
-      if ((independent || (paused && !resumePaused)) &&
+      if (!queueOnly && (independent || (paused && !resumePaused)) &&
           !steer && sourceAgentId == null && _busy) {
         _prioritizeQuestion(queued.id);
       }
@@ -3652,7 +3771,7 @@ class AiAssistantProvider extends ChangeNotifier {
           _workspaceHistoryText(text, sourceAgentId, sourceAgentTitle),
           attachments,
         ),
-      });
+      }, owner: _messages.last.id);
     }
     if (_approvalInput case final input?) {
       _flows.current = _TaskFlow(input, _activeMessageId!, _history.lastOrNull);
@@ -3793,8 +3912,8 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   void _resetConversation({required bool resetPermissions}) {
-    _viewGroup = null;
     _taskPlan = const TaskPlan.empty();
+    _hiddenTaskInputs.clear();
     _approvalGeneration++;
     _latestHumanApprovalInput = null;
     unawaited(
@@ -3814,7 +3933,8 @@ class AiAssistantProvider extends ChangeNotifier {
     _messages.clear();
     if (resetPermissions) _permissions = AiPermissions();
     _history.clear();
-    _historyTokens = 0;
+    _historyOwners.clear();
+    _historyBreakdown = (total: 0, messages: 0, toolOutputs: 0, attachments: 0);
     _clearStreamedContext();
     _flows.clear();
     _pendingGuidance.clear();
@@ -3853,6 +3973,27 @@ class AiAssistantProvider extends ChangeNotifier {
       _pendingTurnSteerId != id ||
       (_visibleSteer == null && _abortModelStep?.isCompleted != true);
 
+  /// Move to the target's original visible index. Hidden and in-flight
+  /// messages keep their physical slots in the scheduler's shared FIFO.
+  void reorderPendingGuidance(String id, String targetId) {
+    if (_disposed || id == targetId) return;
+    final movable = pendingGuidance
+        .where((item) => item.id != _pendingTurnSteerId)
+        .toList();
+    final from = movable.indexWhere((item) => item.id == id);
+    final to = movable.indexWhere((item) => item.id == targetId);
+    if (from < 0 || to < 0) return;
+    final slots = movable.map((item) => item.id).toSet();
+    movable.insert(to, movable.removeAt(from));
+    var next = 0;
+    for (var i = 0; i < _pendingGuidance.length; i++) {
+      if (slots.contains(_pendingGuidance[i].id)) {
+        _pendingGuidance[i] = movable[next++];
+      }
+    }
+    _notify();
+  }
+
   void removePendingGuidance(String id) {
     if (!canRemovePendingGuidance(id)) return;
     if (_pendingTurnSteerId == id) _pendingTurnSteerId = null;
@@ -3863,6 +4004,7 @@ class AiAssistantProvider extends ChangeNotifier {
 
   bool _isPendingAgentReport(AiMessage message, Set<String> sourceIds) =>
       message.id != _pendingTurnSteerId &&
+      !isIndependentPending(message.id) &&
       message.toolName == 'agent_message' &&
       sourceIds.contains(message.toolArguments?['source_agent_id']);
 
@@ -3912,8 +4054,13 @@ class AiAssistantProvider extends ChangeNotifier {
       await sendMessage('', queuedMessageId: id);
       return;
     }
+    _beginSteer(_pendingGuidance[index], manual: manual);
+  }
+
+  void _beginSteer(AiMessage input, {required bool manual}) {
+    final id = input.id;
     _flows.priority.remove(id);
-    _visibleSteer = manual ? _pendingGuidance[index] : null;
+    _visibleSteer = manual ? input : null;
     _pendingTurnSteerId = id;
     _flows.wake();
     _cancelPendingManualCompaction();
@@ -3938,7 +4085,7 @@ class AiAssistantProvider extends ChangeNotifier {
         ),
         message.attachments,
       ),
-    });
+    }, owner: message.id);
   }
 
   bool _applyPendingTurnSteer({bool interrupted = false}) {
@@ -5308,6 +5455,7 @@ class AiAssistantProvider extends ChangeNotifier {
           role: 'user',
           content: '',
           toolName: 'capture_device_camera',
+          flowInputId: _flows.current?.input.id,
           attachments: List.unmodifiable(capturedImages),
           createdAt: DateTime.now(),
         );
@@ -5326,6 +5474,9 @@ class AiAssistantProvider extends ChangeNotifier {
         });
       }
       final bound = planFlow?.schedule;
+      if (bound?.reportedCancellation == true) {
+        return _AssistantStepResult.completed;
+      }
       final blocker = bound == null ? null : _scheduledPlan(bound)?.blocker;
       final conflict = planFlow?.reportGuard.stopped == true;
       if (!_pendingSteerOrStop && (conflict || blocker != null)) {
@@ -5827,6 +5978,7 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   AiMessage _message({
+    String? id,
     required String role,
     required String content,
     String? sourceAgentId,
@@ -5835,7 +5987,7 @@ class AiAssistantProvider extends ChangeNotifier {
     required String deliveryMode,
     List<AiImageAttachment> attachments = const [],
   }) => AiMessage(
-    id: _newId(),
+    id: id ?? _newId(),
     role: role,
     content: content,
     toolName: sourceAgentId == null ? null : 'agent_message',
@@ -5864,6 +6016,65 @@ class AiAssistantProvider extends ChangeNotifier {
           'content': text,
         });
 
+  /// Source identity is supplied by the workspace, never by the message text.
+  String manageQueuedAgentMessage({
+    required String sourceId,
+    required String messageId,
+    required String mode,
+    String? message,
+  }) {
+    if (_disposed || sourceId.trim().isEmpty || messageId == _pendingTurnSteerId) {
+      throw StateError('No matching queued agent message');
+    }
+    final input = pendingGuidance.where((m) =>
+        m.id == messageId && m.toolName == 'agent_message' &&
+        m.toolArguments?['source_agent_id'] == sourceId).firstOrNull;
+    if (input == null) throw StateError('No matching queued agent message');
+    if (mode != 'edit' && message != null) {
+      throw const FormatException('Only edit accepts replacement text');
+    }
+    switch (mode) {
+      case 'edit':
+        final text = message?.trim() ?? '';
+        if (text.isEmpty || text.length > 100000) {
+          throw const FormatException('Invalid replacement text');
+        }
+        // Delegation was scoped to the old assignment, not just its ID.
+        _delegatedApprovals[input] = null;
+        _pendingGuidance[_pendingGuidance.indexOf(input)] = input.copyWith(content: text);
+        _notify();
+        return 'edited';
+      case 'cancel':
+        _delegatedApprovals[input] = null;
+        removePendingGuidance(messageId);
+        return 'cancelled';
+      case 'insert':
+      case 'guide':
+        final flow = _flows.current;
+        if (!_busy || _manuallyPaused || !canGuideNow || flow == null ||
+            flow.cancelled || flow.paused || _atBreakpoint(flow)) {
+          throw StateError('No active unpaused turn to redirect');
+        }
+        // 保留来源和授权，只更新接收端详情使用的实际投递方式。
+        final updated = input.copyWith(toolArguments: {
+          ...?input.toolArguments,
+          'delivery_mode': mode,
+        });
+        _delegatedApprovals[updated] = _delegatedApprovals[input];
+        _delegatedApprovals[input] = null;
+        _pendingGuidance[_pendingGuidance.indexOf(input)] = updated;
+        if (mode == 'insert') {
+          _prioritizeQuestion(messageId);
+          _notify();
+          return 'inserted';
+        }
+        _beginSteer(updated, manual: false);
+        return 'guided';
+      default:
+        throw const FormatException('Unknown queued message mode');
+    }
+  }
+
   Future<void> receiveAgentMessage({
     required String sourceId,
     required String sourceTitle,
@@ -5873,6 +6084,7 @@ class AiAssistantProvider extends ChangeNotifier {
     bool steer = false,
     bool resumePaused = false,
     String? reportId,
+    String? messageId,
     bool initialAgentTask = false,
   }) async {
     if (reportId != null) {
@@ -5919,6 +6131,7 @@ class AiAssistantProvider extends ChangeNotifier {
     }
     return sendMessage(
       content,
+      agentMessageId: messageId,
       sourceAgentId: sourceId,
       sourceAgentTitle: sourceTitle,
       sourceAgentKind: sourceKind,

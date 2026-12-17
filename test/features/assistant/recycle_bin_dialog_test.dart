@@ -321,11 +321,15 @@ void main() {
           }
           await tester.ensureVisible(title);
           await tester.pumpAndSettle();
-          await tester.tap(title);
+          await tester.tapAt(tester.getCenter(title));
           await tester.pumpAndSettle();
         }
 
         await tapCard(0);
+        expect(region.selection.selected, isEmpty);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tapCard(0);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         expect(
           tester.takeException(),
           isNull,
@@ -346,12 +350,8 @@ void main() {
         final deleteRect = tester.getRect(
           find.byKey(const ValueKey('recycle-delete-selected')),
         );
-        expect(
-          restoreRect.center.dy,
-          closeTo(tester.getRect(search).center.dy, 1),
-        );
+        expect(restoreRect.top, greaterThan(tester.getRect(search).bottom));
         expect(deleteRect.center.dy, closeTo(restoreRect.center.dy, 1));
-        expect(restoreRect.left, greaterThan(tester.getRect(search).right));
 
         final firstCard = find.byKey(
           ValueKey('recycle-agent-card-${ordered[0].id}'),
@@ -394,6 +394,13 @@ void main() {
           ordered.skip(1).map((entry) => entry.id).toSet(),
         );
         await tapCard(0);
+        expect(region.selection.selected, {ordered[0].id});
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(region.selection.selected, isEmpty);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tapCard(0);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await tapCard(2);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -424,7 +431,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(region.selection.selected, isEmpty);
 
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await tapCard(0);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        expect(region.selection.selected, {ordered[0].id});
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -454,17 +464,29 @@ void main() {
         );
 
         await tapCard(0);
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tapCard(1);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        expect(region.selection.selected, {ordered[0].id, ordered[1].id});
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('recycle-restore-selected')),
-        );
+        expect(region.selection.selected, {ordered[0].id});
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('recycle-restore-selected')),
-        );
+        expect(region.selection.selected, isEmpty);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tapCard(0);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        expect(find.text('Delete permanently'), findsNothing);
+        await tester.tap(find.text(ordered.first.title), buttons: kSecondaryMouseButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Multi-select'));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete permanently (1)'), findsOneWidget);
+        await tapCard(1);
+        expect(find.text('Delete permanently (2)'), findsOneWidget);
+        await tester.ensureVisible(find.byTooltip('Delete permanently'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Delete permanently'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('cancel-recycle-delete')));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete permanently (2)'), findsOneWidget);
+        await tester.tap(find.byTooltip('Restore selected'));
         await tester.pumpAndSettle();
         expect(confirmation, findsNothing);
         Future<void> settleRecycleCount(int count) async {
@@ -492,7 +514,9 @@ void main() {
         expect(workspace.find(ordered[1].id), isNotNull);
         expect(tester.element(find.byType(AppDialog)), same(bin));
         expect(region.selection.selected, isEmpty);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await tapCard(2);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await tapCard(3);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);

@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/files/export_file_name.dart';
 import '../../../../core/files/package_transfer.dart';
 import '../../../../core/files/zstd_file.dart';
@@ -13,8 +14,8 @@ import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_notice.dart';
+import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/widgets/desktop_card_selection.dart';
 import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/library_delete_dialog.dart';
 import '../../../../core/widgets/package_transfer_progress_dialog.dart';
@@ -35,15 +36,22 @@ class RoleplayLibraryContent extends StatefulWidget {
 }
 
 class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
-  final _selection = DesktopCardSelection();
-  final _selectionFocus = FocusNode();
+  final _selection = CardSelection<String>();
   bool _transferring = false;
 
   AppTheme get theme => widget.theme;
 
   @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_refreshSelection);
+  }
+
+  void _refreshSelection() => setState(() {});
+
+  @override
   void dispose() {
-    _selectionFocus.dispose();
+    _selection.dispose();
     super.dispose();
   }
 
@@ -59,7 +67,7 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
               .toList()
         : const <AiRoleplayCard>[];
     final ids = cards.map((card) => card.templateFingerprint).toList();
-    _selection.retain(ids);
+    _selection.sync(ids);
     void deleteSelected() => unawaited(
       _confirmDelete(
         context,
@@ -81,106 +89,77 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
           description: l10n.aiRoleplayLibraryDescription,
         ),
         if (available) ...[
-            DesktopCardSelectionTarget(
-              child: SettingsSection(
-                theme: theme,
-                title: l10n.aiRoleplayPackageTitle,
-                description: l10n.aiRoleplayPackageDescription,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    AppActionButton.settings(
-                      key: const ValueKey('roleplay-library-export'),
-                      theme: theme,
-                      label: l10n.aiRoleplayPackageExport,
-                      onPressed: _transferring || cards.isEmpty
-                          ? null
-                          : () => unawaited(_exportPackage(context, cards)),
-                    ),
-                    AppActionButton.settings(
-                      key: const ValueKey('roleplay-library-import'),
-                      theme: theme,
-                      label: l10n.aiRoleplayPackageImport,
-                      onPressed: _transferring
-                          ? null
-                          : () => unawaited(_importCards(context, workspaces)),
-                    ),
-                  ],
+          SettingsSection(
+            theme: theme,
+            title: l10n.aiRoleplayPackageTitle,
+            description: l10n.aiRoleplayPackageDescription,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                AppActionButton.settings(
+                  key: const ValueKey('roleplay-library-export'),
+                  theme: theme,
+                  label: l10n.aiRoleplayPackageExport,
+                  onPressed: _transferring || cards.isEmpty
+                      ? null
+                      : () => unawaited(_exportPackage(context, cards)),
                 ),
-              ),
+                AppActionButton.settings(
+                  key: const ValueKey('roleplay-library-import'),
+                  theme: theme,
+                  label: l10n.aiRoleplayPackageImport,
+                  onPressed: _transferring
+                      ? null
+                      : () => unawaited(_importCards(context, workspaces)),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            DesktopCardSelectionTarget(
-              child: SettingsCollectionHeader(
-                theme: theme,
-                title: l10n.aiRoleplayLibraryAddedTitle,
-                description: l10n.aiRoleplayLibraryAddedDescription,
-                extraAction: Visibility(
-                  visible: _selection.selected.isNotEmpty,
-                  maintainState: true,
-                  maintainAnimation: true,
-                  maintainSize: true,
-                  child: AppActionButton.compact(
-                    key: _selection.selected.isEmpty
-                        ? null
-                        : const ValueKey('roleplay-library-delete-selected'),
+          ),
+          const SizedBox(height: 20),
+          SettingsCollectionHeader(
+            theme: theme,
+            title: l10n.aiRoleplayLibraryAddedTitle,
+            description: l10n.aiRoleplayLibraryAddedDescription,
+            extraAction: _selection.active
+                ? CardSelectionBar<String>(
+                    selection: _selection,
                     theme: theme,
-                    label: l10n.settingsDeleteSelected(
-                      _selection.selected.length,
-                    ),
-                    destructive: true,
-                    onPressed: _selection.selected.isEmpty
-                        ? null
-                        : deleteSelected,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (cards.isEmpty)
-            Text(
-              workspaces.isRestoring
-                  ? l10n.aiTopologyLoading
-                  : available
-                  ? l10n.aiRoleplayLibraryEmpty
-                  : l10n.aiRoleplayLibraryUnavailable,
-              style: AppDialogStyle.descriptionStyle(theme),
-            ),
+                    inline: true,
+                    onDelete: available && !_transferring ? deleteSelected : null,
+                  )
+                : null,
+          ),
+          const SizedBox(height: 12),
         ],
-      );
-    return DesktopCardSelectionRegion(
-      focusNode: _selectionFocus,
-      selection: _selection,
-      ids: ids,
-      enabled: available,
-      onChanged: () => setState(() {}),
-      onDelete: available ? deleteSelected : null,
-      child: SettingsReorderableScrollView(
-        listKey: const ValueKey('roleplay-library-list'),
-        header: header,
-        itemCount: cards.length,
-        onReorderStart: (index) {
-          final id = ids[index];
-          _selectionFocus.requestFocus();
-          if (!_selection.selected.contains(id)) {
-            setState(() => _selection.select(id, ids));
-          }
-        },
-        onReorderItem: (oldIndex, newIndex) {
-          if (!available) return;
-          workspaces.reorderRoleplayTemplates(oldIndex, newIndex);
-        },
-        itemBuilder: (_, index) => _buildCard(
-          context,
-          workspaces,
-          cards[index],
-          index,
-          cards.length,
-          available,
-          usage?[ids[index]]?.length ?? 0,
-        ),
+        if (cards.isEmpty)
+          Text(
+            workspaces.isRestoring
+                ? l10n.aiTopologyLoading
+                : available
+                ? l10n.aiRoleplayLibraryEmpty
+                : l10n.aiRoleplayLibraryUnavailable,
+            style: AppDialogStyle.descriptionStyle(theme),
+          ),
+      ],
+    );
+    return SettingsReorderableScrollView(
+      listKey: const ValueKey('roleplay-library-list'),
+      header: header,
+      itemCount: cards.length,
+      onReorderStart: (_) {},
+      onReorderItem: (oldIndex, newIndex) {
+        if (!available) return;
+        workspaces.reorderRoleplayTemplates(oldIndex, newIndex);
+      },
+      itemBuilder: (_, index) => _buildCard(
+        context,
+        workspaces,
+        cards[index],
+        index,
+        cards.length,
+        available,
+        usage?[ids[index]]?.length ?? 0,
       ),
     );
   }
@@ -339,28 +318,26 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
         label: l10n.aiRoleplayLibraryViewDetails,
         onPressed: () => unawaited(_view(context, card)),
       ),
-      AppActionButton(
-        key: ValueKey('roleplay-library-delete-$fingerprint'),
-        theme: theme,
-        label: l10n.delete,
-        destructive: true,
-        icon: Symbols.delete_outline_rounded,
-        iconSize: 16,
-        iconSpacing: 6,
-        fontSize: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        onPressed: () => unawaited(_confirmDelete(context, workspaces, [card])),
-      ),
     ];
-    final canDrag = available && total > 1;
+    final canDrag = !_selection.active && available && total > 1;
     return RepaintBoundary(
       key: ValueKey(fingerprint),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: DesktopSelectableCard(
+        child: SelectableCard<String>(
+          selection: _selection,
           id: fingerprint,
           theme: theme,
-          selectedOutsideRegion: true,
+          enabled: available && !_transferring,
+          menu: [
+            RightClickMenuItem(
+              key: ValueKey('roleplay-library-delete-$fingerprint'),
+              label: l10n.delete,
+              icon: Symbols.delete_outline_rounded,
+              isEnabled: available && !_transferring,
+              onTap: () => _confirmDelete(context, workspaces, [card]),
+            ),
+          ],
           child: SettingsLibraryCard(
             key: ValueKey('roleplay-library-card-$fingerprint'),
             theme: theme,
@@ -412,7 +389,12 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
     List<AiRoleplayCard> cards, {
     bool batch = false,
   }) async {
-    if (cards.isEmpty) return;
+    if (cards.isEmpty ||
+        _transferring ||
+        workspaces.isRestoring ||
+        workspaces.restoreFailed) {
+      return;
+    }
     final l10n = context.l10n;
     final usage = workspaces.roleplayLibraryUsage;
     final confirmedUsage = {
@@ -449,6 +431,7 @@ class _RoleplayLibraryContentState extends State<RoleplayLibraryContent> {
     final result = workspaces.deleteRoleplayTemplates(confirmedUsage);
     switch (result) {
       case AiRoleplayLibraryDeleteResult.deleted:
+        if (batch) _selection.exit();
         return;
       case AiRoleplayLibraryDeleteResult.busy:
         final currentUsage = workspaces.roleplayLibraryUsage;

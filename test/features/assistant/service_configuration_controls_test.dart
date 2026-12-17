@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +15,6 @@ import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
-import 'package:lilygobox/core/widgets/desktop_card_selection.dart';
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/service_settings_content.dart';
 import 'package:lilygobox/features/assistant/state/provider.dart';
@@ -66,7 +67,7 @@ void main() {
     );
     await scope.provider.initialized;
     directory = await Directory.systemTemp.createTemp('lilygobox-backup-ui-');
-    backup = File('${directory.path}/services.json');
+    backup = File('${directory.path}/services.json.zst');
     pickerResult = null;
     pickerGate = null;
     messenger.setMockMethodCallHandler(channel, (_) async {
@@ -187,37 +188,40 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(840, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await mount(tester);
-    const batchKey = 'ai-delete-selected-services';
-    expect(find.byKey(const ValueKey(batchKey)), findsNothing);
-    await tester.tap(find.text('Backup service'));
+    final batch = find.byTooltip('Delete selected');
+    expect(batch, findsNothing);
+    await tester.tap(
+      find.text('Backup service'),
+      buttons: kSecondaryMouseButton,
+    );
     await tester.pumpAndSettle();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tap(find.text('Second selected service'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('Multi-select'));
     await tester.pumpAndSettle();
-    expect(button(tester, batchKey).label, 'Delete selected (2)');
-    final batch = find.byKey(const ValueKey(batchKey));
-    final add = find.byKey(const ValueKey('ai-add-service'));
-    final firstCard = find.byKey(ValueKey('ai-service-card-$first'));
-    expect(tester.getRect(batch).right, tester.getRect(firstCard).right);
-    expect(tester.getRect(batch).left - tester.getRect(add).right, 8);
-    expect(tester.getCenter(batch).dy, tester.getCenter(add).dy);
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -160),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.text('Second selected service')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete (2)'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);
     await tester.pumpAndSettle();
     await tapAndWait(tester, 'cancel-ai-service');
     expect(scope.provider.services, hasLength(3));
-    expect(button(tester, batchKey).label, 'Delete selected (2)');
-    await tapAndWait(tester, batchKey);
+    expect(find.text('Delete (2)'), findsOneWidget);
+    await tester.tap(batch);
+    await tester.pumpAndSettle();
     await tapAndWait(tester, 'confirm-ai-service');
     expect(scope.provider.services.map((service) => service.id), [retained]);
     expect(scope.provider.hasServiceKey(retained), isTrue);
     expect(scope.provider.hasServiceKey(first), isFalse);
     expect(scope.provider.hasServiceKey(second), isFalse);
     expect(scope.provider.selectedModel, isNull);
-    expect(find.byKey(const ValueKey(batchKey)), findsNothing);
+    expect(batch, findsNothing);
   });
 
-  testWidgets('dragging a model service selects it in the overlay and list', (
+  testWidgets('dragging a model service does not start multi-select', (
     tester,
   ) async {
     final ids = [
@@ -234,12 +238,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await mount(tester);
 
-    Set<String> selected() => tester
-        .widget<DesktopCardSelectionRegion>(
-          find.byType(DesktopCardSelectionRegion),
-        )
-        .selection
-        .selected;
+    final batch = find.byTooltip('Delete selected');
     final card = find.byKey(ValueKey('ai-service-card-${ids[1]}'));
     final handle = find.byKey(ValueKey('ai-drag-service-${ids[1]}'));
     final outline = find.ancestor(
@@ -255,12 +254,7 @@ void main() {
       return ((decoration as BoxDecoration).border! as Border).top.color;
     }
 
-    await tester.tap(find.text('First service'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tap(find.text('Third service'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
-    expect(selected(), {ids.first, ids.last});
+    expect(batch, findsNothing);
     expect(outlineColor().a, 0);
 
     final start = tester.getCenter(handle);
@@ -269,37 +263,23 @@ void main() {
       kind: ui.PointerDeviceKind.mouse,
     );
     await tester.pump();
-    expect(selected(), {ids.first, ids.last});
+    expect(batch, findsNothing);
     await drag.moveBy(const Offset(0, 45));
     await tester.pumpAndSettle();
-    expect(selected(), {ids[1]});
+    expect(batch, findsNothing);
     expect(tester.getCenter(handle).dy, greaterThan(start.dy));
-    expect(outlineColor(), theme.themeData.basePrimary);
+    expect(outlineColor().a, 0);
     await drag.up();
     await tester.pumpAndSettle();
-    expect(selected(), {ids[1]});
-    expect(outlineColor(), theme.themeData.basePrimary);
+    expect(batch, findsNothing);
+    expect(outlineColor().a, 0);
     expect(scope.provider.services.map((service) => service.id), [
       ids.first,
       ids.last,
       ids[1],
     ]);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tap(find.text('Third service'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
-    final dragInPlace = await tester.startGesture(
-      tester.getCenter(handle),
-      kind: ui.PointerDeviceKind.mouse,
-    );
-    await dragInPlace.moveBy(const Offset(20, 0));
-    await tester.pumpAndSettle();
-    expect(selected(), {ids[1], ids.last});
-    expect(outlineColor(), theme.themeData.basePrimary);
-    await dragInPlace.up();
-    await tester.pumpAndSettle();
-    expect(selected(), {ids[1], ids.last});
+    expect(batch, findsNothing);
     expect(scope.provider.services.map((service) => service.id), [
       ids.first,
       ids.last,
@@ -344,7 +324,11 @@ void main() {
   ) async {
     final id = await addService();
     final source = await scope.provider.exportServiceConfiguration();
-    await tester.runAsync(() => backup.writeAsString(source));
+    await tester.runAsync(
+      () => backup.writeAsBytes(
+        ZstdEncoder().encodeBytes(utf8.encode(source), level: 3),
+      ),
+    );
     await scope.provider.removeService(id);
     pickerResult = [backup.path];
     await mount(tester);
@@ -365,7 +349,14 @@ void main() {
       pickerResult = backup.path;
       await mount(tester);
       await tapAndWait(tester, 'ai-export-services');
-      final exported = await tester.runAsync(() => backup.readAsString());
+      tester
+          .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first)
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+      final exported = await tester.runAsync(
+        () async =>
+            utf8.decode(ZstdDecoder().decodeBytes(await backup.readAsBytes())),
+      );
       final decoded = jsonDecode(exported!) as Map<String, dynamic>;
       expect(decoded['format'], 'lilygobox-model-services');
       expect(
@@ -379,6 +370,10 @@ void main() {
       pickerResult = [backup.path];
       await tapAndWait(tester, 'ai-import-services');
       await tapAndWait(tester, 'confirm-import-model-services');
+      tester
+          .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first)
+          .clearSnackBars();
+      await tester.pumpAndSettle();
       expect(scope.provider.services.single.id, id);
       expect(scope.provider.selectedModel, 'model-b');
       expect(scope.provider.hasServiceKey(id), isTrue);

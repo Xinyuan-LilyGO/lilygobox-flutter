@@ -23,6 +23,28 @@ TaskPlan restore(TaskPlan plan) =>
     TaskPlan.fromJson(jsonDecode(jsonEncode(plan)));
 
 void main() {
+  test('cancel a large background group atomically and delete through empty', () {
+    var plan = apply(const TaskPlan.empty(), [
+      for (var i = 0; i < 100; i++) create('t$i'),
+    ]);
+    plan = apply(plan, [create('extra'), update('t0', 'completed')]);
+    plan = plan.apply([create('other')], user: true,
+        expectedRevision: plan.revision, newGroupTitle: 'Other');
+    final version = plan.revision;
+    final result = restore(plan.cancelGroup('legacy', expectedRevision: version));
+    expect(result.revision, version + 1);
+    expect(result.tasks.single.status, 'pending');
+    final group = result.selectGroup('legacy');
+    expect(group.tasks.first.status, 'completed');
+    expect(group.tasks.skip(1).map((t) => t.status), everyElement('cancelled'));
+    expect(() => apply(group, [update('extra', 'pending')]), throwsFormatException);
+    expect(() => result.deleteGroup('legacy', expectedRevision: version), throwsFormatException);
+    final last = result.deleteGroup(result.groupId, expectedRevision: result.revision);
+    expect(last.groupId, 'legacy');
+    final empty = restore(last.deleteGroup('legacy', expectedRevision: last.revision));
+    expect(empty.groups, isEmpty);
+    expect(empty.revision, version + 3);
+  });
   test('250 tasks survive restore while batch and history stay bounded', () {
     var plan = const TaskPlan.empty();
     List<Op> batch(int start, int count) =>

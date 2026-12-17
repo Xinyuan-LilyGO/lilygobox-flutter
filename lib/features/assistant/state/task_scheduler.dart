@@ -29,6 +29,7 @@ final class _TaskSchedule {
   _TaskSchedule(this.group);
   final String group;
   String? active;
+  bool reportedCancellation = false;
   final pendingProcesses = <String>{};
   final failures = <String>{};
 
@@ -107,6 +108,7 @@ extension _ScheduleControl on AiAssistantProvider {
   void _advanceSchedule(_TaskFlow flow) {
     final schedule = flow.schedule;
     if (schedule == null ||
+        schedule.reportedCancellation ||
         flow.cancelled ||
         flow.paused ||
         _pendingSteerOrStop) {
@@ -161,6 +163,7 @@ extension _ScheduleControl on AiAssistantProvider {
     }
     final normalized = <Map<String, dynamic>>[];
     var reported = false;
+    var cancelled = false;
     for (final op in ops) {
       final kind = op['op'];
       if (kind == 'report') {
@@ -178,8 +181,8 @@ extension _ScheduleControl on AiAssistantProvider {
         )) {
           throw const FormatException('The active task is no longer running');
         }
-        if (!const {'completed', 'blocked', 'failed'}.contains(status)) {
-          throw const FormatException('Expected completed, blocked or failed');
+        if (!const {'completed', 'blocked', 'failed', 'cancelled'}.contains(status)) {
+          throw const FormatException('Expected completed, blocked, failed or cancelled');
         }
         if (note is! String || note.trim().isEmpty) {
           throw const FormatException('Report requires evidence in note');
@@ -197,6 +200,7 @@ extension _ScheduleControl on AiAssistantProvider {
           'status': status,
           'note': note,
         });
+        cancelled = status == 'cancelled';
         reported = true;
         continue;
       }
@@ -249,14 +253,16 @@ extension _ScheduleControl on AiAssistantProvider {
         'request directly or use newGroupTitle for separate work.',
       );
     }
-    if (!_taskPlan.groups.any((g) => g.groupId == candidate.groupId)) {
-      _viewGroup = candidate.groupId;
-    }
     flow.reportGuard.reset();
     _taskPlan = candidate;
     flow.planGroup = candidate.groupId;
     if (!only) {
-      flow.schedule ??= _TaskSchedule(candidate.groupId);
+      final schedule = flow.schedule ??= _TaskSchedule(candidate.groupId);
+      if (cancelled) {
+        schedule.reportedCancellation = true;
+        schedule.start(null);
+        return;
+      }
       _advanceSchedule(flow);
     }
   }

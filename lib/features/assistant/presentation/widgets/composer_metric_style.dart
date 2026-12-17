@@ -15,16 +15,15 @@ abstract final class ComposerMetricStyle {
 
   static TextStyle heading(AppTheme theme) => TextStyle(
     color: theme.textColorPrimary,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: FontWeight.w600,
   );
 
-  static TextStyle taskTitle(AppTheme theme, {required bool running}) =>
-      TextStyle(
-        color: theme.textColorPrimary,
-        fontSize: running ? 13.5 : 13,
-        fontWeight: running ? FontWeight.w500 : FontWeight.w400,
-      );
+  static TextStyle taskTitle(AppTheme theme) => TextStyle(
+    color: theme.textColorPrimary,
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+  );
 
   static TextStyle label(AppTheme theme) => TextStyle(
     color: theme.textColorTertiary,

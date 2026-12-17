@@ -94,6 +94,50 @@ void main() {
           },
         ],
       });
+  test('cancelled report ends execution without starting another task', () async {
+    final a = scope.provider;
+    answer = (n) => switch (n) {
+      1 => schedule(),
+      2 => report('a', status: 'cancelled'),
+      _ => {'content': 'Unexpected follow-up'},
+    };
+    await a.sendMessage('Build');
+    expect(requests, hasLength(2));
+    expect(a.taskPlan.tasks.map((t) => t.status), ['cancelled', 'pending', 'pending']);
+    expect(a.messages.last.status, AiResponseStatus.completed);
+  });
+
+  for (final delete in [false, true]) {
+    test('group action checks revision before stopping a bound flow: $delete', () async {
+      final a = scope.provider;
+      final ready = Completer<void>();
+      final reply = Completer<Map<String, dynamic>>();
+      answer = (n) {
+        if (n == 1) return schedule();
+        ready.complete();
+        return reply.future;
+      };
+      final turn = a.sendMessage('Build');
+      await ready.future;
+      final old = a.taskPlan;
+      a.editTaskPlan([{'op': 'update', 'id': 'b', 'note': 'new'}],
+          expectedRevision: old.revision);
+      final action = delete ? a.deletePlanGroup : a.cancelPlanGroup;
+      expect(() => action(old), throwsFormatException);
+      expect(a.taskFlows.single.stopping, isFalse);
+      action(a.taskPlan);
+      reply.complete(report('a'));
+      await turn;
+      expect(a.taskPlan.revision, old.revision + 2);
+      if (delete) {
+        expect(a.taskPlan.groups, isEmpty);
+      } else {
+        expect(a.taskPlan.tasks.map((t) => t.status), everyElement('cancelled'));
+        expect(a.taskPlan.tasks[1].note, 'new');
+      }
+    });
+  }
+
   test('missing dependency rejects the batch and permits a corrected plan', () async {
     answer = (n) => switch (n) {
       1 => call('manage_tasks', {

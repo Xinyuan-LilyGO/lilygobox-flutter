@@ -419,11 +419,49 @@ extension AiTaskControls on AiAssistantProvider {
     _notify();
   }
 
+  void cancelPlanGroup(TaskPlan plan) => _editPlanGroups([plan], delete: false);
+
+  void deletePlanGroup(TaskPlan plan) => deletePlanGroups([plan]);
+
+  void deletePlanGroups(List<TaskPlan> plans) => _editPlanGroups(plans, delete: true);
+
+  void _editPlanGroups(List<TaskPlan> plans, {required bool delete}) {
+    if (_disposed || _stopRequested) {
+      throw const FormatException('Conversation closed or stopping');
+    }
+    // Stage the complete batch before stopping any associated live work.
+    if (plans.isEmpty) return;
+    final ids = <String>{};
+    var next = _taskPlan;
+    for (final plan in plans) {
+      if (plan.revision != _taskPlan.revision || !ids.add(plan.groupId)) {
+        throw const FormatException('Plan selection changed');
+      }
+      next = delete
+          ? next.deleteGroup(plan.groupId, expectedRevision: next.revision)
+          : next.cancelGroup(plan.groupId, expectedRevision: next.revision);
+    }
+    for (final flow in _liveFlows.toList()) {
+      if (ids.contains(flow.schedule?.group ?? flow.planGroup) && !flow.cancelled) {
+        _stopFlow(flow);
+      }
+    }
+    _taskPlan = next;
+    _flows.wake();
+    _notify();
+  }
+
   void stopFlow(String inputId) {
     if (_disposed || _stopRequested) return;
     final flow = _liveFlows.where((f) => f.input.id == inputId).firstOrNull;
     if (flow == null || flow.cancelled) return;
     if(flow.schedule case final schedule?) _setScheduledStatus(schedule,'cancelled');
+    _stopFlow(flow);
+    _flows.wake();
+    _notify();
+  }
+
+  void _stopFlow(_TaskFlow flow) {
     flow.cancellation.complete();
     for (final id in flow.processes) {
       unawaited(_stopOwnedProcess(id));
@@ -441,7 +479,5 @@ extension AiTaskControls on AiAssistantProvider {
       _pendingTurnSteerId = null;
       _visibleSteer = null;
     }
-    _flows.wake();
-    _notify();
   }
 }

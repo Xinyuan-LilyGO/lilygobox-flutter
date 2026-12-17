@@ -835,7 +835,7 @@ void main() {
           matching: find.byType(TitleBarIconButton),
         );
         final memoryActions = buttonsOn(memoryCard);
-        expect(memoryActions, findsNWidgets(2));
+        expect(memoryActions, findsOneWidget);
         final mouse = await tester.createGesture(
           kind: ui.PointerDeviceKind.mouse,
         );

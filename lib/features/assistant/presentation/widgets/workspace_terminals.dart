@@ -274,30 +274,48 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
             72.0,
             maxH,
           );
+          // 分割线两侧各留 7px 拖动热区，沿用原来的终端起始位置。
+          const hitHalf = 7.0;
+          final pixel = 1 / MediaQuery.devicePixelRatioOf(context);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: listHeight,
+                height: listHeight - hitHalf,
                 child: IgnorePointer(
                   ignoring: _draggingSplitter,
-                  child: ChatBottomFade(
-                    backgroundColor: theme.primary,
-                    fadeHeight: 16,
-                    topFadeHeight: 0,
-                    child: buildCommandList(
-                      const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                    ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    clipBehavior: Clip.none,
+                    children: [
+                      ChatBottomFade(
+                        backgroundColor: theme.primary,
+                        fadeHeight: 16,
+                        child: buildCommandList(
+                          const EdgeInsets.fromLTRB(12, 8, 12, 12 - hitHalf),
+                        ),
+                      ),
+                      // 跨过列表裁剪边界各一个物理像素，盖住分数缩放时露出的选中色。
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: -pixel,
+                        height: 2 * pixel,
+                        child: IgnorePointer(
+                          child: ColoredBox(color: theme.primary),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
               SizedBox(
-                height: 6,
+                height: hitHalf * 2,
                 child: MouseRegion(
                   cursor: SystemMouseCursors.resizeUpDown,
                   child: GestureDetector(
                     key: const ValueKey('workspace-terminal-splitter'),
-                    behavior: HitTestBehavior.translucent,
+                    behavior: HitTestBehavior.opaque,
                     onDoubleTap: () {
                       setState(() => _listHeight = null);
                       _saveListHeight();
@@ -320,8 +338,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Align(
-                        alignment: Alignment.topCenter,
+                      child: Center(
                         child: Divider(
                           height: 1,
                           thickness: 1,
@@ -336,7 +353,12 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                 child: IgnorePointer(
                   ignoring: _draggingSplitter,
                   child: buildTerminal(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                    padding: const EdgeInsets.fromLTRB(
+                      12,
+                      12 - hitHalf,
+                      12,
+                      12,
+                    ),
                   ),
                 ),
               ),

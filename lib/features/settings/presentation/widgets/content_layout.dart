@@ -165,19 +165,42 @@ class SettingsCollectionHeader extends StatelessWidget {
           children: buttons,
         ),
       };
+      final descriptionText = Text(
+        description,
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.4,
+          color: theme.textColorTertiary,
+        ),
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (actions == null)
-            heading
-          else if (constraints.maxWidth < 480 && actionLabel != null) ...[
+          if (actions == null) ...[
             heading,
+            const SizedBox(height: 3),
+            descriptionText,
+          ] else if (constraints.maxWidth < 480 && actionLabel != null) ...[
+            heading,
+            const SizedBox(height: 3),
+            descriptionText,
             const SizedBox(height: 8),
             Align(alignment: AlignmentDirectional.centerEnd, child: actions),
           ] else
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(child: heading),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      heading,
+                      const SizedBox(height: 3),
+                      descriptionText,
+                    ],
+                  ),
+                ),
                 const SizedBox(width: 12),
                 ConstrainedBox(
                   constraints: BoxConstraints(
@@ -189,15 +212,6 @@ class SettingsCollectionHeader extends StatelessWidget {
                 ),
               ],
             ),
-          const SizedBox(height: 3),
-          Text(
-            description,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: theme.textColorTertiary,
-            ),
-          ),
         ],
       );
     },

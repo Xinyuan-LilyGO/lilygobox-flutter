@@ -6,14 +6,15 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/widgets/desktop_card_selection.dart';
 import '../../../settings/presentation/widgets/content_layout.dart';
 import '../../data/model_service_configuration_file_service.dart';
 import '../../domain/models.dart';
@@ -31,15 +32,22 @@ class AiServiceSettingsContent extends StatefulWidget {
 }
 
 class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
-  final _selection = DesktopCardSelection();
-  final _selectionFocus = FocusNode();
+  final _selection = CardSelection<String>();
   Object? _error;
   bool _transferring = false;
   bool _deleting = false;
 
   @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_refreshSelection);
+  }
+
+  void _refreshSelection() => setState(() {});
+
+  @override
   void dispose() {
-    _selectionFocus.dispose();
+    _selection.dispose();
     super.dispose();
   }
 
@@ -88,10 +96,11 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
           : l10n.aiDeleteServiceMessage(services.single.name),
       confirmLabel: batch ? l10n.delete : l10n.aiDeleteService,
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !assistant.canChangeService) return;
     setState(() => _deleting = true);
     try {
       await assistant.removeServices(services.map((service) => service.id));
+      if (mounted && batch) _selection.exit();
       if (mounted) {
         setState(() {
           _error = null;
@@ -187,7 +196,7 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
     final l10n = context.l10n;
     final busy = _transferring || _deleting || !assistant.canChangeService;
     final ids = assistant.services.map((service) => service.id).toList();
-    _selection.retain(ids);
+    _selection.sync(ids);
     void deleteSelected() => _delete(
       assistant,
       assistant.services
@@ -195,148 +204,141 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
           .toList(),
       batch: true,
     );
-    return DesktopCardSelectionRegion(
-      focusNode: _selectionFocus,
-      selection: _selection,
-      ids: ids,
-      enabled: !busy,
-      onChanged: () => setState(() {}),
-      onDelete: busy ? null : deleteSelected,
-      child: SettingsReorderableScrollView(
-        listKey: const ValueKey('ai-service-list'),
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-                      SettingsContentHeader(
+    return SettingsReorderableScrollView(
+      listKey: const ValueKey('ai-service-list'),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+                SettingsContentHeader(
+                  theme: theme,
+                  title: l10n.aiServiceTitle,
+                  description: l10n.aiServiceDescription,
+                ),
+                SettingsSection(
+                  theme: theme,
+                  title: l10n.aiServiceConfiguration,
+                  description: l10n.aiServiceConfigurationHelp,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AppActionButton.settings(
+                        key: const ValueKey('ai-export-services'),
                         theme: theme,
-                        title: l10n.aiServiceTitle,
-                        description: l10n.aiServiceDescription,
-                      ),
-                      SettingsSection(
-                        theme: theme,
-                        title: l10n.aiServiceConfiguration,
-                        description: l10n.aiServiceConfigurationHelp,
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            AppActionButton.settings(
-                              key: const ValueKey('ai-export-services'),
-                              theme: theme,
-                              label: l10n.configurationExport,
-                              onPressed: busy || assistant.services.isEmpty
-                                  ? null
-                                  : () => _transferConfiguration(
-                                      assistant,
-                                      importing: false,
-                                    ),
-                            ),
-                            AppActionButton.settings(
-                              key: const ValueKey('ai-import-services'),
-                              theme: theme,
-                              label: l10n.configurationImport,
-                              onPressed: busy
-                                  ? null
-                                  : () => _transferConfiguration(
-                                      assistant,
-                                      importing: true,
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (!assistant.credentialLoaded)
-                        const Center(child: CircularProgressIndicator())
-                      else ...[
-                        DesktopCardSelectionTarget(
-                          child: SettingsCollectionHeader(
-                            theme: theme,
-                            title: l10n.aiAddedServices,
-                            description: l10n.aiAddedServicesHelp,
-                            actionKey: const ValueKey('ai-add-service'),
-                            actionLabel: l10n.aiAddModelService,
-                            onAction: busy ? null : () => _edit(assistant),
-                            extraAction: _selection.selected.isEmpty
-                                ? null
-                                : AppActionButton.compact(
-                                    key: const ValueKey(
-                                      'ai-delete-selected-services',
-                                    ),
-                                    theme: theme,
-                                    label: l10n.settingsDeleteSelected(
-                                      _selection.selected.length,
-                                    ),
-                                    destructive: true,
-                                    onPressed: busy ? null : deleteSelected,
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (assistant.services.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32),
-                            child: Center(
-                              child: Text(
-                                l10n.aiNoServices,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: theme.textColorTertiary,
-                                ),
+                        label: l10n.configurationExport,
+                        onPressed: busy || assistant.services.isEmpty
+                            ? null
+                            : () => _transferConfiguration(
+                                assistant,
+                                importing: false,
                               ),
-                            ),
-                          ),
-                      ],
-                      if (_error ?? assistant.configurationError
-                          case final error?) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          aiErrorText(l10n, error),
+                      ),
+                      AppActionButton.settings(
+                        key: const ValueKey('ai-import-services'),
+                        theme: theme,
+                        label: l10n.configurationImport,
+                        onPressed: busy
+                            ? null
+                            : () => _transferConfiguration(
+                                assistant,
+                                importing: true,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (!assistant.credentialLoaded)
+                  const Center(child: CircularProgressIndicator())
+                else ...[
+                  SettingsCollectionHeader(
+                    theme: theme,
+                    title: l10n.aiAddedServices,
+                    description: l10n.aiAddedServicesHelp,
+                    actionKey: _selection.active
+                        ? null
+                        : const ValueKey('ai-add-service'),
+                    actionLabel:
+                        _selection.active ? null : l10n.aiAddModelService,
+                    onAction: busy || _selection.active
+                        ? null
+                        : () => _edit(assistant),
+                    extraAction: _selection.active
+                        ? CardSelectionBar<String>(
+                            selection: _selection,
+                            theme: theme,
+                            inline: true,
+                            onDelete: busy ? null : deleteSelected,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  if (assistant.services.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: Text(
+                          l10n.aiNoServices,
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 12,
+                            fontSize: 13,
+                            color: theme.textColorTertiary,
                           ),
                         ),
-                      ],
-                    if (assistant.credentialLoaded &&
-                        assistant.services.isNotEmpty)
-                      const SizedBox(height: 12),
-                  ],
-                ),
-        itemCount: assistant.credentialLoaded
-            ? assistant.services.length
-            : 0,
-        onReorderStart: (index) {
-          final id = ids[index];
-          _selectionFocus.requestFocus();
-          if (!_selection.selected.contains(id)) {
-            setState(() => _selection.select(id, ids));
-          }
-        },
-        onReorderItem: (oldIndex, newIndex) =>
-            _reorder(assistant, oldIndex, newIndex),
-        itemBuilder: (context, index) {
-          final service = assistant.services[index];
-          return RepaintBoundary(
-            key: ValueKey(service.id),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: DesktopSelectableCard(
-                id: service.id,
-                theme: theme,
-                selectedOutsideRegion: true,
-                child: _serviceRow(
-                  assistant: assistant,
-                  service: service,
-                  index: index,
-                  busy: busy,
-                ),
-              ),
+                      ),
+                    ),
+                ],
+                if (_error ?? assistant.configurationError
+                    case final error?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    aiErrorText(l10n, error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+                if (assistant.credentialLoaded && assistant.services.isNotEmpty)
+                  const SizedBox(height: 12),
+              ],
             ),
-          );
-        },
-      ),
+            itemCount: assistant.credentialLoaded
+                ? assistant.services.length
+                : 0,
+            onReorderStart: (_) {},
+            onReorderItem: (oldIndex, newIndex) =>
+                _reorder(assistant, oldIndex, newIndex),
+            itemBuilder: (context, index) {
+              final service = assistant.services[index];
+              return RepaintBoundary(
+                key: ValueKey(service.id),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SelectableCard<String>(
+                    selection: _selection,
+                    id: service.id,
+                    theme: theme,
+                    enabled: !busy,
+                    menu: [
+                      RightClickMenuItem(
+                        key: ValueKey('ai-delete-service-${service.id}'),
+                        label: l10n.delete,
+                        icon: Symbols.delete_outline_rounded,
+                        isEnabled: !busy,
+                        onTap: () => _delete(assistant, [service]),
+                      ),
+                    ],
+                    child: _serviceRow(
+                      assistant: assistant,
+                      service: service,
+                      index: index,
+                      busy: busy,
+                    ),
+                  ),
+                ),
+              );
+            },
     );
   }
 
@@ -370,31 +372,13 @@ class _AiServiceSettingsContentState extends State<AiServiceSettingsContent> {
         ),
       ],
     );
-    final actions = Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        AppActionButton(
-          theme: theme,
-          label: l10n.aiEditService,
-          onPressed: busy ? null : () => _edit(assistant, service),
-        ),
-        AppActionButton(
-          key: ValueKey('ai-delete-service-${service.id}'),
-          theme: theme,
-          destructive: true,
-          label: l10n.delete,
-          icon: Symbols.delete_outline_rounded,
-          iconSize: 16,
-          iconSpacing: 6,
-          fontSize: 12,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          onPressed: busy ? null : () => _delete(assistant, [service]),
-        ),
-      ],
+    final actions = AppActionButton(
+      theme: theme,
+      label: l10n.aiEditService,
+      onPressed: busy ? null : () => _edit(assistant, service),
     );
-    final canDrag = !busy && assistant.services.length > 1;
+    final canDrag =
+        !_selection.active && !busy && assistant.services.length > 1;
     return Material(
       key: ValueKey('ai-service-card-${service.id}'),
       color: theme.primary,
