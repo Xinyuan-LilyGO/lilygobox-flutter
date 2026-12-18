@@ -10124,7 +10124,36 @@ void main() {
             .onPressed,
         isNotNull,
       );
-      for (final name in ['approval', 'memory', 'compaction']) {
+      expect(key('topology-approval-follow-switch'), findsNothing);
+      expect(key('topology-approval-model'), findsNothing);
+      await tester.ensureVisible(key('ai-permissions-button'));
+      await tester.tap(key('ai-permissions-button'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('ai-permission-mode-automatic'));
+      await tester.pumpAndSettle();
+      expect(key('ai-approval-model-select'), findsNothing);
+      await tester.tap(key('ai-approval-follow-switch'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AppActionButton>(key('topology-create-confirm'))
+            .onPressed,
+        isNull,
+      );
+      expect(key('ai-approval-model-select'), findsOneWidget);
+      await tester.tap(key('ai-approval-model-select'));
+      await tester.pumpAndSettle();
+      final approvalOption = key(
+        'ai-model-${scope.provider.services.first.id}-deepseek-flash',
+      );
+      await tester.ensureVisible(approvalOption);
+      await tester.tap(approvalOption);
+      await tester.pumpAndSettle();
+      await tester.tap(key('ai-approval-model-select'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('ai-permissions-button'));
+      await tester.pumpAndSettle();
+      for (final name in ['memory', 'compaction']) {
         expect(key('topology-$name-model'), findsNothing);
         await toggle('topology-$name-follow-switch');
         expect(
@@ -10212,7 +10241,19 @@ void main() {
         isNull,
       );
       await selectExecutionModel();
-      for (final name in ['approval', 'memory', 'compaction']) {
+      expect(key('topology-approval-follow-switch'), findsNothing);
+      expect(key('topology-approval-model'), findsNothing);
+      await tester.ensureVisible(key('ai-permissions-button'));
+      await tester.tap(key('ai-permissions-button'));
+      await tester.pumpAndSettle();
+      expect(key('ai-approval-model-select'), findsOneWidget);
+      expect(
+        tester.widget<Switch>(key('ai-approval-follow-switch')).value,
+        isFalse,
+      );
+      await tester.tap(key('ai-permissions-button'));
+      await tester.pumpAndSettle();
+      for (final name in ['memory', 'compaction']) {
         expect(key('topology-$name-model'), findsOneWidget);
         expect(
           tester.widget<Switch>(key('topology-$name-follow-switch')).value,
@@ -10314,8 +10355,36 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> selectFastApproval({required int taps}) async {
+        expect(key('topology-approval-follow-switch'), findsNothing);
+        expect(key('topology-approval-model'), findsNothing);
+        await tester.ensureVisible(key('ai-permissions-button'));
+        await tester.tap(key('ai-permissions-button'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('ai-permission-mode-automatic'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('ai-approval-follow-switch'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('ai-approval-model-select'));
+        await tester.pumpAndSettle();
+        final option = key('ai-model-$fastServiceId-gpt-6.2-sol');
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        final bolt = key('ai-processing-speed-toggle');
+        expect(bolt, findsOneWidget);
+        for (var i = 0; i < taps; i++) {
+          await tester.tap(bolt);
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(key('ai-approval-model-select'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('ai-permissions-button'));
+        await tester.pumpAndSettle();
+      }
+
       await selectExecutionModel();
-      await selectFastAuxiliary('approval', taps: 1);
+      await selectFastApproval(taps: 1);
       await selectFastAuxiliary('memory', taps: 2);
       await tester.ensureVisible(key('topology-create-confirm'));
       await tester.tap(key('topology-create-confirm'));
