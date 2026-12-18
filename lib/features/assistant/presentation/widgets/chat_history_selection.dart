@@ -1,9 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart'
-    show RenderBox, SelectionEdgeUpdateEvent, SelectionEventType, SelectionResult;
+    show
+        RenderBox,
+        Selectable,
+        SelectedContent,
+        SelectionEdgeUpdateEvent,
+        SelectionEventType,
+        SelectionResult;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,12 +97,21 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
           _allSelected = widget.hasUnloadedMessages();
           region.hideToolbar();
         },
-        onCopy: _allSelected && widget.hasUnloadedMessages()
-            ? () {
-                unawaited(_copyAll());
-                region.hideToolbar();
-              }
-            : null,
+        onCopy: () {
+          if (_allSelected && widget.hasUnloadedMessages()) {
+            unawaited(_copyAll());
+          } else {
+            final copy = copySelectionWithLineBreaks(
+              _selectionAreaKey.currentState,
+            );
+            if (copy != null) {
+              unawaited(copy);
+            } else {
+              Actions.invoke(region.context, CopySelectionTextIntent.copy);
+            }
+          }
+          region.hideToolbar();
+        },
       );
 
   @override
@@ -107,6 +123,7 @@ class ChatHistorySelectionState extends State<ChatHistorySelection> {
       CopySelectionTextIntent: _HistoryCopyAction(
         () => _allSelected && widget.hasUnloadedMessages(),
         _copyAll,
+        () => copySelectionWithLineBreaks(_selectionAreaKey.currentState),
       ),
     },
     child: Focus(
@@ -201,6 +218,34 @@ class _ScrollableSelectionGuardState extends State<ScrollableSelectionGuard> {
       SelectionContainer(delegate: _delegate, child: widget.child);
 }
 
+Future<void>? copySelectionWithLineBreaks(SelectionAreaState? area) {
+  if (area == null || !area.mounted) return null;
+  final root = area.selectableRegion.context;
+  if (root is! Element) return null;
+  final selectables = <Selectable>[];
+  final seen = <Selectable>{};
+  void visit(Element element) {
+    final widget = element.widget;
+    if (widget is SelectionContainer && widget.delegate == null) return;
+    if (widget is SelectionRegistrarScope) {
+      final registrar = widget.registrar;
+      if (registrar is MultiSelectableSelectionContainerDelegate) {
+        for (final selectable in registrar.selectables) {
+          if (selectable is! State && seen.add(selectable)) {
+            selectables.add(selectable);
+          }
+        }
+      }
+    }
+    element.visitChildren(visit);
+  }
+
+  root.visitChildren(visit);
+  final selected = _joinSelectedContents(selectables);
+  if (selected == null) return null;
+  return Clipboard.setData(ClipboardData(text: selected.plainText));
+}
+
 class _ScrollableSelectionGuardDelegate
     extends StaticSelectionContainerDelegate {
   _ScrollableSelectionGuardDelegate(this._box);
@@ -250,12 +295,127 @@ class _HistorySelectAllAction extends Action<SelectAllTextIntent> {
 }
 
 class _HistoryCopyAction extends Action<CopySelectionTextIntent> {
-  _HistoryCopyAction(this.allSelected, this.copyAll);
+  _HistoryCopyAction(this.allSelected, this.copyAll, this.copySelection);
 
   final bool Function() allSelected;
   final Future<void> Function() copyAll;
+  final Future<void>? Function() copySelection;
 
   @override
-  Object? invoke(CopySelectionTextIntent intent) =>
-      allSelected() ? copyAll() : callingAction?.invoke(intent);
+  Object? invoke(CopySelectionTextIntent intent) {
+    if (allSelected()) return copyAll();
+    return copySelection() ?? callingAction?.invoke(intent);
+  }
+}
+
+final _trailingWhitespace = RegExp(r'\s$');
+final _leadingWhitespace = RegExp(r'^\s');
+final _listMarkerPattern = RegExp(r'^(?:\d+\.|[•\-*])$');
+
+SelectedContent? _joinSelectedContents(List<Selectable> selectables) {
+  final items =
+      <({Selectable selectable, String text, ({Rect start, Rect end})? bounds})>[
+        for (final selectable in selectables)
+          if (selectable.getSelectedContent()?.plainText case final text?
+              when text.isNotEmpty)
+            (
+              selectable: selectable,
+              text: text,
+              bounds: _selectedGlobalBounds(selectable),
+            ),
+      ];
+  if (items.isEmpty) return null;
+  if (items.length == 1) return SelectedContent(plainText: items.single.text);
+  items.sort((a, b) {
+    final aStart = a.bounds?.start;
+    final bStart = b.bounds?.start;
+    if (aStart == null || bStart == null) return 0;
+    if (!_sameSelectionLine(aStart, bStart)) {
+      return aStart.top.compareTo(bStart.top);
+    }
+    return aStart.left.compareTo(bStart.left);
+  });
+
+  final buffer = StringBuffer()..write(items.first.text);
+  var prevBounds = items.first.bounds;
+  for (var i = 1; i < items.length; i++) {
+    final prevText = items[i - 1].text;
+    final curr = items[i];
+    final currBounds = curr.bounds;
+    if (prevBounds != null && currBounds != null) {
+      final separator = _selectionSeparator(
+        prevText,
+        curr.text,
+        prevBounds.start,
+        prevBounds.end,
+        currBounds.start,
+      );
+      if (separator.isNotEmpty) buffer.write(separator);
+    }
+    buffer.write(curr.text);
+    prevBounds = currBounds;
+  }
+  return SelectedContent(plainText: buffer.toString());
+}
+
+bool _sameSelectionLine(Rect a, Rect b) {
+  final overlapY = math.min(a.bottom, b.bottom) - math.max(a.top, b.top);
+  final minHeight = math.min(a.height, b.height);
+  return overlapY > math.max(2.0, minHeight * 0.25);
+}
+
+String _selectionSeparator(
+  String prevText,
+  String currText,
+  Rect prevStart,
+  Rect prevEnd,
+  Rect currStart,
+) {
+  if (prevText.endsWith('\n') || currText.startsWith('\n')) return '';
+  if (_listMarkerPattern.hasMatch(prevText.trim()) &&
+      currStart.left >= prevStart.left &&
+      (_sameSelectionLine(prevStart, currStart) ||
+          _sameSelectionLine(prevEnd, currStart))) {
+    return _leadingWhitespace.hasMatch(currText) ? '' : ' ';
+  }
+  final sameLine = _sameSelectionLine(prevEnd, currStart);
+  if (!sameLine && currStart.center.dy > prevEnd.center.dy) {
+    return '\n';
+  }
+  if (sameLine &&
+      !_trailingWhitespace.hasMatch(prevText) &&
+      !_leadingWhitespace.hasMatch(currText)) {
+    final gapX = math.max(
+      currStart.left - prevEnd.right,
+      prevEnd.left - currStart.right,
+    );
+    if (gapX >= 10.0) return ' ';
+  }
+  return '';
+}
+
+({Rect start, Rect end})? _selectedGlobalBounds(Selectable selectable) {
+  final localRects = selectable.value.selectionRects.isNotEmpty
+      ? selectable.value.selectionRects
+      : selectable.boundingBoxes;
+  if (localRects.isEmpty) return null;
+  final transform = selectable.getTransformTo(null);
+  Rect? start;
+  Rect? end;
+  for (final local in localRects) {
+    final rect = MatrixUtils.transformRect(transform, local);
+    if (!rect.isFinite) continue;
+    if (start == null ||
+        rect.top < start.top - 0.5 ||
+        ((rect.top - start.top).abs() <= 0.5 && rect.left < start.left)) {
+      start = rect;
+    }
+    if (end == null ||
+        rect.bottom > end.bottom + 0.5 ||
+        ((rect.bottom - end.bottom).abs() <= 0.5 && rect.right > end.right)) {
+      end = rect;
+    }
+  }
+  if (start == null || end == null) return null;
+  return (start: start, end: end);
 }

@@ -271,6 +271,8 @@ void main() {
         );
       }
     }
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
     expect(
       find.descendant(of: cache, matching: find.text('—')),
       findsOneWidget,
@@ -285,19 +287,28 @@ void main() {
     expect(find.textContaining('缓存使用详情'), findsNothing);
     await tester.tap(metric);
     await tester.pumpAndSettle();
+    final systemTokens = scope.provider.estimatedSystemPromptTokens;
+    final toolTokens = scope.provider.estimatedToolDefinitionTokens;
+    final totalUsed = used + systemTokens + toolTokens;
+    final expectedFigure =
+        '~${(totalUsed / 1000).toStringAsFixed(1)}K / 272K';
     expect(find.textContaining('上下文使用详情'), findsOneWidget);
     expect(find.text('估算使用量'), findsOneWidget);
     expect(find.text('上次压缩'), findsOneWidget);
-    expect(find.text('~153.7K / 272K'), findsOneWidget);
+    expect(find.text(expectedFigure), findsOneWidget);
     final bars = tester.widgetList<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
     expect(bars.map((bar) => bar.color), [
       const Color(0xffa3d52d),
       const Color(0xff54a9ff),
+      const Color(0xffd946ef),
+      const Color(0xffef5350),
     ]);
     for (final (label, expected) in [
-      ('对话历史', const Color(0xffa3d52d)),
+      ('系统提示词', const Color(0xffef5350)),
+      ('工具定义', const Color(0xffd946ef)),
+      ('对话消息', const Color(0xffa3d52d)),
       ('压缩摘要', const Color(0xff54a9ff)),
     ]) {
       final row = find
@@ -308,7 +319,7 @@ void main() {
       );
       expect((swatch.decoration as BoxDecoration).color, expected);
     }
-    for (final count in [used, 272000, 244800]) {
+    for (final count in [totalUsed, 272000, 244800, 244800 - totalUsed]) {
       final text = '$count token';
       final finder = find.text(text);
       expect(finder, findsOneWidget);

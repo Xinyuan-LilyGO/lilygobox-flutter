@@ -77,7 +77,28 @@ class AppTextSelectionMenu {
     builder: (context, provider, _) => _buildMenu(
       context,
       region.contextMenuAnchors,
-      region.contextMenuButtonItems,
+      [
+        for (final button in region.contextMenuButtonItems)
+          if (button.type == ContextMenuButtonType.copy &&
+              button.onPressed != null)
+            ContextMenuButtonItem(
+              type: button.type,
+              onPressed: () {
+                final copy = Actions.handler<CopySelectionTextIntent>(
+                  region.context,
+                  CopySelectionTextIntent.copy,
+                );
+                if (copy != null) {
+                  copy();
+                  region.hideToolbar();
+                } else {
+                  button.onPressed!();
+                }
+              },
+            )
+          else
+            button,
+      ],
       provider.themeData,
     ),
   );

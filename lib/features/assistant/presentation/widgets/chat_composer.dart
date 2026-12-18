@@ -740,10 +740,7 @@ class _ComposerMetrics extends StatelessWidget {
       final zh = Localizations.localeOf(context).languageCode == 'zh';
       final cacheUsage = assistant.latestCacheUsage;
       final compacting = assistant.compacting.value;
-      final totalUsedTokens =
-          assistant.estimatedContextTokens +
-          assistant.estimatedSystemPromptTokens +
-          assistant.estimatedToolDefinitionTokens;
+      final totalUsedTokens = assistant.estimatedTotalContextTokens;
       final displayRatio =
           (totalUsedTokens / assistant.contextBudgetTokens).clamp(0.0, 1.0);
       return Padding(
@@ -1557,10 +1554,10 @@ class _ContextUsageDetails extends StatelessWidget {
     final attachmentTokens = assistant.estimatedAttachmentTokens;
     final roleplayTokens = assistant.estimatedRoleplayTokens;
     final streamedTokens = assistant.estimatedStreamedTokens;
+    final totalUsedTokens = assistant.estimatedTotalContextTokens;
     final untilCompaction = math.max(
       0,
-      assistant.contextCompactionThresholdTokens -
-          assistant.estimatedContextTokens,
+      assistant.contextCompactionThresholdTokens - totalUsedTokens,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1569,11 +1566,7 @@ class _ContextUsageDetails extends StatelessWidget {
         _MetricDetailRow(
           theme: theme,
           label: l10n.aiContextBudgetUsage,
-          value: l10n.aiMetricTokenCount(
-            assistant.estimatedContextTokens +
-                assistant.estimatedSystemPromptTokens +
-                assistant.estimatedToolDefinitionTokens,
-          ),
+          value: l10n.aiMetricTokenCount(totalUsedTokens),
         ),
         _MetricDetailRow(
           theme: theme,

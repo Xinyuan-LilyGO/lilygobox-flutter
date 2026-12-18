@@ -1463,4 +1463,143 @@ void main() {
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );
+
+  testWidgets(
+    'copying markdown list and paragraphs preserves line breaks and list spaces',
+    (tester) async {
+      final theme = ThemeProvider();
+      final focus = FocusNode();
+      addTearDown(() {
+        focus.dispose();
+        theme.dispose();
+      });
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      final message = AiMessage(
+        id: 'list-copy',
+        role: 'assistant',
+        content: '''
+- 电池 ADC 电阻
+- 其他功耗
+
+1. **保护芯片**
+
+   根据 `T-Energy-S3` 设计，调用`HX6610S`芯片并搭配 `IP3005A` 管理。
+
+2. **过放电保护截止电压**
+
+   IP3005A 的典型过放电保护截止电压为 2.5 V。
+''',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.windows),
+          localizationsDelegates: appLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 720,
+              height: 500,
+              child: ChatHistorySelection(
+                focusNode: focus,
+                messages: [message],
+                hasUnloadedMessages: () => false,
+                child: SingleChildScrollView(
+                  child: ChatMessageBody(
+                    message: message,
+                    theme: theme.themeData,
+                    useParentSelectionArea: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final startRect = tester.getRect(find.text('•').first);
+      final endRect = tester.getRect(
+        find.text('IP3005A 的典型过放电保护截止电压为 2.5 V。'),
+      );
+      final drag = await tester.startGesture(
+        startRect.centerLeft + const Offset(1, 0),
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await tester.pump();
+      await drag.moveTo(endRect.centerRight - const Offset(1, 0));
+      await tester.pump();
+      await drag.up();
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+
+      expect(
+        copied,
+        '• 电池 ADC 电阻\n'
+        '• 其他功耗\n'
+        '1. 保护芯片\n'
+        '根据 T-Energy-S3 设计，调用HX6610S芯片并搭配 IP3005A 管理。\n'
+        '2. 过放电保护截止电压\n'
+        'IP3005A 的典型过放电保护截止电压为 2.5 V。',
+      );
+
+      // Standalone ChatMessageBody without parent SelectionArea keeps newlines too.
+      copied = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.windows),
+          localizationsDelegates: appLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 720,
+              child: ChatMessageBody(
+                message: AiMessage(
+                  id: 'standalone-copy',
+                  role: 'assistant',
+                  content: '1. First\n\n   Body one\n\n2. Second',
+                ),
+                theme: theme.themeData,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Body one'));
+      await tester.pump();
+      final standaloneRegion = tester.state<SelectableRegionState>(
+        find.byType(SelectableRegion),
+      );
+      standaloneRegion.selectAll();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(copied, '1. First\nBody one\n2. Second');
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.windows}),
+  );
 }

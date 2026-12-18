@@ -853,11 +853,21 @@ class AiAssistantProvider extends ChangeNotifier {
   ({int total, int messages, int toolOutputs, int attachments})?
   _historyBreakdown;
   int _summaryTokens = 0;
+  AiRoleplayBinding? _roleplayTokensBinding;
+  int _roleplayTokens = 0;
   int _streamedContextContentUnits = 0;
   int _streamedContextReasoningUnits = 0;
   int get estimatedSummaryTokens => _summaryTokens;
 
-  int get estimatedRoleplayTokens => _estimateRoleplayContextTokens();
+  int get estimatedRoleplayTokens {
+    final binding = _busy ? _activeRoleplayBinding : _enabledRoleplayBinding;
+    if (identical(binding, _roleplayTokensBinding)) return _roleplayTokens;
+    _roleplayTokensBinding = binding;
+    return _roleplayTokens = binding == null
+        ? 0
+        : estimateContextTokens(binding.conversationInstruction) +
+              estimateContextTokens(binding.historyDirection ?? '');
+  }
 
   int get estimatedStreamedTokens =>
       contextTokensFromTextUnits(_streamedContextContentUnits) +
@@ -930,6 +940,8 @@ class AiAssistantProvider extends ChangeNotifier {
 
   int get estimatedSystemPromptTokens => _baseSystemPromptTokens;
   int get estimatedToolDefinitionTokens => _baseToolDefinitionTokens;
+  int get _basePromptAndToolTokens =>
+      _baseSystemPromptTokens + _baseToolDefinitionTokens;
   int get estimatedHistoryTokens => _ensureHistoryBreakdown.total;
   int get estimatedMessageTokens => _ensureHistoryBreakdown.messages;
   int get estimatedToolOutputTokens => _ensureHistoryBreakdown.toolOutputs;
@@ -941,16 +953,21 @@ class AiAssistantProvider extends ChangeNotifier {
       estimatedRoleplayTokens +
       estimatedStreamedTokens;
 
+  int get estimatedTotalContextTokens =>
+      estimatedContextTokens + _basePromptAndToolTokens;
+
+  int get _compactionContextTokens =>
+      contextCompactionThresholdTokens > _basePromptAndToolTokens
+      ? estimatedTotalContextTokens
+      : estimatedContextTokens;
+
+  int get _historyCompactionThreshold =>
+      contextCompactionThresholdTokens > _basePromptAndToolTokens
+      ? contextCompactionThresholdTokens - _basePromptAndToolTokens
+      : contextCompactionThresholdTokens;
+
   double get contextUsageRatio =>
       (estimatedContextTokens / contextBudgetTokens).clamp(0.0, 1.0);
-
-  int _estimateRoleplayContextTokens() {
-    final binding = _busy ? _activeRoleplayBinding : _enabledRoleplayBinding;
-    return binding == null
-        ? 0
-        : estimateContextTokens(binding.conversationInstruction) +
-              estimateContextTokens(binding.historyDirection ?? '');
-  }
 
   void _setContextSummary(String summary) {
     _contextSummary = summary;
@@ -1734,7 +1751,7 @@ class AiAssistantProvider extends ChangeNotifier {
   bool get _needsAutoCompaction =>
       !_attemptedTurnCompaction &&
       _history.length >= 2 &&
-      estimatedContextTokens >= contextCompactionThresholdTokens;
+      _compactionContextTokens >= contextCompactionThresholdTokens;
 
   Future<bool> _autoCompactIfNeeded({
     _AutoCompactionPhase phase = _AutoCompactionPhase.beforeRequest,
@@ -1975,9 +1992,9 @@ class AiAssistantProvider extends ChangeNotifier {
     final plan = planContextCompaction(
       _history,
       requestBudget,
-      threshold: contextCompactionThresholdTokens,
+      threshold: _historyCompactionThreshold,
       underPressure:
-          force || estimatedContextTokens >= contextCompactionThresholdTokens,
+          force || _compactionContextTokens >= contextCompactionThresholdTokens,
       previousSummary: _contextSummary,
     );
     if (plan == null) {
@@ -4467,7 +4484,7 @@ class AiAssistantProvider extends ChangeNotifier {
 
     bool compactionRequested() =>
         _pendingManualCompaction != null ||
-        estimatedContextTokens >= liveCompactionThreshold;
+        _compactionContextTokens >= liveCompactionThreshold;
 
     void requestStreamCompaction() {
       if ((streamedContent.isEmpty &&
@@ -4499,7 +4516,7 @@ class AiAssistantProvider extends ChangeNotifier {
           return;
         }
         if (_pendingManualCompaction case final manual?
-            when estimatedContextTokens < liveCompactionThreshold) {
+            when _compactionContextTokens < liveCompactionThreshold) {
           ContextCompactionPlan? plan;
           try {
             plan = planContextCompaction(
@@ -4513,7 +4530,7 @@ class AiAssistantProvider extends ChangeNotifier {
                 },
               ],
               compactionModelRequestBudget,
-              threshold: contextCompactionThresholdTokens,
+              threshold: _historyCompactionThreshold,
               underPressure: true,
               previousSummary: _contextSummary,
             );
@@ -4697,7 +4714,7 @@ class AiAssistantProvider extends ChangeNotifier {
       final cardInstruction = binding?.conversationInstruction;
       final historyDirection = binding?.historyDirection;
       final contextAtStart =
-          estimatedContextTokens + estimateContextTokens(lore ?? '');
+          _compactionContextTokens + estimateContextTokens(lore ?? '');
       if (contextAtStart >= liveCompactionThreshold) {
         final minimumNewTokens = liveCompactionThreshold ~/ 8;
         liveCompactionThreshold =

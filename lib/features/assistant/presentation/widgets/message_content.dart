@@ -33,6 +33,7 @@ import '../../domain/models.dart';
 import '../../state/provider.dart';
 import 'chat_content_window.dart';
 import 'chat_find_markers.dart';
+import 'chat_history_selection.dart';
 import 'chat_message_list.dart';
 import 'chat_text_segments.dart';
 import 'code_block.dart';
@@ -136,6 +137,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
   late final _selectionFocus = FocusNode(
     skipTraversal: widget.message.role == 'user',
   );
+  final _standaloneSelectionKey = GlobalKey<SelectionAreaState>();
 
   AiMessage get message => widget.message;
   AppTheme get theme => widget.theme;
@@ -222,10 +224,19 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
           )
         : _markdown ??= _buildMarkdown(context, text, contentText);
     if (widget.useParentSelectionArea) return body;
-    return SelectionArea(
-      focusNode: _selectionFocus,
-      contextMenuBuilder: AppTextSelectionMenu.buildRegion,
-      child: body,
+    return Actions(
+      actions: {
+        CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+          onInvoke: (_) =>
+              copySelectionWithLineBreaks(_standaloneSelectionKey.currentState),
+        ),
+      },
+      child: SelectionArea(
+        key: _standaloneSelectionKey,
+        focusNode: _selectionFocus,
+        contextMenuBuilder: AppTextSelectionMenu.buildRegion,
+        child: body,
+      ),
     );
   }
 

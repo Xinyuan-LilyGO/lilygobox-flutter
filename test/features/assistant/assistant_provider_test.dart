@@ -1697,4 +1697,91 @@ void main() {
       }
     }
   });
+
+  test(
+    'realistic budget auto-compaction accounts for system prompt and tool definitions',
+    () async {
+      final theme = ThemeProvider();
+      final language = LanguageProvider();
+      final shell = AppShellProvider();
+      final split = SplitViewProvider();
+      final requestedModels = <String>[];
+      final scope = await createAssistantTestScope(
+        theme: theme,
+        language: language,
+        shell: shell,
+        splitView: split,
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          requestedModels.add(body['model'] as String? ?? '');
+          final messages = body['messages'] as List<dynamic>;
+          final isCompaction = messages.any(
+            (m) =>
+                m is Map &&
+                m['role'] == 'system' &&
+                (m['content'] as String? ?? '').contains('Summarize'),
+          );
+          final text = isCompaction
+              ? 'Compacted summary covering prior turns.'
+              : 'Final answer';
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': text},
+                  },
+                ],
+              }),
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      addTearDown(() {
+        scope.dispose();
+        theme.dispose();
+        language.dispose();
+        shell.dispose();
+        split.dispose();
+      });
+      await scope.provider.initialized;
+      final service = await scope.provider.saveService(
+        name: 'Test',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://example.test/v1',
+        models: ['chat-model'],
+        apiKey: 'key',
+      );
+      await scope.provider.selectModel(service, 'chat-model');
+
+      final assistant = scope.provider;
+      final overhead =
+          assistant.estimatedSystemPromptTokens +
+          assistant.estimatedToolDefinitionTokens;
+      assistant.restoreWorkspaceConversation({
+        'messages': [],
+        'history': [
+          for (var i = 0; i < 6; i++)
+            {
+              'role': i.isEven ? 'user' : 'assistant',
+              'content': 'Turn $i ${'context ' * 350}',
+            },
+        ],
+      });
+      assistant.contextBudgetTokens = 10000;
+      assistant.contextCompactionPercent = 80; // threshold = 8000 > overhead
+      final threshold = assistant.contextCompactionThresholdTokens;
+      expect(threshold, 8000);
+      expect(threshold, greaterThan(overhead));
+      // History alone is below threshold, while history + overhead exceeds it.
+      expect(assistant.estimatedContextTokens, lessThan(threshold));
+      expect(assistant.estimatedTotalContextTokens, greaterThan(threshold));
+
+      await assistant.sendMessage('Continue');
+      expect(requestedModels, hasLength(2));
+      expect(assistant.estimatedTotalContextTokens, lessThan(threshold));
+    },
+  );
 }
