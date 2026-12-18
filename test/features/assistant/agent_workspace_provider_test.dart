@@ -2574,6 +2574,40 @@ void main() {
       expect(named.title, 'My name');
       expect(requests.length, count + 1);
     });
+
+    test('should keep fallback titles past 32 chars and bound at 200 code units', () async {
+      failNaming = true;
+      const longRoleName =
+          'Energetic Yet Embarrassed Bride Extra Long Name Over Thirty Two Chars';
+      final cardSession = await workspaces.createPrimary(
+        title: '',
+        task: '',
+        roleplay: AiRoleplayBinding(
+          card: AiRoleplayCard.fromFields({'name': longRoleName}),
+          playerName: 'Guest',
+        ),
+      );
+      await finish(cardSession.id);
+      expect(cardSession.title, longRoleName);
+
+      const longTask =
+          'Review every fallback naming path across workspace creation carefully';
+      final taskSession = await workspaces.createPrimary(
+        title: '',
+        task: longTask,
+      );
+      await finish(taskSession.id);
+      expect(taskSession.title, longTask);
+
+      final oversizedTask = '${'a' * 199}😀tail';
+      final cappedSession = await workspaces.createPrimary(
+        title: '',
+        task: oversizedTask,
+      );
+      await finish(cappedSession.id);
+      expect(cappedSession.title.length, lessThanOrEqualTo(200));
+      expect(cappedSession.title, 'a' * 199);
+    });
   });
 
   group('Task duplication', () {

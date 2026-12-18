@@ -2703,13 +2703,13 @@ class AiWorkspaceProvider extends ChangeNotifier {
       }
     }
     final requestedTitle = title.trim();
-    final fallback =
-        (initialTask.isEmpty ? roleplay?.card.name ?? '' : initialTask)
-            .replaceAll(RegExp(r'\s+'), ' ');
+    final fallback = _boundedFallbackTitle(
+      initialTask.isEmpty ? roleplay?.card.name ?? '' : initialTask,
+    );
     final resolvedTitle = requestedTitle.isNotEmpty
         ? requestedTitle
         : fallback.isNotEmpty
-        ? String.fromCharCodes(fallback.runes.take(32))
+        ? fallback
         : _workspaceLocalizations.aiTopologyPrimary;
     if (_disposed ||
         (parent != null && (find(parent.id) != parent || parent.closed))) {
@@ -3225,12 +3225,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
         throw StateError('Workspace or parent agent is closed');
       }
       final requestedTitle = title.trim();
-      final fallback = card.task.trim().replaceAll(RegExp(r'\s+'), ' ');
       final session = AiAgentWorkspace(
         id: '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
         title: requestedTitle.isNotEmpty
             ? requestedTitle
-            : String.fromCharCodes(fallback.runes.take(32)),
+            : _boundedFallbackTitle(card.task),
         task: card.task,
         firstAutoName: card.firstAutoName,
         firstDialogueSeen: card.firstDialogueSeen,
@@ -3252,6 +3251,18 @@ class AiWorkspaceProvider extends ChangeNotifier {
       worker.dispose();
       rethrow;
     }
+  }
+
+  static String _boundedFallbackTitle(String raw) {
+    final normalized = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (normalized.length <= 200) return normalized;
+    final buffer = StringBuffer();
+    for (final rune in normalized.runes) {
+      final char = String.fromCharCode(rune);
+      if (buffer.length + char.length > 200) break;
+      buffer.write(char);
+    }
+    return buffer.toString();
   }
 
   /// 用户重命名只更新显示名称，保留会话身份、权限和智能体关系。
