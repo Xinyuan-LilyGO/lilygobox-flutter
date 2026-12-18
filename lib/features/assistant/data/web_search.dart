@@ -34,7 +34,7 @@ class WebSearchService {
   WebSearchService({
     this.fetchHtml,
     this.timeout = const Duration(seconds: 15),
-    this.maxBytes = 1024 * 1024,
+    this.maxBytes = 4 * 1024 * 1024,
   });
 
   final WebSearchFetcher? fetchHtml;
@@ -42,7 +42,7 @@ class WebSearchService {
   final int maxBytes;
 
   static const int defaultLimit = 5;
-  static const int maxLimit = 10;
+  static const int maxLimit = 30;
   static const int maxQueryLength = 256;
 
   static String validateQuery(Object? value) {
@@ -275,9 +275,10 @@ class WebSearchService {
         : null;
   }
 
-  static String _cleanText(String html) => _decodeHtml(
-    html.replaceAll(RegExp(r'<[^>]+>', dotAll: true), ' '),
-  ).replaceAll(RegExp(r'\s+'), ' ').trim();
+  static String _cleanText(String html) =>
+      _decodeHtml(html.replaceAll(RegExp(r'<[^>]+>', dotAll: true), ' '))
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
 
   static String _decodeHtml(String text) => text
       .replaceAll('&nbsp;', ' ')

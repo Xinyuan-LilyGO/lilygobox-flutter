@@ -6600,7 +6600,8 @@ final _additionalTools = <Map<String, Object?>>[
       'executable': {'type': 'string'},
       'arguments': {
         'type': 'array',
-        'items': {'type': 'string'},
+        'items': {'type': 'string', 'maxLength': 32768},
+        'maxItems': 1024,
       },
       'working_directory': {'type': 'string'},
       'reason': {'type': 'string'},
@@ -6612,7 +6613,7 @@ final _additionalTools = <Map<String, Object?>>[
   ),
   _tool(
     'read_process',
-    'Read process output in this conversation. Pass output_cursor as cursor for new output. '
+    'Read process output in this conversation. Pass output_cursor as cursor for the next page (up to 65,536 UTF-16 units). Continue while output_has_more is true, even after exit. '
         'For non-interactive processes still running, set wait_for_exit=true to yield until exit without polling. Then read again and check exit_code, timed_out and stopped.',
     {
       'process_id': {'type': 'string'},
@@ -6627,7 +6628,7 @@ final _additionalTools = <Map<String, Object?>>[
     'Send text to stdin of an existing process in this conversation; include a newline when required.',
     {
       'process_id': {'type': 'string'},
-      'input': {'type': 'string'},
+      'input': {'type': 'string', 'maxLength': 65536},
     },
     ['process_id', 'input'],
   ),
@@ -6652,44 +6653,52 @@ final _additionalTools = <Map<String, Object?>>[
         'full page text is needed.',
     {
       'query': {'type': 'string'},
-      'limit': {'type': 'integer'},
+      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 30},
     },
     ['query'],
   ),
   _tool(
     'read_webpage',
-    'Read public HTTPS source text on port 443 (1 MiB, 30s). '
+    'Read public HTTPS source text on port 443 (8 MiB download cap, 30s). '
+        'Pass next_offset as offset for the next UTF-16 page (refetches the URL). '
         'No private networks, URL credentials, login or JavaScript rendering. '
         'On failure check error_code and status_code; do not infer the cause from 403 alone.',
     {
+      'offset': {'type': 'integer', 'minimum': 0},
+      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 262144},
       'url': {'type': 'string'},
     },
     ['url'],
   ),
   _tool(
     'list_directory',
-    'List up to 200 direct entries in a local directory by absolute path.',
+    'List direct entries by absolute directory path (default 200 per page). Pass next_offset as offset to continue.',
     {
+      'offset': {'type': 'integer', 'minimum': 0},
+      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 1000},
       'path': {'type': 'string'},
     },
     ['path'],
   ),
   _tool(
     'read_file',
-    'Read a UTF-8 file up to 1 MiB by absolute path. '
+    'Read UTF-8 by absolute path, up to 1 MiB of text per call. If truncated, pass next_byte_offset as byte_offset with the same line bounds. '
         'Optionally pass 1-based start_line and end_line to read only a slice and save tokens.',
     {
+      'byte_offset': {'type': 'integer', 'minimum': 0},
       'path': {'type': 'string'},
-      'start_line': {'type': 'integer'},
-      'end_line': {'type': 'integer'},
+      'start_line': {'type': 'integer', 'minimum': 1},
+      'end_line': {'type': 'integer', 'minimum': 1},
     },
     ['path'],
   ),
   _tool(
     'glob',
     'Find files matching a glob pattern (e.g. **/*.dart) under an absolute directory path, '
-        'skipping .git, build, .dart_tool, node_modules. Returns up to 200 paths.',
+        'skipping .git, build, .dart_tool, node_modules. Defaults to 200 paths per page; pass next_offset as offset to continue.',
     {
+      'offset': {'type': 'integer', 'minimum': 0},
+      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 1000},
       'path': {'type': 'string'},
       'pattern': {'type': 'string'},
     },
@@ -6698,8 +6707,11 @@ final _additionalTools = <Map<String, Object?>>[
   _tool(
     'grep',
     'Search text or regex in files under an absolute file or directory path, '
-        'skipping .git, build, .dart_tool, node_modules. Returns up to 100 matching lines.',
+        'skipping .git, build, .dart_tool, node_modules. Defaults to 100 matching lines per page; pass next_offset as offset to continue.',
     {
+      'offset': {'type': 'integer', 'minimum': 0},
+      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 1000},
+      'max_line_chars': {'type': 'integer', 'minimum': 1, 'maximum': 4096},
       'path': {'type': 'string'},
       'pattern': {'type': 'string'},
       'case_sensitive': {'type': 'boolean'},
@@ -6708,7 +6720,7 @@ final _additionalTools = <Map<String, Object?>>[
   ),
   _tool(
     'edit_file',
-    'Edit an existing UTF-8 file by exact text replacement (up to 1 MiB). '
+    'Edit an existing UTF-8 file by streaming exact text replacement; old and new text are each limited to 1 MiB. '
         'Prefer edit_file over write_file for partial edits to save tokens. '
         'old_string must match uniquely unless replace_all is true.',
     {
@@ -6721,7 +6733,7 @@ final _additionalTools = <Map<String, Object?>>[
   ),
   _tool(
     'write_file',
-    'Write UTF-8 by absolute path (1 MiB). Read first: expected_content must match '
+    'Write UTF-8 by absolute path (8 MiB). Read first: expected_content must match '
         'the exact existing text; use null for new files.',
     {
       'path': {'type': 'string'},

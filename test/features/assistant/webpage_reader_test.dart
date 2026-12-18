@@ -88,6 +88,32 @@ void main() {
     expect(result['untrusted_content'], '<h1>Page</h1>');
   });
 
+  test(
+    'large webpage supports character continuation without splitting emoji',
+    () async {
+      final text = '${'a' * (1024 * 1024)}😀尾';
+      reply = (request) async {
+        request.response.headers.contentType = ContentType.text;
+        request.response.write(text);
+      };
+      final client = reader(maxBytes: 8 * 1024 * 1024);
+      final offset = 1024 * 1024;
+      final first = jsonDecode(
+        await client.read('https://webpage.test', offset: offset, limit: 1),
+      );
+      expect(first['untrusted_content'], '😀');
+      expect(first['next_offset'], offset + 2);
+      final next = jsonDecode(
+        await client.read(
+          'https://webpage.test',
+          offset: first['next_offset'] as int,
+        ),
+      );
+      expect(next['untrusted_content'], '尾');
+      expect(next['truncated'], isFalse);
+    },
+  );
+
   for (final status in [301, 302, 303, 307, 308]) {
     test('follows HTTP $status with fresh validation and no cookies', () async {
       reply = (request) async {
@@ -184,7 +210,7 @@ void main() {
       request.response.statusCode = 302;
       request.response.headers.set(
         HttpHeaders.locationHeader,
-        '/step' + received.length.toString(),
+        '/step${received.length}',
       );
     };
     await expectLater(
@@ -302,9 +328,8 @@ void main() {
     };
     try {
       await expectLater(
-        reader(
-          timeout: const Duration(milliseconds: 150),
-        ).read('https://webpage.test'),
+        reader(timeout: const Duration(milliseconds: 150))
+            .read('https://webpage.test'),
         fails(AiWebProblem.timeout),
       );
     } finally {
@@ -335,9 +360,8 @@ void main() {
 
   test('classifies DNS and TLS failures', () async {
     await expectLater(
-      reader(
-        resolve: (_) async => throw const SocketException('DNS'),
-      ).read('https://webpage.test'),
+      reader(resolve: (_) async => throw const SocketException('DNS'))
+          .read('https://webpage.test'),
       fails(AiWebProblem.dns),
     );
     await expectLater(
@@ -361,9 +385,8 @@ void main() {
   test('cancellation during DNS prevents a later connection', () async {
     final dns = Completer<List<InternetAddress>>();
     final abort = Completer<void>();
-    final pending = reader(
-      resolve: (_) => dns.future,
-    ).read('https://webpage.test', abort: abort.future);
+    final pending = reader(resolve: (_) => dns.future)
+        .read('https://webpage.test', abort: abort.future);
     abort.complete();
     await expectLater(
       pending.timeout(const Duration(milliseconds: 200)),

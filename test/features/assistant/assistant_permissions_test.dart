@@ -286,12 +286,128 @@ void main() {
     expect(result['entries'], hasLength(2));
   });
 
-  test('oversized files cannot be read', () async {
-    await File(path('a.txt'))
-        .writeAsBytes(List.filled(AssistantTools.maxFileBytes + 1, 65));
-    final tool = await tools.prepare('read_file', {'path': path('a.txt')});
-    await expectLater(tools.execute(tool), throwsA(isA<FileSystemException>()));
+  test('directory and glob pages include all matching paths once', () async {
+    for (final name in ['c.txt', 'a.txt', 'b.txt']) {
+      await File(path(name)).writeAsString('test');
+    }
+    await Directory(path('build')).create();
+    await File(path('build/ignored.txt')).writeAsString('test');
+    Future<Map> page(String name, int offset) async => jsonDecode(
+      await tools.execute(
+        await tools.prepare(name, {
+          'path': root.path,
+          'limit': 2,
+          'offset': offset,
+          if (name == 'glob') 'pattern': '*.txt',
+        }),
+      ),
+    ) as Map;
+    final first = await page('list_directory', 0);
+    final second = await page('list_directory', first['next_offset'] as int);
+    expect(first['truncated'], isTrue);
+    expect(second['truncated'], isFalse);
+    expect(
+      [...first['entries'], ...second['entries']].map((entry) => entry['path']),
+      [path('a.txt'), path('b.txt'), path('build'), path('c.txt')],
+    );
+    final glob = await page('glob', 0);
+    final tail = await page('glob', glob['next_offset'] as int);
+    expect(
+      [...glob['matches'], ...tail['matches']],
+      [path('a.txt'), path('b.txt'), path('c.txt')],
+    );
+    expect(tail['truncated'], isFalse);
   });
+
+  test('grep searches beyond 1 MiB and returns subsequent matches', () async {
+    final file = File(path('big.txt'));
+    await file.writeAsString(
+      '${'padding line\n' * 100000}needle first\nneedle second\nneedle third\n',
+    );
+    Future<Map> page(int offset) async => jsonDecode(
+      await tools.execute(
+        await tools.prepare('grep', {
+          'path': file.path,
+          'pattern': 'needle',
+          'limit': 2,
+          'offset': offset,
+          'max_line_chars': 400,
+        }),
+      ),
+    ) as Map;
+    final first = await page(0);
+    expect(first['matches'], hasLength(2));
+    expect(first['matches'][0], contains('100001:needle first'));
+    expect(first['matches'][1], contains('100002:needle second'));
+    final tail = await page(first['next_offset'] as int);
+    expect(tail['matches'], hasLength(1));
+    expect(tail['matches'][0], contains('100003:needle third'));
+    expect(tail['truncated'], isFalse);
+  });
+
+  test('whole-file writes compare expected content above 1 MiB', () async {
+    final file = File(path('large-write.txt'));
+    final original = 'x' * (AssistantTools.maxFileBytes + 1);
+    final updated = '${original}y';
+    await file.writeAsString(original);
+    final tool = await tools.prepare('write_file', {
+      'path': file.path,
+      'expected_content': original,
+      'content': updated,
+    });
+    await tools.execute(tool);
+    expect(await file.readAsString(), updated);
+    await expectLater(tools.execute(tool), throwsA(isA<FileSystemException>()));
+    expect(await file.readAsString(), updated);
+  });
+
+  test('large files support line slices and UTF-8 continuation', () async {
+    final file = File(path('a.txt'));
+    final prefix = 'a' * (AssistantTools.maxFileBytes - 1);
+    await file.writeAsString('$prefix中文\r\nsecond\r\nthird');
+    Future<String> read(Map<String, Object?> args) async => tools.execute(
+      await tools.prepare('read_file', {'path': file.path, ...args}),
+    );
+    expect(await read({'start_line': 2, 'end_line': 2}), 'second');
+    expect(await read({'start_line': 2}), 'second\nthird');
+    final page = jsonDecode(await read({})) as Map;
+    expect(page['content'], prefix);
+    expect(page['truncated'], isTrue);
+    expect(
+      await read({'byte_offset': page['next_byte_offset']}),
+      '中文\r\nsecond\r\nthird',
+    );
+  });
+
+  test(
+    'large file edits preserve exact text and reject ambiguous matches',
+    () async {
+      final file = File(path('a.txt'));
+      final prefix = 'a' * (AssistantTools.maxFileBytes - 1);
+      final original = '$prefix中文\r\nneedle\r\nneedle';
+      await file.writeAsString(original);
+      Future<String> edit(
+        String old,
+        String replacement, {
+        bool all = false,
+      }) async => tools.execute(
+        await tools.prepare('edit_file', {
+          'path': file.path,
+          'old_string': old,
+          'new_string': replacement,
+          'replace_all': all,
+        }),
+      );
+      await expectLater(edit('needle', 'new'), throwsFormatException);
+      expect(await file.readAsString(), original);
+      await edit('a中文', '界');
+      await edit('needle', 'new', all: true);
+      expect(
+        await file.readAsString(),
+        '${prefix.substring(1)}界\r\nnew\r\nnew',
+      );
+    },
+  );
 
   test('Windows device paths and alternate streams are rejected', () async {
     if (!Platform.isWindows) return;

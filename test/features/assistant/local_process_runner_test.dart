@@ -91,79 +91,73 @@ void main() {
     },
   );
 
-  test(
-    'command arguments are frozen and unsupported directories fail before approval',
-    () async {
-      final args = command('echo hello', root.path);
-      final prepared = await tools.prepare('run_command', args);
-      (args['arguments'] as List).clear();
-      expect(prepared.arguments['arguments'], isNotEmpty);
-      await expectLater(
-        tools.prepare('run_command', {
-          ...command('echo hello', '${root.path}/missing'),
-        }),
-        throwsA(isA<FileSystemException>()),
-      );
-      await expectLater(
-        tools.prepare('run_command', {
-          ...command('echo hello', root.path),
-          'timeout_seconds': 0,
-        }),
-        throwsFormatException,
-      );
-    },
-  );
+  test('command arguments are frozen and unsupported directories fail before approval', () async {
+    final args = command('echo hello', root.path);
+    final prepared = await tools.prepare('run_command', args);
+    (args['arguments'] as List).clear();
+    expect(prepared.arguments['arguments'], isNotEmpty);
+    await expectLater(
+      tools.prepare('run_command', {
+        ...command('echo hello', '${root.path}/missing'),
+      }),
+      throwsA(isA<FileSystemException>()),
+    );
+    await expectLater(
+      tools.prepare('run_command', {
+        ...command('echo hello', root.path),
+        'timeout_seconds': 0,
+      }),
+      throwsFormatException,
+    );
+  });
 
-  test(
-    'process capacity is shared and overflow queues until an earlier process exits',
-    () async {
-      final pool = LocalProcessPool(maximumRunning: 2);
-      final runners = List.generate(3, (_) => LocalProcessRunner(pool: pool));
-      addTearDown(() async {
-        for (final runner in runners) {
-          await runner.dispose();
-        }
-      });
-      final script = Platform.isWindows
-          ? r"$null = [Console]::ReadLine(); Write-Output 'finished'"
-          : 'read value; echo finished';
-      final first = await runners[0].start(
-        command(script, root.path, yieldMs: 0),
-      );
-      final second = await runners[1].start(
-        command(script, root.path, yieldMs: 0),
-      );
-      var launched = false;
-      var validated = false;
-      final waiting = runners[2]
-          .start(
-            command('echo queued-command', root.path, yieldMs: 0),
-            beforeStart: () async {
-              validated = true;
-            },
-          )
-          .then((value) {
-            launched = true;
-            return value;
-          });
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(launched, isFalse);
-      expect(validated, isFalse);
-      await runners[0].input({
-        'process_id': first['process_id'],
-        'input': 'continue\n',
-      });
-      final third = await waiting.timeout(const Duration(seconds: 10));
-      expect(third['process_id'], isNotNull);
-      expect(validated, isTrue);
-      final stillRunning = await runners[1].read({
-        'process_id': second['process_id'],
-        'wait_ms': 0,
-        'cursor': 0,
-      });
-      expect(stillRunning['running'], isTrue);
-    },
-  );
+  test('process capacity is shared and overflow queues until an earlier process exits', () async {
+    final pool = LocalProcessPool(maximumRunning: 2);
+    final runners = List.generate(3, (_) => LocalProcessRunner(pool: pool));
+    addTearDown(() async {
+      for (final runner in runners) {
+        await runner.dispose();
+      }
+    });
+    final script = Platform.isWindows
+        ? r"$null = [Console]::ReadLine(); Write-Output 'finished'"
+        : 'read value; echo finished';
+    final first = await runners[0].start(
+      command(script, root.path, yieldMs: 0),
+    );
+    final second = await runners[1].start(
+      command(script, root.path, yieldMs: 0),
+    );
+    var launched = false;
+    var validated = false;
+    final waiting = runners[2]
+        .start(
+          command('echo queued-command', root.path, yieldMs: 0),
+          beforeStart: () async {
+            validated = true;
+          },
+        )
+        .then((value) {
+          launched = true;
+          return value;
+        });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(launched, isFalse);
+    expect(validated, isFalse);
+    await runners[0].input({
+      'process_id': first['process_id'],
+      'input': 'continue\n',
+    });
+    final third = await waiting.timeout(const Duration(seconds: 10));
+    expect(third['process_id'], isNotNull);
+    expect(validated, isTrue);
+    final stillRunning = await runners[1].read({
+      'process_id': second['process_id'],
+      'wait_ms': 0,
+      'cursor': 0,
+    });
+    expect(stillRunning['running'], isTrue);
+  });
 
   test(
     'queued commands cancel promptly without stopping another agent process',
@@ -252,27 +246,24 @@ void main() {
           : "printf 'output-marker'; printf 'error-marker' >&2; exit 7";
       final result = await finish(
         jsonDecode(
-              await executeApproved(
-                await tools.prepare('run_command', command(script, root.path)),
-              ),
-            )
-            as Map<String, dynamic>,
+          await executeApproved(
+            await tools.prepare('run_command', command(script, root.path)),
+          ),
+        ) as Map<String, dynamic>,
       );
       expect(result['ok'], isFalse);
       expect(result['exit_code'], 7);
       expect(result['output'], contains('output-marker'));
       expect(result['output'], contains('error-marker'));
-      final tail =
-          jsonDecode(
-                await executeApproved(
-                  await tools.prepare('read_process', {
-                    'process_id': result['process_id'],
-                    'cursor': result['output_cursor'],
-                    'wait_ms': 0,
-                  }),
-                ),
-              )
-              as Map;
+      final tail = jsonDecode(
+        await executeApproved(
+          await tools.prepare('read_process', {
+            'process_id': result['process_id'],
+            'cursor': result['output_cursor'],
+            'wait_ms': 0,
+          }),
+        ),
+      ) as Map;
       expect(tail['output'], isEmpty);
     },
   );
@@ -283,16 +274,14 @@ void main() {
       final script = Platform.isWindows
           ? r'$line = [Console]::ReadLine(); Write-Output $line'
           : r'read line; printf "%s" "$line"';
-      final started =
-          jsonDecode(
-                await executeApproved(
-                  await tools.prepare(
-                    'run_command',
-                    command(script, root.path, yieldMs: 0),
-                  ),
-                ),
-              )
-              as Map<String, dynamic>;
+      final started = jsonDecode(
+        await executeApproved(
+          await tools.prepare(
+            'run_command',
+            command(script, root.path, yieldMs: 0),
+          ),
+        ),
+      ) as Map<String, dynamic>;
       expect(started['running'], isTrue);
       final input = await tools.prepare('write_process_input', {
         'process_id': started['process_id'],
@@ -401,7 +390,7 @@ void main() {
     },
   );
 
-  test('chunk eviction preserves absolute cursors and exact tail reads', () async {
+  test('archived output supports absolute cursors and exact page reads', () async {
     final runner = LocalProcessRunner();
     addTearDown(runner.dispose);
     final script = Platform.isWindows
@@ -427,33 +416,54 @@ void main() {
         'cursor': cursor,
       });
       expect(result['exit_code'], 0);
-      expect(result['output_cursor'], expected.length);
-      expect(result['output_truncated'], cursor < start);
-      expect(
-        result['output'],
-        expected.substring(cursor.clamp(start, expected.length)),
+      final from = cursor.clamp(0, expected.length);
+      final end = (from + LocalProcessRunner.maxOutputCharacters).clamp(
+        from,
+        expected.length,
       );
+      expect(result['output_cursor'], end);
+      expect(result['output_end'], expected.length);
+      expect(result['output_truncated'], isFalse);
+      expect(result['output_has_more'], end < expected.length);
+      expect(result['output'], expected.substring(from, end));
     }
+    final tail = runner.processSnapshot(id, 0)!;
+    expect(tail['output_truncated'], isTrue);
+    expect(tail['output'], expected.substring(start));
   });
 
-  test('output buffer stays bounded and reports truncation', () async {
+  test('output page stays bounded and offers continuation', () async {
     final script = Platform.isWindows
         ? "[Console]::Write(('x' * 80000))"
         : "head -c 80000 /dev/zero | tr '\\0' x";
     final result = await finish(
       jsonDecode(
-            await executeApproved(
-              await tools.prepare('run_command', command(script, root.path)),
-            ),
-          )
-          as Map<String, dynamic>,
+        await executeApproved(
+          await tools.prepare('run_command', command(script, root.path)),
+        ),
+      ) as Map<String, dynamic>,
     );
     expect(
       (result['output'] as String).length,
       lessThanOrEqualTo(LocalProcessRunner.maxOutputCharacters),
     );
-    expect(result['output_truncated'], isTrue);
-    expect(result['output_cursor'], greaterThanOrEqualTo(80000));
+    expect(result['output_truncated'], isFalse);
+    expect(result['output_has_more'], isTrue);
+    expect(result['output_end'], 80000);
+    final next = jsonDecode(
+      await executeApproved(
+        await tools.prepare('read_process', {
+          'process_id': result['process_id'],
+          'cursor': result['output_cursor'],
+          'wait_ms': 0,
+        }),
+      ),
+    );
+    expect(
+      (result['output'] as String) + (next['output'] as String),
+      'x' * 80000,
+    );
+    expect(next['output_has_more'], isFalse);
   });
 
   test(
@@ -464,14 +474,13 @@ void main() {
           : 'sleep 30';
       final result = await finish(
         jsonDecode(
-              await executeApproved(
-                await tools.prepare(
-                  'run_command',
-                  command(script, root.path, timeout: 1),
-                ),
-              ),
-            )
-            as Map<String, dynamic>,
+          await executeApproved(
+            await tools.prepare(
+              'run_command',
+              command(script, root.path, timeout: 1),
+            ),
+          ),
+        ) as Map<String, dynamic>,
       );
       expect(result['timed_out'], isTrue);
       expect(result['ok'], isFalse);
@@ -499,22 +508,18 @@ void main() {
   test(
     'cancelling a running command terminates it and exposes stopped state',
     () async {
-      final started =
-          jsonDecode(
-                await executeApproved(
-                  await tools.prepare(
-                    'run_command',
-                    command(
-                      Platform.isWindows
-                          ? 'Start-Sleep -Seconds 30'
-                          : 'sleep 30',
-                      root.path,
-                      yieldMs: 0,
-                    ),
-                  ),
-                ),
-              )
-              as Map<String, dynamic>;
+      final started = jsonDecode(
+        await executeApproved(
+          await tools.prepare(
+            'run_command',
+            command(
+              Platform.isWindows ? 'Start-Sleep -Seconds 30' : 'sleep 30',
+              root.path,
+              yieldMs: 0,
+            ),
+          ),
+        ),
+      ) as Map<String, dynamic>;
       await tools.cancelProcesses();
       final result = await finish(started);
       expect(result['stopped'], isTrue);
@@ -525,31 +530,25 @@ void main() {
   test(
     'explicit stop is a successful operation and releases the process',
     () async {
-      final started =
-          jsonDecode(
-                await executeApproved(
-                  await tools.prepare(
-                    'run_command',
-                    command(
-                      Platform.isWindows
-                          ? 'Start-Sleep -Seconds 30'
-                          : 'sleep 30',
-                      root.path,
-                      yieldMs: 0,
-                    ),
-                  ),
-                ),
-              )
-              as Map<String, dynamic>;
-      final result =
-          jsonDecode(
-                await executeApproved(
-                  await tools.prepare('stop_process', {
-                    'process_id': started['process_id'],
-                  }),
-                ),
-              )
-              as Map;
+      final started = jsonDecode(
+        await executeApproved(
+          await tools.prepare(
+            'run_command',
+            command(
+              Platform.isWindows ? 'Start-Sleep -Seconds 30' : 'sleep 30',
+              root.path,
+              yieldMs: 0,
+            ),
+          ),
+        ),
+      ) as Map<String, dynamic>;
+      final result = jsonDecode(
+        await executeApproved(
+          await tools.prepare('stop_process', {
+            'process_id': started['process_id'],
+          }),
+        ),
+      ) as Map;
       expect(result['ok'], isTrue);
       expect(result['stopped'], isTrue);
       expect(result['running'], isFalse);
@@ -559,16 +558,14 @@ void main() {
   test(
     'clearing a conversation invalidates previous process handles and logs',
     () async {
-      final started =
-          jsonDecode(
-                await executeApproved(
-                  await tools.prepare(
-                    'run_command',
-                    command('echo private-marker', root.path),
-                  ),
-                ),
-              )
-              as Map<String, dynamic>;
+      final started = jsonDecode(
+        await executeApproved(
+          await tools.prepare(
+            'run_command',
+            command('echo private-marker', root.path),
+          ),
+        ),
+      ) as Map<String, dynamic>;
       await tools.cancelProcesses(forget: true);
       await expectLater(
         executeApproved(

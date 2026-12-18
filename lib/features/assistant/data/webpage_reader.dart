@@ -19,11 +19,13 @@ class WebpageReader {
     WebAddressResolver? resolveHost,
     WebConnector? connect,
     this.timeout = const Duration(seconds: 30),
-    this.maxBytes = 1024 * 1024,
+    this.maxBytes = 8 * 1024 * 1024,
   }) : _resolveHost = resolveHost ?? _resolveIpv4,
        _connect = connect ?? connectPinnedHttps;
 
   static const maxRedirects = 5;
+  static const defaultPageCharacters = 128 * 1024;
+  static const maxPageCharacters = 256 * 1024;
   final WebAddressResolver _resolveHost;
   final WebConnector _connect;
   final Duration timeout;
@@ -65,7 +67,15 @@ class WebpageReader {
         (b[0] == 203 && b[1] == 0 && b[2] == 113));
   }
 
-  Future<String> read(Object? value, {Future<void>? abort}) async {
+  Future<String> read(
+    Object? value, {
+    Future<void>? abort,
+    int offset = 0,
+    int limit = defaultPageCharacters,
+  }) async {
+    if (offset < 0 || limit < 1 || limit > maxPageCharacters) {
+      throw const FormatException('Invalid webpage page');
+    }
     final original = validateUri(value);
     var current = original;
     HttpClient? activeClient;
@@ -196,12 +206,25 @@ class WebpageReader {
           if (content.trim().isEmpty) {
             throw AiWebFailure(AiWebProblem.emptyContent, url: current);
           }
+          if (offset > content.length ||
+              (offset < content.length &&
+                  (content.codeUnitAt(offset) & 0xfc00) == 0xdc00)) {
+            throw const FormatException('Invalid webpage offset');
+          }
+          var end = (offset + limit).clamp(offset, content.length);
+          if (end < content.length &&
+              (content.codeUnitAt(end) & 0xfc00) == 0xdc00) {
+            // Even a one-character page must be able to advance past a surrogate pair.
+            end = end == offset + 1 ? end + 1 : end - 1;
+          }
           return jsonEncode({
             'ok': true,
             'requested_url': original.toString(),
             'url': current.toString(),
             'content_type': mime,
-            'untrusted_content': content,
+            'untrusted_content': content.substring(offset, end),
+            'truncated': end < content.length,
+            if (end < content.length) 'next_offset': end,
           });
         } finally {
           client.close(force: true);

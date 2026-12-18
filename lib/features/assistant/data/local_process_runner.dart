@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 /// 所有智能体共享本机进程容量；超出 CPU 并行度的命令按 FIFO 排队。
 class LocalProcessPool {
@@ -108,9 +109,11 @@ class LocalProcessRunner {
       }
       while (_sessions.length >= 32 &&
           _sessions.values.any((session) => session.finished)) {
-        _sessions.remove(
-          _sessions.entries.firstWhere((entry) => entry.value.finished).key,
-        );
+        _sessions
+            .remove(
+              _sessions.entries.firstWhere((entry) => entry.value.finished).key,
+            )
+            ?.disposeOutput();
       }
       final process = await Process.start(
         args['executable'] as String,
@@ -131,11 +134,11 @@ class LocalProcessRunner {
           generation != _generation ||
           isCancelled?.call() == true) {
         await session.stop();
-        _sessions.remove(id);
+        _sessions.remove(id)?.disposeOutput();
         throw StateError('Command cancelled during launch');
       }
       await session.wait(args['yield_ms'] as int);
-      return session.snapshot(id, 0);
+      return session.snapshot(id, 0, paged: true);
     } finally {
       await cancellation?.cancel();
       _waiting.remove(slot);
@@ -155,7 +158,7 @@ class LocalProcessRunner {
     final id = args['process_id'] as String;
     final session = _find(id);
     await session.wait(args['wait_ms'] as int);
-    return session.snapshot(id, args['cursor'] as int);
+    return session.snapshot(id, args['cursor'] as int, paged: true);
   }
 
   Future<Map<String, Object?>> input(Map<String, Object?> args) async {
@@ -170,7 +173,7 @@ class LocalProcessRunner {
   Future<Map<String, Object?>> stop(String id) async {
     final session = _find(id);
     await session.stop();
-    return {...session.snapshot(id, 0), 'ok': session.finished};
+    return {...session.snapshot(id, 0, paged: true), 'ok': session.finished};
   }
 
   _LocalSession _find(String id) =>
@@ -184,6 +187,11 @@ class LocalProcessRunner {
     final sessions = _sessions.values.toList();
     if (forget) _sessions.clear();
     await Future.wait(sessions.map((session) => session.stop()));
+    if (forget) {
+      for (final session in sessions) {
+        session.disposeOutput();
+      }
+    }
   }
 
   Future<void> dispose() async {
@@ -257,7 +265,15 @@ class _LocalSession {
     );
   }
 
-  Map<String, Object?> snapshot(String id, int cursor) {
+  void disposeOutput() => _output.dispose();
+
+  Map<String, Object?> snapshot(String id, int cursor, {bool paged = false}) {
+    var start = paged ? _output.availableStart : _output.start;
+    var from = cursor.clamp(start, _output.end);
+    final output = paged ? _output.readPage(from) : _output.read(from);
+    start = paged ? _output.availableStart : _output.start;
+    from = cursor.clamp(start, _output.end);
+    final next = from + output.length;
     return {
       'ok': !timedOut && !stopped && (exitCode == null || exitCode == 0),
       'process_id': id,
@@ -265,9 +281,11 @@ class _LocalSession {
       'exit_code': exitCode,
       'timed_out': timedOut,
       'stopped': stopped,
-      'output': _output.read(cursor),
-      'output_cursor': _output.end,
-      'output_truncated': cursor < _output.start,
+      'output': output,
+      'output_cursor': next,
+      'output_end': _output.end,
+      'output_has_more': next < _output.end,
+      'output_truncated': cursor < start,
     };
   }
 
@@ -310,9 +328,88 @@ class _ProcessOutput {
   int _first = 0;
   int end = 0;
   int get start => end > _limit ? end - _limit : 0;
+  Directory? _directory;
+  RandomAccessFile? _log;
+  bool _archiveFailed = false;
+  bool _disposed = false;
+  int get availableStart => _archiveFailed ? start : 0;
+
+  void _archive(String text) {
+    if (_archiveFailed) return;
+    try {
+      final directory = _directory ??= Directory.systemTemp.createTempSync(
+        'lilygobox-process-',
+      );
+      final log = _log ??= File(
+        '${directory.path}${Platform.pathSeparator}output',
+      ).openSync(mode: FileMode.write);
+      // Fixed-width UTF-16 keeps existing absolute cursors directly seekable.
+      final units = Uint16List.fromList(text.codeUnits);
+      log.writeFromSync(units.buffer.asUint8List());
+    } on FileSystemException {
+      _archiveFailed = true;
+      _closeArchive();
+    }
+  }
+
+  String readPage(int cursor) {
+    if (cursor >= end) return '';
+    final log = _log;
+    if (log == null) return read(cursor);
+    final count = min(_limit, end - cursor);
+    try {
+      final reader = File('${_directory!.path}${Platform.pathSeparator}output')
+          .openSync();
+      try {
+        reader.setPositionSync(cursor * 2);
+        final bytes = reader.readSync(count * 2);
+        final units = Uint16List.view(
+          bytes.buffer,
+          bytes.offsetInBytes,
+          bytes.length ~/ 2,
+        );
+        var length = units.length;
+        if (cursor + length < end &&
+            length > 0 &&
+            (units[length - 1] & 0xfc00) == 0xd800) {
+          length--;
+        }
+        return String.fromCharCodes(units, 0, length);
+      } finally {
+        reader.closeSync();
+      }
+    } on FileSystemException {
+      // Keep the existing tail available if the temporary archive is lost.
+      _archiveFailed = true;
+      _closeArchive();
+      return read(cursor);
+    }
+  }
+
+  void _closeArchive() {
+    try {
+      _log?.closeSync();
+    } on FileSystemException {
+      /* Already closed. */
+    }
+    _log = null;
+    try {
+      _directory?.deleteSync(recursive: true);
+    } on FileSystemException {
+      /* Temporary files may be locked. */
+    }
+    _directory = null;
+  }
+
+  void dispose() {
+    _disposed = true;
+    _closeArchive();
+    _chunks.clear();
+  }
 
   void add(String text) {
-    if (text.isEmpty) return;
+    if (text.isEmpty || _disposed) return;
+    _archive(text);
     end += text.length;
     if (text.length >= _limit) {
       _chunks.clear();

@@ -14,7 +14,8 @@ void main() {
     expect(WebSearchService.validateLimit(null), 5);
     expect(WebSearchService.validateLimit(8), 8);
     expect(() => WebSearchService.validateLimit(0), throwsFormatException);
-    expect(() => WebSearchService.validateLimit(11), throwsFormatException);
+    expect(WebSearchService.validateLimit(30), 30);
+    expect(() => WebSearchService.validateLimit(31), throwsFormatException);
   });
 
   test('WebSearchService parses Bing HTML and unwraps ck/a links', () async {

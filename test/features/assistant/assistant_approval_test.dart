@@ -22,8 +22,12 @@ import 'assistant_test_scope.dart';
 
 class _FixtureWebpageReader extends WebpageReader {
   @override
-  Future<String> read(Object? value, {Future<void>? abort}) async =>
-      'Web fixture for $value';
+  Future<String> read(
+    Object? value, {
+    Future<void>? abort,
+    int offset = 0,
+    int limit = WebpageReader.defaultPageCharacters,
+  }) async => 'Web fixture for $value';
 }
 
 void main() {
