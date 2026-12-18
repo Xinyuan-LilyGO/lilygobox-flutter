@@ -555,6 +555,7 @@ void main() {
         serviceId: summaryService,
         model: 'deepseek-flash',
         reasoningEffort: AiReasoningEffort.low,
+        processingSpeed: null,
       ));
       scope.provider.compactionFollowsChat = false;
     }

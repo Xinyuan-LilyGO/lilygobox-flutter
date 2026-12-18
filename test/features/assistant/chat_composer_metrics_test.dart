@@ -69,6 +69,7 @@ void main() {
       serviceId: 'independent',
       model: 'deepseek-flash',
       reasoningEffort: null,
+      processingSpeed: null,
     ));
     await tester.pumpWidget(
       MaterialApp(

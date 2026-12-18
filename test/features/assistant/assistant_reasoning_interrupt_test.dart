@@ -214,6 +214,7 @@ void main() {
         serviceId: service,
         model: 'deepseek-flash',
         reasoningEffort: AiReasoningEffort.low,
+        processingSpeed: null,
       ));
       provider.compactionFollowsChat = false;
       final turn = provider.sendMessage('Continue');

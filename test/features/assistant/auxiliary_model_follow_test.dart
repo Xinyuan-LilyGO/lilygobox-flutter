@@ -3,6 +3,8 @@ import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/provider.dart';
+import 'package:lilygobox/features/assistant/domain/models.dart';
+import 'package:lilygobox/features/assistant/domain/reasoning.dart';
 
 import 'assistant_test_scope.dart';
 
@@ -31,6 +33,7 @@ void main() {
         serviceId: 'independent',
         model: 'model',
         reasoningEffort: null,
+        processingSpeed: null,
       );
       p.selectApprovalModel(selection);
       p.selectCompactionModel(selection);
@@ -65,6 +68,7 @@ void main() {
       serviceId: 'independent',
       model: 'model',
       reasoningEffort: null,
+      processingSpeed: AiProcessingSpeed.fast,
     );
     p.selectMemoryModel(selection);
     p.memoryFollowsChat = false;
@@ -82,5 +86,49 @@ void main() {
     });
     expect(old.memoryFollowsChat, true);
     expect(old.auxiliaryModels.memory, isNull);
+  });
+
+  test(
+    'auxiliary models preserve independent processingSpeed per role',
+    () async {
+      final p = scope.provider;
+      final id = await p.saveService(
+        name: 'Responses',
+        protocol: AiApiProtocol.openAiResponses,
+        baseUrl: 'https://api.example.test/v1',
+        models: ['gpt-6.2-sol'],
+        apiKey: 'test-key',
+      );
+      final approval = (
+        serviceId: id,
+        model: 'gpt-6.2-sol',
+        reasoningEffort: AiReasoningEffort.low,
+        processingSpeed: AiProcessingSpeed.ultrafast,
+      );
+    final memory = (
+      serviceId: id,
+      model: 'gpt-6.2-sol',
+      reasoningEffort: AiReasoningEffort.medium,
+      processingSpeed: AiProcessingSpeed.standard,
+    );
+    final compaction = (
+      serviceId: id,
+      model: 'gpt-6.2-sol',
+      reasoningEffort: AiReasoningEffort.high,
+      processingSpeed: AiProcessingSpeed.fast,
+    );
+    p.selectApprovalModel(approval);
+    p.selectMemoryModel(memory);
+    p.selectCompactionModel(compaction);
+    expect(p.auxiliaryModelSpeed(approval), AiProcessingSpeed.ultrafast);
+    expect(p.auxiliaryModelSpeed(memory), AiProcessingSpeed.standard);
+    expect(p.auxiliaryModelSpeed(compaction), AiProcessingSpeed.fast);
+
+    final copy = p.forkForWorkspace();
+    addTearDown(copy.dispose);
+    copy.restoreWorkspaceConversation(p.snapshotWorkspaceConversation());
+    expect(copy.auxiliaryModels.approval, approval);
+    expect(copy.auxiliaryModels.memory, memory);
+    expect(copy.auxiliaryModels.compaction, compaction);
   });
 }

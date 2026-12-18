@@ -1130,6 +1130,7 @@ void main() {
           serviceId: session.assistant.selectedService!.id,
           model: session.assistant.selectedModel!,
           reasoningEffort: null,
+          processingSpeed: null,
         ));
         session.assistant.compactionFollowsChat = false;
       }
@@ -8076,6 +8077,7 @@ void main() {
         serviceId: child.assistant.selectedService!.id,
         model: child.assistant.selectedModel!,
         reasoningEffort: child.assistant.reasoningEffort,
+        processingSpeed: null,
       ));
       await tester.pumpAndSettle();
       final compactionSelector = find.byKey(
@@ -8148,6 +8150,7 @@ void main() {
         serviceId: service,
         model: 'deepseek-flash',
         reasoningEffort: AiReasoningEffort.max,
+        processingSpeed: null,
       ));
       expect(child.assistant.selectedModel, chatModel);
       expect(child.assistant.reasoningEffort, chatEffort);
@@ -10250,6 +10253,84 @@ void main() {
       expect(child.assistant.compactionModelContextWindowTokens, 32000);
       expect(child.assistant.compactionModelContextPercent, 65);
       expect(root.assistant.compactionModelContextWindowTokens, 64000);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'creation approval and memory model panels expose independent processingSpeed toggles',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1180, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final fastServiceId = await scope.provider.saveService(
+        name: 'Fast Auxiliary Service',
+        protocol: AiApiProtocol.openAiResponses,
+        baseUrl: 'https://fast-aux.test/v1',
+        models: ['gpt-6.2-sol'],
+        apiKey: 'fast-aux-key',
+      );
+      await tester.pumpWidget(app());
+      await tick(tester);
+      await tester.tap(find.byKey(const ValueKey('topology-empty-create')));
+      await tick(tester);
+
+      Finder key(String name) => find.byKey(ValueKey(name));
+      Future<void> selectExecutionModel() async {
+        await tester.ensureVisible(key('topology-model-select'));
+        await tester.tap(key('topology-model-select'));
+        await tester.pumpAndSettle();
+        final option = key(
+          'ai-model-${scope.provider.services.first.id}-gpt-6.1-sol',
+        );
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> selectFastAuxiliary(
+        String name, {
+        required int taps,
+      }) async {
+        await tester.ensureVisible(key('topology-$name-follow-switch'));
+        await tester.tap(key('topology-$name-follow-switch'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(key('topology-$name-model'));
+        await tester.tap(key('topology-$name-model'));
+        await tester.pumpAndSettle();
+        final option = key('ai-model-$fastServiceId-gpt-6.2-sol');
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        final bolt = key('ai-processing-speed-toggle');
+        expect(bolt, findsOneWidget);
+        for (var i = 0; i < taps; i++) {
+          await tester.tap(bolt);
+          await tester.pumpAndSettle();
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+
+      await selectExecutionModel();
+      await selectFastAuxiliary('approval', taps: 1);
+      await selectFastAuxiliary('memory', taps: 2);
+      await tester.ensureVisible(key('topology-create-confirm'));
+      await tester.tap(key('topology-create-confirm'));
+      await tick(tester);
+
+      final root = workspaces.sessions.single;
+      expect(
+        root.assistant.auxiliaryModels.approval?.processingSpeed,
+        AiProcessingSpeed.fast,
+      );
+      expect(
+        root.assistant.auxiliaryModels.memory?.processingSpeed,
+        AiProcessingSpeed.ultrafast,
+      );
+      expect(root.assistant.processingSpeed, AiProcessingSpeed.standard);
       expect(tester.takeException(), isNull);
       await finish(tester);
     },

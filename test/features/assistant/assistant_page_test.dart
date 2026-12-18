@@ -2568,6 +2568,7 @@ void main() {
         serviceId: serviceId,
         model: 'summary-gpt-5.4',
         reasoningEffort: AiReasoningEffort.none,
+        processingSpeed: null,
       ));
       scope.provider.contextBudgetTokens = 1000;
       final originalGate = Completer<void>();

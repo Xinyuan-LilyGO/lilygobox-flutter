@@ -125,6 +125,9 @@ AiModelSelection? _readModelSelection(Object? value) => switch (value) {
       reasoningEffort: AiReasoningCapabilities.forModel(model).levels
           .where((effort) => effort.name == data['effort'])
           .firstOrNull,
+      processingSpeed: AiProcessingSpeed.values
+          .where((speed) => speed.name == data['processingSpeed'])
+          .firstOrNull,
     ),
   _ => null,
 };
@@ -133,6 +136,8 @@ Map<String, Object?> _writeModelSelection(AiModelSelection selection) => {
   'serviceId': selection.serviceId,
   'model': selection.model,
   if (selection.reasoningEffort case final effort?) 'effort': effort.name,
+  if (selection.processingSpeed case final speed?)
+    'processingSpeed': speed.name,
 };
 
 AiResponseStatus? _forkStatus(AiResponseStatus? status) => switch (status) {
@@ -806,6 +811,29 @@ class AiAssistantProvider extends ChangeNotifier {
   AiReasoningEffort? auxiliaryModelEffort(AiModelSelection selection) =>
       selection.reasoningEffort ??
       _repository.effortFor(selection.serviceId, selection.model);
+
+  List<AiProcessingSpeed> processingSpeedsFor(
+    String? serviceId,
+    String? model,
+  ) {
+    if (serviceId == null || model == null || model.isEmpty) return const [];
+    final service = _repository.find(serviceId);
+    if (service == null) return const [];
+    return processingSpeedsForModel(
+      model,
+      responses: service.protocol == AiApiProtocol.openAiResponses,
+      gemini: service.protocol == AiApiProtocol.googleGemini,
+      serviceTiers: service.serviceTiers[model],
+    );
+  }
+
+  AiProcessingSpeed auxiliaryModelSpeed(AiModelSelection selection) {
+    final supported = processingSpeedsFor(selection.serviceId, selection.model);
+    final selected = selection.processingSpeed;
+    if (selected != null && supported.contains(selected)) return selected;
+    final stored = _repository.speedFor(selection.serviceId, selection.model);
+    return supported.contains(stored) ? stored : AiProcessingSpeed.standard;
+  }
 
   /// 应用的上下文压缩预算，不代表已经验证的模型容量。
   int get contextCompactionThresholdTokens {
@@ -1906,7 +1934,7 @@ class AiAssistantProvider extends ChangeNotifier {
           baseUrl: service.baseUrl,
           model: selection.model,
           reasoningEffort: auxiliaryModelEffort(selection),
-          processingSpeed: _repository.speedFor(service.id, selection.model),
+          processingSpeed: auxiliaryModelSpeed(selection),
           serviceTiers: service.serviceTiers[selection.model],
           maxConcurrency: service.maxConcurrency,
           rpmLimit: service.rpmLimit,
@@ -3200,12 +3228,8 @@ class AiAssistantProvider extends ChangeNotifier {
     return _repository.effortFor(service.id, model);
   }
 
-  List<AiProcessingSpeed> get processingSpeeds => processingSpeedsForModel(
-    selectedModel ?? '',
-    responses: selectedService?.protocol == AiApiProtocol.openAiResponses,
-    gemini: selectedService?.protocol == AiApiProtocol.googleGemini,
-    serviceTiers: selectedService?.serviceTiers[selectedModel],
-  );
+  List<AiProcessingSpeed> get processingSpeeds =>
+      processingSpeedsFor(selectedService?.id, selectedModel);
 
   AiProcessingSpeed get processingSpeed {
     final model = selectedModel;

@@ -349,6 +349,7 @@ void main() {
         serviceId: serviceId,
         model: model,
         reasoningEffort: effort,
+        processingSpeed: null,
       ));
       reviewReply = () async => decision;
       await scope.provider
@@ -395,6 +396,35 @@ void main() {
       expect(operation.events[1].reasoningEffort, effort);
     });
   }
+
+  test(
+    'automatic approval sends its independent processingSpeed in request',
+    () async {
+      final path = await prepareRead();
+      final serviceId = await scope.provider.saveService(
+        name: 'Responses Reviewer',
+        protocol: AiApiProtocol.openAiResponses,
+        baseUrl: 'https://reviewer.test/v1',
+        models: ['gpt-6.2-sol'],
+        apiKey: 'review-key',
+      );
+      scope.provider.approvalFollowsChat = false;
+      scope.provider.selectApprovalModel((
+        serviceId: serviceId,
+        model: 'gpt-6.2-sol',
+        reasoningEffort: AiReasoningEffort.low,
+        processingSpeed: AiProcessingSpeed.ultrafast,
+      ));
+      reviewReply = () async => 'APPROVE';
+      await scope.provider
+          .sendMessage('Read `$path`')
+          .timeout(const Duration(seconds: 5));
+      expect(awaiting.isCompleted, isFalse);
+      expect(requests[1]['model'], 'gpt-6.2-sol');
+      expect(requests[1]['service_tier'], 'ultrafast');
+      expect(scope.provider.processingSpeed, AiProcessingSpeed.standard);
+    },
+  );
 
   test('automatic denial returns bounded reviewer feedback as data', () async {
     useAutomaticApproval();
@@ -514,6 +544,7 @@ void main() {
         serviceId: serviceId,
         model: 'review-model',
         reasoningEffort: null,
+        processingSpeed: null,
       ));
       final incomplete = {
         'status': 'incomplete',
@@ -658,6 +689,7 @@ void main() {
       serviceId: 'unavailable-service',
       model: 'review-model',
       reasoningEffort: null,
+      processingSpeed: null,
     ));
     await scope.provider
         .sendMessage('Read `$path`')

@@ -1610,12 +1610,14 @@ void main() {
         serviceId: service,
         model: 'gpt-6.1-sol',
         reasoningEffort: AiReasoningEffort.high,
+        processingSpeed: null,
       ));
       assistant.compactionFollowsChat = false;
       assistant.selectCompactionModel((
         serviceId: compactionService,
         model: 'summary-gpt-6.1-sol',
         reasoningEffort: AiReasoningEffort.ultra,
+        processingSpeed: null,
       ));
 
       expect(
@@ -1654,6 +1656,7 @@ void main() {
       serviceId: 'removed',
       model: 'summarizer',
       reasoningEffort: null,
+      processingSpeed: null,
     ));
 
     expect(
@@ -1671,6 +1674,7 @@ void main() {
       serviceId: service,
       model: 'gpt-6.1-sol',
       reasoningEffort: AiReasoningEffort.high,
+      processingSpeed: AiProcessingSpeed.fast,
     );
     for (final agent in [active, recycled]) {
       agent.assistant.auxiliaryModels = (
@@ -1716,11 +1720,13 @@ void main() {
         serviceId: auxiliaryService,
         model: 'deepseek-v4-pro',
         reasoningEffort: AiReasoningEffort.none,
+        processingSpeed: null,
       );
       final compaction = (
         serviceId: auxiliaryService,
         model: 'deepseek-flash',
         reasoningEffort: AiReasoningEffort.high,
+        processingSpeed: null,
       );
       final permissions = AiPermissions(
         mode: AiApprovalMode.custom,
@@ -1923,7 +1929,7 @@ void main() {
         {'role': 'user', 'content': 'CURRENT_REQUEST'},
       ],
     });
-    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: AiReasoningEffort.none));
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: AiReasoningEffort.none, processingSpeed: null));
     assistant.compactionFollowsChat = false;
     assistant.compactionModelContextWindowTokens = 8192;
     assistant.compactionModelContextPercent = 80;
@@ -2010,6 +2016,7 @@ void main() {
       serviceId: service,
       model: 'gpt-6.1-sol',
       reasoningEffort: AiReasoningEffort.low,
+      processingSpeed: null,
     );
     assistant.selectCompactionModel(selection);
     assistant.compactionFollowsChat = false;
@@ -2026,6 +2033,7 @@ void main() {
       serviceId: service,
       model: 'other',
       reasoningEffort: null,
+      processingSpeed: null,
     ));
     expect(restored.compactionModelContextWindowTokens, 128000);
     expect(restored.compactionModelContextPercent, 75);
@@ -2078,6 +2086,7 @@ void main() {
         serviceId: service,
         model: 'gpt-6.1-sol',
         reasoningEffort: null,
+        processingSpeed: null,
       ));
       assistant.compactionFollowsChat = false;
       assistant.compactionModelContextWindowTokens = window;
@@ -2151,7 +2160,7 @@ void main() {
   test('failed pre-request summary does not send the reply request', () async {
     final assistant = (await create('Single attempt')).assistant;
     assistant.restoreWorkspaceConversation(compactionSnapshot(count: 16));
-    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null));
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null, processingSpeed: null));
     assistant.compactionFollowsChat = false;
     assistant.contextBudgetTokens = 100;
     assistant.useMemory = false;
@@ -2229,6 +2238,7 @@ void main() {
           serviceId: summaryService,
           model: 'deepseek-flash',
           reasoningEffort: AiReasoningEffort.low,
+          processingSpeed: null,
         ));
         final chunks = [
           {
@@ -2332,6 +2342,7 @@ void main() {
         serviceId: compactionService,
         model: 'summary-gpt-5.4',
         reasoningEffort: AiReasoningEffort.none,
+        processingSpeed: null,
       ));
       assistant.contextBudgetTokens = 100;
       assistant.useMemory = false;
@@ -2385,7 +2396,7 @@ void main() {
     final assistant = (await create('Stopped pre-request compaction'))
         .assistant;
     assistant.restoreWorkspaceConversation(compactionSnapshot(count: 16));
-    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null));
+    assistant.selectCompactionModel((serviceId: service, model: 'gpt-6.1-sol', reasoningEffort: null, processingSpeed: null));
     assistant.compactionFollowsChat = false;
     assistant.contextBudgetTokens = 100;
     assistant.useMemory = false;
@@ -2845,6 +2856,7 @@ void main() {
       serviceId: memoryService,
       model: 'gpt-6.1-sol',
       reasoningEffort: AiReasoningEffort.low,
+      processingSpeed: null,
     );
     final agent = await create('Background memory agent');
     agent.assistant.memoryFollowsChat = false;

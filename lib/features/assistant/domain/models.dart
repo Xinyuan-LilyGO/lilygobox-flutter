@@ -25,6 +25,7 @@ typedef AiModelSelection = ({
   String serviceId,
   String model,
   AiReasoningEffort? reasoningEffort,
+  AiProcessingSpeed? processingSpeed,
 });
 typedef AiAuxiliaryModels = ({
   AiModelSelection? approval,

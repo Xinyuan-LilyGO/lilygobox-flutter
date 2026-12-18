@@ -112,6 +112,16 @@ class _ModelSelectorState extends State<ModelSelector> {
           null => null,
         }
       : widget.assistant.reasoningEffort;
+  List<AiProcessingSpeed> get _selectedSpeeds =>
+      _auxiliary && !_followsChatModel
+      ? widget.assistant.processingSpeedsFor(_selectedServiceId, _selectedModel)
+      : widget.assistant.processingSpeeds;
+  AiProcessingSpeed get _selectedSpeed => _auxiliary && !_followsChatModel
+      ? switch (widget.auxiliarySelection) {
+          final selection? => widget.assistant.auxiliaryModelSpeed(selection),
+          null => AiProcessingSpeed.standard,
+        }
+      : widget.assistant.processingSpeed;
   Iterable<AiModelService> get _services => widget.assistant.services.where(
     (service) => !_external || widget.assistant.hasServiceKey(service.id),
   );
@@ -249,14 +259,33 @@ class _ModelSelectorState extends State<ModelSelector> {
 
   Future<void> _select(AiModelService service, String model) async {
     if (widget.onAuxiliarySelected case final pick?) {
-      final effort = _selectedServiceId == service.id && _selectedModel == model
+      final sameModel =
+          _selectedServiceId == service.id && _selectedModel == model;
+      final speeds = widget.assistant.processingSpeedsFor(service.id, model);
+      final effort = sameModel
           ? _selectedEffort
           : widget.assistant.auxiliaryModelEffort((
               serviceId: service.id,
               model: model,
               reasoningEffort: null,
+              processingSpeed: null,
             ));
-      pick((serviceId: service.id, model: model, reasoningEffort: effort));
+      final speed = speeds.isEmpty
+          ? null
+          : sameModel
+          ? _selectedSpeed
+          : widget.assistant.auxiliaryModelSpeed((
+              serviceId: service.id,
+              model: model,
+              reasoningEffort: null,
+              processingSpeed: null,
+            ));
+      pick((
+        serviceId: service.id,
+        model: model,
+        reasoningEffort: effort,
+        processingSpeed: speed,
+      ));
       final options = AiReasoningCapabilities.forModel(model).levels;
       if (options.isEmpty) {
         _menu.close();
@@ -302,7 +331,12 @@ class _ModelSelectorState extends State<ModelSelector> {
       }
       final effort = _effortOptions[_effortIndex];
       if (_followsChatModel && effort == _selectedEffort) return;
-      pick((serviceId: serviceId, model: model, reasoningEffort: effort));
+      pick((
+        serviceId: serviceId,
+        model: model,
+        reasoningEffort: effort,
+        processingSpeed: _selectedSpeed,
+      ));
       return;
     }
     try {
@@ -324,9 +358,9 @@ class _ModelSelectorState extends State<ModelSelector> {
     final assistant = widget.assistant;
     final theme = widget.theme;
     final l10n = context.l10n;
-    final speeds = assistant.processingSpeeds;
-    final speed = assistant.processingSpeed;
-    final next = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
+    final speeds = _selectedSpeeds;
+    final speed = _selectedSpeed;
+    final next = speeds[(math.max(0, speeds.indexOf(speed)) + 1) % speeds.length];
     final label = processingSpeedLabel(l10n, speed);
     final description = '${l10n.aiProcessingSpeed}: $label';
     final color = speed == AiProcessingSpeed.standard
@@ -342,8 +376,21 @@ class _ModelSelectorState extends State<ModelSelector> {
           theme: theme,
           backgroundColor: theme.popupSurfaceColor,
           borderRadius: BorderRadius.circular(16),
-          onPressed: assistant.canChangeService
+          onPressed: _auxiliary || assistant.canChangeService
               ? () async {
+                  if (widget.onAuxiliarySelected case final pick?) {
+                    final serviceId = _selectedServiceId;
+                    final model = _selectedModel;
+                    if (serviceId == null || model == null) return;
+                    if (_followsChatModel && next == _selectedSpeed) return;
+                    pick((
+                      serviceId: serviceId,
+                      model: model,
+                      reasoningEffort: _selectedEffort,
+                      processingSpeed: next,
+                    ));
+                    return;
+                  }
                   try {
                     await assistant.setProcessingSpeed(next);
                     if (mounted) setState(() => _error = null);
@@ -460,7 +507,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                     ),
                   ),
                 ),
-                if (!_auxiliary && widget.assistant.processingSpeeds.isNotEmpty)
+                if (_selectedSpeeds.isNotEmpty)
                   Align(
                     alignment: Alignment.centerRight,
                     child: Padding(

@@ -162,7 +162,21 @@ void main() {
         serviceId: service,
         model: 'review-gpt-6.1-sol',
         reasoningEffort: AiReasoningEffort.ultra,
+        processingSpeed: AiProcessingSpeed.standard,
       ));
+      final speedToggle = find.byKey(
+        const ValueKey('ai-processing-speed-toggle'),
+      );
+      expect(speedToggle, findsOneWidget);
+      await tester.tap(speedToggle);
+      await tester.pumpAndSettle();
+      expect(scope.provider.auxiliaryModels.approval, (
+        serviceId: service,
+        model: 'review-gpt-6.1-sol',
+        reasoningEffort: AiReasoningEffort.ultra,
+        processingSpeed: AiProcessingSpeed.fast,
+      ));
+      expect(scope.provider.processingSpeed, AiProcessingSpeed.standard);
       expect(scope.provider.selectedModel, 'chat-model');
       expect(scope.provider.reasoningEffort, isNull);
       expect(scope.provider.permissions.mode, AiApprovalMode.automatic);

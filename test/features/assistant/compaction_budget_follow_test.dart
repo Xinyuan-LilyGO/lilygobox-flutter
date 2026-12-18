@@ -84,7 +84,12 @@ void main() {
         );
       }
       expect(workspaces.sessions, isEmpty);
-      final invalid = (serviceId: scope.provider.selectedService!.id, model: 'missing-model', reasoningEffort: null);
+      final invalid = (
+        serviceId: scope.provider.selectedService!.id,
+        model: 'missing-model',
+        reasoningEffort: null,
+        processingSpeed: null,
+      );
       await expectLater(
         workspaces.createPrimary(
           title: 'Unavailable', task: '', approvalFollowsChat: false,
@@ -97,6 +102,7 @@ void main() {
         serviceId: scope.provider.selectedService!.id,
         model: 'test-model',
         reasoningEffort: null,
+        processingSpeed: null,
       );
       final root = await workspaces.createPrimary(
         auxiliaryModels: (approval: selection, memory: selection, compaction: selection),
