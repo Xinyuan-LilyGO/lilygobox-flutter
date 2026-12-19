@@ -16,6 +16,7 @@ import '../../../../core/widgets/tilt_card.dart';
 import '../../domain/device_control.dart';
 import 'device_battery_colors.dart';
 import 'device_battery_estimate.dart';
+import 'device_product_image.dart';
 import 'device_wifi_signal.dart';
 
 /// 根据可用空间组织卡片；同行高度由内容决定，不使用固定卡片尺寸。
@@ -352,12 +353,11 @@ class DeviceDashboard extends StatelessWidget {
             children: [
               _title(context.l10n.deviceDashboardMyDevice, color: foreground),
               const SizedBox(height: 12),
-              // 居中的媒体槽位预留给设备图片，暂时使用 Blur On 图标。
               Center(
-                child: SizedBox(
-                  width: 104,
-                  height: 104,
-                  child: Icon(Symbols.blur_on, size: 80, color: muted),
+                child: DeviceProductImage(
+                  model: model,
+                  placeholderColor: muted,
+                  size: 104,
                 ),
               ),
               const SizedBox(height: 12),

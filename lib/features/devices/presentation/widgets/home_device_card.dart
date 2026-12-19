@@ -1,5 +1,5 @@
 /*
- * @Description: 展示主页设备卡片与真实连接状态，预留产品图片并以灰色 Blur On 图标占位。
+ * @Description: 展示主页设备卡片、产品图片与真实连接状态。
  */
 
 import 'package:material_symbols_icons/symbols.dart';
@@ -16,6 +16,7 @@ import '../../../../core/widgets/tilt_card.dart';
 import '../../domain/device_control.dart';
 import 'device_battery_status.dart';
 import 'device_menu_actions.dart';
+import 'device_product_image.dart';
 import 'device_status_badge.dart';
 import 'device_wifi_signal.dart';
 
@@ -113,12 +114,10 @@ class _HomeDeviceCardState extends State<HomeDeviceCard> {
               SizedBox(
                 height: 112,
                 child: Center(
-                  child: Icon(
-                    Symbols.blur_on,
-                    size: 80,
-                    fill: 0,
-                    weight: 400,
-                    color: theme.textColorTertiary,
+                  child: DeviceProductImage(
+                    model: model,
+                    placeholderColor: theme.textColorTertiary,
+                    size: 112,
                   ),
                 ),
               ),

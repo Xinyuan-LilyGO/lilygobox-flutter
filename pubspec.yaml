@@ -55,6 +55,7 @@ flutter:
   assets:
     - assets/images/branding/lilygobox_logo.svg
     - assets/images/model_brands/
+    - assets/images/devices/t_display_p4.webp
     - assets/fonts/Inter/OFL.txt
     - assets/fonts/Roboto/OFL.txt
     - assets/fonts/GoogleSansFlex/OFL.txt

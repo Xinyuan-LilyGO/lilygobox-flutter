@@ -32,6 +32,7 @@ import '../widgets/device_battery_estimate.dart';
 import '../widgets/device_dashboard.dart';
 import '../widgets/device_name_dialog.dart';
 import '../widgets/device_page_frame.dart';
+import '../widgets/device_product_image.dart';
 import '../widgets/device_status_badge.dart';
 import '../widgets/device_wifi_signal.dart';
 import '../widgets/firmware_update_dialog.dart';
@@ -487,14 +488,13 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                 ],
               ],
             ),
-            // 中央区域预留设备图片；未提供图片时使用统一的灰色占位图标。
             SizedBox(
               height: 144,
               child: Center(
-                child: Icon(
-                  Symbols.blur_on,
-                  size: 80,
-                  color: theme.textColorTertiary,
+                child: DeviceProductImage(
+                  model: device?.modelLabel,
+                  placeholderColor: theme.textColorTertiary,
+                  size: 144,
                 ),
               ),
             ),
