@@ -86,6 +86,25 @@ void main() {
       expect(buildAiProcessTimeline(raw), hasLength(6));
     },
   );
+  test('legacy compaction keeps its duration on the segment timeline', () {
+    const before = AiProcessEvent(type: AiProcessEventType.reasoning,
+      elapsed: Duration(seconds: 55), text: 'Reasoning');
+    const start = AiProcessEvent(type: AiProcessEventType.status,
+      elapsed: Duration.zero, operationId: 'legacy', toolName: 'compact_context',
+      status: AiResponseStatus.connecting, toolArguments: {'trigger': 'auto'});
+    final finish = AiProcessEvent(type: AiProcessEventType.action,
+      elapsed: const Duration(seconds: 17), operationId: 'legacy',
+      action: AiProcessingStep(name: 'compact_context', arguments: {'durationMicros': 17000000}, succeeded: true));
+    final raw = [before, start, finish];
+    final timeline = buildAiProcessTimeline(raw);
+    expect(timeline.first.reasoningEnd, const Duration(seconds: 55));
+    expect(timeline.last.events.first.elapsed, const Duration(seconds: 55));
+    expect(timeline.last.event.elapsed, const Duration(seconds: 72));
+    expect(timeline.last.event.action, same(finish.action));
+    expect(start.elapsed, Duration.zero);
+    expect(finish.elapsed, const Duration(seconds: 17));
+  });
+
   test('compaction retains the operation result between turn statuses', () {
     const operationId = 'compaction-1';
     final events = [

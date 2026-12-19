@@ -7092,6 +7092,48 @@ abstract class AppLocalizations {
   /// **'Compact context'**
   String get agentStorageCompact;
 
+  /// No description provided for @agentStorageUpdatedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} updated'**
+  String agentStorageUpdatedCount(int count);
+
+  /// No description provided for @agentStorageMergedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} merged'**
+  String agentStorageMergedCount(int count);
+
+  /// No description provided for @agentStorageSearchCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} additional searches'**
+  String agentStorageSearchCount(int count);
+
+  /// No description provided for @agentStorageReturnedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} returned'**
+  String agentStorageReturnedCount(int count);
+
+  /// No description provided for @agentStorageReadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Read more memories'**
+  String get agentStorageReadMore;
+
+  /// No description provided for @agentStorageActiveSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search memories'**
+  String get agentStorageActiveSearch;
+
+  /// No description provided for @agentStorageContinueSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrieve memories for continued task'**
+  String get agentStorageContinueSearch;
+
   /// No description provided for @agentStorageRetrieving.
   ///
   /// In en, this message translates to:
@@ -7839,7 +7881,7 @@ abstract class AppLocalizations {
   /// No description provided for @agentStorageMemoryModelHint.
   ///
   /// In en, this message translates to:
-  /// **'Used to check existing memories and extract new ones after each turn. By default, it uses the current chat model and its reasoning effort.'**
+  /// **'Used to check, update and consolidate durable memories after each turn. By default, it uses the current chat model and its reasoning effort.'**
   String get agentStorageMemoryModelHint;
 
   /// No description provided for @agentStorageCompactNow.
@@ -8049,7 +8091,7 @@ abstract class AppLocalizations {
   /// No description provided for @agentStorageAutoMemoryHint.
   ///
   /// In en, this message translates to:
-  /// **'After each completed turn, select useful lasting information in the background, compare it with existing memories, and save new items.'**
+  /// **'After each completed turn, select useful lasting information in the background, compare it with existing memories, and add, update or merge automatic memories.'**
   String get agentStorageAutoMemoryHint;
 
   /// No description provided for @agentStorageOrganizing.

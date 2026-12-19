@@ -142,8 +142,15 @@ void main() {
     await tester.pumpWidget(app(reduced: true));
     await tester.tap(thumbnail, buttons: kSecondaryMouseButton);
     await tester.pumpAndSettle();
-    expect(find.text('Save image as'), findsOneWidget);
-    await tester.tap(find.text('View original image'));
+    final original = find.text('View original image');
+    final copy = find.text('Copy image');
+    final save = find.text('Save image as');
+    expect(original, findsOneWidget);
+    expect(copy, findsOneWidget);
+    expect(save, findsOneWidget);
+    expect(tester.getCenter(original).dy, lessThan(tester.getCenter(copy).dy));
+    expect(tester.getCenter(copy).dy, lessThan(tester.getCenter(save).dy));
+    await tester.tap(original);
     await tester.pumpAndSettle();
     expect(viewport, findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

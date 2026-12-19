@@ -66,6 +66,26 @@ class _ImageClipboardMenuState extends State<ImageClipboardMenu> {
         onTap: _viewOriginal,
       ),
       RightClickMenuItem(
+        label: context.l10n.aiCopyImage,
+        icon: Symbols.content_copy,
+        onTap: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          final failure = context.l10n.aiCopyImageFailed;
+          _menu.close();
+          try {
+            await ImageClipboard.writeImage(widget.bytes);
+          } catch (error, stack) {
+            developer.log(
+              'Image clipboard write failed',
+              name: 'ImageClipboard',
+              error: error,
+              stackTrace: stack,
+            );
+            showAppNotice(messenger, failure);
+          }
+        },
+      ),
+      RightClickMenuItem(
         label: context.l10n.aiSaveImageAs,
         icon: Symbols.save_alt,
         onTap: () async {
@@ -84,26 +104,6 @@ class _ImageClipboardMenuState extends State<ImageClipboardMenu> {
               stackTrace: stack,
             );
             if (messenger.mounted) showAppNotice(messenger, failure);
-          }
-        },
-      ),
-      RightClickMenuItem(
-        label: context.l10n.aiCopyImage,
-        icon: Symbols.content_copy,
-        onTap: () async {
-          final messenger = ScaffoldMessenger.of(context);
-          final failure = context.l10n.aiCopyImageFailed;
-          _menu.close();
-          try {
-            await ImageClipboard.writeImage(widget.bytes);
-          } catch (error, stack) {
-            developer.log(
-              'Image clipboard write failed',
-              name: 'ImageClipboard',
-              error: error,
-              stackTrace: stack,
-            );
-            showAppNotice(messenger, failure);
           }
         },
       ),

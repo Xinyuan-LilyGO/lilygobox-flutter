@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../domain/automatic_memory.dart';
 import '../domain/memory_conflict.dart';
 import 'agent_compression.dart';
 import 'conversation_codec.dart';
@@ -178,18 +179,69 @@ class AgentStorage {
     'offset': offset,
   }) as List).map((v) => Map<String, Object?>.from(v as Map)).toList();
 
-  /// 新增模型提取的事实，不修改已有记忆。
+  Future<({List<Map<String, Object?>> items, int total})> memoryPage(
+    String owner, {
+    String query = '',
+    int limit = 12,
+    int offset = 0,
+  }) async {
+    final result = await request('memories', {
+      'owner': owner,
+      'query': query,
+      'limit': limit,
+      'offset': offset,
+      'page': true,
+    }) as Map;
+    return (
+      items: (result['items'] as List).cast<Map<String, Object?>>(),
+      total: result['total'] as int,
+    );
+  }
+
+  Future<Map<String, Object?>> searchMemory(String owner, Map arguments) async {
+    final query = arguments['query'] as String? ?? '';
+    final offset = (arguments['offset'] as int? ?? 0).clamp(0, 2147483647);
+    final limit = (arguments['limit'] as int? ?? 12).clamp(1, 32);
+    final page = await memoryPage(
+      owner,
+      query: query,
+      offset: offset,
+      limit: limit,
+    );
+    final items = <Map<String, Object?>>[];
+    var characters = 0;
+    for (final row in page.items) {
+      final size = (row['content'] as String).length;
+      if (items.isNotEmpty && characters + size > 24000) break;
+      items.add(row);
+      characters += size;
+    }
+    final next = offset + items.length;
+    return {
+      'items': items,
+      'total': page.total,
+      'offset': offset,
+      'next_offset': next < page.total ? next : null,
+    };
+  }
+
+  /// 原子提交自动提取的事实和经过快照校验的整理操作。
   Future<Map<String, int>> saveAutoMemories({
     required String owner,
     required String turnId,
     required List<String> candidates,
+    List<Map<String, Object?>> edits = const [],
   }) async {
     final result = await request('saveAutoMemories', {
       'owner': owner,
       'turnId': turnId,
       'candidates': candidates,
+      'edits': edits,
     }) as Map;
-    return {'added': result['added'] as int, 'skipped': result['skipped'] as int};
+    return {
+      for (final entry in result.entries)
+        entry.key as String: entry.value as int,
+    };
   }
 
   // 工具的归属检查、变更和展示快照必须在同一个事务内完成。
@@ -928,41 +980,32 @@ void _databaseWorker(List<dynamic> initialization) {
         case 'memories':
           final query = (a['query'] as String).trim();
           final limit = a['limit'] as int?;
-          if (limit != null && limit < 1) {
-            throw const FormatException('Invalid page size');
-          }
           final offset = a['offset'] as int? ?? 0;
-          if (query.isNotEmpty) {
-            final exact = db.select(
-              'SELECT * FROM memories WHERE owner=? AND id=?',
-              [a['owner'], query],
-            ).firstOrNull;
-            if (exact != null || RegExp(r'^[0-9a-f]{32}$').hasMatch(query)) {
-              result = <Map<String, Object?>>[
-                if (exact != null && offset <= 0)
-                  Map<String, Object?>.from(exact),
-              ];
-              break;
-            }
+          if ((limit != null && limit < 1) || offset < 0) {
+            throw const FormatException('Invalid memory page');
           }
-          final words = RegExp(r'[A-Za-z0-9_]+|[一-鿿]+')
-              .allMatches(query)
-              .map((m) => m.group(0)!)
-              .toList();
-          final terms = <String>{};
-          for (final word in words) {
-            if (RegExp(r'^[一-鿿]+$').hasMatch(word) && word.length > 3) {
-              for (var i = 0; i <= word.length - 3; i++) {
-                terms.add(word.substring(i, i + 3));
-              }
-            } else {
-              terms.add(word);
-            }
+          final owner = a['owner'];
+          final exact = query.isEmpty
+              ? null
+              : db.select('SELECT * FROM memories WHERE owner=? AND id=?', [
+                  owner,
+                  query,
+                ]).firstOrNull;
+          if (exact != null || RegExp(r'^[0-9a-f]{32}$').hasMatch(query)) {
+            final rows = <Map<String, Object?>>[
+              if (exact != null && offset == 0)
+                Map<String, Object?>.from(exact),
+            ];
+            result = a['page'] == true
+                ? {'items': rows, 'total': exact == null ? 0 : 1}
+                : rows;
+            break;
           }
+          final terms = memorySearchTerms(query);
           final longTerms = terms.where((t) => t.runes.length >= 3).toList();
           final shortTerms = terms.where((t) => t.runes.length < 3).toList();
           final conditions = <String>[];
-          final args = <Object?>[a['owner']];
+          final args = <Object?>[owner];
           if (longTerms.isNotEmpty) {
             conditions.add(
               'id IN (SELECT id FROM memory_search WHERE memory_search MATCH ?)',
@@ -978,18 +1021,39 @@ void _databaseWorker(List<dynamic> initialization) {
           final filter = conditions.isEmpty
               ? ''
               : ' AND (${conditions.join(' OR ')})';
-          result = db
+          final where = 'WHERE owner=?$filter';
+          final ranking = terms.isEmpty
+              ? ''
+              : '(CASE WHEN instr(lower(content),lower(?))>0 THEN ${terms.length + 1} ELSE 0 END + ${terms.map((_) => '(instr(lower(content),lower(?))>0)').join(' + ')}) DESC,';
+          final rows = db
               .select(
-                'SELECT * FROM memories WHERE owner=?$filter ORDER BY updated DESC,id LIMIT ? OFFSET ?',
-                [...args, limit ?? -1, offset],
+                'SELECT * FROM memories $where ORDER BY $ranking updated DESC,id LIMIT ? OFFSET ?',
+                [
+                  ...args,
+                  if (terms.isNotEmpty) ...[query, ...terms],
+                  limit ?? -1,
+                  offset,
+                ],
               )
               .map((r) => Map<String, Object?>.from(r))
               .toList();
+          result = a['page'] == true
+              ? {
+                  'items': rows,
+                  'total': db
+                      .select(
+                        'SELECT count(*) AS total FROM memories $where',
+                        args,
+                      )
+                      .single['total'],
+                }
+              : rows;
         case 'saveAutoMemories':
           result = transaction(() {
             final owner = a['owner'];
             final turnId = a['turnId'];
             final candidates = a['candidates'];
+            final edits = a['edits'] as List? ?? const [];
             // 这些限制只针对单次不可信的提取响应，
             // 不限制智能体累计保留的记忆数量。
             if (owner is! String ||
@@ -998,11 +1062,77 @@ void _databaseWorker(List<dynamic> initialization) {
                 turnId is! String ||
                 turnId.isEmpty ||
                 candidates is! List ||
-                candidates.length > 32) {
+                candidates.length + edits.length > 32) {
               throw const FormatException('Invalid automatic memory batch');
             }
             var added = 0;
             var skipped = 0;
+            var updated = 0;
+            var merged = 0;
+            for (final edit in edits) {
+              final content = edit['content'] as String;
+              final targets = edit['targets'] as List;
+              final rows = <Row>[];
+              final ids = <String>{};
+              for (final target in targets) {
+                final id = target['id'] as String;
+                final row = db.select(
+                  'SELECT * FROM memories WHERE owner=? AND id=?',
+                  [owner, id],
+                ).firstOrNull;
+                if (row == null ||
+                    !isAutomaticMemory(row['source']) ||
+                    row['hash'] != target['hash'] ||
+                    row['revision'] != target['revision'] ||
+                    !ids.add(id)) {
+                  break;
+                }
+                rows.add(row);
+              }
+              if (rows.length != targets.length ||
+                  rows.isEmpty ||
+                  content.trim().isEmpty ||
+                  content.length > 1000 ||
+                  (rows.length > 1 &&
+                      !memoryMergePreserves(
+                        content,
+                        rows.map((row) => row['content'] as String),
+                      ))) {
+                skipped++;
+                continue;
+              }
+              final hash = memoryContentHash(content);
+              final duplicate = db.select(
+                'SELECT id FROM memories WHERE owner=? AND hash=?',
+                [owner, hash],
+              ).firstOrNull;
+              if (duplicate != null && !ids.contains(duplicate['id'])) {
+                skipped++;
+                continue;
+              }
+              final keeper = duplicate?['id'] ?? rows.first['id'];
+              final entry = putMemory({
+                'id': keeper,
+                'owner': owner,
+                'content': content,
+                'source': jsonEncode({'automatic': true, 'turnId': turnId}),
+              });
+              if (entry == null && duplicate == null) {
+                skipped++;
+                continue;
+              }
+              for (final id in ids.where((id) => id != keeper)) {
+                db.execute('DELETE FROM memories WHERE id=?', [id]);
+                db.execute('DELETE FROM memory_search WHERE id=?', [id]);
+              }
+              if (ids.length > 1) {
+                merged++;
+              } else if (entry != null) {
+                updated++;
+              } else {
+                skipped++;
+              }
+            }
             for (final candidate in candidates) {
               if (candidate is! String || candidate.length > 16384) {
                 throw const FormatException(
@@ -1040,7 +1170,12 @@ void _databaseWorker(List<dynamic> initialization) {
                 skipped++;
               }
             }
-            return {'added': added, 'skipped': skipped};
+            return {
+              'added': added,
+              'skipped': skipped,
+              if (edits.isNotEmpty) 'updated': updated,
+              if (edits.isNotEmpty) 'merged': merged,
+            };
           });
         case 'putMemory':
           result = transaction(() => putMemory(a));

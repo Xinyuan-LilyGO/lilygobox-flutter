@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../data/context_compaction.dart';
+
 /// Keep automatic extraction conservative. Explicit saves bypass this policy.
 final _transient = RegExp(
   r'尚未完成|暂不执行|待验证|已修复|已完成|已通过|本次修改|下一步|当前进度|等待测试|'
@@ -40,7 +42,7 @@ bool coveredAutomaticFact(String fact, Iterable<String> known) {
   return known.any((text) => _key(text) == key);
 }
 
-bool _automatic(Object? source) {
+bool isAutomaticMemory(Object? source) {
   if (source is! String || !source.startsWith('{')) return false;
   try {
     final data = jsonDecode(source);
@@ -60,26 +62,28 @@ String? _topic(String key) {
 
 /// Collapse overlapping automatic references at read time, never edit stored rows.
 List<Map<String, Object?>> selectMemoryReferences(
-  List<Map<String, Object?>> found,
-) {
+  List<Map<String, Object?>> found, {
+  int limit = 24,
+  int? tokenBudget,
+}) {
   final selected = <Map<String, Object?>>[];
   final keys = <String>{};
   final topics = <String>{};
-  final automatic = found.where((row) => _automatic(row['source'])).toList()
-    ..sort(
-      (a, b) => (b['updated'] as String? ?? '').compareTo(
-        a['updated'] as String? ?? '',
-      ),
-    );
+  final automatic =
+      found.where((row) => isAutomaticMemory(row['source'])).toList()..sort(
+        (a, b) => (b['updated'] as String? ?? '').compareTo(
+          a['updated'] as String? ?? '',
+        ),
+      );
   final keep = <Map<String, Object?>>{};
   for (final row in [
-    ...found.where((row) => !_automatic(row['source'])),
+    ...found.where((row) => !isAutomaticMemory(row['source'])),
     ...automatic,
   ]) {
     final fact = row['content'] as String;
     final key = _key(fact);
     final topic = _topic(key);
-    if (_automatic(row['source']) &&
+    if (isAutomaticMemory(row['source']) &&
         (_transient.hasMatch(fact) ||
             keys.contains(key) ||
             (topic != null && topics.contains(topic)))) {
@@ -89,9 +93,82 @@ List<Map<String, Object?>> selectMemoryReferences(
     if (topic != null) topics.add(topic);
     keep.add(row);
   }
+  var remaining = tokenBudget;
   for (final row in found) {
-    if (keep.contains(row)) selected.add(row);
-    if (selected.length == 8) break;
+    if (!keep.contains(row)) continue;
+    final cost = estimateContextTokens('[${row['id']}] ${row['content']}');
+    if (remaining != null && cost > remaining) continue;
+    selected.add(row);
+    if (remaining != null) remaining -= cost;
+    if (selected.length >= limit) break;
   }
   return selected;
+}
+
+/// Bounded lexical terms shared by retrieval and continuation detection.
+List<String> memorySearchTerms(String query) {
+  final terms = <String>{};
+  const common = {
+    '的',
+    '了',
+    '吗',
+    '呢',
+    '吧',
+    'the',
+    'and',
+    'for',
+    'this',
+    'that',
+    'with',
+    'you',
+    'your',
+    'can',
+    'please',
+    'is',
+    'it',
+    'to',
+    'of',
+    'a',
+    'an',
+    'i',
+    'in',
+    'on',
+    'do',
+    'what',
+    'how',
+    'we',
+  };
+  for (final match in RegExp(
+    r'[A-Za-z0-9_]+|[一-鿿]+',
+  ).allMatches(query.toLowerCase())) {
+    final word = match.group(0)!;
+    if (common.contains(word)) continue;
+    if (RegExp(r'^[一-鿿]+$').hasMatch(word) && word.length > 3) {
+      for (var i = 0; i <= word.length - 3 && terms.length < 128; i++) {
+        terms.add(word.substring(i, i + 3));
+      }
+    } else {
+      terms.add(word);
+    }
+    if (terms.length >= 128) break;
+  }
+  return terms.toList();
+}
+
+bool memoryContinuation(String text) =>
+    memorySearchTerms(text).isEmpty ||
+    RegExp(
+      r'^(继续(?:吧|做|执行|刚才的任务)?|接着(?:做|来)?|好的?|行|可以|嗯+|对|没错|是的|continue|go ahead|ok(?:ay)?|yes|proceed)[\s。！!？?，,]*$',
+      caseSensitive: false,
+    ).hasMatch(text.trim());
+
+bool explicitMemoryCorrection(String text) => RegExp(
+  r'以后|今后|改为|改成|更正|纠正|现在默认|不再|不需要|不喜欢|不要再|记错|instead|from now on|no longer|change (?:to|my)|correction|actually|prefer',
+  caseSensitive: false,
+).hasMatch(text);
+
+/// Require every source fact to remain recognizable in an automatic merge.
+bool memoryMergePreserves(String replacement, Iterable<String> originals) {
+  final normalized = _key(replacement);
+  return originals.every((original) => normalized.contains(_key(original)));
 }

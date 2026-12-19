@@ -36,6 +36,7 @@ Widget host(
   ValueChanged<SelectedContent?>? onSelectionChanged,
   List<AiProcessEvent> stages = const [],
   bool inlineCompaction = true,
+  Duration? liveElapsed,
 }) => MaterialApp(
   theme: type == ThemeType.dark ? ThemeData.dark() : ThemeData.light(),
   locale: Locale(locale),
@@ -58,6 +59,7 @@ Widget host(
             theme: MaterialPalette.create(type),
             isThinking: thinking,
             operationEvents: stages,
+            liveElapsed: liveElapsed,
             inlineCompaction: inlineCompaction,
           ),
         ),
@@ -1218,6 +1220,32 @@ void main() {
     expect(label, contains('1'));
     expect(label, contains('上限'));
   });
+  testWidgets('inline compaction live time excludes prior reply work', (tester) async {
+    const start = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration(seconds: 55),
+      operationId: 'late-compaction',
+      toolName: 'compact_context',
+      status: AiResponseStatus.connecting,
+      toolArguments: {'trigger': 'auto', 'segmentTime': true},
+    );
+    const streaming = AiProcessEvent(
+      type: AiProcessEventType.status,
+      elapsed: Duration(seconds: 59),
+      operationId: 'late-compaction',
+      toolName: 'compact_context',
+      status: AiResponseStatus.streaming,
+      toolArguments: {'trigger': 'auto', 'segmentTime': true},
+    );
+    await tester.pumpWidget(host(streaming, locale: 'zh', width: 600,
+      stages: [start, streaming], liveElapsed: const Duration(seconds: 72)));
+    expect(processText('自动压缩上下文 · 正在输出 · 用时 17 秒'), findsOneWidget);
+    expect(find.text('00:55.000'), findsOneWidget);
+    await tester.tap(processText('自动压缩上下文 · 正在输出 · 用时 17 秒'));
+    await tester.pumpAndSettle();
+    expect(find.text('00:59.000'), findsOneWidget);
+  });
+
   testWidgets(
     'inline compaction shows its own duration and expander model metadata',
     (tester) async {

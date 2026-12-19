@@ -600,7 +600,8 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final live =
         widget.liveElapsed != null &&
         (isThinking ||
-            (event.type == AiProcessEventType.status && operation.isNotEmpty));
+            ((event.type == AiProcessEventType.status ||
+                event.type == AiProcessEventType.retry) && operation.isNotEmpty));
     final end = live
         ? widget.liveElapsed
         : event.type == AiProcessEventType.reasoning
@@ -608,7 +609,11 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         : operation.length > 1 && event.type == AiProcessEventType.action
         ? operation.last.elapsed
         : null;
-    final elapsed = end != null && end > started ? end - started : null;
+    final recordedDuration = action?.arguments['durationMicros'];
+    final elapsed = toolName == 'compact_context' &&
+            widget.inlineCompaction && recordedDuration is int && recordedDuration >= 0
+        ? Duration(microseconds: recordedDuration)
+        : end != null && end > started ? end - started : null;
     final timedTitle = elapsed == null
         ? title
         : '$title · ${l10n.aiResponseElapsed(aiDuration(context, elapsed, live: live))}';
@@ -1379,10 +1384,21 @@ String _operationResultLabel(
   if (action.name == 'consolidate_memory') {
     final saved = _memoryCount(event, action);
     if (saved != null) {
-      final result = saved == 0
-          ? l10n.agentStorageUnchanged
-          : l10n.agentStorageAddedCount(saved);
-      return '${l10n.agentStorageAutoMemoryAction} · $result';
+      final updated = args['updated'];
+      final merged = args['merged'];
+      final searches = args['searches'];
+      final changes = [
+        if (saved > 0) l10n.agentStorageAddedCount(saved),
+        if (updated is int && updated > 0)
+          l10n.agentStorageUpdatedCount(updated),
+        if (merged is int && merged > 0) l10n.agentStorageMergedCount(merged),
+      ];
+      return [
+        l10n.agentStorageAutoMemoryAction,
+        if (changes.isEmpty) l10n.agentStorageUnchanged else ...changes,
+        if (searches is int && searches > 0)
+          l10n.agentStorageSearchCount(searches),
+      ].join(' · ');
     }
   }
   if (action.name == 'save_memory') {
@@ -1398,10 +1414,22 @@ String _operationResultLabel(
           ? l10n.agentStorageNoMatches
           : l10n.agentStorageMatches(count);
       final used = args['used'];
-      final label = '${l10n.agentStorageRetrieving} · $result';
-      return used is int && used >= 0 && used < count
-          ? '$label · ${l10n.agentStorageUsedCount(used)}'
-          : label;
+      final returned = args['returned'];
+      return [
+        if (returned is int)
+          (args['offset'] is int && (args['offset'] as int) > 0
+              ? l10n.agentStorageReadMore
+              : l10n.agentStorageActiveSearch)
+        else if (args['continued'] == true)
+          l10n.agentStorageContinueSearch
+        else
+          l10n.agentStorageRetrieving,
+        result,
+        if (used is int && used >= 0 && used < count)
+          l10n.agentStorageUsedCount(used),
+        if (returned is int) l10n.agentStorageReturnedCount(returned),
+        if (args['more'] == true) l10n.aiMoreAvailable,
+      ].join(' · ');
     }
   }
   return switch (action.name) {

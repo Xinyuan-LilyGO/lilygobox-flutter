@@ -17,8 +17,53 @@ class AiProcessEntry {
   final List<AiProcessEvent> events;
 }
 
+/// Older inline compactions stored operation-relative timestamps. Recover a
+/// best-effort segment position from the preceding recorded event; the exact
+/// original start is unavailable. The stored operation duration remains intact.
+List<AiProcessEvent> normalizeAiProcessEventTimes(List<AiProcessEvent> events) {
+  if (!events.any((event) =>
+      event.toolName == 'compact_context' &&
+      event.operationId != null &&
+      event.toolArguments?['trigger'] != null &&
+      event.toolArguments?['segmentTime'] != true)) {
+    return events;
+  }
+  final offsets = <String, Duration>{};
+  var previous = Duration.zero;
+  final result = <AiProcessEvent>[];
+  for (final event in events) {
+    final id = event.operationId;
+    if (id != null && event.toolName == 'compact_context' &&
+        event.toolArguments?['trigger'] != null &&
+        event.toolArguments?['segmentTime'] != true) {
+      offsets.putIfAbsent(id, () => previous);
+    }
+    final offset = offsets[id];
+    final normalized = offset == null || event.toolArguments?['segmentTime'] == true
+        ? event
+        : AiProcessEvent(
+            type: event.type,
+            elapsed: offset + event.elapsed,
+            status: event.status,
+            toolName: event.toolName,
+            operationId: id,
+            toolArguments: {...?event.toolArguments, 'segmentTime': true},
+            model: event.model,
+            reasoningEffort: event.reasoningEffort,
+            processingSpeed: event.processingSpeed,
+            text: event.text,
+            action: event.action,
+            retry: event.retry,
+          );
+    result.add(normalized);
+    if (normalized.elapsed > previous) previous = normalized.elapsed;
+  }
+  return result;
+}
+
 /// 将同次调用的准备、批准、执行与结果归为一个操作，保留完整过程。
 List<AiProcessEntry> buildAiProcessTimeline(List<AiProcessEvent> events) {
+  events = normalizeAiProcessEventTimes(events);
   final reasoningEnds = <String, Duration>{};
   final groups = <String, List<AiProcessEvent>>{};
   for (final (index, event) in events.indexed) {

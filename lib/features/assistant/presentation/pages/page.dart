@@ -2792,13 +2792,8 @@ class _MessageViewState extends State<_MessageView> {
                                         operationEvents: entry.events,
                                         reasoningEnd: entry.reasoningEnd,
                                         liveElapsed:
-                                            !turnFinished &&
-                                                !widget.paused &&
-                                                identical(
-                                                  entry.event,
-                                                  events.last,
-                                                )
-                                            ? message.elapsed
+                                            !turnFinished && !widget.paused
+                                            ? context.read<AiAssistantProvider>().liveProcessElapsed(message, entry.event)
                                             : null,
                                         inlineCompaction: !isCompaction,
                                         isThinking:

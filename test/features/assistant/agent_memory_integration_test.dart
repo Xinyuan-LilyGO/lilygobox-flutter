@@ -44,6 +44,7 @@ void main() {
   var replyStatus = 200;
   var reply = 'Done';
   var requestMemoryTool = false;
+  String? consolidationLookup;
   var contextErrorOnce = false;
   var topologyRounds = 0;
   Future<void> Function()? beforeFirstResponse;
@@ -71,6 +72,7 @@ void main() {
     replyStatus = 200;
     reply = 'Done';
     requestMemoryTool = false;
+    consolidationLookup = null;
     contextErrorOnce = false;
     topologyRounds = 0;
     consolidationGate = null;
@@ -101,6 +103,32 @@ void main() {
         if (consolidating) {
           consolidationStarted?.complete();
           await consolidationGate?.future;
+        }
+        if (consolidating && consolidationLookup != null) {
+          final query = consolidationLookup!;
+          consolidationLookup = null;
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': '',
+                    'tool_calls': [
+                      {
+                        'id': 'lookup',
+                        'type': 'function',
+                        'function': {
+                          'name': 'search_memory',
+                          'arguments': jsonEncode({'query': query}),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
         }
         if (!consolidating && contextErrorOnce) {
           contextErrorOnce = false;
@@ -292,8 +320,45 @@ void main() {
     expect(searches(), hasLength(2));
   });
 
+  test(
+    'short continuation retrieves prior topic and new topic refreshes',
+    () async {
+      final agent = await create('Continuation');
+      final assistant = agent.assistant..autoSaveMemory = false;
+      await storage.putMemory(
+        id: 'icons',
+        owner: agent.id,
+        content: 'Use filled icons',
+      );
+      await storage.putMemory(
+        id: 'reply',
+        owner: agent.id,
+        content: 'Prefer concise replies',
+      );
+      await assistant.sendMessage('Use filled icons');
+      await assistant.sendMessage('继续');
+      expect(
+        jsonEncode(requests.last['messages']),
+        contains('[icons] Use filled icons'),
+      );
+      final event = assistant.messages.last.processEvents.singleWhere(
+        (event) => event.action?.name == 'search_memory',
+      );
+      expect(event.action!.arguments['continued'], true);
+      await assistant.sendMessage('Prefer concise replies');
+      expect(
+        jsonEncode(requests.last['messages']),
+        contains('[reply] Prefer concise replies'),
+      );
+      expect(
+        jsonEncode(requests.last['messages']),
+        isNot(contains('[icons] Use filled icons')),
+      );
+    },
+  );
+
   for (final changed in [false, true]) {
-    test('guidance reuses memory unless storage changed: $changed', () async {
+    test('guidance refreshes memory for a new topic: $changed', () async {
       final agent = await create('Guidance memory');
       final assistant = agent.assistant..autoSaveMemory = false;
       await storage.putMemory(
@@ -317,11 +382,19 @@ void main() {
       final searches = assistant.messages
           .expand((m) => m.processEvents)
           .where((event) => event.action?.name == 'search_memory');
-      expect(searches, hasLength(changed ? 2 : 1));
-      expect(jsonEncode(requests.last['messages']),
-          contains(changed ? '[updated] Prefer shorter answers' : '[original] Use filled icons'));
+      expect(searches, hasLength(2));
+      expect(
+        jsonEncode(requests.last['messages']),
+        isNot(contains('[original] Use filled icons')),
+      );
+      if (changed) {
+        expect(
+          jsonEncode(requests.last['messages']),
+          contains('[updated] Prefer shorter answers'),
+        );
+      }
       await assistant.sendMessage('New turn');
-      expect(searches, hasLength(changed ? 3 : 2));
+      expect(searches, hasLength(3));
     });
   }
 
@@ -342,6 +415,46 @@ void main() {
       requestMemoryTool = true;
       await agent.assistant.sendMessage('Remember filled icons');
       expect(retrievals(), 4);
+    },
+  );
+
+  test(
+    'consolidation reads additional memories and updates with user evidence',
+    () async {
+      final agent = await create('Memory correction');
+      await storage.saveAutoMemories(
+        owner: agent.id,
+        turnId: 'old',
+        candidates: ['Use filled icons'],
+      );
+      final prior = (await storage.memories(agent.id)).single;
+      consolidationLookup = prior['id'] as String;
+      consolidation = jsonEncode({
+        'memories': [],
+        'edits': [
+          {
+            'ids': [prior['id']],
+            'content': 'Use outlined symbols',
+            'evidence': 'From now on use outlined symbols',
+          },
+        ],
+      });
+      await agent.assistant.sendMessage('From now on use outlined symbols');
+      await agent.assistant.pendingMemoryConsolidation;
+      expect(consolidationRequests(), hasLength(2));
+      expect(
+        jsonEncode(consolidationRequests().last['messages']),
+        contains('Use filled icons'),
+      );
+      expect(
+        (await storage.memories(agent.id)).single['content'],
+        'Use outlined symbols',
+      );
+      final action = agent.assistant.messages.last.processEvents
+          .singleWhere((event) => event.action?.name == 'consolidate_memory')
+          .action!;
+      expect(action.arguments['updated'], 1);
+      expect(action.arguments['searches'], 1);
     },
   );
 
@@ -375,8 +488,8 @@ void main() {
       agent.assistant.reasoningEffort?.name,
     );
     expect(
-      extraction['tools'] == null || (extraction['tools'] as List).isEmpty,
-      isTrue,
+      (extraction['tools'] as List).map((tool) => tool['function']['name']),
+      ['search_memory'],
     );
     expect(jsonEncode(extraction['messages']), contains('Use filled icons'));
     expect(agent.assistant.messages.last.content, 'Done');
@@ -2116,6 +2229,7 @@ void main() {
     assistant.restoreWorkspaceConversation(compactionSnapshot(count: 6));
     assistant.contextBudgetTokens = 2000;
     reply = ('Long answer ' * 1000).trimRight();
+    beforeFirstResponse = () => Future<void>.delayed(const Duration(milliseconds: 60));
     consolidationGate = Completer<void>();
     consolidationStarted = Completer<void>();
     final pending = assistant.sendMessage('Latest question');
@@ -2144,6 +2258,10 @@ void main() {
     expect(record.events.first.model, 'gpt-6.1-sol');
     expect(record.events.first.toolArguments?['trigger'], 'auto');
     expect(record.events.first.toolArguments?['batchIndex'], 1);
+    expect(record.events.first.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 50)));
+    expect(record.events.first.toolArguments?['segmentTime'], true);
+    final independent = Duration(microseconds: record.event.action!.arguments['durationMicros'] as int);
+    expect((record.event.elapsed - record.events.first.elapsed - independent).inMicroseconds.abs(), lessThan(10000));
     expect(record.event.elapsed, greaterThan(Duration.zero));
     expect(response.elapsed, greaterThanOrEqualTo(record.event.elapsed));
     final restored = (await create('Restore auto compaction')).assistant;
@@ -2359,7 +2477,9 @@ void main() {
       expect(started.content, isEmpty);
       expect(startedRecord.event.status, AiResponseStatus.connecting);
       expect(startedRecord.events, hasLength(1));
-      expect(startedRecord.event.elapsed, Duration.zero);
+      expect(startedRecord.event.elapsed, greaterThanOrEqualTo(Duration.zero));
+      expect(startedRecord.event.elapsed, lessThanOrEqualTo(started.elapsed!));
+      expect(startedRecord.event.toolArguments?['segmentTime'], true);
       expect(startedRecord.event.toolArguments?['batchIndex'], 1);
       expect(startedRecord.event.toolArguments?['batchTotal'], greaterThanOrEqualTo(1));
       expect(startedRecord.event.toolArguments?['batchTotalEstimated'], isTrue);

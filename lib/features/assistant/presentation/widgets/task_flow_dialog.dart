@@ -1054,7 +1054,7 @@ class _FlowPanelState extends State<_FlowPanel> {
           height: lineHeight,
           child: Center(widthFactor: 1, child: child),
         );
-        final segments = _index.segments(id, m).toList();
+        final segments = _index.segments(id, m).map(r.owner.chatSegment).toList();
         final snapshot = segments.reversed
             .where(
               (s) =>
@@ -1195,14 +1195,15 @@ class _FlowPanelState extends State<_FlowPanel> {
                 operationEvents: e.events,
                 reasoningEnd: e.reasoningEnd,
                 liveElapsed:
-                    r.status == 1 &&
-                        identical(e.event, m.processEvents.lastOrNull)
-                    ? m.elapsed
+                    (r.status == 1 && segment.id == m.id) ||
+                        r.owner.organizingReply(segment.id)
+                    ? r.owner.liveProcessElapsed(segment, e.event)
                     : null,
                 isThinking:
                     r.status == 1 &&
-                    m.status == AiResponseStatus.thinking &&
-                    identical(e.event, m.processEvents.lastOrNull),
+                    segment.id == m.id &&
+                    segment.status == AiResponseStatus.thinking &&
+                    identical(e.event, segment.processEvents.lastOrNull),
                 theme: theme,
                 processSnapshot: r.owner.processSnapshot,
               ),

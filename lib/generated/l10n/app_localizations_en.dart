@@ -4087,6 +4087,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentStorageCompact => 'Compact context';
 
   @override
+  String agentStorageUpdatedCount(int count) {
+    return '$count updated';
+  }
+
+  @override
+  String agentStorageMergedCount(int count) {
+    return '$count merged';
+  }
+
+  @override
+  String agentStorageSearchCount(int count) {
+    return '$count additional searches';
+  }
+
+  @override
+  String agentStorageReturnedCount(int count) {
+    return '$count returned';
+  }
+
+  @override
+  String get agentStorageReadMore => 'Read more memories';
+
+  @override
+  String get agentStorageActiveSearch => 'Search memories';
+
+  @override
+  String get agentStorageContinueSearch =>
+      'Retrieve memories for continued task';
+
+  @override
   String get agentStorageRetrieving => 'Retrieve memories';
 
   @override
@@ -4525,7 +4555,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentStorageMemoryModelHint =>
-      'Used to check existing memories and extract new ones after each turn. By default, it uses the current chat model and its reasoning effort.';
+      'Used to check, update and consolidate durable memories after each turn. By default, it uses the current chat model and its reasoning effort.';
 
   @override
   String get agentStorageCompactNow => 'Compact now';
@@ -4644,7 +4674,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentStorageAutoMemoryHint =>
-      'After each completed turn, select useful lasting information in the background, compare it with existing memories, and save new items.';
+      'After each completed turn, select useful lasting information in the background, compare it with existing memories, and add, update or merge automatic memories.';
 
   @override
   String get agentStorageOrganizing => 'Organizing long-term memories';

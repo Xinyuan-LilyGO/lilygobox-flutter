@@ -21,6 +21,102 @@ Future<void> waitForStorage(bool Function() condition) async {
 }
 
 void main() {
+  test(
+    'memory search ranks exact phrases and pages every matching row',
+    () async {
+      final store = AgentStorage(path: ':memory:');
+      addTearDown(store.close);
+      await store.putMemory(
+        id: 'best',
+        owner: 'a',
+        content: 'Use filled icons',
+      );
+      for (var i = 0; i < 40; i++) {
+        await store.putMemory(
+          id: 'other-$i',
+          owner: 'a',
+          content: 'Icons rule $i',
+        );
+      }
+      await store.putMemory(
+        id: 'foreign',
+        owner: 'b',
+        content: 'Use filled icons',
+      );
+      final first = await store.searchMemory('a', {
+        'query': 'filled icons',
+        'limit': 32,
+      });
+      expect(first['total'], 41);
+      expect((first['items'] as List).first['id'], 'best');
+      final next = await store.searchMemory('a', {
+        'query': 'filled icons',
+        'offset': first['next_offset'],
+      });
+      expect((next['items'] as List).length, 9);
+      expect(next['next_offset'], isNull);
+      expect((await store.searchMemory('a', {'query': ''}))['total'], 41);
+    },
+  );
+
+  test(
+    'automatic merge preserves facts and rejects manual or stale targets',
+    () async {
+      final store = AgentStorage(path: ':memory:');
+      addTearDown(store.close);
+      await store.saveAutoMemories(
+        owner: 'a',
+        turnId: 'first',
+        candidates: ['Use filled icons', 'Prefer short replies'],
+      );
+      await store.putMemory(id: 'manual', owner: 'a', content: 'Use Chinese');
+      final rows = await store.memories('a');
+      final icons = rows.singleWhere(
+        (row) => row['content'] == 'Use filled icons',
+      );
+      final replies = rows.singleWhere(
+        (row) => row['content'] == 'Prefer short replies',
+      );
+      final manual = rows.singleWhere((row) => row['id'] == 'manual');
+      Future<Map<String, int>> edit(
+        String content,
+        List<Map<String, Object?>> targets,
+      ) => store.saveAutoMemories(
+        owner: 'a',
+        turnId: 'second',
+        candidates: [],
+        edits: [
+          {'content': content, 'targets': targets},
+        ],
+      );
+      expect((await edit('Use outline icons', [manual]))['skipped'], 1);
+      expect((await edit('Use filled icons', [icons, replies]))['skipped'], 1);
+      expect(
+        (await edit('Use filled icons; Prefer short replies', [
+          icons,
+          replies,
+        ]))['merged'],
+        1,
+      );
+      expect((await edit('Use outline icons', [icons]))['skipped'], 1);
+      final merged = (await store.memories('a'))
+          .singleWhere((row) => row['id'] != 'manual');
+      expect(
+        (await edit('Use outline icons; Prefer short replies', [
+          merged,
+        ]))['updated'],
+        1,
+      );
+      expect(
+        (await store.memories('a')).map((row) => row['content']),
+        unorderedEquals([
+          'Use Chinese',
+          'Use outline icons; Prefer short replies',
+        ]),
+      );
+    },
+  );
+
   test('storage usage reuses reads until a write or manual refresh', () async {
     final store = AgentStorage(path: ':memory:');
     addTearDown(store.close);

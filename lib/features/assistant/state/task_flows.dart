@@ -350,11 +350,15 @@ extension AiTaskControls on AiAssistantProvider {
       var offset = Duration.zero;
       final events = <AiProcessEvent>[];
       for (final part in [...parts, row]) {
-        for (final e in part.processEvents) {
+        for (final e in normalizeAiProcessEventTimes(part.processEvents)) {
+          final retryStart = e.toolArguments?['retryStartUs'];
           events.add(AiProcessEvent(
             type: e.type, elapsed: offset + e.elapsed, status: e.status,
             toolName: e.toolName, operationId: e.operationId,
-            toolArguments: e.toolArguments, model: e.model,
+            toolArguments: retryStart is int
+                ? {...?e.toolArguments, 'retryStartUs': retryStart + offset.inMicroseconds}
+                : e.toolArguments,
+            model: e.model,
             reasoningEffort: e.reasoningEffort, processingSpeed: e.processingSpeed,
             text: e.text, action: e.action, retry: e.retry,
           ));
@@ -386,10 +390,14 @@ extension AiTaskControls on AiAssistantProvider {
     if (message.status == AiResponseStatus.completed && message.finishedAt != null) {
       final timing = _memoryTiming[message.id];
       if (timing != null) {
+        final stored = _messages.lastWhere((m) => m.id == message.id);
+        final storedElapsed = stored.elapsed ?? Duration.zero;
+        final elapsed = timing.start + timing.clock.elapsed;
+        final extension = elapsed > storedElapsed ? elapsed - storedElapsed : Duration.zero;
         return message.copyWith(
           status: AiResponseStatus.executingTools,
           clearFinishedAt: true,
-          elapsed: timing.start + timing.clock.elapsed,
+          elapsed: (message.elapsed ?? storedElapsed) + extension,
         );
       }
     }

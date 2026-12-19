@@ -3791,6 +3791,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentStorageCompact => '压缩上下文';
 
   @override
+  String agentStorageUpdatedCount(int count) {
+    return '更新 $count 条';
+  }
+
+  @override
+  String agentStorageMergedCount(int count) {
+    return '合并 $count 组';
+  }
+
+  @override
+  String agentStorageSearchCount(int count) {
+    return '补查 $count 次';
+  }
+
+  @override
+  String agentStorageReturnedCount(int count) {
+    return '读取 $count 条';
+  }
+
+  @override
+  String get agentStorageReadMore => '继续读取记忆';
+
+  @override
+  String get agentStorageActiveSearch => '主动搜索记忆';
+
+  @override
+  String get agentStorageContinueSearch => '检索当前任务记忆';
+
+  @override
   String get agentStorageRetrieving => '检索记忆';
 
   @override
@@ -4311,7 +4340,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentStorageAutoMemoryHint =>
-      '每轮对话完成后，在后台筛选值得长期保留的信息，对照已有记忆去重后保存。';
+      '每轮对话完成后，在后台筛选值得长期保留的信息，对照已有记忆，新增、更新或合并自动记忆。';
 
   @override
   String get agentStorageOrganizing => '正在整理长期记忆';
