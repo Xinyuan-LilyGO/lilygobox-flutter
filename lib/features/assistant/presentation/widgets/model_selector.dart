@@ -174,7 +174,7 @@ class _ModelSelectorState extends State<ModelSelector> {
     final scrollOffset = _scroll.offset;
     String? name;
     for (final header in _headerOffsets) {
-      if (header.offset < scrollOffset - 1) {
+      if (header.offset <= scrollOffset + 1 || name == null) {
         name = header.name;
       }
     }
@@ -220,25 +220,36 @@ class _ModelSelectorState extends State<ModelSelector> {
     Key? key,
     double? height,
     double topBleed = 0,
+    double startInset = 0,
+    double endInset = 0,
+    bool showText = true,
+    Color? backgroundColor,
   }) {
     final child = ColoredBox(
       key: key,
-      color: _serviceHeadingColor,
+      color: backgroundColor ?? _serviceHeadingColor,
       child: Padding(
-        padding: EdgeInsets.only(top: 8 + topBleed, bottom: 8),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          startInset,
+          8 + topBleed,
+          endInset,
+          8,
+        ),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.3,
-              fontWeight: FontWeight.w500,
-              color: widget.theme.textColorTertiary,
-            ),
-          ),
+          child: showText
+              ? Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.3,
+                    fontWeight: FontWeight.w500,
+                    color: widget.theme.textColorTertiary,
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
       ),
     );
@@ -716,20 +727,23 @@ class _ModelSelectorState extends State<ModelSelector> {
                       if (name != null)
                         Positioned(
                           top: -1,
-                          left: _modelListInset,
-                          right: _modelListInset,
+                          left: 0,
+                          right: 0,
                           child: IgnorePointer(
                             child: _serviceHeading(
                               name,
                               key: const ValueKey('ai-model-pinned-service'),
                               height: headingHeight,
                               topBleed: 1,
+                              startInset: _modelListInset,
+                              endInset: _modelListInset +
+                                  AppScrollBehavior.scrollbarEdgeInset,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    child: NotificationListener<ScrollMetricsNotification>(
+                    ],
+                  ),
+                  child: NotificationListener<ScrollMetricsNotification>(
                         onNotification: (_) {
                           if (_revealSelected && _search.text.isEmpty) {
                             _positionModelList();
@@ -793,13 +807,24 @@ class _ModelSelectorState extends State<ModelSelector> {
                                     return SizedBox(height: entry.height);
                                   }
                                   if (model == null) {
-                                    return _serviceHeading(
-                                      service.name,
-                                      key: _serviceHeaderKeys.putIfAbsent(
-                                        service.id,
-                                        GlobalKey.new,
-                                      ),
-                                      height: entry.height,
+                                    return ValueListenableBuilder<String?>(
+                                      valueListenable: _pinnedService,
+                                      builder: (context, pinnedName, _) {
+                                        final isPinned =
+                                            pinnedName == service.name;
+                                        return _serviceHeading(
+                                          service.name,
+                                          key: _serviceHeaderKeys.putIfAbsent(
+                                            service.id,
+                                            GlobalKey.new,
+                                          ),
+                                          height: entry.height,
+                                          showText: !isPinned,
+                                          backgroundColor: isPinned
+                                              ? Colors.transparent
+                                              : null,
+                                        );
+                                      },
                                     );
                                   }
                                   return MenuItemSurface(
@@ -880,9 +905,9 @@ class _ModelSelectorState extends State<ModelSelector> {
                                 },
                               ),
                             ),
-                      ),
-                ),
+                    ),
               ),
+            ),
             ),
           ),
         ),
