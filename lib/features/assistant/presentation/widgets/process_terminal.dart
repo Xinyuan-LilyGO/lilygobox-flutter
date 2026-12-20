@@ -463,13 +463,15 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                   height: 7,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: awaitingSnapshot || (_history && running)
-                        ? fgSecondary
-                        : error
+                    color: error
                         ? errorFg
+                        : state['stopped'] == true || (_history && running)
+                        ? theme.textColorTertiary
+                        : awaitingSnapshot
+                        ? theme.warningColor
                         : running
-                        ? Theme.of(context).colorScheme.primary
-                        : theme.successColor,
+                        ? MaterialPalette.terminalIndicatorGreen
+                        : theme.basePrimary,
                   ),
                 ),
                 const SizedBox(width: 8),

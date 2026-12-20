@@ -153,7 +153,6 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
           _records.where((e) => e.key == widget.selected.value).firstOrNull ??
           _records.first;
       final directory = chosen.command.arguments['working_directory'];
-      final accent = Theme.of(context).colorScheme.primary;
       final errorColor = Theme.of(context).colorScheme.error;
 
       Color statusDot(_TerminalRecord entry) {
@@ -163,8 +162,14 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
         if (state['timed_out'] == true || (code is int && code != 0)) {
           return errorColor;
         }
-        if (state['running'] == true) return accent;
-        return theme.successColor;
+        if (state['stopped'] == true) return theme.textColorTertiary;
+        if (state['running'] == true) {
+          final isLive = widget.assistant.processSnapshot(entry.id, 0) != null;
+          return isLive
+              ? MaterialPalette.terminalIndicatorGreen
+              : theme.textColorTertiary;
+        }
+        return theme.basePrimary;
       }
 
       Widget buildCommandList(EdgeInsetsGeometry padding) => ListView.separated(

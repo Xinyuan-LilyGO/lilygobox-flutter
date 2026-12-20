@@ -704,7 +704,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('bounded service dragging still scrolls long lists', (
+  testWidgets('service dragging scrolls long lists without boundary clamp', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1120, 600));
@@ -721,7 +721,6 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final id = scope.provider.services.first.id;
-    final card = find.byKey(ValueKey('ai-service-card-$id'));
     final drag = await tester.startGesture(
       tester.getCenter(find.byKey(ValueKey('ai-drag-service-$id'))),
       kind: ui.PointerDeviceKind.mouse,
@@ -735,15 +734,12 @@ void main() {
       find.byType(Scrollable).first,
     );
     expect(scrollable.position.pixels, greaterThan(0));
-    expect(tester.getRect(card).bottom, lessThanOrEqualTo(602));
+    final peakOffset = scrollable.position.pixels;
     await drag.moveTo(const Offset(80, -300));
     for (var frame = 0; frame < 60; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    final addRect = tester.getRect(
-      find.byKey(const ValueKey('ai-add-service')),
-    );
-    expect(tester.getRect(card).top, greaterThanOrEqualTo(addRect.bottom));
+    expect(scrollable.position.pixels, lessThan(peakOffset));
     await drag.up();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

@@ -632,7 +632,9 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
             ),
           ],
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.only(
+              bottom: searched.isNotEmpty || filter != 0 ? 8 : 0,
+            ),
             child: SettingSearchField(
               theme: theme,
               controller: _searchController,
@@ -645,6 +647,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
               }),
             ),
           ),
+          if (searched.isNotEmpty || filter != 0)
           Row(
             children: [
               Wrap(
@@ -1134,6 +1137,30 @@ class _DiffPreviewState extends State<_DiffPreview> {
       );
     }
 
+    final lineNoStyle = TextStyle(
+      fontFamily: 'monospace',
+      fontSize: 12,
+      height: 1.55,
+      color: theme.textColorTertiary,
+    );
+    var maxDigits = 1;
+    for (final entry in visible) {
+      final line = entry.line;
+      if (line == null) continue;
+      final number = line.newLine ?? line.oldLine ?? 0;
+      if (number > 0) {
+        maxDigits = math.max(maxDigits, number.toString().length);
+      }
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: '8' * maxDigits, style: lineNoStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final gutterWidth = painter.width.ceilToDouble() + 8;
+    painter.dispose();
+
     Widget buildEntry(({int collapsedCount, _DiffLine? line}) entry) {
       if (entry.collapsedCount > 0) {
         return SelectionContainer.disabled(
@@ -1149,7 +1176,7 @@ class _DiffPreviewState extends State<_DiffPreview> {
           ),
         );
       }
-      return _buildLine(entry.line!, theme);
+      return _buildLine(entry.line!, theme, gutterWidth, lineNoStyle);
     }
 
     final maxHeight = math.max(560.0, MediaQuery.sizeOf(context).height * 0.68);
@@ -1186,7 +1213,12 @@ class _DiffPreviewState extends State<_DiffPreview> {
     );
   }
 
-  Widget _buildLine(_DiffLine line, AppTheme theme) {
+  Widget _buildLine(
+    _DiffLine line,
+    AppTheme theme,
+    double gutterWidth,
+    TextStyle lineNoStyle,
+  ) {
     final bg = switch (line.kind) {
       _DiffKind.added => const Color(0x103FB950),
       _DiffKind.removed => const Color(0x12F85149),
@@ -1204,18 +1236,15 @@ class _DiffPreviewState extends State<_DiffPreview> {
         children: [
           SelectionContainer.disabled(
             child: SizedBox(
-              width: 38,
+              width: gutterWidth,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 1, 8, 1),
                 child: Text(
                   lineNo,
+                  maxLines: 1,
+                  softWrap: false,
                   textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                    height: 1.55,
-                    color: theme.textColorTertiary,
-                  ),
+                  style: lineNoStyle,
                 ),
               ),
             ),
