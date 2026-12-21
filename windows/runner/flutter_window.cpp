@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <ole2.h>
 #include <optional>
@@ -17,14 +18,52 @@ namespace {
 
 using namespace lilygobox::messages;
 
+constexpr DWORD kDwmCornerPreference = 33;
+constexpr DWORD kDwmCornerDefault = 0;
+constexpr DWORD kDwmCornerDoNotRound = 1;
 constexpr DWORD kDwmBorderColor = 34;
 constexpr COLORREF kDwmBorderColorNone = 0xFFFFFFFE;
+constexpr UINT_PTR kOuterResizeFilterSubclassId = 0x4C474252;
 
 bool IsSystemSnapped(HWND window) {
   using IsArranged = BOOL(WINAPI*)(HWND);
   const auto is_arranged = reinterpret_cast<IsArranged>(
       GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged"));
   return is_arranged != nullptr && is_arranged(window) != FALSE;
+}
+
+void SyncSnappedFrame(HWND window, bool opaque) {
+  if (!window) return;
+  const DWORD corner = opaque ? kDwmCornerDoNotRound : kDwmCornerDefault;
+  DwmSetWindowAttribute(window, kDwmCornerPreference, &corner, sizeof(corner));
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                   SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+LRESULT CALLBACK OuterResizeFilterProc(HWND hwnd, UINT message, WPARAM wparam,
+                                       LPARAM lparam, UINT_PTR subclass_id,
+                                       DWORD_PTR) {
+  if (message == WM_NCHITTEST && !IsSystemSnapped(hwnd)) {
+    const LRESULT hit = DefSubclassProc(hwnd, message, wparam, lparam);
+    if (hit >= HTSIZEFIRST && hit <= HTSIZELAST) {
+      return HTCLIENT;
+    }
+    return hit;
+  }
+  if (message == WM_NCDESTROY) {
+    RemoveWindowSubclass(hwnd, OuterResizeFilterProc, subclass_id);
+  }
+  return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+void EnsureOuterResizeFiltered(HWND hwnd) {
+  if (!hwnd) return;
+  // 先移除再重挂，保证在 cnativeapi 安装子类后仍位于命中链最前面。
+  RemoveWindowSubclass(hwnd, OuterResizeFilterProc,
+                       kOuterResizeFilterSubclassId);
+  SetWindowSubclass(hwnd, OuterResizeFilterProc, kOuterResizeFilterSubclassId,
+                    0);
 }
 
 class FileDropTarget final : public IDropTarget {
@@ -165,6 +204,7 @@ bool FlutterWindow::OnCreate() {
       GetHandle(), DWMWA_CLOAK, &cloak, sizeof(cloak)));
   DwmSetWindowAttribute(GetHandle(), kDwmBorderColor, &kDwmBorderColorNone,
                         sizeof(kDwmBorderColorNone));
+  EnsureOuterResizeFiltered(GetHandle());
   layout_notification_pending_ = false;
   interactive_move_ = false;
   interactive_resize_ = false;
@@ -270,6 +310,16 @@ bool FlutterWindow::OnCreate() {
           } else {
             result->Error("window_action_failed", "Unable to queue window action");
           }
+          return;
+        }
+        if (call.method_name() == "syncFrame") {
+          const auto* opaque = std::get_if<bool>(call.arguments());
+          if (!opaque) {
+            result->Error("invalid_args", "Expected bool for syncFrame");
+            return;
+          }
+          SyncSnappedFrame(GetHandle(), *opaque);
+          result->Success();
           return;
         }
         if (call.method_name() != "isSnapped") {
@@ -445,9 +495,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
     return 0;
   }
+  if (message == WM_STYLECHANGED) {
+    EnsureOuterResizeFiltered(hwnd);
+  }
   // 贴靠状态在最后一次移动或尺寸通知后才提交，因此在下一轮消息中
   // 读取并通知 Flutter，即使之后没有再次触发尺寸变化。
   if (message == kLayoutChangedMessage) {
+    EnsureOuterResizeFiltered(hwnd);
     layout_notification_pending_ = false;
     if (layout_channel_) {
       layout_channel_->InvokeMethod(

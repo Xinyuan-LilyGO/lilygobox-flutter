@@ -39,7 +39,7 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
   Window? _window;
   ListenerId? _windowListener;
   bool _snapped = false;
-  bool? _opaqueSurface;
+  Color? _nativeSurfaceColor;
   int _request = 0;
   bool get _windows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
@@ -73,17 +73,32 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
   @override
   void didUpdateWidget(AppWindowFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isMaximized != widget.isMaximized) _syncNativeSurface();
+    if (oldWidget.isMaximized != widget.isMaximized ||
+        oldWidget.theme.primary != widget.theme.primary) {
+      _syncNativeSurface();
+    }
   }
 
   void _syncNativeSurface() {
     final window = _window;
     final opaque = widget.isMaximized || _snapped;
-    if (window == null || _opaqueSurface == opaque) return;
-    _opaqueSurface = opaque;
-    window.backgroundColor =
-        (opaque ? widget.theme.primary.withAlpha(255) : Colors.transparent)
-            .toNative();
+    final color = opaque
+        ? widget.theme.primary.withAlpha(255)
+        : Colors.transparent;
+    if (window == null || _nativeSurfaceColor == color) return;
+    _nativeSurfaceColor = color;
+    window.backgroundColor = color.toNative();
+    if (_windows) unawaited(_syncFrame(opaque));
+  }
+
+  Future<void> _syncFrame(bool opaque) async {
+    try {
+      await _channel.invokeMethod<void>('syncFrame', opaque);
+    } on MissingPluginException {
+      // 无原生窗口通道的测试环境忽略。
+    } on PlatformException catch (error) {
+      debugPrint('Cannot sync window frame: ${error.code}');
+    }
   }
 
   void _setSnapped(bool snapped) {

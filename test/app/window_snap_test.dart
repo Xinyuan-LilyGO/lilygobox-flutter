@@ -41,9 +41,14 @@ void main() {
     var snapped = false;
     final window = _Window();
     const channel = MethodChannel('lilygobox/window_layout');
+    final syncedFrames = <bool>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
       call,
     ) async {
+      if (call.method == 'syncFrame') {
+        syncedFrames.add(call.arguments as bool);
+        return null;
+      }
       expect(call.method, 'isSnapped');
       return snapped;
     });
