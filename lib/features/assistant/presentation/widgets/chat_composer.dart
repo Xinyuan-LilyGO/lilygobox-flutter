@@ -76,7 +76,7 @@ class ChatComposer extends StatelessWidget {
   static const _sendGap = 6.0;
   static const _sendButtonSize = 30.0;
   static const _labelPreviewWidth = 96.0;
-  static const framePadding = EdgeInsets.all(4);
+  static const framePadding = EdgeInsets.all(5);
   // Keep the editor and frame corners aligned without using the live height.
   static const _frameReferenceHeight = 56.0;
   static final outerRadius = capsuleRadiusForHeight(_frameReferenceHeight);
@@ -492,7 +492,7 @@ class ChatComposer extends StatelessWidget {
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.only(top: 15, bottom: 10),
+                padding: const EdgeInsets.only(top: 14, bottom: 9),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -553,7 +553,7 @@ class ChatComposer extends StatelessWidget {
                                   readOnly: voiceRecording,
                                   selectionWidthStyle: ui.BoxWidthStyle.tight,
                                   focusNode: focusNode,
-                                  minLines: 2,
+                                  minLines: 1,
                                   maxLines: null,
                                   scrollPhysics:
                                       const NeverScrollableScrollPhysics(),
@@ -584,7 +584,7 @@ class ChatComposer extends StatelessWidget {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 10),
                       child: LayoutBuilder(

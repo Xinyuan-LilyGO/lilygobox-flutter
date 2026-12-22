@@ -3631,7 +3631,7 @@ void main() {
       final clip = tester.widget<ClipRRect>(
         find.descendant(of: inner, matching: find.byType(ClipRRect)),
       );
-      expect(border.borderRadius, BorderRadius.circular(24));
+      expect(border.borderRadius, BorderRadius.circular(23));
       expect(clip.borderRadius, border.borderRadius);
     }
 
