@@ -91,10 +91,6 @@ class _AppShellState extends State<AppShell> {
           clipBehavior: Clip.antiAlias,
           child: RetainedPageStack(
             animateTransitions: true,
-            shouldAnimateTransition: (fromKey, toKey) =>
-                (fromKey == AppPage.home && toKey == 'deviceManagement') ||
-                (fromKey == 'deviceManagement' && toKey == AppPage.home) ||
-                (fromKey != AppPage.home && toKey != AppPage.home),
             activeKey: addingDevice
                 ? AppPage.addDevice
                 : deviceManagementSelected

@@ -15,6 +15,7 @@ import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart
 import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/pages/task_topology_page.dart';
 import 'package:lilygobox/features/assistant/state/provider.dart';
+import 'package:lilygobox/features/devices/presentation/widgets/device_page_frame.dart';
 import 'package:lilygobox/features/devices/state/manager_provider.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -256,6 +257,27 @@ void main() {
         expect(find.text('Unsent draft'), findsOneWidget);
         expect(workspaces.activeConversationId, agent.id);
       }
+
+      devices.addDevice('T-Display-P4');
+      await tester.tap(find.byKey(const ValueKey('sidebar-devices')));
+      await expectTransition(devicesPage, topology);
+      await tester.tap(find.byKey(const ValueKey('home-device-T-Display-P4')));
+      final deviceDetail = find.byType(DevicePageFrame);
+      await expectTransition(deviceDetail, devicesPage);
+      expect(
+        find.descendant(
+          of: deviceDetail,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is ColoredBox && widget.color == theme.themeData.secondary,
+          ),
+        ),
+        findsWidgets,
+      );
+      await tester.tap(find.byKey(const ValueKey('sidebar-home')));
+      await expectTransition(topology, deviceDetail);
+      await tester.tap(find.byKey(const ValueKey('sidebar-devices')));
+      await expectTransition(deviceDetail, topology);
       expect(tester.takeException(), isNull);
     },
   );

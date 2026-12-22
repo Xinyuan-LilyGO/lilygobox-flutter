@@ -83,8 +83,10 @@ class DevicePageFrame extends StatelessWidget {
         },
         child: Focus(
           autofocus: true,
-          child: Column(
-            children: [
+          child: ColoredBox(
+            color: theme.secondary,
+            child: Column(
+              children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(
@@ -122,6 +124,7 @@ class DevicePageFrame extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
