@@ -39,7 +39,7 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
   Window? _window;
   ListenerId? _windowListener;
   bool _snapped = false;
-  Color? _nativeSurfaceColor;
+  bool? _squareFrame;
   int _request = 0;
   bool get _windows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
@@ -57,7 +57,10 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
         }
       });
       _window = widget.window ?? currentDesktopWindow();
-      _syncNativeSurface();
+      // 最大化动画可能先于 Flutter 去掉透明边距。切换到不透明的
+      // DWM 表面会把上一帧的透明像素显示成黑色，底色交给 Flutter 绘制。
+      _window?.backgroundColor = Colors.transparent.toNative();
+      _syncNativeFrame();
       _windowListener = _window?.addListener((event) {
         if (event is WindowMovedEvent ||
             event is WindowResizedEvent ||
@@ -73,22 +76,14 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
   @override
   void didUpdateWidget(AppWindowFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isMaximized != widget.isMaximized ||
-        oldWidget.theme.primary != widget.theme.primary) {
-      _syncNativeSurface();
-    }
+    if (oldWidget.isMaximized != widget.isMaximized) _syncNativeFrame();
   }
 
-  void _syncNativeSurface() {
-    final window = _window;
-    final opaque = widget.isMaximized || _snapped;
-    final color = opaque
-        ? widget.theme.primary.withAlpha(255)
-        : Colors.transparent;
-    if (window == null || _nativeSurfaceColor == color) return;
-    _nativeSurfaceColor = color;
-    window.backgroundColor = color.toNative();
-    if (_windows) unawaited(_syncFrame(opaque));
+  void _syncNativeFrame() {
+    final square = widget.isMaximized || _snapped;
+    if (!_windows || _window == null || _squareFrame == square) return;
+    _squareFrame = square;
+    unawaited(_syncFrame(square));
   }
 
   Future<void> _syncFrame(bool opaque) async {
@@ -104,7 +99,7 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
   void _setSnapped(bool snapped) {
     if (!mounted || _snapped == snapped) return;
     setState(() => _snapped = snapped);
-    _syncNativeSurface();
+    _syncNativeFrame();
   }
 
   Future<void> _refreshLayout() async {
@@ -176,7 +171,10 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
             borderRadius: isMaximized
                 ? BorderRadius.zero
                 : BorderRadius.circular(10),
-            child: ColoredBox(color: theme.primary, child: child),
+            child: ColoredBox(
+              color: isMaximized ? theme.primary.withAlpha(255) : theme.primary,
+              child: child,
+            ),
           ),
         );
       },

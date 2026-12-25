@@ -83,7 +83,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(content), Offset.zero);
-    expect(window.alphas, [0, 255]);
+    expect(window.alphas, [0]);
     expect(
       tester.widget<ClipRRect>(find.byType(ClipRRect)).clipBehavior,
       Clip.hardEdge,
@@ -125,7 +125,7 @@ void main() {
     );
     await notifyLayout(false);
     expect(tester.getTopLeft(content), const Offset(10, 10));
-    expect(window.alphas, [0, 255, 0, 255, 0]);
+    expect(window.alphas, [0]);
 
     Future<void> maximize(bool value) async {
       await tester.pumpWidget(
@@ -146,7 +146,10 @@ void main() {
     await notifyLayout(false);
     await maximize(true);
     await maximize(false);
-    expect(window.alphas, [0, 255, 0, 255, 0, 255, 0]);
+    // Switching native opacity while the previous Flutter frame still has
+    // transparent margins exposes black pixels during the DWM animation.
+    expect(window.alphas, [0]);
+    expect(syncedFrames, [false, true, false, true, false, true, false]);
     expect(tester.getTopLeft(content), const Offset(10, 10));
 
     await tester.pumpWidget(const SizedBox.shrink());
