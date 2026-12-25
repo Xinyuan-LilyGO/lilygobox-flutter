@@ -4322,23 +4322,44 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                             alignment: Alignment.bottomLeft,
                             child: AnimatedSwitcher(
                               duration: const Duration(milliseconds: 160),
-                              child: Material(
+                              child: Builder(
                                 key: const ValueKey('topology-shortcut-hints'),
-                                color: theme.primary.withValues(alpha: .92),
-                                borderRadius: BorderRadius.circular(6),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  child: Text(
-                                    hint,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: theme.textColorPrimary,
+                                builder: (context) {
+                                  final hintStyle = DefaultTextStyle.of(context)
+                                      .style
+                                      .merge(
+                                        TextStyle(
+                                          fontSize: 11,
+                                          color: theme.textColorPrimary,
+                                        ),
+                                      );
+                                  final painter = TextPainter(
+                                    text: TextSpan(
+                                      text: hint,
+                                      style: hintStyle,
                                     ),
-                                  ),
-                                ),
+                                    textDirection: Directionality.of(context),
+                                    textScaler: MediaQuery.textScalerOf(
+                                      context,
+                                    ),
+                                    maxLines: 1,
+                                  )..layout();
+                                  final hintRadius = capsuleRadiusForHeight(
+                                    painter.height + 12,
+                                  );
+                                  painter.dispose();
+                                  return Material(
+                                    color: theme.primary.withValues(alpha: .92),
+                                    borderRadius: hintRadius,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      child: Text(hint, style: hintStyle),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ),

@@ -120,9 +120,24 @@ void SyncSnappedFrame(HWND window, bool opaque) {
   if (!window) return;
   const DWORD corner = opaque ? kDwmCornerDoNotRound : kDwmCornerDefault;
   DwmSetWindowAttribute(window, kDwmCornerPreference, &corner, sizeof(corner));
+  // Windows 11 DWM 在重复设置 NCRP=2 或贴靠窗口缩放后可能丢失原生阴影；
+  // 先重置为 DISABLED 再切回 ENABLED + 1px 底部扩展边距，保证四边阴影稳定生效。
+  const bool native_shadow = opaque && !IsZoomed(window);
+  const DWMNCRENDERINGPOLICY disabled = DWMNCRP_DISABLED;
+  const MARGINS zero_margins{0, 0, 0, 0};
+  DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &disabled,
+                        sizeof(disabled));
+  DwmExtendFrameIntoClientArea(window, &zero_margins);
   // DWMNCRP_DISABLED 下 Windows 11 会给 WS_CAPTION 窗口自动附加 4px 圆角区域，
-  // 贴靠时覆盖为与窗口等大的矩形区域，避免四角被裁切。
+  // 覆盖为与窗口等大的矩形区域，避免四角被裁切。
   ApplySquareWindowRegion(window);
+  if (native_shadow) {
+    const DWMNCRENDERINGPOLICY enabled = DWMNCRP_ENABLED;
+    const MARGINS shadow_margins{0, 0, 0, 1};
+    DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &enabled,
+                          sizeof(enabled));
+    DwmExtendFrameIntoClientArea(window, &shadow_margins);
+  }
   SetWindowPos(window, nullptr, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                    SWP_NOACTIVATE | SWP_FRAMECHANGED);
@@ -762,6 +777,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                flutter::EncodableValue(focused ? "focused" : "blurred")},
           }));
     }
+    // WM_NCACTIVATE 返回 TRUE 会跳过 DWM 默认阴影刷新，切换焦点后异步重刷贴靠阴影。
+    if (frameless_ && IsSystemSnapped(hwnd) && !IsZoomed(hwnd) &&
+        !layout_notification_pending_) {
+      layout_notification_pending_ =
+          PostMessageW(hwnd, kLayoutChangedMessage, 0, 0) != FALSE;
+    }
   }
   // IFileDialog 会禁用所属窗口，禁用时即使 lParam=-1，DefWindowProc
   // 仍可能在 WM_NCACTIVATE 时绘制经典标题栏，而本应用使用全自定义边框。
@@ -782,6 +803,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   } else if (message == WM_EXITSIZEMOVE) {
     interactive_move_ = false;
     interactive_resize_ = false;
+    if (frameless_ && IsSystemSnapped(hwnd) && !IsZoomed(hwnd)) {
+      SyncSnappedFrame(hwnd, true);
+    }
   }
   if (message == kToggleMaximizeMessage) {
     // 每个排队操作执行时读取实际状态，确保快速点击时仍能正确切换。
@@ -845,12 +869,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // 读取并通知 Flutter，即使之后没有再次触发尺寸变化。
   if (message == kLayoutChangedMessage) {
     layout_notification_pending_ = false;
+    const bool snapped = interactive_move_
+                             ? interactive_resize_ && snapped_before_interaction_
+                             : IsSystemSnapped(hwnd);
+    if (frameless_ && snapped && !IsZoomed(hwnd)) {
+      SyncSnappedFrame(hwnd, true);
+    }
     if (layout_channel_) {
       layout_channel_->InvokeMethod(
-          "layoutChanged", std::make_unique<flutter::EncodableValue>(
-              interactive_move_
-                  ? interactive_resize_ && snapped_before_interaction_
-                  : IsSystemSnapped(hwnd)));
+          "layoutChanged", std::make_unique<flutter::EncodableValue>(snapped));
     }
     return 0;
   }
