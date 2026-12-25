@@ -5,16 +5,16 @@
 <h1 align="center">LilygoBox</h1>
 
 <p align="center">
-  An AI workspace and device companion for LILYGO hardware.
-</p>
-
-<p align="center">
-  <b>English</b> · <a href="README_CN.md">Simplified Chinese</a>
+  <strong>An AI workspace and device companion for LILYGO hardware.</strong>
 </p>
 
 <p align="center">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6750A4?style=flat-square" />
   <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-6750A4?style=flat-square" /></a>
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README_CN.md">Simplified Chinese</a>
 </p>
 
 <p align="center">
@@ -52,6 +52,7 @@ LilygoBox is an open-source Windows desktop application built with Flutter. Crea
 | --- | --- |
 | T-Display-P4 Air | V1 |
 | T-Display-P4 | V1, V2 |
+| T-Glasses-P4 | V1 |
 
 Available controls depend on the device model and firmware. For pairing and connection instructions, see the [device guide (Chinese)](docs/device-connection.md).
 

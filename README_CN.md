@@ -5,16 +5,16 @@
 <h1 align="center">LilygoBox</h1>
 
 <p align="center">
-  面向 LILYGO 硬件的 AI 工作空间与设备管理助手。
-</p>
-
-<p align="center">
-  <a href="README.md">英语</a> · <b>简体中文</b>
+  <strong>面向 LILYGO 硬件的 AI 工作空间与设备管理助手。</strong>
 </p>
 
 <p align="center">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6750A4?style=flat-square" />
   <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-6750A4?style=flat-square" /></a>
+</p>
+
+<p align="center">
+  <a href="README.md">英语</a> · <b>简体中文</b>
 </p>
 
 <p align="center">
@@ -52,6 +52,7 @@ LilygoBox 是一款基于 Flutter 开发的开源 Windows 桌面应用。在一�
 | --- | --- |
 | T-Display-P4 Air | V1 |
 | T-Display-P4 | V1、V2 |
+| T-Glasses-P4 | V1 |
 
 可用的控制功能取决于设备型号与固件。配对和连接方式请参阅[设备连接指南](docs/device-connection.md)。
 
