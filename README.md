@@ -19,8 +19,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="images/workflow-en-dark.png" />
-    <img src="images/workflow-en-light.png" alt="Full LilygoBox desktop window with sidebar navigation and a sample AI agent workflow" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="./images/desktop-en-dark.png" />
+    <img src="./images/desktop-en-light.png" alt="Full LilygoBox desktop window with sidebar navigation and a sample AI agent workflow" width="100%" />
   </picture>
 </p>
 

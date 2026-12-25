@@ -19,8 +19,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="images/workflow-zh-dark.png" />
-    <img src="images/workflow-zh-light.png" alt="LilygoBox 完整桌面窗口，包含左侧导航与 AI 智能体工作流示例" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="./images/desktop-zh-dark.png" />
+    <img src="./images/desktop-zh-light.png" alt="LilygoBox 完整桌面窗口，包含左侧导航与 AI 智能体工作流示例" width="100%" />
   </picture>
 </p>
 
