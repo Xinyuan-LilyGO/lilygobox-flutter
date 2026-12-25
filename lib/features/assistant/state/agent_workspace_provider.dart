@@ -225,6 +225,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     final session = find(id);
     if (session == null || session.unreadTurnResult == null) return;
     session.unreadTurnResult = null;
+    _scheduleSave();
     // 对话可见性也会在构建期间同步，避免在构建中通知监听者。
     scheduleMicrotask(() {
       if (!_disposed) notifyListeners();
@@ -1393,6 +1394,12 @@ class AiWorkspaceProvider extends ChangeNotifier {
       );
 
       session.closed = raw['closed'] == true;
+      session.unreadTurnResult = switch (raw['unreadTurnResult']) {
+        'completed' => AiResponseStatus.completed,
+        'failed' => AiResponseStatus.failed,
+        'stopped' => AiResponseStatus.stopped,
+        _ => null,
+      };
       return session;
     } catch (_) {
       assistant.dispose();
@@ -1760,6 +1767,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
     'title': session.title,
     'firstAutoName': session.firstAutoName,
     'firstDialogueSeen': session.firstDialogueSeen,
+    // Running work cannot resume after restoring this snapshot.
+    if (session.busy)
+      'unreadTurnResult': AiResponseStatus.stopped.name
+    else if (session.unreadTurnResult case final result?)
+      'unreadTurnResult': result.name,
     'task': session.task,
     'kind': session.kind.name,
     'closed': session.closed,
@@ -2037,6 +2049,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
           ? session.assistant.snapshotWorkspaceConversation()
           : {'@conversation': session.id},
     );
+    snapshot.remove('unreadTurnResult');
     snapshot['kind'] = parentId == null
         ? AiWorkspaceKind.primary.name
         : AiWorkspaceKind.permanent.name;
@@ -2471,7 +2484,6 @@ class AiWorkspaceProvider extends ChangeNotifier {
         if (binding != null) _rememberRoleplayTemplate(binding);
       }
       if (session.conversationLoaded) _dirtyConversations.add(session.id);
-      _scheduleSave();
       final busy = session.busy;
       if (busy && !wasBusy) session.unreadTurnResult = null;
       if (!busy) {
@@ -2490,6 +2502,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
         previousReplyId = reply?.id;
       }
       wasBusy = busy;
+      _scheduleSave();
       final next = _sessionPresentation(session);
       if (presentation != next) {
         presentation = next;
@@ -3392,6 +3405,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     return (
       origin: approval.origin,
       request: approval.request,
+      attachments: approval.attachments,
       assignments: List.unmodifiable([...approval.assignments, text]),
       isCurrent: isCurrent,
     );

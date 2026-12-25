@@ -2579,11 +2579,18 @@ class _MessageViewState extends State<_MessageView> {
       child: messageContent,
     );
     // 聊天标题与展开的时间轴都从本段开始计时。
-    final elapsed = message.elapsed;
+    final elapsed =
+        message.elapsed ??
+        (message.interrupted ? events.lastOrNull?.elapsed : null);
+    final terminalEventAt =
+        _detailsExpanded && message.interrupted && turnFinished
+        ? elapsed
+        : completedAt;
     if (isUser ||
         (!widget.paused &&
             !isCompaction &&
             elapsed == null &&
+            !message.interrupted &&
             message.previousReplyId == null &&
             message.nextReplyId == null)) {
       return Column(
@@ -2637,7 +2644,9 @@ class _MessageViewState extends State<_MessageView> {
             highlight: false,
           )
         : aiMessageProcessSummary(context, message);
-    final statusColor = processSummary?.highlight == true
+    final statusColor = message.interrupted && turnFinished
+        ? widget.theme.warningColor
+        : processSummary?.highlight == true
         ? Theme.of(context).colorScheme.error
         : null;
     return Column(
@@ -2690,17 +2699,19 @@ class _MessageViewState extends State<_MessageView> {
                           children: [
                             if (processSummary != null) ...[
                               TextSpan(text: processSummary.label),
-                              const TextSpan(text: ' · '),
+                              if (elapsed != null || !message.interrupted)
+                                const TextSpan(text: ' · '),
                             ],
-                            TextSpan(
-                              text: l10n.aiResponseElapsed(
-                                aiDuration(
-                                  context,
-                                  elapsed ?? Duration.zero,
-                                  live: !turnFinished && !widget.paused,
+                            if (elapsed != null || !message.interrupted)
+                              TextSpan(
+                                text: l10n.aiResponseElapsed(
+                                  aiDuration(
+                                    context,
+                                    elapsed ?? Duration.zero,
+                                    live: !turnFinished && !widget.paused,
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
                         ),
                         style: TextStyle(
@@ -2762,7 +2773,7 @@ class _MessageViewState extends State<_MessageView> {
                       const SizedBox(height: 8),
                       if (events.isNotEmpty ||
                           widget.incoming.isNotEmpty ||
-                          completedAt != null)
+                          terminalEventAt != null)
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 300),
                           child: ScrollableSelectionGuard(
@@ -2802,17 +2813,20 @@ class _MessageViewState extends State<_MessageView> {
                                             !widget.paused &&
                                             identical(entry.event, events.last),
                                       ),
-                                  if (completedAt != null)
+                                  if (terminalEventAt != null)
                                     AiProcessEventView(
                                       key: ValueKey(
-                                        'ai-completed-${message.id}',
+                                        message.interrupted
+                                            ? 'ai-interrupted-${message.id}'
+                                            : 'ai-completed-${message.id}',
                                       ),
                                       event: AiProcessEvent(
                                         type: AiProcessEventType.status,
-                                        status: AiResponseStatus.completed,
-                                        elapsed: completedAt,
+                                        status: message.status,
+                                        elapsed: terminalEventAt,
                                       ),
                                       theme: widget.theme,
+                                      interrupted: message.interrupted,
                                     ),
                                 ],
                               ),

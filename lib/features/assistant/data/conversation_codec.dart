@@ -106,6 +106,7 @@ abstract final class ConversationCodec {
     'processingSpeed': ?m.processingSpeed?.name,
     'protocol': m.protocol?.name,
     'status': m.status?.name,
+    if (m.interrupted) 'interrupted': true,
     'error': _requestProblem(m.requestError) ?? m.requestError?.toString(),
     'errorProblem': ?_requestProblem(m.requestError),
     if (m.requestError case AiRequestException(statusCode: final int code))
@@ -222,6 +223,8 @@ abstract final class ConversationCodec {
         m['events'] is! List) {
       throw const FormatException('Invalid current conversation message');
     }
+    final savedStatus = value(AiResponseStatus.values, m['status']);
+    final restoredStatus = status(m['status']);
     return AiMessage(
       id: m['id'] as String,
       role: m['role'] as String,
@@ -245,7 +248,9 @@ abstract final class ConversationCodec {
       reasoningEffort: value(AiReasoningEffort.values, m['effort']),
       processingSpeed: value(AiProcessingSpeed.values, m['processingSpeed']),
       protocol: value(AiApiProtocol.values, m['protocol']),
-      status: status(m['status']),
+      status: restoredStatus,
+      interrupted: restoredStatus == AiResponseStatus.stopped &&
+          (savedStatus != restoredStatus || m['interrupted'] == true),
       requestError: _readRequestError(m),
       processingSteps: [for (final s in m['steps'] as List) readStep(s as Map)],
       retries: [for (final r in m['retries'] as List) retry(r as Map)],

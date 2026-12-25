@@ -195,8 +195,27 @@ void main() {
       expect(resumed.otherGroups.single.groupId, book.groupId);
     },
   );
+  test('running work restores as resumable interruption', () {
+    final plan = apply(const TaskPlan.empty(), [
+      create('a'),
+      update('a', 'running'),
+      create('b'),
+      update('b', 'completed'),
+    ]);
+    final restored = restore(plan).pauseInterrupted();
+    expect(restored.tasks.map((t) => t.status), ['interrupted', 'completed']);
+    expect(restored.nextReady, isNull);
+    final resumed = restored.apply(
+      [{'op': 'retry', 'id': 'a'}],
+      user: true,
+      expectedRevision: restored.revision,
+    );
+    expect(resumed.tasks.first.status, 'pending');
+    expect(resumed.nextReady?.id, 'a');
+  });
+
   test(
-    'legacy plan stays intact and interrupted work pauses in every group',
+    'legacy plan stays intact and interrupted work resumes in every group',
     () {
       final json =
           apply(const TaskPlan.empty(), [
@@ -214,8 +233,8 @@ void main() {
       );
       final restored = restore(active).pauseInterrupted();
       expect(restored.groups.map((g) => g.tasks.single.status), [
-        'paused',
-        'paused',
+        'interrupted',
+        'interrupted',
       ]);
       final deleted = restored.apply(
         [

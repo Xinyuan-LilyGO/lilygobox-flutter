@@ -51,6 +51,31 @@ class WebpageReader {
     return uri.removeFragment();
   }
 
+  static bool _isBenchmarkAddress(InternetAddress address) =>
+      address.type == InternetAddressType.IPv4 &&
+      address.rawAddress[0] == 198 &&
+      (address.rawAddress[1] == 18 || address.rawAddress[1] == 19);
+
+  // Only fully qualified hostnames with plausible public suffixes may be
+  // sent to the public resolver. IP literals and local names stay blocked.
+  static bool _canRetryPublicDns(String host) =>
+      RegExp(
+        r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*\.?$',
+        caseSensitive: false,
+      ).hasMatch(host) &&
+      host.length <= 253 &&
+      !const {
+        'local',
+        'localhost',
+        'internal',
+        'test',
+        'invalid',
+        'onion',
+        'arpa',
+      }.contains(
+        host.toLowerCase().replaceFirst(RegExp(r'\.$'), '').split('.').last,
+      );
+
   static bool isPublicAddress(InternetAddress address) {
     if (address.type != InternetAddressType.IPv4) return false;
     final b = address.rawAddress;
@@ -62,7 +87,7 @@ class WebpageReader {
         (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
         (b[0] == 192 && (b[1] == 168 || b[1] == 0)) ||
         (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
-        (b[0] == 198 && (b[1] == 18 || b[1] == 19)) ||
+        _isBenchmarkAddress(address) ||
         (b[0] == 198 && b[1] == 51 && b[2] == 100) ||
         (b[0] == 203 && b[1] == 0 && b[2] == 113));
   }
@@ -98,6 +123,66 @@ class WebpageReader {
       }),
     );
 
+    Future<List<InternetAddress>> resolvePublicDns(String host) async {
+      // Pin the resolver as well, so system Fake-IP DNS cannot intercept its
+      // hostname lookup. TLS still verifies dns.google and redirects are off.
+      final resolverUri = Uri.https('dns.google', '/resolve', {
+        'name': host,
+        'type': 'A',
+      });
+      final resolverAddress = InternetAddress('8.8.8.8');
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 5)
+        ..findProxy = ((_) => 'DIRECT')
+          ..connectionFactory = (uri, _, _) async {
+            checkCancelled();
+            return _connect(uri, resolverAddress);
+          };
+      activeClient = client;
+
+      Future<List<InternetAddress>> query() async {
+        final request = await client.getUrl(resolverUri);
+        request.followRedirects = false;
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
+          throw const FormatException('Public DNS HTTP error');
+        }
+        final bytes = <int>[];
+        await for (final chunk in response) {
+          checkCancelled();
+          if (bytes.length + chunk.length > 16 * 1024) {
+            throw const FormatException('Public DNS response too large');
+          }
+          bytes.addAll(chunk);
+        }
+        final data = jsonDecode(utf8.decode(bytes));
+        if (data is! Map || data['Status'] != 0 || data['TC'] == true) {
+          throw const FormatException('Public DNS lookup failed');
+        }
+        final answers = data['Answer'];
+        if (answers is! List) return [];
+        return [
+          for (final answer in answers)
+            if (answer is Map && answer['type'] == 1)
+              InternetAddress.tryParse(
+                    answer['data'] is String ? answer['data'] as String : '',
+                  ) ??
+                  (throw const FormatException('Invalid public DNS address')),
+        ];
+      }
+
+      try {
+        return await query().timeout(const Duration(seconds: 8));
+      } on Exception catch (error) {
+        checkCancelled();
+        if (error is AiWebFailure) rethrow;
+        throw AiWebFailure(AiWebProblem.dns, url: current);
+      } finally {
+        client.close(force: true);
+        activeClient = null;
+      }
+    }
+
     Future<String> fetch() async {
       final visited = <Uri>{};
       var redirects = 0;
@@ -119,6 +204,13 @@ class WebpageReader {
           throw AiWebFailure(AiWebProblem.dns, url: current);
         }
         checkCancelled();
+        if (literal == null &&
+            addresses.isNotEmpty &&
+            addresses.every(_isBenchmarkAddress) &&
+            _canRetryPublicDns(current.host)) {
+          addresses = await resolvePublicDns(current.host);
+          checkCancelled();
+        }
         if (addresses.isEmpty) {
           throw AiWebFailure(AiWebProblem.dns, url: current);
         }

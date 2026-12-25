@@ -3110,6 +3110,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTopologyClosed => 'Closed';
 
   @override
+  String get aiTopologyRunInterrupted => 'Run interrupted';
+
+  @override
   String get aiTopologyOpen => 'Open conversation';
 
   @override
@@ -3929,6 +3932,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiPermissionReviewEvidenceTooLarge =>
       'The operation details exceed the review size limit. The operation was not sent for review.';
+
+  @override
+  String get aiPermissionReviewImageUnsupported =>
+      'The approval model is text-only and cannot review user images. Select an approval model that supports images.';
 
   @override
   String get aiPermissionReviewModelUnavailable =>

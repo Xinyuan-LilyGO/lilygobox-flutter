@@ -71,6 +71,7 @@ void main() {
         delegatedApproval: (
           origin: scope.provider,
           request: 'Human request',
+          attachments: const [],
           assignments: ['Original $id'],
           isCurrent: () => true,
         ),

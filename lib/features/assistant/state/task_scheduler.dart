@@ -32,15 +32,17 @@ final class _TaskSchedule {
   bool reportedCancellation = false;
   final pendingProcesses = <String>{};
   final failures = <String>{};
+  final _successfulTools = <String, String>{};
 
   void start(String? id) {
     if (active == id) return;
     active = id;
     pendingProcesses.clear();
     failures.clear();
+    _successfulTools.clear();
   }
 
-  void observe(AiProcessingStep step) {
+  void observe(AiProcessingStep step, String operationId) {
     if (active == null ||
         const {
           'manage_tasks',
@@ -52,6 +54,7 @@ final class _TaskSchedule {
     final command = step.name == 'run_command' || step.name == 'read_process';
     final key = command ? 'process' : step.name;
     var ok = step.succeeded;
+    var canVerify = !command;
     if (command && step.output.startsWith('{')) {
       final data = jsonDecode(step.output) as Map;
       final id = data['process_id'] ?? step.arguments['process_id'];
@@ -67,16 +70,58 @@ final class _TaskSchedule {
           data['timed_out'] != true &&
           data['stopped'] != true &&
           (data['running'] == true || data['exit_code'] == 0);
+      canVerify = data['running'] == false &&
+          data['exit_code'] == 0 &&
+          data['output_has_more'] != true;
     }
     if (ok) {
       failures.remove(key);
+      if (canVerify) _successfulTools[operationId] = key;
     } else {
       failures.add(key);
     }
   }
 
-  String get instruction =>
-      'Execution scheduler: ${jsonEncode({'groupId': group, 'activeTaskId': active, 'unresolvedTools': failures.toList(), 'pendingProcesses': pendingProcesses.toList()})}${active == null ? ' No runnable item. Summarize results and any outstanding or paused work.' : ' Only work on activeTaskId. Do not repeat completed actions. Report its outcome via manage_tasks. If including the full final answer with the last successful report, set answered=true; otherwise answer after reporting. If unable to verify, report blocked with reason.'}';
+  bool acceptsRecovery(Object? value) {
+    if (value is! List) return false;
+    final recovered = <String>{};
+    for (final entry in value) {
+      if (entry is! Map) return false;
+      final failedTool = entry['failedTool'];
+      final successfulTool = _successfulTools[entry['operationId']];
+      if (failedTool is! String ||
+          !failures.contains(failedTool) ||
+          successfulTool == null ||
+          successfulTool == failedTool) {
+        return false;
+      }
+      recovered.add(failedTool);
+    }
+    return recovered.containsAll(failures);
+  }
+
+  String get instruction {
+    final state = jsonEncode({
+      'groupId': group,
+      'activeTaskId': active,
+      'unresolvedTools': failures.toList(),
+      'pendingProcesses': pendingProcesses.toList(),
+      if (failures.isNotEmpty)
+        'successfulOperations': [
+          for (final entry in _successfulTools.entries.toList().reversed.take(16))
+            {'operationId': entry.key, 'tool': entry.value},
+        ],
+    });
+    if (active == null) {
+      return 'Execution scheduler: $state No runnable item. Summarize results '
+          'and any outstanding or paused work.';
+    }
+    return 'Execution scheduler: $state Only work on activeTaskId. Do not '
+        'repeat completed actions. Report its outcome via manage_tasks. '
+        'If including the full final answer with the last successful report, '
+        'set answered=true; otherwise answer after reporting. If unable to '
+        'verify, report blocked with reason.';
+  }
 }
 
 extension _ScheduleControl on AiAssistantProvider {
@@ -187,12 +232,19 @@ extension _ScheduleControl on AiAssistantProvider {
         if (note is! String || note.trim().isEmpty) {
           throw const FormatException('Report requires evidence in note');
         }
-        if (status == 'completed' &&
-            (previous.failures.isNotEmpty ||
-                previous.pendingProcesses.isNotEmpty)) {
-          throw const FormatException(
-            'Resolve failed tools and pending processes or report blocked',
-          );
+        if (status == 'completed') {
+          if (previous.pendingProcesses.isNotEmpty) {
+            throw const FormatException(
+              'Wait for pending processes before reporting completed',
+            );
+          }
+          if (previous.failures.isNotEmpty &&
+              !previous.acceptsRecovery(op['recoveries'])) {
+            throw const FormatException(
+              'Resolve failed tools, cite verified alternatives in recoveries, '
+              'or report blocked',
+            );
+          }
         }
         normalized.add({
           'op': 'update',
@@ -215,7 +267,7 @@ extension _ScheduleControl on AiAssistantProvider {
           !plan.selectGroup(args['groupId'] as String?).tasks.any(
             (t) => t.id == op['id'] && t.needsRetry,
           )) {
-        throw const FormatException('Retry only failed or blocked items');
+        throw const FormatException('Retry only failed, blocked or interrupted items');
       }
       if (previous != null &&
           (kind == 'move' && plan.manualOrder ||

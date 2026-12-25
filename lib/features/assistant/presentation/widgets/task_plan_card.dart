@@ -24,6 +24,7 @@ extension TaskProgress on TaskPlan {
 String _status(String s, bool zh) => switch (s) {
   'completed' => zh ? '已完成' : 'Completed',
   'paused' => zh ? '已暂停' : 'Paused',
+  'interrupted' => zh ? '运行中断' : 'Run interrupted',
   'cancelled' => zh ? '已取消' : 'Cancelled',
   'running' => zh ? '进行中' : 'Running',
   'blocked' => zh ? '受阻' : 'Blocked',
@@ -84,6 +85,15 @@ Widget taskStepAction(
   Key? key,
 }) {
   final resume = task.status == 'paused' || task.status == 'cancelled';
+  if (task.status == 'interrupted') {
+    return taskActionButton(
+      theme,
+      zh ? '恢复' : 'Resume',
+      Symbols.play_arrow_rounded,
+      () => apply({'op': 'retry', 'id': task.id}),
+      key: key,
+    );
+  }
   if (task.needsRetry) {
     return taskActionButton(
       theme,
@@ -393,7 +403,12 @@ class _TaskPlanDetailsState extends State<TaskPlanDetails> {
       ],
     );
     final title = Text(t.title, style: ComposerMetricStyle.taskTitle(theme));
-    final status = Text(_status(t.status, zh), style: small);
+    final status = Text(
+      _status(t.status, zh),
+      style: t.status == 'interrupted'
+          ? small.copyWith(color: theme.warningColor)
+          : small,
+    );
     final hasNote = t.note.trim().isNotEmpty;
     final hasDragHandle = plan.tasks.length > 1 && !plan.finished;
     final lineLeft = 6.0 + (hasDragHandle ? 28.0 : 0.0) + 9.0;

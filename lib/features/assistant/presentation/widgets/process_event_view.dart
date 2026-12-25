@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../generated/l10n/app_localizations.dart';
@@ -300,7 +301,9 @@ aiMessageProcessSummary(BuildContext context, AiMessage message) {
   );
   final l10n = context.l10n;
   final retrying = aiMessageShowsModelRetry(message);
-  final label = retrying
+  final label = message.interrupted
+      ? l10n.aiTopologyRunInterrupted
+      : retrying
       ? _activeRetryLabel(l10n, message, event) ?? summary.label
       : summary.label;
   final highlight = _processEventFailed(event) || retrying;
@@ -349,6 +352,7 @@ class AiProcessEventView extends StatefulWidget {
     this.operationEvents = const [],
     this.detailsEnabled = true,
     this.inlineCompaction = true,
+    this.interrupted = false,
   }) : input = null,
        standalone = false;
 
@@ -364,6 +368,7 @@ class AiProcessEventView extends StatefulWidget {
        operationEvents = const [],
        detailsEnabled = true,
        inlineCompaction = true,
+       interrupted = false,
        event = AiProcessEvent(
          type: AiProcessEventType.action,
          elapsed: Duration.zero,
@@ -384,6 +389,7 @@ class AiProcessEventView extends StatefulWidget {
   final List<AiProcessEvent> operationEvents;
   final bool detailsEnabled;
   final bool inlineCompaction;
+  final bool interrupted;
 
   @override
   State<AiProcessEventView> createState() => _AiProcessEventViewState();
@@ -452,7 +458,9 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
       includeTarget: false,
       inlineCompaction: widget.inlineCompaction,
     );
-    final label = presentation.label;
+    final label = widget.interrupted
+        ? l10n.aiTopologyRunInterrupted
+        : presentation.label;
 
     final args =
         action?.arguments ?? event.toolArguments ?? const <String, Object?>{};
@@ -634,8 +642,9 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200);
-    final accent =
-        failed ||
+    final accent = widget.interrupted
+        ? theme.warningColor
+        : failed ||
             event.type == AiProcessEventType.retry ||
             event.status == AiResponseStatus.retrying ||
             _isRetryHeader(event)
@@ -1078,6 +1087,7 @@ String? _approvalErrorDetails(BuildContext context, String output) {
           l10n.aiPermissionReviewDelegationExpired,
         'review_evidence_too_large' => l10n.aiPermissionReviewEvidenceTooLarge,
         'review_model_unavailable' => l10n.aiPermissionReviewModelUnavailable,
+        'review_image_unsupported' => l10n.aiPermissionReviewImageUnsupported,
         'invalid_review_response' => switch (value['review_response_issue']) {
           'unexpected_tool_calls' => l10n.aiPermissionReviewUnexpectedToolCalls,
           'empty_decision' => l10n.aiPermissionReviewEmptyDecision,

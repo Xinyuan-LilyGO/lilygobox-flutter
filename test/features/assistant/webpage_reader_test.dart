@@ -397,6 +397,54 @@ void main() {
     expect(connected, isEmpty);
   });
 
+  for (final answer in ['93.184.216.34', '192.168.0.1']) {
+    test('validates public DNS fallback address $answer', () async {
+      final destinations = <(String, String)>[];
+      reply = (request) async {
+        if (request.uri.path == '/resolve') {
+          expect(request.uri.queryParameters, {'name': 'example.com', 'type': 'A'});
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({
+            'Status': 0,
+            'Answer': [{'type': 1, 'data': answer}],
+          }));
+        } else {
+          request.response.headers.contentType = ContentType.text;
+          request.response.write('Public page');
+        }
+      };
+      final client = WebpageReader(
+        resolveHost: (_) async => [InternetAddress('198.18.0.54')],
+        connect: (uri, address) {
+          destinations.add((uri.host, address.address));
+          return connectPinnedHttps(
+            uri.replace(host: 'webpage.test', port: server.port),
+            InternetAddress.loopbackIPv4,
+            context: trust,
+          );
+        },
+      );
+      final page = client.read('https://example.com');
+      if (answer == '192.168.0.1') {
+        await expectLater(page, fails(AiWebProblem.blockedAddress));
+        expect(destinations, [('dns.google', '8.8.8.8')]);
+      } else {
+        expect(jsonDecode(await page)['untrusted_content'], 'Public page');
+        expect(destinations, [('dns.google', '8.8.8.8'), ('example.com', answer)]);
+      }
+    });
+  }
+
+  test('does not retry public DNS for non-public targets', () async {
+    for (final url in ['https://198.18.0.54', 'https://service.local']) {
+      await expectLater(
+        reader(resolve: (_) async => [InternetAddress('198.18.0.54')]).read(url),
+        fails(AiWebProblem.blockedAddress),
+      );
+    }
+    expect(connected, isEmpty);
+  });
+
   test('reserved IPv4 and all unsupported IPv6 addresses are blocked', () {
     for (final address in [
       '0.0.0.0',

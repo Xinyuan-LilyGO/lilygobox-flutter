@@ -407,6 +407,7 @@ class AiMessage {
     this.protocol,
     this.processingSteps = const [],
     this.status,
+    this.interrupted = false,
     this.requestError,
     this.retries = const [],
     this.processEvents = const [],
@@ -442,6 +443,7 @@ class AiMessage {
   final AiApiProtocol? protocol;
   final List<AiProcessingStep> processingSteps;
   final AiResponseStatus? status;
+  final bool interrupted;
   final Object? requestError;
   final List<AiRequestRetry> retries;
   final List<AiProcessEvent> processEvents;
@@ -494,6 +496,7 @@ class AiMessage {
     protocol: protocol ?? this.protocol,
     processingSteps: processingSteps ?? this.processingSteps,
     status: status ?? this.status,
+    interrupted: interrupted,
     requestError: requestError ?? this.requestError,
     retries: retries ?? this.retries,
     processEvents: processEvents ?? this.processEvents,

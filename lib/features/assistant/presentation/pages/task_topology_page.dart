@@ -5058,7 +5058,10 @@ class _TaskNode extends StatelessWidget {
                       if (lampColor != null) ...[
                         const SizedBox(width: 8),
                         AppTooltip(
-                          message: status.label,
+                          message:
+                              session.unreadTurnResult == AiResponseStatus.stopped
+                              ? l10n.aiTopologyRunInterrupted
+                              : status.label,
                           child: DecoratedBox(
                             key: ValueKey('topology-status-lamp-${session.id}'),
                             decoration: BoxDecoration(
@@ -5361,6 +5364,7 @@ Color? _taskLampColor(
   return switch (session.unreadTurnResult) {
     AiResponseStatus.failed => Theme.of(context).colorScheme.error,
     AiResponseStatus.completed => theme.basePrimary,
+    AiResponseStatus.stopped => theme.warningColor,
     _ => null,
   };
 }

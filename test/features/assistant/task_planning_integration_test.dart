@@ -500,6 +500,55 @@ void main() {
     expect(provider.taskPlan.tasks.first.status, 'failed');
     expect(provider.taskPlan.tasks[1].status, 'pending');
   });
+  test('a verified alternative releases the next planned step', () async {
+    final provider = scope.provider;
+    provider.workspaceToolDefinitions = [
+      for (final name in ['list_agents', 'get_agent_topology'])
+        {'type': 'function', 'function': {'name': name}},
+    ];
+    provider.workspaceToolHandler = (name, _) async => name == 'list_agents'
+        ? {'ok': false, 'error': 'Unavailable'}
+        : {'ok': true, 'agents': ['main']};
+    Map<String, dynamic> recover(String operationId) => call('manage_tasks', {
+      'revision': provider.taskPlan.revision,
+      'operations': [
+        {
+          'op': 'report',
+          'id': 'a',
+          'status': 'completed',
+          'note': 'Verified the agent list through topology',
+          'recoveries': [
+            {'failedTool': 'list_agents', 'operationId': operationId},
+          ],
+        },
+      ],
+    });
+    answer = (n) {
+      if (n == 5) {
+        final state = (requests.last['messages'] as List)
+            .map((message) => message['content'])
+            .whereType<String>()
+            .lastWhere((text) => text.startsWith('Execution scheduler: '));
+        final operationId = RegExp(r'"operationId":"([^"]+)"')
+            .firstMatch(state)!.group(1)!;
+        expect(state, contains('get_agent_topology'));
+        return recover(operationId);
+      }
+      return switch (n) {
+        1 => schedule(),
+        2 => call('list_agents', {}),
+        3 => call('get_agent_topology', {}),
+        4 => recover('unknown'),
+        6 => report('b'),
+        7 => report('c'),
+        _ => {'content': 'Done'},
+      };
+    };
+    await provider.sendMessage('Build');
+    expect(requests[4]['messages'].last['content'], contains('verified alternatives'));
+    expect(provider.taskPlan.tasks.map((t) => t.status), everyElement('completed'));
+  });
+
   test('pause while model is responding prevents old tool execution', () async {
     final provider = scope.provider;
     var executions = 0;
@@ -738,7 +787,8 @@ void main() {
     );
     provider.clearConversation();
     provider.restoreWorkspaceConversation(snapshot);
-    expect(provider.taskPlan.tasks.single.status, 'paused');
+    expect(provider.taskPlan.tasks.single.status, 'interrupted');
+    expect(provider.taskPlan.tasks.single.needsRetry, isTrue);
     expect(requests, isEmpty);
   });
   for (final confirm in [false, true]) {

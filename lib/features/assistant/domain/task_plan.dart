@@ -4,6 +4,7 @@ const _statuses = {
   'pending',
   'running',
   'paused',
+  'interrupted',
   'blocked',
   'completed',
   'cancelled',
@@ -67,7 +68,8 @@ final class PlanTask {
   final String id, title, note, status;
   final int priority;
   final bool _userStopped, _retrying;
-  bool get needsRetry => status == 'blocked' || status == 'failed';
+  bool get needsRetry =>
+      status == 'blocked' || status == 'failed' || status == 'interrupted';
   final List<String> dependencies;
 
   Map<String, dynamic> toJson() => {
@@ -247,23 +249,35 @@ final class TaskPlan {
   }
 
   TaskPlan pauseInterrupted() {
-    var result = this;
-    for (final group in groups) {
-      final ops = [
-        for (final t in group.tasks)
-          if (t.status == 'running')
-            <String, dynamic>{'op': 'update', 'id': t.id, 'status': 'paused'},
-      ];
-      if (ops.isNotEmpty) {
-        result = result.apply(
-          ops,
-          user: true,
-          expectedRevision: result.revision,
-          groupId: group.groupId,
-        );
-      }
+    if (!groups.any((g) => g.tasks.any((t) => t.status == 'running'))) {
+      return this;
     }
-    return result;
+    final nextRevision = revision + 1;
+    final restored = <TaskPlan>[];
+    for (final group in groups) {
+      final changes = [...group.history];
+      final items = [
+        for (final task in group.tasks)
+          if (task.status == 'running')
+            PlanTask._({...task.toJson(), 'status': 'interrupted'})
+          else
+            task,
+      ];
+      for (final task in group.tasks.where((t) => t.status == 'running')) {
+        changes.add('v$nextRevision system interrupt ${task.id}');
+      }
+      if (changes.length > _maxHistory) {
+        changes.removeRange(0, changes.length - _maxHistory);
+      }
+      restored.add(TaskPlan._view(
+        TaskPlan._(nextRevision, items, changes, manualOrder: group.manualOrder),
+        nextRevision,
+        group.groupId,
+        group.groupTitle,
+        const [],
+      ));
+    }
+    return _directoryResult(restored, nextRevision, groupId);
   }
 
   TaskPlan._(

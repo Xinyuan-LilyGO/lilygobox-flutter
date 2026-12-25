@@ -5526,6 +5526,12 @@ abstract class AppLocalizations {
   /// **'Closed'**
   String get aiTopologyClosed;
 
+  /// No description provided for @aiTopologyRunInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Run interrupted'**
+  String get aiTopologyRunInterrupted;
+
   /// No description provided for @aiTopologyOpen.
   ///
   /// In en, this message translates to:
@@ -6857,6 +6863,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The operation details exceed the review size limit. The operation was not sent for review.'**
   String get aiPermissionReviewEvidenceTooLarge;
+
+  /// No description provided for @aiPermissionReviewImageUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The approval model is text-only and cannot review user images. Select an approval model that supports images.'**
+  String get aiPermissionReviewImageUnsupported;
 
   /// No description provided for @aiPermissionReviewModelUnavailable.
   ///

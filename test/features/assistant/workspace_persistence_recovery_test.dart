@@ -233,8 +233,11 @@ void main() {
       w.addListener(() {
         final reply = child.latestProcessMessage;
         if (child.busy && reply != null && reply.id != 'm') live = true;
-        if (!child.busy && reply?.content == 'background-result' &&
-            !finished.isCompleted) finished.complete();
+        if (!child.busy &&
+            reply?.content == 'background-result' &&
+            !finished.isCompleted) {
+          finished.complete();
+        }
       });
       await w.find('1-0')!.assistant.workspaceToolHandler!(tool, {
         'agent_id': child.id, 'message': 'background-input',
@@ -249,16 +252,78 @@ void main() {
         release.complete();
       }
       await finished.future.timeout(const Duration(seconds: 5));
+      expect(child.unreadTurnResult, AiResponseStatus.completed);
+      w.select(child.id);
       await w.flush();
       await close();
       await start();
       final reopened = await open();
-      await reopened.ensureConversationLoaded('1-3');
-      final messages = reopened.find('1-3')!.assistant.messages;
+      final restored = reopened.find(child.id)!;
+      expect(reopened.selectedId, child.id);
+      expect(restored.conversationLoaded, isFalse);
+      expect(restored.unreadTurnResult, AiResponseStatus.completed);
+      expect(reopened.find('1-4')!.unreadTurnResult, isNull);
+      await reopened.ensureConversationLoaded(child.id);
+      expect(restored.unreadTurnResult, AiResponseStatus.completed);
+      final messages = restored.assistant.messages;
       expect(messages.first.content, '原始消息');
       expect(messages.last.content, 'background-result');
+
+      final savedRead = storage.committed = Completer<void>();
+      reopened.activeConversationId = child.id;
+      expect(restored.unreadTurnResult, isNull);
+      await savedRead.future.timeout(const Duration(seconds: 5));
+      await close();
+      await start();
+      expect((await open()).find(child.id)!.unreadTurnResult, isNull);
     });
   }
+
+  test('running card restores an unread interruption after restart', () async {
+    await close();
+    final started = Completer<void>();
+    final response = Completer<http.Response>();
+    await start(client: MockClient((_) {
+      started.complete();
+      return response.future;
+    }));
+    final w = await open();
+    final card = await w.createPrimary(title: 'Running card', task: '');
+    card.assistant.autoSaveMemory = false;
+    final turn = card.assistant.sendMessage('Wait for the reply');
+    try {
+      await started.future.timeout(const Duration(seconds: 5));
+      expect(card.busy, isTrue);
+      expect(card.unreadTurnResult, isNull);
+      await w.flush();
+      final snapshot = await storage.request('readWorkflowData') as Map;
+      expect(snapshot['sessions'].single['unreadTurnResult'], 'stopped');
+      w.dispose();
+      active = null;
+      await w.flush();
+    } finally {
+      response.complete(http.Response('{}', 200));
+      await turn;
+    }
+    await close();
+    await start();
+    final restored = await open();
+    expect(restored.find(card.id)!.busy, isFalse);
+    expect(restored.find(card.id)!.unreadTurnResult, AiResponseStatus.stopped);
+    await restored.ensureConversationLoaded(card.id);
+    final reply = restored.find(card.id)!.assistant.messages.last;
+    expect(reply.status, AiResponseStatus.stopped);
+    expect(reply.interrupted, isTrue);
+    restored.activeConversationId = card.id;
+    expect(restored.find(card.id)!.unreadTurnResult, isNull);
+    await restored.flush();
+    await close();
+    await start();
+    final reopened = await open();
+    expect(reopened.find(card.id)!.unreadTurnResult, isNull);
+    await reopened.ensureConversationLoaded(card.id);
+    expect(reopened.find(card.id)!.assistant.messages.last.interrupted, isTrue);
+  });
 
   test('耗时缺失时保留事件、操作标识和后续时间', () {
     final raw = _message();

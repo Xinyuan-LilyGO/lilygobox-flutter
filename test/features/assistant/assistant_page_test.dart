@@ -3360,6 +3360,52 @@ void main() {
     }
   });
 
+  testWidgets('restored interruption is yellow in the elapsed details', (
+    tester,
+  ) async {
+    await tester.runAsync(() => scope.provider.initialized);
+    const messages = [
+      AiMessage(
+        id: 'interrupted',
+        role: 'assistant',
+        content: 'Partial reply',
+        status: AiResponseStatus.streaming,
+        elapsed: Duration(seconds: 32),
+      ),
+      AiMessage(
+        id: 'stopped',
+        role: 'assistant',
+        content: 'Manually stopped reply',
+        status: AiResponseStatus.stopped,
+        elapsed: Duration(seconds: 4),
+      ),
+    ];
+    scope.provider.restoreWorkspaceConversation({
+      'messages': messages.map(ConversationCodec.message).toList(),
+      'history': <Map<String, Object?>>[],
+    });
+    await tester.pumpWidget(app(locale: 'zh'));
+    await tester.pumpAndSettle();
+
+    final header = find.text('运行中断 · 用时 32 秒');
+    final warning = theme.themeData.warningColor;
+    expect(tester.widget<Text>(header).style?.color, warning);
+    final stopped = find.text('已停止 · 用时 4 秒');
+    expect(tester.widget<Text>(stopped).style?.color, isNot(warning));
+    await tester.tap(
+      find.byKey(const ValueKey('ai-response-details-interrupted')),
+    );
+    await tester.pumpAndSettle();
+
+    final end = find.byKey(const ValueKey('ai-interrupted-interrupted'));
+    final endLabel = find.descendant(of: end, matching: find.text('运行中断'));
+    expect(tester.widget<Text>(endLabel).style?.color, warning);
+    expect(
+      find.descendant(of: end, matching: find.text('00:32.000')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('expanded reply ends with one segment completion timestamp', (
     tester,
   ) async {

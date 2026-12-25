@@ -171,6 +171,8 @@ class _FlowPanelState extends State<_FlowPanel> {
         ? (states.contains('cancelled') ? 6 : 4)
         : states.contains('paused')
         ? 3
+        : states.contains('interrupted')
+        ? 10
         : states.contains('failed')
         ? 5
         : states.contains('blocked')
@@ -212,13 +214,13 @@ class _FlowPanelState extends State<_FlowPanel> {
               input: input,
               reply: reply,
               flow: null,
-              status: switch (reply.status) {
+              status: reply.interrupted ? 10 : switch (reply.status) {
                 AiResponseStatus.failed => 5,
                 AiResponseStatus.stopped => 6,
                 _ => 4,
               },
             ),
-      ]..sort((a, b) => b.reply.finishedAt!.compareTo(a.reply.finishedAt!));
+      ]..sort((a, b) => _recordTime(b).compareTo(_recordTime(a)));
       _historyRevision = owner.persistenceRevision;
     }
     final rows = <_Row>[
@@ -240,10 +242,18 @@ class _FlowPanelState extends State<_FlowPanel> {
     return rows..addAll(_history);
   }
 
+  DateTime _recordTime(_Row row) =>
+      row.reply.finishedAt ??
+      row.reply.createdAt?.add(row.reply.elapsed ?? Duration.zero) ??
+      row.input.createdAt ??
+      DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool _isHistoryStatus(int status) => const {4, 5, 6, 10}.contains(status);
+
   Color _statusDotColor(int status, AppTheme theme, BuildContext context) {
     return switch (status) {
       1 => MaterialPalette.terminalIndicatorGreen,
-      2 || 3 || 8 => theme.warningColor,
+      2 || 3 || 8 || 10 => theme.warningColor,
       5 || 7 => Theme.of(context).colorScheme.error,
       4 => theme.basePrimary,
       _ => theme.textColorTertiary,
@@ -255,7 +265,7 @@ class _FlowPanelState extends State<_FlowPanel> {
     final zh = _zh;
     final theme = widget.theme;
     final labels = zh
-        ? ['全部', '运行中', '等待中', '已暂停', '已完成', '失败', '已停止', '受阻', '排队中', '历史任务']
+        ? ['全部', '运行中', '等待中', '已暂停', '已完成', '失败', '已停止', '受阻', '排队中', '历史任务', '运行中断']
         : [
             'All',
             'Running',
@@ -267,6 +277,7 @@ class _FlowPanelState extends State<_FlowPanel> {
             'Blocked',
             'Queued',
             'History',
+            'Run interrupted',
           ];
 
     if (widget.plansOnly) labels[6] = zh ? '已取消' : 'Cancelled';
@@ -302,7 +313,7 @@ class _FlowPanelState extends State<_FlowPanel> {
     }
     for (final row in list) {
       counts[row.status]++;
-      if (row.status >= 4 && row.status <= 6) counts[9]++;
+      if (_isHistoryStatus(row.status)) counts[9]++;
     }
 
     final filter = counts[_filter] == 0 ? 0 : _filter;
@@ -342,7 +353,7 @@ class _FlowPanelState extends State<_FlowPanel> {
               .where(
                 (r) =>
                     r.status == filter ||
-                    (filter == 9 && r.status >= 4 && r.status <= 6),
+                    (filter == 9 && _isHistoryStatus(r.status)),
               )
               .toList();
 
@@ -357,7 +368,7 @@ class _FlowPanelState extends State<_FlowPanel> {
     );
     final filterOrder = [
       0,
-      for (final i in const [1, 8, 2, 3, 9, 7, 4, 5, 6])
+      for (final i in const [1, 8, 2, 3, 9, 10, 7, 4, 5, 6])
         if (counts[i] > 0) i,
     ];
 
@@ -1068,6 +1079,7 @@ class _FlowPanelState extends State<_FlowPanel> {
             for (final entry in visibleAiProcessTimeline(segment.processEvents))
               (segment, entry),
         ];
+        final interruptedAt = m.interrupted ? elapsed : null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1173,12 +1185,12 @@ class _FlowPanelState extends State<_FlowPanel> {
                   ),
                 ),
             ],
-            if (entries.isEmpty && snapshot == null && m.requestError == null)
+            if (entries.isEmpty && snapshot == null && m.requestError == null && interruptedAt == null)
               Text(
                 zh ? '暂无执行记录' : 'No execution events',
                 style: TextStyle(fontSize: 12, color: theme.textColorTertiary),
               ),
-            if (entries.isNotEmpty || snapshot != null)
+            if (entries.isNotEmpty || snapshot != null || interruptedAt != null)
               heading(zh ? '执行记录' : 'Execution history'),
             if (snapshot != null) ...[
               ...responseModelDetails(
@@ -1206,6 +1218,17 @@ class _FlowPanelState extends State<_FlowPanel> {
                     identical(e.event, segment.processEvents.lastOrNull),
                 theme: theme,
                 processSnapshot: r.owner.processSnapshot,
+              ),
+            if (interruptedAt != null)
+              AiProcessEventView(
+                key: ValueKey('record-interrupted-${m.id}'),
+                event: AiProcessEvent(
+                  type: AiProcessEventType.status,
+                  status: AiResponseStatus.stopped,
+                  elapsed: interruptedAt,
+                ),
+                theme: theme,
+                interrupted: true,
               ),
             if (m.requestError case final error?)
               Padding(
@@ -1669,7 +1692,8 @@ class _RecordIndex {
   String root(String id) => _roots[id] ?? id;
   List<AiMessage> guides(String id) => _guides[id] ?? const [];
   Duration? total(AiMessage reply) {
-    final elapsed = reply.flowElapsed ?? reply.elapsed;
+    final elapsed = reply.flowElapsed ?? reply.elapsed ??
+        (reply.interrupted ? reply.processEvents.lastOrNull?.elapsed : null);
     return elapsed == null
         ? null
         : (offsets[reply.flowInputId] ?? Duration.zero) + elapsed;
@@ -1715,7 +1739,7 @@ class _RecordIndex {
       final id = root(inputId);
       (_segments[id] ??= []).add(m);
       if (!executed.contains(id) &&
-          (m.processingSteps.any((step) => !control.contains(step.name)) ||
+          (m.interrupted || m.processingSteps.any((step) => !control.contains(step.name)) ||
               m.processEvents.any(
                 (event) =>
                     event.type == AiProcessEventType.action &&
@@ -1733,7 +1757,7 @@ class _RecordIndex {
       final m = _segments[id]!.last;
       if (input == null ||
           m.nextReplyId != null ||
-          m.finishedAt == null ||
+          (m.finishedAt == null && !m.interrupted) ||
           !const {
             AiResponseStatus.completed,
             AiResponseStatus.stopped,

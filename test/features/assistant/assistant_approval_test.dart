@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -429,6 +430,94 @@ void main() {
       expect(scope.provider.processingSpeed, AiProcessingSpeed.standard);
     },
   );
+
+  for (final supported in [true, false]) {
+    test('approval review handles user images: supported=$supported', () async {
+      final path = await prepareRead();
+      final serviceId = await scope.provider.saveService(
+        name: 'Reviewer',
+        protocol: AiApiProtocol.openAiChatCompletions,
+        baseUrl: 'https://reviewer.test/v1',
+        models: ['review-model'],
+        imageInputs: {
+          'review-model': supported ? AiImageInput.supported : AiImageInput.unsupported,
+        },
+        apiKey: 'review-key',
+      );
+      scope.provider.approvalFollowsChat = false;
+      scope.provider.selectApprovalModel((
+        serviceId: serviceId,
+        model: 'review-model',
+        reasoningEffort: null,
+        processingSpeed: null,
+      ));
+      reviewReply = () async => 'APPROVE';
+      await scope.provider.sendMessage(
+        'Read the file shown in the screenshot',
+        attachments: [AiImageAttachment(
+          name: 'screenshot.png',
+          mimeType: 'image/png',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        )],
+      );
+      if (!supported) {
+        expect(requests.every((r) => r['model'] != 'review-model'), isTrue);
+        expect(toolFailure()['reason_code'], 'review_image_unsupported');
+        return;
+      }
+      final content = (requests[1]['messages'] as List).last['content'] as List;
+      expect(jsonDecode(content.first['text'])['path'], path);
+      expect(content.last['image_url']['url'], 'data:image/png;base64,AQID');
+      expect(toolResult(), contains('fixture text'));
+    });
+  }
+
+  test('delegated approval retains the original human image', () async {
+    final path = await prepareRead();
+    reviewReply = () async => 'APPROVE';
+    await scope.provider.sendMessage(
+      'Inspect the file',
+      sourceAgentId: 'parent',
+      delegatedApproval: (
+        origin: scope.provider,
+        request: 'Inspect the screenshot',
+        attachments: [AiImageAttachment(
+          name: 'screenshot.png',
+          mimeType: 'image/png',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        )],
+        assignments: ['Inspect the file'],
+        isCurrent: () => true,
+      ),
+    );
+    final content = (requests[1]['messages'] as List).last['content'] as List;
+    final evidence = jsonDecode(content.first['text']);
+    expect(evidence['request'], 'Inspect the screenshot');
+    expect(evidence['path'], path);
+    expect(content.last['image_url']['url'], 'data:image/png;base64,AQID');
+    expect(toolResult(), contains('fixture text'));
+  });
+
+  test('follow-up approval includes the earlier human image with its request', () async {
+    final path = await prepareRead();
+    reviewReply = () async => 'APPROVE';
+    shouldUseTool = () => requests.length == 1 || requests.length == 4;
+    await scope.provider.sendMessage('Inspect the screenshot', attachments: [
+      AiImageAttachment(
+        name: 'screenshot.png',
+        mimeType: 'image/png',
+        bytes: Uint8List.fromList([1, 2, 3]),
+      ),
+    ]);
+    await scope.provider.sendMessage('Continue with that file');
+    final content = (requests[4]['messages'] as List).last['content'] as List;
+    final evidence = jsonDecode(content.first['text']);
+    expect(evidence['request'], 'Continue with that file');
+    expect(evidence['recent_user_requests'], ['Inspect the screenshot']);
+    expect(evidence['path'], path);
+    expect(content[1]['text'], contains('recent_user_requests[0]'));
+    expect(content.last['image_url']['url'], 'data:image/png;base64,AQID');
+  });
 
   test('automatic denial returns bounded reviewer feedback as data', () async {
     useAutomaticApproval();
@@ -868,6 +957,7 @@ void main() {
       delegatedApproval: (
         origin: scope.provider,
         request: 'Write the requested file',
+        attachments: const <AiImageAttachment>[],
         assignments: <String>[],
         isCurrent: () => authorized,
       ),

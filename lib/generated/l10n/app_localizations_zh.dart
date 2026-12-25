@@ -2914,6 +2914,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTopologyClosed => '已结束';
 
   @override
+  String get aiTopologyRunInterrupted => '运行中断';
+
+  @override
   String get aiTopologyOpen => '打开对话';
 
   @override
@@ -3648,6 +3651,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiPermissionReviewEvidenceTooLarge => '操作详情超出审批大小限制，未送审。';
+
+  @override
+  String get aiPermissionReviewImageUnsupported =>
+      '自动审批模型仅支持文本，无法审查用户图片。请切换到支持图片的审批模型。';
 
   @override
   String get aiPermissionReviewModelUnavailable => '自动审批模型不可用，请检查服务配置和 API 密钥。';

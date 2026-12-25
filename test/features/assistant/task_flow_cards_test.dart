@@ -74,6 +74,79 @@ void main() {
     expect(record.$1.id, 'u1');
     expect(record.$2.id, 'r3');
   });
+  testWidgets('interrupted replies appear in history even without tools', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    final language = LanguageProvider();
+    final shell = AppShellProvider();
+    final split = SplitViewProvider();
+    final scope = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: split,
+    );
+    addTearDown(() {
+      scope.dispose();
+      theme.dispose();
+      language.dispose();
+      shell.dispose();
+      split.dispose();
+    });
+    final owner = scope.provider;
+    await owner.initialized;
+    owner.restoreDecodedConversation((
+      metadata: {},
+      messages: [
+        const AiMessage(id: 'u0', role: 'user', content: 'Interrupted request'),
+        AiMessage(
+          id: 'r0',
+          role: 'assistant',
+          content: 'Partial response',
+          flowInputId: 'u0',
+          createdAt: DateTime.utc(2026, 1, 1),
+          elapsed: const Duration(seconds: 6),
+          status: AiResponseStatus.stopped,
+          interrupted: true,
+        ),
+        ...turn(2),
+        ...turn(3, tool: null),
+      ],
+      history: [],
+    ));
+    String? jumped;
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: appLocalizationDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: WorkspaceTasks(
+        assistant: owner,
+        theme: theme.themeData,
+        onJumpToMessage: (id) => jumped = id,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('All 2'), findsOneWidget);
+    expect(find.text('History 2'), findsOneWidget);
+    expect(find.text('Run interrupted 1'), findsOneWidget);
+    expect(find.text('Completed 1'), findsOneWidget);
+    expect(find.text('Run interrupted · 6s'), findsOneWidget);
+    await tester.tap(find.text('History 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Interrupted request'), findsOneWidget);
+    expect(find.text('Request 2'), findsOneWidget);
+    await tester.tap(find.text('Run interrupted 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Request 2'), findsNothing);
+    await tester.tap(find.text('Interrupted request'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('record-interrupted-r0')), findsOneWidget);
+    expect(find.text('00:06.000'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('record-jump-u0')));
+    expect(jumped, 'r0');
+  });
+
   testWidgets(
     'record titles stay anchored, plans have an independent tab and deletion preserves unrelated chat',
     (tester) async {
