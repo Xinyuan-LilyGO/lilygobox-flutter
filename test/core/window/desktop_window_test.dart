@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/core/window/desktop_window.dart';
-import 'package:window_manager/window_manager.dart';
 
 class _Window implements Window {
   @override

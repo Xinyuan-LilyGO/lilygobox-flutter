@@ -19,6 +19,7 @@ enum : UINT {
   kPrepareMenuMessage,
   kShowAfterFirstFrame,
   kBleDispatch,
+  kWindowActionMessage,
 };
 }  // namespace messages
 }  // namespace lilygobox

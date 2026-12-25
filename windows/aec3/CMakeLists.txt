@@ -1,81 +1,52 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.15)
 project(lilygo_aec3 LANGUAGES C CXX)
 
-set(WEBRTC_AEC3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/webrtc_aec3")
+string(REPLACE "/MDd" "/MD" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+string(REPLACE "/MDd" "/MD" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
 
-file(GLOB AEC3_CORE_SOURCES
-  "${WEBRTC_AEC3_ROOT}/audio_processing/aec3/*.cc"
-)
-list(FILTER AEC3_CORE_SOURCES EXCLUDE REGEX ".*_unittest\\.cc$")
-
-set(WEBRTC_AUDIO_PROCESS_SOURCES
-  "${WEBRTC_AEC3_ROOT}/audio_processing/audio_frame.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/audio_buffer.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/high_pass_filter.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/splitting_filter.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/splitting_filter_c.c"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/sparse_fir_filter.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/three_band_filter_bank.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/channel_buffer.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/utility/cascaded_biquad_filter.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/utility/delay_estimator.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/utility/delay_estimator_wrapper.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/utility/ooura_fft.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/utility/ooura_fft_sse2.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/logging/apm_data_dumper.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/channel_layout.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/resampler/push_sinc_resampler.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/resampler/sinc_resampler.cc"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/resampler/sinc_resampler_sse.cc"
-  "${WEBRTC_AEC3_ROOT}/api/echo_canceller3_config.cc"
-  "${WEBRTC_AEC3_ROOT}/api/echo_canceller3_factory.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/checks.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/time_utils.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/logging.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/memory/aligned_malloc.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/race_checker.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/string_encode.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/string_utils.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/platform_thread_types.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/strings/string_builder.cc"
-  "${WEBRTC_AEC3_ROOT}/base/rtc_base/critical_section.cc"
-  "${WEBRTC_AEC3_ROOT}/base/system_wrappers/source/field_trial.cc"
-  "${WEBRTC_AEC3_ROOT}/base/system_wrappers/source/metrics.cc"
-  "${WEBRTC_AEC3_ROOT}/base/system_wrappers/source/cpu_features.cc"
-  "${WEBRTC_AEC3_ROOT}/base/abseil/absl/types/bad_optional_access.cc"
-  "${WEBRTC_AEC3_ROOT}/base/abseil/absl/base/internal/throw_delegate.cc"
-  "${WEBRTC_AEC3_ROOT}/base/abseil/absl/strings/string_view.cc"
-  "${WEBRTC_AEC3_ROOT}/base/abseil/absl/strings/internal/memutil.cc"
-  "${WEBRTC_AEC3_ROOT}/base/abseil/absl/strings/ascii.cc"
-)
+set(WAP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/webrtc-audio-processing")
+set(WAP_BUILD "${WAP_ROOT}/build")
+set(WAP_ABSL_ROOT "${WAP_ROOT}/subprojects/abseil-cpp-20240722.0")
 
 add_library(lilygo_aec3 SHARED
   "lilygo_aec3.cpp"
-  ${AEC3_CORE_SOURCES}
-  ${WEBRTC_AUDIO_PROCESS_SOURCES}
 )
 
-target_compile_features(lilygo_aec3 PRIVATE cxx_std_17)
+# Match prebuilt Release /MD static archives (webrtc-audio-processing v2.1).
+# Safe for both Debug and Release Flutter builds because lilygo_aec3 exposes a pure C ABI.
+set_property(TARGET lilygo_aec3 PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+
+target_compile_features(lilygo_aec3 PRIVATE cxx_std_20)
 target_compile_definitions(lilygo_aec3 PRIVATE
   NOMINMAX
   WIN32_LEAN_AND_MEAN
   WEBRTC_WIN
   WEBRTC_APM_DEBUG_DUMP=0
   _CRT_SECURE_NO_WARNINGS
+  _ITERATOR_DEBUG_LEVEL=0
 )
 target_compile_options(lilygo_aec3 PRIVATE /W0 /EHsc /utf-8)
 target_include_directories(lilygo_aec3 PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${WEBRTC_AEC3_ROOT}"
-  "${WEBRTC_AEC3_ROOT}/audio_processing"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/aec3"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/include"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/utility"
-  "${WEBRTC_AEC3_ROOT}/audio_processing/logging"
-  "${WEBRTC_AEC3_ROOT}/base"
-  "${WEBRTC_AEC3_ROOT}/base/abseil"
+  "${WAP_ROOT}/webrtc"
+  "${WAP_ABSL_ROOT}"
 )
+
+file(GLOB WAP_ABSL_LIBS "${WAP_BUILD}/subprojects/abseil-cpp-20240722.0/libabsl_*.a")
+
 target_link_libraries(lilygo_aec3 PRIVATE
+  "${WAP_BUILD}/webrtc/modules/audio_processing/libwebrtc-audio-processing-2.a"
+  "${WAP_BUILD}/webrtc/modules/audio_processing/libwebrtc_audio_processing_privatearch.a"
+  "${WAP_BUILD}/webrtc/common_audio/libcommon_audio.a"
+  "${WAP_BUILD}/webrtc/common_audio/libcommon_audio_avx.a"
+  "${WAP_BUILD}/webrtc/common_audio/libcommon_audio_sse2.a"
+  "${WAP_BUILD}/webrtc/modules/third_party/fft/liblibfft.a"
+  "${WAP_BUILD}/webrtc/third_party/pffft/liblibpffft.a"
+  "${WAP_BUILD}/webrtc/third_party/rnnoise/liblibrnnoise.a"
+  "${WAP_BUILD}/webrtc/api/liblibapi.a"
+  "${WAP_BUILD}/webrtc/rtc_base/liblibbase.a"
+  "${WAP_BUILD}/webrtc/system_wrappers/libsystem_wrappers.a"
+  ${WAP_ABSL_LIBS}
   ole32
   winmm
   avrt

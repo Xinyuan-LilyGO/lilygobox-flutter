@@ -9,7 +9,7 @@ import 'package:lilygobox/app/widgets/window_resize_overlay.dart';
 import 'package:lilygobox/core/storage/preferences.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:lilygobox/core/window/desktop_window.dart';
 
 class _Storage implements PreferencesStorage {
   _Storage([this.value]);

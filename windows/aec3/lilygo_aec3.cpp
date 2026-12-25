@@ -23,12 +23,8 @@
 #define MA_NO_WAV
 #include "miniaudio.h"
 
-#include "api/echo_canceller3_config.h"
-#include "api/echo_canceller3_factory.h"
-#include "audio_processing/audio_buffer.h"
-#include "audio_processing/audio_frame.h"
-#include "audio_processing/high_pass_filter.h"
-#include "audio_processing/include/audio_processing.h"
+#include "api/scoped_refptr.h"
+#include "modules/audio_processing/include/audio_processing.h"
 
 namespace {
 
@@ -104,14 +100,27 @@ struct Aec3Instance {
   int32_t sample_rate_hz = 16000;
   int32_t num_channels = 1;
   int32_t samples_per_channel = 160;
-  std::unique_ptr<webrtc::EchoControl> echo_control;
-  std::unique_ptr<webrtc::HighPassFilter> hp_filter;
-  std::unique_ptr<webrtc::AudioBuffer> ref_buffer;
-  std::unique_ptr<webrtc::AudioBuffer> cap_buffer;
-  webrtc::AudioFrame ref_frame;
-  webrtc::AudioFrame cap_frame;
+  bool hpf_enabled = true;
+  bool agc2_enabled = false;
+  bool ns_enabled = false;
+  rtc::scoped_refptr<webrtc::AudioProcessing> apm;
+  webrtc::StreamConfig stream_config;
+  std::vector<int16_t> scratch;
   std::mutex mutex;
 };
+
+void ApplyApmConfig(Aec3Instance* inst) {
+  if (!inst || !inst->apm) return;
+  webrtc::AudioProcessing::Config config;
+  config.echo_canceller.enabled = true;
+  config.echo_canceller.mobile_mode = false;
+  config.high_pass_filter.enabled = inst->hpf_enabled;
+  config.gain_controller2.enabled = inst->agc2_enabled;
+  config.noise_suppression.enabled = inst->ns_enabled;
+  config.noise_suppression.level =
+      webrtc::AudioProcessing::Config::NoiseSuppression::kModerate;
+  inst->apm->ApplyConfig(config);
+}
 
 struct LiveCaptureSession {
   Aec3Instance* aec = nullptr;
@@ -289,23 +298,38 @@ void OnPlaybackData(ma_device* device, void* output, const void* /*input*/, ma_u
 
 extern "C" {
 
+LILYGO_AEC3_API int32_t aec3_api_version(void) {
+  return 210;  // webrtc-audio-processing v2.1 (WebRTC M131)
+}
+
 LILYGO_AEC3_API void* aec3_create(int32_t sample_rate_hz, int32_t num_channels) {
   if (sample_rate_hz <= 0 || num_channels <= 0) return nullptr;
+  auto apm = webrtc::AudioProcessingBuilder().Create();
+  if (!apm) return nullptr;
+
   auto* inst = new Aec3Instance();
   inst->sample_rate_hz = sample_rate_hz;
   inst->num_channels = num_channels;
   inst->samples_per_channel = sample_rate_hz / 100;
-
-  webrtc::EchoCanceller3Config config;
-  config.delay.use_external_delay_estimator = false;
-  webrtc::EchoCanceller3Factory factory(config);
-  inst->echo_control = factory.Create(sample_rate_hz, num_channels, num_channels);
-  inst->hp_filter = std::make_unique<webrtc::HighPassFilter>(sample_rate_hz, num_channels);
-  inst->ref_buffer = std::make_unique<webrtc::AudioBuffer>(
-      sample_rate_hz, num_channels, sample_rate_hz, num_channels, sample_rate_hz, num_channels);
-  inst->cap_buffer = std::make_unique<webrtc::AudioBuffer>(
-      sample_rate_hz, num_channels, sample_rate_hz, num_channels, sample_rate_hz, num_channels);
+  inst->apm = std::move(apm);
+  inst->stream_config = webrtc::StreamConfig(sample_rate_hz, num_channels);
+  inst->scratch.resize(static_cast<size_t>(inst->samples_per_channel * num_channels), 0);
+  ApplyApmConfig(inst);
   return inst;
+}
+
+LILYGO_AEC3_API void aec3_set_features(
+    void* handle,
+    int32_t hpf_enabled,
+    int32_t agc2_enabled,
+    int32_t ns_enabled) {
+  auto* inst = static_cast<Aec3Instance*>(handle);
+  if (!inst) return;
+  std::lock_guard<std::mutex> lock(inst->mutex);
+  inst->hpf_enabled = hpf_enabled != 0;
+  inst->agc2_enabled = agc2_enabled != 0;
+  inst->ns_enabled = ns_enabled != 0;
+  ApplyApmConfig(inst);
 }
 
 LILYGO_AEC3_API void aec3_destroy(void* handle) {
@@ -314,20 +338,13 @@ LILYGO_AEC3_API void aec3_destroy(void* handle) {
 
 LILYGO_AEC3_API void aec3_process_render(void* handle, const int16_t* pcm, int32_t num_samples) {
   auto* inst = static_cast<Aec3Instance*>(handle);
-  if (!inst || !pcm || num_samples < inst->samples_per_channel * inst->num_channels) return;
+  if (!inst || !inst->apm || !pcm ||
+      num_samples < inst->samples_per_channel * inst->num_channels) {
+    return;
+  }
   std::lock_guard<std::mutex> lock(inst->mutex);
-  inst->ref_frame.UpdateFrame(
-      0,
-      pcm,
-      static_cast<size_t>(inst->samples_per_channel),
-      inst->sample_rate_hz,
-      webrtc::AudioFrame::kNormalSpeech,
-      webrtc::AudioFrame::kVadActive,
-      static_cast<size_t>(inst->num_channels));
-  inst->ref_buffer->CopyFrom(&inst->ref_frame);
-  inst->ref_buffer->SplitIntoFrequencyBands();
-  inst->echo_control->AnalyzeRender(inst->ref_buffer.get());
-  inst->ref_buffer->MergeFrequencyBands();
+  inst->apm->ProcessReverseStream(
+      pcm, inst->stream_config, inst->stream_config, inst->scratch.data());
 }
 
 LILYGO_AEC3_API void aec3_process_capture(
@@ -337,30 +354,24 @@ LILYGO_AEC3_API void aec3_process_capture(
     int32_t num_samples,
     int32_t delay_ms) {
   auto* inst = static_cast<Aec3Instance*>(handle);
-  if (!inst || !mic_pcm || !out_pcm || num_samples < inst->samples_per_channel * inst->num_channels) {
+  if (!inst || !inst->apm || !mic_pcm || !out_pcm ||
+      num_samples < inst->samples_per_channel * inst->num_channels) {
     return;
   }
   std::lock_guard<std::mutex> lock(inst->mutex);
-  inst->cap_frame.UpdateFrame(
-      0,
-      mic_pcm,
-      static_cast<size_t>(inst->samples_per_channel),
-      inst->sample_rate_hz,
-      webrtc::AudioFrame::kNormalSpeech,
-      webrtc::AudioFrame::kVadActive,
-      static_cast<size_t>(inst->num_channels));
-  inst->cap_buffer->CopyFrom(&inst->cap_frame);
-  inst->echo_control->AnalyzeCapture(inst->cap_buffer.get());
-  inst->cap_buffer->SplitIntoFrequencyBands();
-  inst->hp_filter->Process(inst->cap_buffer.get(), true);
-  inst->echo_control->SetAudioBufferDelay(delay_ms);
-  inst->echo_control->ProcessCapture(inst->cap_buffer.get(), false);
-  inst->cap_buffer->MergeFrequencyBands();
-  inst->cap_buffer->CopyTo(&inst->cap_frame);
-  std::memcpy(
-      out_pcm,
-      inst->cap_frame.data(),
-      static_cast<size_t>(inst->samples_per_channel * inst->num_channels) * sizeof(int16_t));
+  inst->apm->set_stream_delay_ms(delay_ms);
+  inst->apm->ProcessStream(
+      mic_pcm, inst->stream_config, inst->stream_config, out_pcm);
+}
+
+LILYGO_AEC3_API void aec3_live_set_features(
+    void* handle,
+    int32_t hpf_enabled,
+    int32_t agc2_enabled,
+    int32_t ns_enabled) {
+  auto* session = static_cast<LiveCaptureSession*>(handle);
+  if (!session || !session->aec) return;
+  aec3_set_features(session->aec, hpf_enabled, agc2_enabled, ns_enabled);
 }
 
 LILYGO_AEC3_API void* aec3_live_start(int32_t sample_rate_hz) {

@@ -40,6 +40,7 @@ class FlutterWindow : public Win32Window {
   ReaderMode reader_mode_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> reader_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> layout_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> focus_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> image_clipboard_channel_;
   HWND drop_target_hwnd_ = nullptr;
@@ -53,6 +54,14 @@ class FlutterWindow : public Win32Window {
   bool interactive_move_ = false;
   bool interactive_resize_ = false;
   bool snapped_before_interaction_ = false;
+  bool frameless_ = false;
+  bool has_shadow_ = true;
+  bool intercept_close_ = false;
+  bool allow_native_close_ = false;
+  int min_width_logical_ = 0;
+  int min_height_logical_ = 0;
+  bool was_maximized_ = false;
+  bool was_minimized_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

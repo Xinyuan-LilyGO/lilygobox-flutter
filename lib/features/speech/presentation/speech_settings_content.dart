@@ -15,6 +15,7 @@ import '../../../core/files/package_transfer.dart';
 import '../../../core/files/zstd_file.dart';
 import '../../../core/files/zstd_tar.dart';
 import '../../../core/l10n/language_provider.dart';
+import '../../../core/storage/preferences.dart';
 import '../../../core/theme/definition.dart';
 import '../../../core/widgets/action_button.dart';
 import '../../../core/widgets/app_notice.dart';
@@ -23,8 +24,11 @@ import '../../../core/widgets/card_transfer_dialog.dart';
 import '../../../core/widgets/dialog_style.dart';
 import '../../../core/widgets/library_delete_dialog.dart';
 import '../../../core/widgets/package_transfer_progress_dialog.dart';
+import '../../../core/widgets/settings/compact_switch.dart';
+import '../../../core/widgets/settings/row.dart';
 import '../../assistant/state/agent_workspace_provider.dart';
 import '../../settings/presentation/widgets/content_layout.dart';
+import '../data/speech_aec3.dart';
 import '../domain/speech_model.dart';
 import '../state/speech_provider.dart';
 import 'speech_labels.dart';
@@ -115,6 +119,8 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _buildAudioProcessingSection(context),
         const SizedBox(height: 20),
         if (!speech.loaded) ...[
           Text(
@@ -168,6 +174,113 @@ class _SpeechSettingsContentState extends State<SpeechSettingsContent> {
         models.length,
         usage[models[index].id] ?? 0,
         canDelete,
+      ),
+    );
+  }
+
+  Widget _buildAudioProcessingSection(BuildContext context) {
+    final prefs = context.watch<AppPreferences?>();
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final hpf =
+        prefs?.boolValue(
+          WebRtcAec3Library.prefHighPassFilter,
+          WebRtcAec3Library.defaultHpfEnabled,
+        ) ??
+        WebRtcAec3Library.defaultHpfEnabled;
+    final agc2 =
+        prefs?.boolValue(
+          WebRtcAec3Library.prefAgc2,
+          WebRtcAec3Library.defaultAgc2Enabled,
+        ) ??
+        WebRtcAec3Library.defaultAgc2Enabled;
+    final ns =
+        prefs?.boolValue(
+          WebRtcAec3Library.prefNoiseSuppression,
+          WebRtcAec3Library.defaultNsEnabled,
+        ) ??
+        WebRtcAec3Library.defaultNsEnabled;
+
+    void update({bool? nextHpf, bool? nextAgc2, bool? nextNs}) {
+      final h = nextHpf ?? hpf;
+      final a = nextAgc2 ?? agc2;
+      final n = nextNs ?? ns;
+      WebRtcAec3Library.configureDefaultFeatures(
+        hpfEnabled: h,
+        agc2Enabled: a,
+        nsEnabled: n,
+      );
+      if (nextHpf != null) {
+        prefs?.setValue(WebRtcAec3Library.prefHighPassFilter, h);
+      }
+      if (nextAgc2 != null) {
+        prefs?.setValue(WebRtcAec3Library.prefAgc2, a);
+      }
+      if (nextNs != null) {
+        prefs?.setValue(WebRtcAec3Library.prefNoiseSuppression, n);
+      }
+      if (prefs == null) setState(() {});
+    }
+
+    final surface = theme.secondaryTextBackgroundColor;
+    return SettingsSection(
+      theme: theme,
+      title: zh
+          ? '实时音频增强（WebRTC AudioProcessing v2.1 / M131）'
+          : 'Realtime Audio Processing (WebRTC v2.1 / M131)',
+      description: zh
+          ? '新版回声消除（AEC3）已默认启用；以下开关在下次开始语音采集时生效。'
+          : 'Upgraded AEC3 is always active when echo cancellation is enabled. Changes apply on the next capture.',
+      child: Column(
+        children: [
+          SettingsRow(
+            theme: theme,
+            title: zh ? '高通滤波（HPF）' : 'High-Pass Filter (HPF)',
+            description: zh
+                ? '滤除桌面震动、喷麦等低频嗡嗡声，开销极低，建议开启。'
+                : 'Removes low-frequency rumble and plosives with minimal overhead.',
+            modified: !hpf,
+            onReset: () => update(nextHpf: true),
+            control: CompactSettingSwitch(
+              controlKey: const ValueKey('speech-apm-hpf'),
+              theme: theme,
+              surface: surface,
+              value: hpf,
+              onChanged: (v) => update(nextHpf: v),
+            ),
+          ),
+          SettingsRow(
+            theme: theme,
+            title: zh ? '自动增益控制（AGC2）' : 'Auto Gain Control (AGC2)',
+            description: zh
+                ? '自动拉平说话音量忽大忽小的起伏，提升识别稳定性。'
+                : 'Balances fluctuating speaking volume for steadier recognition.',
+            modified: agc2,
+            onReset: () => update(nextAgc2: false),
+            control: CompactSettingSwitch(
+              controlKey: const ValueKey('speech-apm-agc2'),
+              theme: theme,
+              surface: surface,
+              value: agc2,
+              onChanged: (v) => update(nextAgc2: v),
+            ),
+          ),
+          SettingsRow(
+            theme: theme,
+            title: zh ? '噪声抑制（WebRTC NS）' : 'Noise Suppression (WebRTC NS)',
+            description: zh
+                ? '传统环境降噪；若已启用 GTCRN 神经降噪建议保持关闭，避免双重降噪发闷。'
+                : 'Classic noise suppression; keep off when GTCRN neural denoising is enabled.',
+            modified: ns,
+            onReset: () => update(nextNs: false),
+            control: CompactSettingSwitch(
+              controlKey: const ValueKey('speech-apm-ns'),
+              theme: theme,
+              surface: surface,
+              value: ns,
+              onChanged: (v) => update(nextNs: v),
+            ),
+          ),
+        ],
       ),
     );
   }

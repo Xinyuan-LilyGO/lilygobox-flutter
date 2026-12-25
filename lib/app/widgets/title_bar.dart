@@ -7,7 +7,6 @@ import 'dart:async';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/app_info/app_update_provider.dart';
 import '../../core/app_info/package_info_provider.dart';
@@ -17,6 +16,7 @@ import '../../core/theme/provider.dart';
 import '../../core/widgets/app_tooltip.dart';
 import '../../core/widgets/title_bar_icon_button.dart';
 import '../../core/widgets/workspace_toggle.dart';
+import '../../core/window/desktop_window.dart';
 import '../../core/window/provider.dart';
 import '../navigation/provider.dart';
 import '../shell/state/provider.dart';

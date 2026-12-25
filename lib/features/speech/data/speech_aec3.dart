@@ -50,6 +50,14 @@ typedef _Aec3PlayWriteNative =
 typedef _Aec3PlayFinishNative = Void Function(Pointer<Void> handle);
 typedef _Aec3PlayIsFinishedNative = Int32 Function(Pointer<Void> handle);
 typedef _Aec3PlayStopNative = Void Function(Pointer<Void> handle);
+typedef _Aec3SetFeaturesNative =
+    Void Function(
+      Pointer<Void> handle,
+      Int32 hpfEnabled,
+      Int32 agc2Enabled,
+      Int32 nsEnabled,
+    );
+typedef _Aec3ApiVersionNative = Int32 Function();
 typedef _Aec3AllocI16Native = Pointer<Int16> Function(Int32 count);
 typedef _Aec3FreeNative = Void Function(Pointer<Void> ptr);
 
@@ -88,6 +96,14 @@ typedef Aec3PlayWriteFn =
 typedef Aec3PlayFinishFn = void Function(Pointer<Void> handle);
 typedef Aec3PlayIsFinishedFn = int Function(Pointer<Void> handle);
 typedef Aec3PlayStopFn = void Function(Pointer<Void> handle);
+typedef Aec3SetFeaturesFn =
+    void Function(
+      Pointer<Void> handle,
+      int hpfEnabled,
+      int agc2Enabled,
+      int nsEnabled,
+    );
+typedef Aec3ApiVersionFn = int Function();
 typedef Aec3AllocI16Fn = Pointer<Int16> Function(int count);
 typedef Aec3FreeFn = void Function(Pointer<Void> ptr);
 
@@ -154,6 +170,21 @@ class WebRtcAec3Library {
           'aec3_play_stop',
         ),
       ),
+      setFeatures = _tryLookup(
+        () => lib.lookupFunction<_Aec3SetFeaturesNative, Aec3SetFeaturesFn>(
+          'aec3_set_features',
+        ),
+      ),
+      liveSetFeatures = _tryLookup(
+        () => lib.lookupFunction<_Aec3SetFeaturesNative, Aec3SetFeaturesFn>(
+          'aec3_live_set_features',
+        ),
+      ),
+      apiVersion = _tryLookup(
+        () => lib.lookupFunction<_Aec3ApiVersionNative, Aec3ApiVersionFn>(
+          'aec3_api_version',
+        ),
+      ),
       allocI16 = lib.lookupFunction<_Aec3AllocI16Native, Aec3AllocI16Fn>(
         'aec3_alloc_i16',
       ),
@@ -181,8 +212,29 @@ class WebRtcAec3Library {
   final Aec3PlayFinishFn? playFinish;
   final Aec3PlayIsFinishedFn? playIsFinished;
   final Aec3PlayStopFn? playStop;
+  final Aec3SetFeaturesFn? setFeatures;
+  final Aec3SetFeaturesFn? liveSetFeatures;
+  final Aec3ApiVersionFn? apiVersion;
   final Aec3AllocI16Fn allocI16;
   final Aec3FreeFn freePtr;
+
+  static const String prefHighPassFilter = 'speech.apm.hpf';
+  static const String prefAgc2 = 'speech.apm.agc2';
+  static const String prefNoiseSuppression = 'speech.apm.ns';
+
+  static bool defaultHpfEnabled = true;
+  static bool defaultAgc2Enabled = false;
+  static bool defaultNsEnabled = false;
+
+  static void configureDefaultFeatures({
+    required bool hpfEnabled,
+    required bool agc2Enabled,
+    required bool nsEnabled,
+  }) {
+    defaultHpfEnabled = hpfEnabled;
+    defaultAgc2Enabled = agc2Enabled;
+    defaultNsEnabled = nsEnabled;
+  }
 
   Pointer<Uint8> _allocUtf8(String value) {
     final encoded = utf8.encode(value);
@@ -322,6 +374,12 @@ class WebRtcAec3LiveCapture {
       session = lib.liveStart(sampleRateHz);
     }
     if (session == nullptr) return null;
+    lib.liveSetFeatures?.call(
+      session,
+      WebRtcAec3Library.defaultHpfEnabled ? 1 : 0,
+      WebRtcAec3Library.defaultAgc2Enabled ? 1 : 0,
+      WebRtcAec3Library.defaultNsEnabled ? 1 : 0,
+    );
     final buffer = lib.allocI16(_bufferSamples);
     if (buffer == nullptr) {
       lib.liveStop(session);
@@ -431,6 +489,12 @@ class WebRtcAec3StreamProcessor {
     if (lib == null) return null;
     final handle = lib.create(sampleRateHz, 1);
     if (handle == nullptr) return null;
+    lib.setFeatures?.call(
+      handle,
+      WebRtcAec3Library.defaultHpfEnabled ? 1 : 0,
+      WebRtcAec3Library.defaultAgc2Enabled ? 1 : 0,
+      WebRtcAec3Library.defaultNsEnabled ? 1 : 0,
+    );
     final frameSamples = sampleRateHz ~/ 100;
     if (frameSamples <= 0) return null;
     return WebRtcAec3StreamProcessor._(lib, handle, frameSamples);

@@ -23,7 +23,78 @@ constexpr DWORD kDwmCornerDefault = 0;
 constexpr DWORD kDwmCornerDoNotRound = 1;
 constexpr DWORD kDwmBorderColor = 34;
 constexpr COLORREF kDwmBorderColorNone = 0xFFFFFFFE;
-constexpr UINT_PTR kOuterResizeFilterSubclassId = 0x4C474252;
+
+void ApplyTransparentComposition(HWND window, bool transparent) {
+  if (!window) return;
+  struct AccentPolicy {
+    int state;
+    int flags;
+    int color;
+    int animation;
+  };
+  struct CompositionData {
+    int attribute;
+    void* data;
+    ULONG size;
+  };
+  using SetComposition = BOOL(WINAPI*)(HWND, CompositionData*);
+  auto set_composition = reinterpret_cast<SetComposition>(GetProcAddress(
+      GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
+  if (set_composition) {
+    // 2 = ACCENT_ENABLE_TRANSPARENTGRADIENT, 0 = ACCENT_DISABLED
+    AccentPolicy policy{transparent ? 2 : 0, transparent ? 2 : 0, 0, 0};
+    CompositionData data{19, &policy, sizeof(policy)};
+    set_composition(window, &data);
+  }
+}
+
+void ApplyShadowPreference(HWND window, bool has_shadow) {
+  if (!window) return;
+  const DWMNCRENDERINGPOLICY policy =
+      has_shadow ? DWMNCRP_ENABLED : DWMNCRP_DISABLED;
+  DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &policy,
+                        sizeof(policy));
+  const MARGINS margins = has_shadow ? MARGINS{1, 1, 1, 1} : MARGINS{0, 0, 0, 0};
+  DwmExtendFrameIntoClientArea(window, &margins);
+}
+
+int ScaleLogical(double logical, HWND window) {
+  const UINT dpi = window ? GetDpiForWindow(window) : 96;
+  const double scale = dpi > 0 ? static_cast<double>(dpi) / 96.0 : 1.0;
+  return static_cast<int>(logical * scale + 0.5);
+}
+
+double ReadDoubleArg(const flutter::EncodableMap& map, const char* key,
+                     double fallback = 0.0) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (const auto* d = std::get_if<double>(&it->second)) return *d;
+  if (const auto* i = std::get_if<int32_t>(&it->second)) return *i;
+  if (const auto* i64 = std::get_if<int64_t>(&it->second)) {
+    return static_cast<double>(*i64);
+  }
+  return fallback;
+}
+
+bool ReadBoolArg(const flutter::EncodableMap& map, const char* key,
+                 bool fallback = false) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (const auto* b = std::get_if<bool>(&it->second)) return *b;
+  return fallback;
+}
+
+WPARAM ResizeEdgeToHitTest(const std::string& edge) {
+  if (edge == "left") return HTLEFT;
+  if (edge == "right") return HTRIGHT;
+  if (edge == "top") return HTTOP;
+  if (edge == "bottom") return HTBOTTOM;
+  if (edge == "topLeft") return HTTOPLEFT;
+  if (edge == "topRight") return HTTOPRIGHT;
+  if (edge == "bottomLeft") return HTBOTTOMLEFT;
+  if (edge == "bottomRight") return HTBOTTOMRIGHT;
+  return HTNOWHERE;
+}
 
 bool IsSystemSnapped(HWND window) {
   using IsArranged = BOOL(WINAPI*)(HWND);
@@ -32,38 +103,29 @@ bool IsSystemSnapped(HWND window) {
   return is_arranged != nullptr && is_arranged(window) != FALSE;
 }
 
+void ApplySquareWindowRegion(HWND window) {
+  if (!window || IsIconic(window)) return;
+  RECT rect{};
+  if (!GetWindowRect(window, &rect)) return;
+  const int width = rect.right - rect.left;
+  const int height = rect.bottom - rect.top;
+  if (width <= 0 || height <= 0) return;
+  HRGN region = CreateRectRgn(0, 0, width, height);
+  if (region != nullptr && SetWindowRgn(window, region, TRUE) == 0) {
+    DeleteObject(region);
+  }
+}
+
 void SyncSnappedFrame(HWND window, bool opaque) {
   if (!window) return;
   const DWORD corner = opaque ? kDwmCornerDoNotRound : kDwmCornerDefault;
   DwmSetWindowAttribute(window, kDwmCornerPreference, &corner, sizeof(corner));
+  // DWMNCRP_DISABLED 下 Windows 11 会给 WS_CAPTION 窗口自动附加 4px 圆角区域，
+  // 贴靠时覆盖为与窗口等大的矩形区域，避免四角被裁切。
+  ApplySquareWindowRegion(window);
   SetWindowPos(window, nullptr, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                    SWP_NOACTIVATE | SWP_FRAMECHANGED);
-}
-
-LRESULT CALLBACK OuterResizeFilterProc(HWND hwnd, UINT message, WPARAM wparam,
-                                       LPARAM lparam, UINT_PTR subclass_id,
-                                       DWORD_PTR) {
-  if (message == WM_NCHITTEST && !IsSystemSnapped(hwnd)) {
-    const LRESULT hit = DefSubclassProc(hwnd, message, wparam, lparam);
-    if (hit >= HTSIZEFIRST && hit <= HTSIZELAST) {
-      return HTCLIENT;
-    }
-    return hit;
-  }
-  if (message == WM_NCDESTROY) {
-    RemoveWindowSubclass(hwnd, OuterResizeFilterProc, subclass_id);
-  }
-  return DefSubclassProc(hwnd, message, wparam, lparam);
-}
-
-void EnsureOuterResizeFiltered(HWND hwnd) {
-  if (!hwnd) return;
-  // 先移除再重挂，保证在 cnativeapi 安装子类后仍位于命中链最前面。
-  RemoveWindowSubclass(hwnd, OuterResizeFilterProc,
-                       kOuterResizeFilterSubclassId);
-  SetWindowSubclass(hwnd, OuterResizeFilterProc, kOuterResizeFilterSubclassId,
-                    0);
 }
 
 class FileDropTarget final : public IDropTarget {
@@ -204,7 +266,6 @@ bool FlutterWindow::OnCreate() {
       GetHandle(), DWMWA_CLOAK, &cloak, sizeof(cloak)));
   DwmSetWindowAttribute(GetHandle(), kDwmBorderColor, &kDwmBorderColorNone,
                         sizeof(kDwmBorderColorNone));
-  EnsureOuterResizeFiltered(GetHandle());
   layout_notification_pending_ = false;
   interactive_move_ = false;
   interactive_resize_ = false;
@@ -332,6 +393,174 @@ bool FlutterWindow::OnCreate() {
                 ? interactive_resize_ && snapped_before_interaction_
                 : IsSystemSnapped(GetHandle())));
       });
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "lilygobox/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        const HWND hwnd = GetHandle();
+        if (!hwnd) {
+          result->Error("window_unavailable", "Window handle is null");
+          return;
+        }
+        const auto& method = call.method_name();
+        if (method == "getState") {
+          flutter::EncodableMap state{
+              {flutter::EncodableValue("isMaximized"),
+               flutter::EncodableValue(IsZoomed(hwnd) != FALSE)},
+              {flutter::EncodableValue("isMinimized"),
+               flutter::EncodableValue(IsIconic(hwnd) != FALSE)},
+              {flutter::EncodableValue("isFocused"),
+               flutter::EncodableValue(GetForegroundWindow() == hwnd)},
+              {flutter::EncodableValue("isVisible"),
+               flutter::EncodableValue(IsWindowVisible(hwnd) != FALSE)},
+              {flutter::EncodableValue("hasShadow"),
+               flutter::EncodableValue(has_shadow_)},
+          };
+          result->Success(flutter::EncodableValue(std::move(state)));
+          return;
+        }
+        if (method == "configure") {
+          const auto* args = call.arguments()
+              ? std::get_if<flutter::EncodableMap>(call.arguments())
+              : nullptr;
+          if (!args) {
+            result->Error("invalid_args", "Expected configuration map");
+            return;
+          }
+          const double width = ReadDoubleArg(*args, "width", 1280);
+          const double height = ReadDoubleArg(*args, "height", 850);
+          min_width_logical_ =
+              static_cast<int>(ReadDoubleArg(*args, "minimumWidth", 0));
+          min_height_logical_ =
+              static_cast<int>(ReadDoubleArg(*args, "minimumHeight", 0));
+          frameless_ = ReadBoolArg(*args, "frameless", true);
+          has_shadow_ = ReadBoolArg(*args, "hasShadow", false);
+          const bool transparent = ReadBoolArg(*args, "transparent", true);
+          const bool visible_in_taskbar =
+              ReadBoolArg(*args, "visibleInTaskbar", true);
+          const bool center = ReadBoolArg(*args, "center", true);
+
+          LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+          if (visible_in_taskbar) {
+            ex_style = (ex_style | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW;
+          } else {
+            ex_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
+          }
+          SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+
+          // 保留 WS_CAPTION 以支持 Windows 贴靠与最小化动画，标题栏由 WM_NCCALCSIZE 移除。
+          LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+          style |= WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
+                   WS_MAXIMIZEBOX | WS_SYSMENU | WS_CLIPCHILDREN;
+          SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+
+          ApplyShadowPreference(hwnd, has_shadow_);
+          DwmSetWindowAttribute(hwnd, kDwmBorderColor, &kDwmBorderColorNone,
+                                sizeof(kDwmBorderColorNone));
+          ApplyTransparentComposition(hwnd, transparent);
+
+          const int px_w = ScaleLogical(width, hwnd);
+          const int px_h = ScaleLogical(height, hwnd);
+          int px_x = 0;
+          int px_y = 0;
+          UINT pos_flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+          if (center) {
+            MONITORINFO mi{sizeof(MONITORINFO)};
+            GetMonitorInfoW(
+                MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+            px_x = mi.rcWork.left +
+                   ((mi.rcWork.right - mi.rcWork.left) - px_w) / 2;
+            px_y = mi.rcWork.top +
+                   ((mi.rcWork.bottom - mi.rcWork.top) - px_h) / 2;
+          } else {
+            pos_flags |= SWP_NOMOVE;
+          }
+          SetWindowPos(hwnd, nullptr, px_x, px_y, px_w, px_h, pos_flags);
+          if (frameless_) ApplySquareWindowRegion(hwnd);
+          intercept_close_ = true;
+          allow_native_close_ = false;
+          was_maximized_ = IsZoomed(hwnd) != FALSE;
+          was_minimized_ = IsIconic(hwnd) != FALSE;
+          result->Success();
+          return;
+        }
+        if (method == "setBackgroundColor") {
+          const auto* argb = std::get_if<int32_t>(call.arguments());
+          const auto* argb64 = std::get_if<int64_t>(call.arguments());
+          const uint32_t color = argb
+              ? static_cast<uint32_t>(*argb)
+              : (argb64 ? static_cast<uint32_t>(*argb64) : 0xFF000000u);
+          const uint32_t alpha = (color >> 24) & 0xFFu;
+          ApplyTransparentComposition(hwnd, alpha == 0);
+          result->Success();
+          return;
+        }
+        if (method == "setInterceptClose") {
+          if (const auto* enabled = std::get_if<bool>(call.arguments())) {
+            intercept_close_ = *enabled;
+          }
+          result->Success();
+          return;
+        }
+        if (method == "show") {
+          if (IsIconic(hwnd)) {
+            ShowWindow(hwnd, SW_RESTORE);
+          } else {
+            ShowWindow(hwnd, SW_SHOW);
+          }
+          result->Success();
+          return;
+        }
+        if (method == "focus") {
+          SetForegroundWindow(hwnd);
+          if (flutter_controller_ && flutter_controller_->view() &&
+              GetForegroundWindow() == hwnd) {
+            SetFocus(flutter_controller_->view()->GetNativeWindow());
+          }
+          result->Success();
+          return;
+        }
+        if (method == "minimize") {
+          PostMessageW(hwnd, kWindowActionMessage, 1, 0);
+          result->Success();
+          return;
+        }
+        if (method == "maximize") {
+          PostMessageW(hwnd, kWindowActionMessage, 2, 0);
+          result->Success();
+          return;
+        }
+        if (method == "unmaximize" || method == "restore") {
+          PostMessageW(hwnd, kWindowActionMessage, 3, 0);
+          result->Success();
+          return;
+        }
+        if (method == "close") {
+          allow_native_close_ = true;
+          PostMessageW(hwnd, WM_CLOSE, 0, 0);
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "startDragging") {
+          ReleaseCapture();
+          SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          result->Success();
+          return;
+        }
+        if (method == "startResizing") {
+          const auto* edge = std::get_if<std::string>(call.arguments());
+          const WPARAM hit = edge ? ResizeEdgeToHitTest(*edge) : HTNOWHERE;
+          if (hit != HTNOWHERE) {
+            ReleaseCapture();
+            SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit, 0);
+          }
+          result->Success();
+          return;
+        }
+        result->NotImplemented();
+      });
   tray_ = std::make_unique<TrayIcon>(GetHandle(), flutter_controller_->engine()->messenger(), project_);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -403,6 +632,7 @@ void FlutterWindow::CleanupAfterReader() {
   RemovePropW(GetHandle(), lilygobox::kWindowMarker);
   tray_.reset();
   focus_channel_.reset();
+  window_channel_.reset();
   layout_channel_.reset();
   image_clipboard_channel_.reset();
   ble_provisioning_.reset();
@@ -460,14 +690,78 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     reader_mode_.Stop(0);
     return 0;
   }
+  if (message == WM_CLOSE && intercept_close_ && !allow_native_close_ &&
+      window_channel_) {
+    window_channel_->InvokeMethod(
+        "windowEvent",
+        std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+            {flutter::EncodableValue("type"),
+             flutter::EncodableValue("closeRequested")},
+        }));
+    return 0;
+  }
+  if (message == WM_NCCALCSIZE && frameless_ && wparam == TRUE) {
+    if (IsZoomed(hwnd)) {
+      auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+      MONITORINFO mi{sizeof(MONITORINFO)};
+      if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                          &mi)) {
+        params->rgrc[0] = mi.rcWork;
+      }
+    }
+    return 0;
+  }
+  if (message == WM_GETMINMAXINFO &&
+      (min_width_logical_ > 0 || min_height_logical_ > 0)) {
+    auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+    if (min_width_logical_ > 0) {
+      info->ptMinTrackSize.x = ScaleLogical(min_width_logical_, hwnd);
+    }
+    if (min_height_logical_ > 0) {
+      info->ptMinTrackSize.y = ScaleLogical(min_height_logical_, hwnd);
+    }
+    return 0;
+  }
+  if (message == WM_NCHITTEST && frameless_ && !IsSystemSnapped(hwnd)) {
+    // 非贴靠状态由 Flutter 的 WindowResizeOverlay 接管 10px 阴影内侧的缩放热区。
+    const LRESULT hit = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+    if (hit >= HTSIZEFIRST && hit <= HTSIZELAST) {
+      return HTCLIENT;
+    }
+    return hit;
+  }
+  if (message == kWindowActionMessage) {
+    switch (wparam) {
+      case 1:
+        ShowWindow(hwnd, SW_MINIMIZE);
+        break;
+      case 2:
+        ShowWindow(hwnd, SW_MAXIMIZE);
+        break;
+      case 3:
+        ShowWindow(hwnd, SW_RESTORE);
+        break;
+    }
+    return 0;
+  }
   if ((message == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE) ||
       message == WM_CLOSE || message == WM_CANCELMODE) {
     reader_mode_.Stop(0);
   }
-  if (message == WM_ACTIVATE && focus_channel_) {
-    focus_channel_->InvokeMethod("focusChanged",
-        std::make_unique<flutter::EncodableValue>(
-            LOWORD(wparam) != WA_INACTIVE));
+  if (message == WM_ACTIVATE) {
+    const bool focused = LOWORD(wparam) != WA_INACTIVE;
+    if (focus_channel_) {
+      focus_channel_->InvokeMethod(
+          "focusChanged", std::make_unique<flutter::EncodableValue>(focused));
+    }
+    if (window_channel_) {
+      window_channel_->InvokeMethod(
+          "windowEvent",
+          std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+              {flutter::EncodableValue("type"),
+               flutter::EncodableValue(focused ? "focused" : "blurred")},
+          }));
+    }
   }
   // IFileDialog 会禁用所属窗口，禁用时即使 lParam=-1，DefWindowProc
   // 仍可能在 WM_NCACTIVATE 时绘制经典标题栏，而本应用使用全自定义边框。
@@ -490,18 +784,66 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     interactive_resize_ = false;
   }
   if (message == kToggleMaximizeMessage) {
-    // 每个排队操作执行时读取实际状态，确保快速点击时仍能正确切换，
-    // 无需等待 nativeapi 的异步状态事件。
+    // 每个排队操作执行时读取实际状态，确保快速点击时仍能正确切换。
     ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
     return 0;
   }
-  if (message == WM_STYLECHANGED) {
-    EnsureOuterResizeFiltered(hwnd);
+  if (message == WM_SIZE && wparam != SIZE_MINIMIZED && frameless_) {
+    ApplySquareWindowRegion(hwnd);
+  }
+  if (window_channel_ && message == WM_SIZE) {
+    const bool is_max = wparam == SIZE_MAXIMIZED;
+    const bool is_min = wparam == SIZE_MINIMIZED;
+    if (is_max && !was_maximized_) {
+      was_maximized_ = true;
+      was_minimized_ = false;
+      window_channel_->InvokeMethod(
+          "windowEvent",
+          std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+              {flutter::EncodableValue("type"),
+               flutter::EncodableValue("maximized")},
+              {flutter::EncodableValue("isMaximized"),
+               flutter::EncodableValue(true)},
+              {flutter::EncodableValue("isMinimized"),
+               flutter::EncodableValue(false)},
+          }));
+    } else if (wparam == SIZE_RESTORED && (was_maximized_ || was_minimized_)) {
+      was_maximized_ = IsZoomed(hwnd) != FALSE;
+      was_minimized_ = false;
+      window_channel_->InvokeMethod(
+          "windowEvent",
+          std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+              {flutter::EncodableValue("type"),
+               flutter::EncodableValue("restored")},
+              {flutter::EncodableValue("isMaximized"),
+               flutter::EncodableValue(was_maximized_)},
+              {flutter::EncodableValue("isMinimized"),
+               flutter::EncodableValue(false)},
+          }));
+    } else if (is_min) {
+      was_minimized_ = true;
+    } else {
+      window_channel_->InvokeMethod(
+          "windowEvent",
+          std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+              {flutter::EncodableValue("type"),
+               flutter::EncodableValue("resized")},
+              {flutter::EncodableValue("isMaximized"),
+               flutter::EncodableValue(IsZoomed(hwnd) != FALSE)},
+          }));
+    }
+  }
+  if (window_channel_ && message == WM_MOVE) {
+    window_channel_->InvokeMethod(
+        "windowEvent",
+        std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+            {flutter::EncodableValue("type"),
+             flutter::EncodableValue("moved")},
+        }));
   }
   // 贴靠状态在最后一次移动或尺寸通知后才提交，因此在下一轮消息中
   // 读取并通知 Flutter，即使之后没有再次触发尺寸变化。
   if (message == kLayoutChangedMessage) {
-    EnsureOuterResizeFiltered(hwnd);
     layout_notification_pending_ = false;
     if (layout_channel_) {
       layout_channel_->InvokeMethod(

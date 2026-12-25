@@ -4,7 +4,6 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/window/desktop_window.dart';
 
@@ -17,15 +16,16 @@ Future<void> configureDesktopWindow() async {
   }
   final window = await initializeDesktopWindow();
   if (window == null) throw StateError('Desktop window is unavailable');
-  window.setSize(const Size(1280, 850).toNative(), false);
-  window.minimumSize = const Size(500, 400).toNative();
-  window.backgroundColor = Colors.transparent.toNative();
-  window.isVisibleInTaskbar = true;
-  window.titleBarStyle = TitleBarStyle.hidden;
-  // 窗口阴影由 AppWindowFrame 绘制，禁用原生阴影，避免新版窗口库重复叠加。
-  window.hasShadow = false;
-  window.setFrameless(true);
-  window.center();
+  await window.configure(
+    size: const Size(1280, 850),
+    minimumSize: const Size(500, 400),
+    frameless: true,
+    visibleInTaskbar: true,
+    // 窗口阴影由 AppWindowFrame 绘制，禁用原生阴影，避免重复叠加。
+    hasShadow: false,
+    transparent: true,
+    center: true,
+  );
   if (defaultTargetPlatform != TargetPlatform.windows) {
     window.show();
     window.focus();

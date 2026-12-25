@@ -16,8 +16,15 @@
 extern "C" {
 #endif
 
-// Frame-by-frame Google WebRTC AEC3 API (10ms per frame, e.g. 160 samples @ 16kHz).
+// Frame-by-frame Google WebRTC AudioProcessing (AEC3 / HPF / AGC2 / NS) API
+// (10ms per frame, e.g. 160 samples @ 16kHz). Backed by webrtc-audio-processing v2.1 (M131).
+LILYGO_AEC3_API int32_t aec3_api_version(void);
 LILYGO_AEC3_API void* aec3_create(int32_t sample_rate_hz, int32_t num_channels);
+LILYGO_AEC3_API void aec3_set_features(
+    void* handle,
+    int32_t hpf_enabled,
+    int32_t agc2_enabled,
+    int32_t ns_enabled);
 LILYGO_AEC3_API void aec3_destroy(void* handle);
 LILYGO_AEC3_API void aec3_process_render(void* handle, const int16_t* pcm, int32_t num_samples);
 LILYGO_AEC3_API void aec3_process_capture(
@@ -33,6 +40,11 @@ LILYGO_AEC3_API void* aec3_live_start_devices(
     int32_t sample_rate_hz,
     const char* capture_device_id,
     const char* playback_device_id);
+LILYGO_AEC3_API void aec3_live_set_features(
+    void* handle,
+    int32_t hpf_enabled,
+    int32_t agc2_enabled,
+    int32_t ns_enabled);
 LILYGO_AEC3_API int32_t aec3_live_read(void* handle, int16_t* out_pcm, int32_t max_samples);
 LILYGO_AEC3_API void aec3_live_stop(void* handle);
 LILYGO_AEC3_API int32_t aec3_list_audio_devices(

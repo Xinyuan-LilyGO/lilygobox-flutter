@@ -7,7 +7,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:lilygobox/app/bootstrap/window_bootstrap.dart';
 import 'package:lilygobox/app/tray/menu_app.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:lilygobox/core/window/desktop_window.dart';
 
 @pragma('vm:entry-point')
 void trayMain() {
@@ -66,7 +66,7 @@ void main() {
         ),
       );
       await configureDesktopWindow();
-      final mainWindow = WindowManager.instance.getCurrent()!;
+      final mainWindow = currentDesktopWindow()!;
       await tray.invokeMethod<void>('configure', {
         'show': 'Show',
         'exit': 'Exit',

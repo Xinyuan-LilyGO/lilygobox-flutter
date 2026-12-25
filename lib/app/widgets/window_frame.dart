@@ -7,7 +7,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/theme/definition.dart';
 import '../../core/widgets/window_shadow.dart';
@@ -59,7 +58,7 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
       _window = widget.window ?? currentDesktopWindow();
       // 最大化动画可能先于 Flutter 去掉透明边距。切换到不透明的
       // DWM 表面会把上一帧的透明像素显示成黑色，底色交给 Flutter 绘制。
-      _window?.backgroundColor = Colors.transparent.toNative();
+      _window?.backgroundColor = Colors.transparent;
       _syncNativeFrame();
       _windowListener = _window?.addListener((event) {
         if (event is WindowMovedEvent ||

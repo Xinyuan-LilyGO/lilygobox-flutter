@@ -556,9 +556,12 @@ void main() {
           .withSynthesisHardwareId('spk-1'),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('speech-chat-recognition-settings')),
+    final recognitionSettings = find.byKey(
+      const ValueKey('speech-chat-recognition-settings'),
     );
+    await tester.ensureVisible(recognitionSettings);
+    await tester.pumpAndSettle();
+    await tester.tap(recognitionSettings);
     await tester.pumpAndSettle();
     final continuousToggle = find.byKey(
       const ValueKey('speech-chat-continuous'),
@@ -852,9 +855,9 @@ void main() {
     await tester.tap(recognitionMenu);
     await tester.pumpAndSettle();
     expect(back, findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('speech-chat-recognition-settings')),
-    );
+    await tester.ensureVisible(recognitionSettings);
+    await tester.pumpAndSettle();
+    await tester.tap(recognitionSettings);
     await tester.pumpAndSettle();
     expect(panel, findsNothing);
     engine.continuousStarted = Completer<void>();
@@ -909,9 +912,9 @@ void main() {
 
     await tester.tap(recognitionMenu);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('speech-chat-recognition-settings')),
-    );
+    await tester.ensureVisible(recognitionSettings);
+    await tester.pumpAndSettle();
+    await tester.tap(recognitionSettings);
     await tester.pumpAndSettle();
     final removeWakeWord = find.byKey(
       const ValueKey('speech-wake-word-remove-小爱'),

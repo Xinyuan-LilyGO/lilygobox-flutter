@@ -13,7 +13,7 @@ import 'package:lilygobox/core/window/provider.dart';
 import 'package:lilygobox/main.dart' as app;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:lilygobox/core/window/desktop_window.dart';
 
 @pragma('vm:entry-point')
 void trayMain() {
@@ -48,7 +48,7 @@ void main() {
         final context = tester.element(find.byType(AppTitleBar));
         final windows = context.read<WindowProvider>();
         final navigation = context.read<AppNavigationProvider>();
-        final window = WindowManager.instance.getCurrent()!;
+        final window = currentDesktopWindow()!;
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer();
         const cycles = int.fromEnvironment('WINDOW_CYCLES', defaultValue: 12);

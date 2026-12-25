@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/storage/preferences.dart';
 import '../../core/theme/material_palette.dart';
@@ -104,6 +103,13 @@ class _AppStartupState extends State<AppStartup>
         _tryFade();
       });
       unawaited(WebRtcAec3Library.prewarm());
+      if (_preferences case final prefs?) {
+        WebRtcAec3Library.configureDefaultFeatures(
+          hpfEnabled: prefs.boolValue(WebRtcAec3Library.prefHighPassFilter, true),
+          agc2Enabled: prefs.boolValue(WebRtcAec3Library.prefAgc2, false),
+          nsEnabled: prefs.boolValue(WebRtcAec3Library.prefNoiseSuppression, false),
+        );
+      }
       if (_preferences == null) _initialize();
     });
   }

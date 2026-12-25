@@ -4,7 +4,6 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/window/desktop_window.dart';
 import '../../core/window/provider.dart';

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/l10n/language_provider.dart';
+import '../../../core/storage/preferences.dart';
 import '../../../core/theme/app_corner_radius.dart';
 import '../../../core/theme/definition.dart';
 import '../../../core/theme/material_palette.dart';
@@ -26,6 +28,7 @@ import '../../../core/widgets/settings/select.dart';
 import '../../../core/widgets/title_bar_icon_button.dart';
 import '../../settings/presentation/widgets/content_layout.dart';
 import '../data/lan_device_audio_bridge.dart';
+import '../data/speech_aec3.dart';
 import '../domain/speech_model.dart';
 import '../state/speech_provider.dart';
 import 'speech_labels.dart';
@@ -320,7 +323,13 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
     SpeechModelKind kind,
   ) {
     const gap = PopupMenuSurface.fieldAnchorGap;
-    const maxPanelHeight = PopupMenuSurface.searchablePickerMaxHeight;
+    final model = _showingList
+        ? null
+        : widget.speech.library.modelFor(kind, _boundId(kind));
+    // 详情面板直接展示全部开关与二级说明，避免在常见窗口高度下出现侧边滚动条。
+    final maxPanelHeight = model == null
+        ? PopupMenuSurface.searchablePickerMaxHeight
+        : 680.0;
     final bounds =
         (const EdgeInsets.all(PopupMenuSurface.verticalInset) +
                 MediaQuery.paddingOf(context) +
@@ -338,9 +347,6 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
       0.0,
       bounds.width,
     );
-    final model = _showingList
-        ? null
-        : widget.speech.library.modelFor(kind, _boundId(kind));
     if (height <
         MediaQuery.textScalerOf(context).scale(model == null ? 110 : 64)) {
       return const SizedBox.shrink();
@@ -554,8 +560,53 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
     );
   }
 
+  Widget _detailsToggleRow({
+    required Key controlKey,
+    required String title,
+    String? description,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) {
+    return MergeSemantics(
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(
+            child: description == null
+                ? Text(
+                    title,
+                    style: AppDialogStyle.fieldTitleStyle(_theme),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        title,
+                        style: AppDialogStyle.fieldTitleStyle(_theme),
+                      ),
+                      Text(
+                        description,
+                        style: AppDialogStyle.descriptionStyle(_theme),
+                      ),
+                    ],
+                  ),
+          ),
+          CompactSettingSwitch(
+            controlKey: controlKey,
+            theme: _theme,
+            surface: PopupMenuSurface.backgroundColorFor(_theme),
+            value: value,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _details(BuildContext context, SpeechModel model) {
     final l10n = context.l10n;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final voice = widget.bindings.voice?.voice ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,85 +618,47 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
             l10n.speechMissingFiles,
             style: AppDialogStyle.descriptionStyle(_theme),
           ),
-        MergeSemantics(
-          child: Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Text(
-                  model.kind == .synthesis
-                      ? l10n.speechEnableSynthesis
-                      : l10n.speechEnableRecognition,
-                  style: AppDialogStyle.fieldTitleStyle(_theme),
-                ),
-              ),
-              CompactSettingSwitch(
-                controlKey: ValueKey('speech-chat-toggle-${model.kind.name}'),
-                theme: _theme,
-                surface: PopupMenuSurface.backgroundColorFor(_theme),
-                value: widget.bindings.enabledFor(model.kind),
-                onChanged: model.available && !widget.speech.busy
-                    ? (enabled) => widget.onChanged(
-                        widget.bindings.withEnabled(model.kind, enabled),
-                      )
-                    : null,
-              ),
-            ],
-          ),
+        _detailsToggleRow(
+          controlKey: ValueKey('speech-chat-toggle-${model.kind.name}'),
+          title: model.kind == .synthesis
+              ? l10n.speechEnableSynthesis
+              : l10n.speechEnableRecognition,
+          value: widget.bindings.enabledFor(model.kind),
+          onChanged: model.available && !widget.speech.busy
+              ? (enabled) => widget.onChanged(
+                  widget.bindings.withEnabled(model.kind, enabled),
+                )
+              : null,
         ),
         if (model.available && model.kind == .recognition)
-          MergeSemantics(
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.speechEnableEchoCancellation,
-                    style: AppDialogStyle.fieldTitleStyle(_theme),
-                  ),
-                ),
-                CompactSettingSwitch(
-                  controlKey: const ValueKey(
-                    'speech-chat-toggle-echo-cancellation',
-                  ),
-                  theme: _theme,
-                  surface: PopupMenuSurface.backgroundColorFor(_theme),
-                  value: widget.bindings.recognitionEchoCancellation,
-                  onChanged: !widget.speech.busy
-                      ? (enabled) => widget.onChanged(
-                          widget.bindings.withRecognitionEchoCancellation(
-                            enabled,
-                          ),
-                        )
-                      : null,
-                ),
-              ],
-            ),
+          _detailsToggleRow(
+            controlKey: const ValueKey('speech-chat-toggle-echo-cancellation'),
+            title: l10n.speechEnableEchoCancellation,
+            description: zh
+                ? '消除外放回声；下方增强项随此开关生效。'
+                : 'Cancels speaker echo; enables WebRTC options below.',
+            value: widget.bindings.recognitionEchoCancellation,
+            onChanged: !widget.speech.busy
+                ? (enabled) => widget.onChanged(
+                    widget.bindings.withRecognitionEchoCancellation(enabled),
+                  )
+                : null,
           ),
         if (model.available && model.kind == .recognition)
-          MergeSemantics(
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.speechEnableDenoise,
-                    style: AppDialogStyle.fieldTitleStyle(_theme),
-                  ),
-                ),
-                CompactSettingSwitch(
-                  controlKey: const ValueKey('speech-chat-toggle-denoise'),
-                  theme: _theme,
-                  surface: PopupMenuSurface.backgroundColorFor(_theme),
-                  value: widget.bindings.recognitionDenoise,
-                  onChanged: !widget.speech.busy
-                      ? (enabled) => widget.onChanged(
-                          widget.bindings.withRecognitionDenoise(enabled),
-                        )
-                      : null,
-                ),
-              ],
-            ),
+          ..._webrtcFeatureToggles(context),
+        if (model.available && model.kind == .recognition)
+          _detailsToggleRow(
+            controlKey: const ValueKey('speech-chat-toggle-denoise'),
+            title: l10n.speechEnableDenoise,
+            description: zh
+                ? '神经人声降噪，适合键盘声等复杂背景噪声。'
+                : 'Neural denoising for complex background noise.',
+            value: widget.bindings.recognitionDenoise,
+            onChanged: !widget.speech.busy
+                ? (enabled) => widget.onChanged(
+                    widget.bindings.withRecognitionDenoise(enabled),
+                  )
+                : null,
           ),
         if (model.available && model.kind == .recognition)
           Wrap(
@@ -697,6 +710,81 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
           ),
       ],
     );
+  }
+
+  List<Widget> _webrtcFeatureToggles(BuildContext context) {
+    final prefs = context.watch<AppPreferences?>();
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final hpf =
+        prefs?.boolValue(
+          WebRtcAec3Library.prefHighPassFilter,
+          WebRtcAec3Library.defaultHpfEnabled,
+        ) ??
+        WebRtcAec3Library.defaultHpfEnabled;
+    final agc2 =
+        prefs?.boolValue(
+          WebRtcAec3Library.prefAgc2,
+          WebRtcAec3Library.defaultAgc2Enabled,
+        ) ??
+        WebRtcAec3Library.defaultAgc2Enabled;
+    final ns =
+        prefs?.boolValue(
+          WebRtcAec3Library.prefNoiseSuppression,
+          WebRtcAec3Library.defaultNsEnabled,
+        ) ??
+        WebRtcAec3Library.defaultNsEnabled;
+
+    void update({bool? nextHpf, bool? nextAgc2, bool? nextNs}) {
+      final h = nextHpf ?? hpf;
+      final a = nextAgc2 ?? agc2;
+      final n = nextNs ?? ns;
+      WebRtcAec3Library.configureDefaultFeatures(
+        hpfEnabled: h,
+        agc2Enabled: a,
+        nsEnabled: n,
+      );
+      if (nextHpf != null) {
+        prefs?.setValue(WebRtcAec3Library.prefHighPassFilter, h);
+      }
+      if (nextAgc2 != null) {
+        prefs?.setValue(WebRtcAec3Library.prefAgc2, a);
+      }
+      if (nextNs != null) {
+        prefs?.setValue(WebRtcAec3Library.prefNoiseSuppression, n);
+      }
+      if (prefs == null) setState(() {});
+    }
+
+    final enabled = !widget.speech.busy;
+    return [
+      _detailsToggleRow(
+        controlKey: const ValueKey('speech-chat-toggle-hpf'),
+        title: zh ? '高通滤波 (HPF)' : 'High-Pass Filter (HPF)',
+        description: zh
+            ? '滤除低频震动与喷麦，建议开启。'
+            : 'Filters low-frequency rumble and plosives.',
+        value: hpf,
+        onChanged: enabled ? (v) => update(nextHpf: v) : null,
+      ),
+      _detailsToggleRow(
+        controlKey: const ValueKey('speech-chat-toggle-agc2'),
+        title: zh ? '自动增益控制 (AGC2)' : 'Auto Gain Control (AGC2)',
+        description: zh
+            ? '自动均衡说话音量大小，提升识别稳定性。'
+            : 'Balances speaking volume for steadier recognition.',
+        value: agc2,
+        onChanged: enabled ? (v) => update(nextAgc2: v) : null,
+      ),
+      _detailsToggleRow(
+        controlKey: const ValueKey('speech-chat-toggle-ns'),
+        title: zh ? '噪声抑制 (WebRTC NS)' : 'Noise Suppression (WebRTC NS)',
+        description: zh
+            ? '传统降噪；已开 GTCRN 时建议保持关闭。'
+            : 'Classic NS; keep off when GTCRN is enabled.',
+        value: ns,
+        onChanged: enabled ? (v) => update(nextNs: v) : null,
+      ),
+    ];
   }
 
   String _externalDeviceLabel(

@@ -15,7 +15,7 @@ import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart
 import 'package:lilygobox/main.dart' as app;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:lilygobox/core/window/desktop_window.dart';
 
 @pragma('vm:entry-point')
 void trayMain() {
@@ -57,7 +57,7 @@ void main() {
       final shell = context.read<AppShellProvider>();
       final workspaces = context.read<AiWorkspaceProvider>();
       await tester.runAsync(() => workspaces.initialized);
-      final nativeWindow = WindowManager.instance.getCurrent()!;
+      final nativeWindow = currentDesktopWindow()!;
       final initiallyMaximized = nativeWindow.isMaximized;
       final initialShellIndex = shell.selectedIndex;
       final initialDeviceSection = shell.deviceManagementSelected;

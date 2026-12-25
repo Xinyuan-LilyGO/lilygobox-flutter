@@ -6,15 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/widgets/window_frame.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
+import 'package:lilygobox/core/window/desktop_window.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
 
 class _Window implements Window {
   FutureOr<void> Function(WindowEvent)? listener;
   final alphas = <int>[];
 
   @override
-  set backgroundColor(value) => alphas.add(value.a);
+  set backgroundColor(Color value) => alphas.add((value.a * 255).round());
 
   @override
   int addListener(FutureOr<void> Function(WindowEvent) callback) {
@@ -79,7 +79,7 @@ void main() {
 
     snapped = true;
     await window.listener!(
-      WindowResizedEvent(windowId: 1, newSize: const Size(800, 600).toNative()),
+      const WindowResizedEvent(windowId: 1, newSize: Size(800, 600)),
     );
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(content), Offset.zero);
@@ -94,7 +94,7 @@ void main() {
     );
     snapped = false;
     await window.listener!(
-      WindowMovedEvent(windowId: 1, newPosition: Offset.zero.toNative()),
+      const WindowMovedEvent(windowId: 1, newPosition: Offset.zero),
     );
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(content), const Offset(10, 10));

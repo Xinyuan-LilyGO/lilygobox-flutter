@@ -57,7 +57,7 @@ void EnableTransparentComposition(HWND window) {
   // 阴影只由 Flutter 按卡片轮廓绘制，禁用宿主矩形的系统非客户区装饰。
   const DWMNCRENDERINGPOLICY rendering = DWMNCRP_DISABLED;
   DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &rendering, sizeof(rendering));
-  // 与 window_manager 的透明主窗口保持相同的 Windows 合成设置。
+  // 与主窗口的透明无边框设置保持相同的 Windows 合成配置。
   struct AccentPolicy { int state; int flags; int color; int animation; };
   struct CompositionData { int attribute; void* data; ULONG size; };
   using SetComposition = BOOL(WINAPI*)(HWND, CompositionData*);

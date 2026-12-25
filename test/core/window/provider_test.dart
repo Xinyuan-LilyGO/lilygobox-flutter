@@ -2,20 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lilygobox/core/window/desktop_window.dart';
 import 'package:lilygobox/core/window/provider.dart';
 import 'package:lilygobox/core/window/tray.dart';
-import 'package:window_manager/window_manager.dart';
 
 class _Request implements EventRequest {
   bool cancelled = false;
+  @override
+  bool get isCancelled => cancelled;
   @override
   bool cancel() {
     cancelled = true;
     return true;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Window implements Window {
