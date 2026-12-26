@@ -16,8 +16,8 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
   <link rel="stylesheet" href="site.css?v=17">
-  <link rel="stylesheet" href="pages.css?v=13">
-  <script defer src="site.js?v=16"></script>
+  <link rel="stylesheet" href="pages.css?v=14">
+  <script defer src="site.js?v=17"></script>
 </head>
 <body>
   <header class="site-header">
@@ -61,10 +61,10 @@
 
         <div class="dl-hero-card">
           <div class="dl-hero-info">
-            <span class="device-pill" data-en="Latest Beta Release">当前推荐 Beta 版本</span>
+            <span class="device-pill" data-release-badge data-en="Latest Beta Release">当前推荐测试版（Beta）</span>
             <h2>LilygoBox <span data-version>v1.0.0-beta.11</span></h2>
-            <p data-en="Download the latest Windows x64 installer below. Release notes, checksums, and older versions are maintained on GitHub Releases.">
-              下载适用于 Windows x64 的最新测试版安装包；完整更新日志、校验信息与历史版本请前往 GitHub Releases 查看。
+            <p data-release-summary data-en="Download the latest Windows x64 Beta test build below (not a stable release). Release notes, checksums, and older versions are maintained on GitHub Releases.">
+              下载适用于 Windows x64 的最新测试版安装包（非正式稳定版）；完整更新日志、校验信息与历史版本请前往 GitHub Releases 查看。
             </p>
             <div class="dl-hero-meta">
               <span>Windows 10 / 11 (x64)</span>
@@ -102,6 +102,8 @@
             <span class="eyebrow" data-en="Install &amp; Upgrade Notes">安装与升级注意事项</span>
             <h2 data-en="Smooth updates without interrupting firmware.">安全覆盖升级与运行环境要求</h2>
             <ul class="bullet-list">
+              <li data-prerelease-only><i data-icon="check"></i><span data-en="Beta builds are test releases, not final stable versions. Features are still actively evolving — please report any issues on GitHub Issues.">当前 Beta 版本为测试版（非正式稳定版），功能仍在持续完善中；如遇问题欢迎通过 GitHub Issues 反馈。</span></li>
+              <li><i data-icon="check"></i><span data-en="Stable and Beta releases use separate update channels and do not cross-update automatically. To switch channels, manually download the matching release from GitHub Releases.">正式版与 Beta 测试版属于独立更新通道，应用内更新仅在当前所属通道内进行，不会相互自动更新；如需切换通道，请前往 GitHub Releases 手动下载对应标签的安装包。</span></li>
               <li><i data-icon="check"></i><span data-en="If upgrading an existing install, wait for any active device firmware update to complete, then quit LilygoBox completely from the Windows system tray.">覆盖安装新版前，请先确认没有设备正在刷写或更新固件，并右键系统托盘图标完全退出 LilygoBox。</span></li>
               <li><i data-icon="check"></i><span data-en="Fresh Windows PCs may require installing the official Microsoft Visual C++ Redistributable (x64).">全新 Windows 环境如缺少运行时，可按提示补充安装微软官方 Visual C++ 运行库（x64）。</span></li>
               <li><i data-icon="check"></i><span data-en="Installer supports Simplified Chinese and English setup flows cleanly.">安装向导原生提供简体中文与英文可选界面。</span></li>

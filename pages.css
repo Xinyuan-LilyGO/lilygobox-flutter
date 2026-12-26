@@ -40,6 +40,7 @@
   gap: 12px;
   width: 100%;
 }
+.bullet-list li[hidden] { display: none; }
 .bullet-list li {
   display: flex;
   align-items: flex-start;

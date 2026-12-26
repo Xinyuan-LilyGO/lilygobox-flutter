@@ -135,11 +135,34 @@
       el.title = label;
       el.setAttribute('aria-label', label);
     });
+    const isPre = /(alpha|beta|rc|pre)/i.test(latest.version);
     $all('[data-version]').forEach(el => { el.textContent = latest.version; });
     $all('[data-size]').forEach(el => { el.textContent = latest.size; });
     $all('[data-date]').forEach(el => { el.textContent = latest.date; });
     $all('[data-download-link]').forEach(el => { el.href = latest.url; });
     $all('[data-notes-link]').forEach(el => { el.href = latest.notesUrl; });
+    $all('[data-release-badge]').forEach(el => {
+      el.textContent = isPre
+        ? t('当前推荐测试版（Beta）', 'Latest Beta Release')
+        : t('当前推荐正式版', 'Latest Stable Release');
+    });
+    $all('[data-release-pill]').forEach(el => {
+      el.textContent = isPre
+        ? t('最新测试版已发布 · 查看更新说明', 'Latest beta release available — view release notes')
+        : t('最新正式版已发布 · 查看更新说明', 'Latest stable release available — view release notes');
+    });
+    $all('[data-release-summary]').forEach(el => {
+      el.textContent = isPre
+        ? t(
+          '下载适用于 Windows x64 的最新测试版安装包（非正式稳定版）；完整更新日志、校验信息与历史版本请前往 GitHub Releases 查看。',
+          'Download the latest Windows x64 Beta test build below (not a stable release). Release notes, checksums, and older versions are maintained on GitHub Releases.'
+        )
+        : t(
+          '下载适用于 Windows x64 的最新正式版安装包；完整更新日志、校验信息与历史版本请前往 GitHub Releases 查看。',
+          'Download the latest Windows x64 stable installer below. Release notes, checksums, and older versions are maintained on GitHub Releases.'
+        );
+    });
+    $all('[data-prerelease-only]').forEach(el => { el.hidden = !isPre; });
     syncInternalLinks();
     updateMotion();
     if (activeModal) showModal(activeModal);
