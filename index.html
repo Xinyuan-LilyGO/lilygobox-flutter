@@ -18,11 +18,11 @@
   <link rel="icon" href="assets/icon.png">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
-  <link rel="stylesheet" href="site.css?v=16">
-  <link rel="stylesheet" href="home.css?v=16">
+  <link rel="stylesheet" href="site.css?v=17">
+  <link rel="stylesheet" href="home.css?v=24">
   <script defer src="site.js?v=16"></script>
   <script defer src="particles.js?v=9"></script>
-  <script defer src="workbench.js?v=2"></script>
+  <script defer src="workbench.js?v=6"></script>
 </head>
 <body>
   <header class="site-header">
@@ -158,24 +158,16 @@
                   </svg>
                 </div>
 
-                <div class="rail" role="group" aria-label="演示视图" data-en-label="Demo views">
-                  <button type="button" data-page="flow" aria-label="智能体工作流" data-en-label="Agent workflow" aria-pressed="true"><i data-icon="agents"></i></button>
-                  <button type="button" data-page="device" aria-label="设备控制" data-en-label="Device controls" aria-pressed="false"><i data-icon="devices"></i></button>
-                  <button type="button" class="ask" aria-label="试用示例指令" data-en-label="Try sample commands" aria-expanded="false" aria-controls="commands"><i data-icon="voice"></i></button>
-                  <a class="rail-guide" href="devices.html" data-page="devices.html" aria-label="查看支持设备" data-en-label="Supported devices"><i data-icon="book"></i></a>
-                </div>
-
                 <div class="stage">
                   <div class="stage-head">
                     <h3>
                       <span class="on-flow" data-en="Agent workflow &amp; voice AI (draggable)">智能体协作与语音设备演示（可拖动节点）</span>
                       <span class="on-device" data-en="T-Display-P4 Voice &amp; Controls">T-Display-P4 语音对话与控制</span>
                     </h3>
-                    <button type="button" class="swap">
-                      <span class="on-flow" data-en="Device controls">设备控制</span>
-                      <span class="on-device" data-en="Back to canvas">返回画布</span>
-                      <i data-icon="arrow-right"></i>
-                    </button>
+                    <div class="segmented stage-switch" role="group" aria-label="演示视图" data-en-label="Demo views">
+                      <button type="button" data-page="flow" aria-pressed="true" data-en="Canvas">画布</button>
+                      <button type="button" data-page="device" aria-pressed="false" data-en="Device">设备</button>
+                    </div>
                   </div>
 
                   <div class="scene">
@@ -191,6 +183,7 @@
                     </svg>
 
                     <button type="button" class="node lead ask on-flow" aria-expanded="false" aria-controls="commands" aria-label="主智能体：点击发送示例指令" data-en-label="Lead agent: try sample commands">
+                      <i class="aurora-orb" aria-hidden="true"></i>
                       <span class="node-head">
                         <svg class="bloom" aria-hidden="true" viewBox="0 0 60 60" fill="none">
                           <defs>

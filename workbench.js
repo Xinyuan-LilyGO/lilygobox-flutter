@@ -7,17 +7,55 @@
   // --- Showcase Mode Tabs (Live Screenshot vs Interactive Canvas) ---
   const modeButtons = Array.from(showcase.querySelectorAll('[data-stage-tab]'));
   const themeButtons = Array.from(showcase.querySelectorAll('[data-shot-theme]'));
+  const segGroups = Array.from(showcase.querySelectorAll('.segmented'));
   const shotImg = showcase.querySelector('#live-shot');
+  const shotFrame = showcase.querySelector('.shot-frame');
   const stagePanel = showcase.querySelector('.stage-shell');
   let shotTheme = 'light';
+  let swapToken = 0;
 
-  function updateScreenshot() {
+  // --- Sliding pill thumb for segmented controls ---
+  function syncThumb(group, instant = false) {
+    const active = group.querySelector('button[aria-pressed="true"]');
+    const thumb = group.querySelector('.seg-thumb');
+    if (!active || !thumb) return;
+    if (instant) group.classList.remove('seg-ready');
+    thumb.style.width = `${active.offsetWidth}px`;
+    thumb.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+    if (instant) {
+      void thumb.offsetWidth;
+      requestAnimationFrame(() => group.classList.add('seg-ready'));
+    }
+  }
+
+  for (const group of segGroups) {
+    const thumb = document.createElement('span');
+    thumb.className = 'seg-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    group.prepend(thumb);
+    group.classList.add('has-thumb');
+    syncThumb(group, true);
+  }
+
+  function syncAllThumbs(instant = false) {
+    for (const group of segGroups) syncThumb(group, instant);
+  }
+
+  window.addEventListener('resize', () => {
+    syncAllThumbs(true);
+    syncToolThumb(true);
+  }, { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      syncAllThumbs(true);
+      syncToolThumb(true);
+    });
+  }
+
+  function updateScreenshot(animate = false) {
     if (!shotImg) return;
     const langCode = window.LilySite?.en ? 'en' : 'zh';
     const nextSrc = `assets/screenshots/desktop-${langCode}-${shotTheme}.png`;
-    if (shotImg.getAttribute('src') !== nextSrc) {
-      shotImg.setAttribute('src', nextSrc);
-    }
     const altZh = shotTheme === 'light'
       ? 'LilygoBox 浅色桌面应用完整窗口，展示智能体工作流画布与侧边导航'
       : 'LilygoBox 深色桌面应用完整窗口，展示智能体工作流画布与侧边导航';
@@ -25,29 +63,71 @@
       ? 'LilygoBox light desktop window showing the agent workflow canvas and navigation'
       : 'LilygoBox dark desktop window showing the agent workflow canvas and navigation';
     shotImg.alt = window.LilySite?.t(altZh, altEn) || altZh;
+
+    if (shotImg.getAttribute('src') === nextSrc) return;
+
+    if (!animate || !shotFrame) {
+      shotImg.setAttribute('src', nextSrc);
+      return;
+    }
+
+    const token = ++swapToken;
+    const prevSrc = shotImg.getAttribute('src');
+    const preloader = new Image();
+    preloader.onload = () => {
+      if (token !== swapToken) return;
+      for (const old of shotFrame.querySelectorAll('.shot-ghost')) old.remove();
+      const ghost = document.createElement('img');
+      ghost.className = 'shot-ghost';
+      ghost.src = prevSrc;
+      ghost.alt = '';
+      ghost.setAttribute('aria-hidden', 'true');
+      shotFrame.appendChild(ghost);
+      shotImg.setAttribute('src', nextSrc);
+      void ghost.offsetWidth;
+      requestAnimationFrame(() => ghost.classList.add('is-fading'));
+      window.setTimeout(() => {
+        if (ghost.parentNode) ghost.remove();
+      }, 360);
+    };
+    preloader.onerror = () => {
+      if (token !== swapToken) return;
+      shotImg.setAttribute('src', nextSrc);
+    };
+    preloader.src = nextSrc;
   }
 
   for (const btn of modeButtons) {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.stageTab;
+      if (stagePanel.dataset.tab === mode) return;
       stagePanel.dataset.tab = mode;
       for (const b of modeButtons) b.setAttribute('aria-pressed', String(b === btn));
+      syncAllThumbs(false);
       if (mode === 'interactive') {
-        requestAnimationFrame(() => resetLayout());
+        requestAnimationFrame(() => {
+          syncAllThumbs(true);
+          syncToolThumb(true);
+          draw();
+        });
       }
     });
   }
 
   for (const btn of themeButtons) {
     btn.addEventListener('click', () => {
-      shotTheme = btn.dataset.shotTheme || 'light';
+      const nextTheme = btn.dataset.shotTheme || 'light';
+      if (shotTheme === nextTheme) return;
+      shotTheme = nextTheme;
       for (const b of themeButtons) b.setAttribute('aria-pressed', String(b === btn));
-      updateScreenshot();
+      syncAllThumbs(false);
+      updateScreenshot(true);
     });
   }
 
   window.addEventListener('lily:lang', () => {
-    updateScreenshot();
+    updateScreenshot(true);
+    syncAllThumbs(true);
     relabel();
     draw();
   });
@@ -146,7 +226,40 @@
     }
   }
 
-  function updateCamera() {
+  const toolsBar = app.querySelector('.tools');
+  const toolThumb = toolsBar ? document.createElement('span') : null;
+  if (toolsBar && toolThumb) {
+    toolThumb.className = 'tool-thumb';
+    toolThumb.setAttribute('aria-hidden', 'true');
+    toolsBar.prepend(toolThumb);
+    toolsBar.classList.add('has-thumb');
+  }
+
+  function syncToolThumb(instant = false) {
+    if (!toolsBar || !toolThumb) return;
+    const active = toolsBar.querySelector('button[data-mode][aria-pressed="true"]');
+    if (!active) return;
+    if (instant) toolsBar.classList.remove('seg-ready');
+    toolThumb.style.width = `${active.offsetWidth}px`;
+    toolThumb.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+    if (instant) {
+      void toolThumb.offsetWidth;
+      requestAnimationFrame(() => toolsBar.classList.add('seg-ready'));
+    }
+  }
+
+  let zoomTimer = 0;
+  let resetTimer = 0;
+
+  function updateCamera(animate = false) {
+    if (animate && inFlow()) {
+      scene.classList.add('is-zooming');
+      window.clearTimeout(zoomTimer);
+      zoomTimer = window.setTimeout(() => scene.classList.remove('is-zooming'), 400);
+    } else {
+      window.clearTimeout(zoomTimer);
+      scene.classList.remove('is-zooming');
+    }
     scene.style.transform = inFlow() ? `translate(${view.x}px, ${view.y}px) scale(${view.scale / 100})` : 'none';
     $('#ratio').textContent = `${view.scale}%`;
     for (const control of scaleControls) {
@@ -159,27 +272,38 @@
     mode = name;
     stage.classList.toggle('pan', name === 'pan' && inFlow());
     for (const button of all('[data-mode]')) button.setAttribute('aria-pressed', String(name === button.dataset.mode));
+    syncToolThumb(false);
   }
 
-  function resetLayout() {
+  function resetLayout(animate = false) {
     stopDrag();
     Object.assign(view, homeView);
+    if (animate && inFlow()) {
+      app.classList.add('is-switching');
+      for (const node of nodes) node.classList.add('is-resetting');
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        for (const node of nodes) node.classList.remove('is-resetting');
+        app.classList.remove('is-switching');
+        draw();
+      }, 460);
+    }
     for (const node of nodes) {
       node.style.removeProperty('left');
       node.style.removeProperty('top');
     }
-    updateCamera();
-    draw();
+    updateCamera(animate);
+    if (!animate) draw();
   }
 
   for (const control of scaleControls) control.addEventListener('click', () => {
     const step = +control.dataset.scale;
     if (step) view.scale = clamp(view.scale + step, 70, 140);
     else Object.assign(view, homeView);
-    updateCamera();
+    updateCamera(true);
   });
   for (const button of all('[data-mode]')) button.addEventListener('click', () => setTool(button.dataset.mode));
-  $('#reset').addEventListener('click', () => { setTool('select'); resetLayout(); });
+  $('#reset').addEventListener('click', () => { setTool('select'); resetLayout(true); });
 
   function stopDrag() {
     if (!drag) return;
@@ -196,6 +320,8 @@
     if (!inFlow() || drag || !event.isPrimary || event.button !== 0 || event.target.closest('input')) return;
     const target = mode === 'pan' ? scene : event.target.closest('.node');
     if (!target) return;
+    scene.classList.remove('is-zooming');
+    window.clearTimeout(zoomTimer);
     drag = { target, id: event.pointerId, x: event.clientX, y: event.clientY, cameraX: view.x, cameraY: view.y, box: bounds(target) };
     target.setPointerCapture(event.pointerId);
   });
@@ -235,35 +361,59 @@
     }
   }, true);
 
+  let cmdToken = 0;
+  let wireTimer = 0;
+
   function toggleCommands(trigger) {
     const open = !!trigger;
-    commands.hidden = !open;
+    const token = ++cmdToken;
     for (const button of all('.ask')) button.setAttribute('aria-expanded', String(open));
     for (const piece of all('.scene,.tools,.stage-head,.device-controls')) piece.inert = open;
     if (open) {
       lastTrigger = trigger;
-      commands.querySelector('[data-preset]').focus({ preventScroll: true });
-    } else if (lastTrigger) {
-      lastTrigger.focus({ preventScroll: true });
-      lastTrigger = null;
+      commands.hidden = false;
+      void commands.offsetWidth;
+      requestAnimationFrame(() => {
+        if (token !== cmdToken) return;
+        commands.classList.add('is-open');
+        commands.querySelector('[data-preset]').focus({ preventScroll: true });
+      });
+    } else {
+      commands.classList.remove('is-open');
+      window.setTimeout(() => {
+        if (token !== cmdToken) return;
+        commands.hidden = true;
+      }, 250);
+      if (lastTrigger) {
+        lastTrigger.focus({ preventScroll: true });
+        lastTrigger = null;
+      }
     }
   }
 
   function showPage(name) {
+    if (app.dataset.view === name) return;
     stopDrag();
     if (!commands.hidden) toggleCommands();
     const keepFocus = scene.contains(document.activeElement) && document.activeElement !== hardware;
+    app.classList.add('is-switching');
     app.dataset.view = name;
-    for (const button of all('.rail [data-page]')) button.setAttribute('aria-pressed', String(button.dataset.page === name));
-    if (keepFocus) $('.swap').focus({ preventScroll: true });
+    for (const button of all('.stage-switch [data-page]')) button.setAttribute('aria-pressed', String(button.dataset.page === name));
+    syncAllThumbs(false);
+    if (keepFocus) {
+      app.querySelector(`.stage-switch button[data-page="${name}"]`)?.focus({ preventScroll: true });
+    }
     setTool(mode);
-    updateCamera();
-    draw();
+    updateCamera(false);
+    window.clearTimeout(wireTimer);
+    wireTimer = window.setTimeout(() => {
+      app.classList.remove('is-switching');
+      if (name === 'flow') draw();
+    }, 480);
     relabel();
   }
 
   for (const button of all('button[data-page]')) button.addEventListener('click', () => showPage(button.dataset.page));
-  $('.swap').addEventListener('click', () => showPage(inFlow() ? 'device' : 'flow'));
   hardware.addEventListener('click', () => {
     if (inFlow()) showPage('device');
     else setBrightness(brightness < 60 ? 60 : brightness < 100 ? 100 : 20);
@@ -283,9 +433,15 @@
     else setTool('select');
   });
 
-  new ResizeObserver(resetLayout).observe(stage);
+  new ResizeObserver(() => {
+    resetLayout(false);
+    syncAllThumbs(true);
+    syncToolThumb(true);
+  }).observe(stage);
   updateScreenshot();
   setBrightness(brightness);
   relabel();
-  resetLayout();
+  resetLayout(false);
+  syncAllThumbs(true);
+  syncToolThumb(true);
 })();

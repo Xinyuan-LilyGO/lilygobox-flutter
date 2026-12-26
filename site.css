@@ -79,7 +79,7 @@ img { height: auto; }
   margin-inline: auto;
 }
 
-/* Sticky Navigation — crisp opaque white on scroll (no backdrop-filter lag) */
+/* Sticky Navigation — frosted glass on scroll */
 .site-header {
   position: fixed;
   top: 0;
@@ -90,10 +90,12 @@ img { height: auto; }
   padding-top: env(safe-area-inset-top);
   background: transparent;
   border-bottom: 1px solid transparent;
-  transition: background-color .18s var(--ease), border-color .18s var(--ease);
+  transition: background-color .18s var(--ease), border-color .18s var(--ease), backdrop-filter .18s var(--ease);
 }
 .site-header.is-scrolled {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
   border-bottom-color: var(--divider);
 }
 .header-inner {
