@@ -1,0 +1,15 @@
+{
+  "name": "lilygobox-wiki",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "LilygoBox user documentation and tutorials (VitePress)",
+  "scripts": {
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "docs:preview": "vitepress preview --port 4173"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.3"
+  }
+}

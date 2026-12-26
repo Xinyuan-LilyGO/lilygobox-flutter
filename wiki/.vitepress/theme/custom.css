@@ -1,0 +1,538 @@
+/* Self-hosted fonts matching LilygoBox official site (SIL OFL 1.1) */
+@font-face {
+  font-family: 'Google Sans Flex';
+  src: url('/fonts/GoogleSansFlex.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/Inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Google Antigravity Docs-style three-column ergonomics × LilygoBox neutral gray + solid purple */
+:root {
+  --vp-font-family-base: Inter, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --vp-font-family-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  /* Solid LilygoBox brand purple (no pale lavender surfaces!) */
+  --lb-purple: #7963c6;
+  --lb-purple-hover: #6952b8;
+  --lb-surface: #f5f5f5;
+  --lb-surface-hover: #ebebeb;
+  --lb-surface-active: #e2e2e2;
+  --lb-divider: rgba(0, 0, 0, 0.09);
+
+  --vp-c-brand-1: var(--lb-purple);
+  --vp-c-brand-2: var(--lb-purple-hover);
+  --vp-c-brand-3: var(--lb-purple);
+  --vp-c-brand-soft: var(--lb-surface-hover);
+
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #f7f7f7;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: var(--lb-surface);
+
+  --vp-c-text-1: #141414;
+  --vp-c-text-2: #4a4a4f;
+  --vp-c-text-3: #73737a;
+
+  --vp-c-divider: var(--lb-divider);
+  --vp-c-gutter: var(--lb-divider);
+
+  --vp-nav-height: 64px;
+  --vp-sidebar-width: 264px;
+  --vp-layout-max-width: 1480px;
+}
+
+.dark {
+  --lb-purple: #7e6dca;
+  --lb-purple-hover: #917fdd;
+  --lb-surface: #232323;
+  --lb-surface-hover: #2d2d2d;
+  --lb-surface-active: #363636;
+  --lb-divider: rgba(255, 255, 255, 0.1);
+
+  --vp-c-bg: #191919;
+  --vp-c-bg-alt: #1f1f1f;
+  --vp-c-bg-elv: #232323;
+  --vp-c-bg-soft: #232323;
+
+  --vp-c-text-1: #e8e8e8;
+  --vp-c-text-2: #c8c8cc;
+  --vp-c-text-3: #929299;
+}
+
+/* Headings in Google Sans Flex */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.VPNavBarTitle .title {
+  font-family: 'Google Sans Flex', var(--vp-font-family-base);
+  letter-spacing: -0.02em;
+}
+
+.vp-doc h1 {
+  font-size: clamp(2rem, 3.2vw, 2.55rem);
+  font-weight: 600;
+  line-height: 1.18;
+  margin-bottom: 12px;
+}
+
+.vp-doc h2 {
+  font-size: 1.38rem;
+  font-weight: 600;
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 26px;
+  margin-top: 40px;
+}
+
+/* Remove decorative button & search borders; keep clean neutral surfaces + dividers only */
+.DocSearch-Button,
+.VPNavBarSearchButton {
+  background: var(--lb-surface) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding-inline: 14px !important;
+  transition: background-color 150ms ease;
+}
+
+.DocSearch-Button:hover,
+.VPNavBarSearchButton:hover {
+  background: var(--lb-surface-hover) !important;
+  border: none !important;
+}
+
+.VPButton {
+  border: none !important;
+  border-radius: 999px !important;
+}
+
+.VPButton.brand {
+  background-color: var(--lb-purple) !important;
+  color: #ffffff !important;
+}
+
+.VPButton.brand:hover {
+  background-color: var(--lb-purple-hover) !important;
+}
+
+.VPButton.alt {
+  background-color: var(--lb-surface) !important;
+  color: var(--vp-c-text-1) !important;
+}
+
+.VPButton.alt:hover {
+  background-color: var(--lb-surface-hover) !important;
+}
+
+/* Clean sidebar spacing + active state: solid purple bar + crisp neutral pill, no bold competition with group headers */
+.VPSidebarItem.level-0 {
+  padding-bottom: 18px !important;
+}
+
+.VPSidebarItem .item {
+  border-radius: 8px;
+  padding-inline: 10px;
+  transition: background-color 140ms ease;
+}
+
+.VPSidebarItem.level-1 > .item,
+.VPSidebarItem.level-2 > .item {
+  margin-bottom: 4px;
+}
+
+.VPSidebarItem.is-link > .item:hover {
+  background-color: var(--lb-surface-hover);
+}
+
+.VPSidebarItem.is-link > .item:hover .text,
+.VPSidebarItem.is-link > .item > .link:hover .text {
+  color: var(--vp-c-text-1) !important;
+}
+
+.VPSidebarItem.is-link > .item.is-active,
+.VPSidebarItem.is-active > .item > .link {
+  color: var(--vp-c-text-1);
+}
+
+.VPSidebarItem.level-1.is-active > .item,
+.VPSidebarItem.level-2.is-active > .item {
+  background-color: var(--lb-surface-active);
+  position: relative;
+}
+
+.VPSidebarItem.level-1.is-active > .item::before,
+.VPSidebarItem.level-2.is-active > .item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background-color: var(--lb-purple);
+}
+
+.VPSidebarItem.is-active > .item .text {
+  color: var(--vp-c-text-1) !important;
+  font-weight: 500 !important;
+}
+
+/* Hide sidebar scrollbar cleanly (matches VitePress right TOC .aside-container); wheel/trackpad scroll still works */
+.VPSidebar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+
+.VPSidebar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Anchor sidebar strictly below top navbar so content never overlaps/pierces the LilygoBox logo header */
+@media (min-width: 960px) {
+  .VPSidebar {
+    top: var(--vp-nav-height) !important;
+    padding-top: 20px !important;
+    padding-bottom: 48px !important;
+  }
+
+  .VPSidebar .curtain {
+    display: none !important;
+  }
+
+  .VPNavBar.has-sidebar .container > .title {
+    background-color: var(--vp-sidebar-bg-color) !important;
+  }
+
+  .VPNavBarTitle.has-sidebar .title {
+    padding: 0 !important;
+    width: 100% !important;
+    border-bottom: none !important;
+    background: transparent !important;
+  }
+}
+
+/* Right TOC indicator: solid purple */
+.VPDocAsideOutline .outline-marker {
+  background-color: var(--lb-purple) !important;
+  width: 2.5px !important;
+  border-radius: 999px;
+}
+
+/* Borderless callouts with clean left accent bar */
+.vp-doc .custom-block {
+  border: none !important;
+  border-radius: 14px;
+  background-color: var(--lb-surface);
+  padding: 16px 20px;
+}
+
+.vp-doc .custom-block.tip {
+  border-left: 3px solid var(--lb-purple) !important;
+}
+
+.vp-doc .custom-block.warning {
+  border-left: 3px solid #d97706 !important;
+}
+
+.vp-doc .custom-block.danger {
+  border-left: 3px solid #d93025 !important;
+}
+
+/* Clean tables without heavy boxed borders */
+.vp-doc table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.vp-doc th,
+.vp-doc td {
+  border: none !important;
+  border-bottom: 1px solid var(--vp-c-divider) !important;
+  background: transparent !important;
+  padding: 10px 12px;
+}
+
+.vp-doc th {
+  color: var(--vp-c-text-2);
+  font-weight: 600;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.vp-doc th:first-child,
+.vp-doc td:first-child {
+  min-width: 126px;
+}
+
+.vp-doc th:last-child,
+.vp-doc td:last-child {
+  min-width: 136px;
+}
+
+/* Code blocks: soft rounded tonal containers without borders */
+.vp-doc div[class*='language-'] {
+  border-radius: 14px !important;
+  border: none !important;
+}
+
+.vp-doc :not(pre) > code {
+  background-color: var(--lb-surface) !important;
+  color: var(--vp-c-text-1) !important;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+/* Doc footer prev/next cards: borderless tonal tiles */
+.pager-link {
+  border: none !important;
+  background-color: var(--lb-surface) !important;
+  border-radius: 14px !important;
+  padding: 14px 18px !important;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.pager-link:hover {
+  background-color: var(--lb-surface-hover) !important;
+  transform: translateY(-1px);
+}
+
+/* Antigravity Docs-style Overview Components */
+.lb-lead {
+  font-size: 1.08rem;
+  line-height: 1.65;
+  color: var(--vp-c-text-2);
+  margin: 0 0 22px;
+  max-width: 68ch;
+}
+
+.lb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 28px;
+}
+
+.lb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.lb-btn:hover {
+  transform: translateY(-1px);
+}
+
+.lb-btn-primary {
+  background: var(--lb-purple);
+  color: #ffffff !important;
+}
+
+.lb-btn-primary:hover {
+  background: var(--lb-purple-hover);
+}
+
+.lb-btn-secondary {
+  background: var(--lb-surface);
+  color: var(--vp-c-text-1) !important;
+}
+
+.lb-btn-secondary:hover {
+  background: var(--lb-surface-hover);
+}
+
+.lb-shot {
+  margin: 12px 0 36px;
+  background: transparent;
+}
+
+.lb-shot img {
+  width: 100%;
+  display: block;
+}
+
+.lb-shot .only-dark {
+  display: none;
+}
+
+.dark .lb-shot .only-light {
+  display: none;
+}
+
+.dark .lb-shot .only-dark {
+  display: block;
+}
+
+.lb-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 28px;
+}
+
+@media (max-width: 680px) {
+  .lb-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--lb-surface);
+  text-decoration: none !important;
+  color: inherit !important;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.lb-card:hover {
+  background: var(--lb-surface-hover);
+  transform: translateY(-2px);
+}
+
+.lb-card-kicker {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--lb-purple);
+  color: #ffffff;
+  letter-spacing: 0.02em;
+}
+
+.lb-card-title {
+  font-family: 'Google Sans Flex', var(--vp-font-family-base);
+  font-size: 1.06rem;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.lb-card-desc {
+  font-size: 0.89rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+
+.lb-device-banner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--lb-surface);
+  margin: 16px 0 24px;
+}
+
+.lb-device-banner img {
+  width: 112px;
+  height: auto;
+  flex: none;
+}
+
+@media (max-width: 600px) {
+  .lb-device-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.lb-footer-bar {
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+/* Remove footer border boxes & keep subtle top divider */
+.VPFooter {
+  border-top: 1px solid var(--vp-c-divider) !important;
+}
+
+/* Full-width edge-anchored 3-column layout on wide screens (matching Google Antigravity Docs) */
+@media (min-width: 1440px) {
+  .VPSidebar {
+    padding-left: 24px !important;
+    padding-right: 18px !important;
+    width: var(--vp-sidebar-width) !important;
+  }
+
+  .VPNavBar.has-sidebar .container > .title {
+    padding-left: 24px !important;
+    padding-right: 18px !important;
+    width: var(--vp-sidebar-width) !important;
+  }
+
+  .VPNavBar.has-sidebar .content {
+    padding-left: var(--vp-sidebar-width) !important;
+    padding-right: 28px !important;
+  }
+
+  .VPNavBar.has-sidebar .divider {
+    padding-left: var(--vp-sidebar-width) !important;
+  }
+
+  .VPContent.has-sidebar {
+    padding-left: var(--vp-sidebar-width) !important;
+    padding-right: 0 !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  .VPDoc.has-sidebar {
+    padding-left: 40px !important;
+    padding-right: 24px !important;
+  }
+
+  .VPDoc.has-sidebar .container {
+    max-width: none !important;
+    justify-content: space-between !important;
+  }
+
+  .VPDoc.has-sidebar .content {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 24px !important;
+  }
+
+  .VPDoc.has-aside .content-container {
+    width: 100%;
+    max-width: 820px !important;
+    margin: 0 auto !important;
+  }
+
+  .VPDoc.has-sidebar .aside {
+    flex: 0 0 236px !important;
+    max-width: 236px !important;
+    padding-left: 20px !important;
+  }
+
+  .VPDoc.has-sidebar .aside-container,
+  .VPDoc.has-sidebar .aside-curtain {
+    right: 24px !important;
+    width: 216px !important;
+  }
+}
+
+.VPDoc.has-aside .content-container {
+  max-width: 820px;
+}
+
+.VPNavBar .content-body {
+  border-bottom-color: var(--vp-c-divider);
+}

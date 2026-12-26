@@ -45,3 +45,8 @@ app.*.map.json
 /android/app/release
 
 .vscode
+
+# Wiki (VitePress) build artifacts
+/wiki/node_modules/
+/wiki/.vitepress/cache/
+/wiki/.vitepress/dist/
