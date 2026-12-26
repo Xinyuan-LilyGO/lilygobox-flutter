@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README_CN.md">Simplified Chinese</a>
+  <b>English</b> · <a href="README_CN.md">Simplified Chinese</a> · <a href="https://xinyuan-lilygo.github.io/lilygobox-flutter/">Website</a>
 </p>
 
 <p align="center">
@@ -107,5 +107,5 @@ See [source code conventions (Chinese)](lib/README.md), [developer documentation
 ## Resources
 
 - [Character cards](character-cards/README.md) — Import the LilyGoBox Assistant for software guidance and device troubleshooting.
-- [LILYGO official website](https://lilygo.cc/) · [Hardware wiki](https://wiki.lilygo.cc/)
+- [LilygoBox website](https://xinyuan-lilygo.github.io/lilygobox-flutter/) · [LILYGO official website](https://lilygo.cc/) · [Hardware wiki](https://wiki.lilygo.cc/)
 - [Report an issue](https://github.com/Xinyuan-LilyGO/lilygobox-flutter/issues)

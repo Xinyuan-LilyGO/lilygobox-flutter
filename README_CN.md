@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">英语</a> · <b>简体中文</b>
+  <a href="README.md">英语</a> · <b>简体中文</b> · <a href="https://xinyuan-lilygo.github.io/lilygobox-flutter/">官网</a>
 </p>
 
 <p align="center">
@@ -107,5 +107,5 @@ lib/
 ## 相关资源
 
 - [角色卡](character-cards/README.md) — 导入 LilyGoBox 助手，协助使用软件和排查设备问题。
-- [LILYGO 官网](https://lilygo.cc/) · [硬件 Wiki](https://wiki.lilygo.cc/)
+- [LilygoBox 官网](https://xinyuan-lilygo.github.io/lilygobox-flutter/) · [LILYGO 官网](https://lilygo.cc/) · [硬件 Wiki](https://wiki.lilygo.cc/)
 - [问题反馈](https://github.com/Xinyuan-LilyGO/lilygobox-flutter/issues)
