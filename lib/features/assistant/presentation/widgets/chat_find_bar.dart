@@ -10,6 +10,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/context_menu/text_selection_menu.dart';
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
@@ -93,7 +94,7 @@ class _ChatFindBarState extends State<ChatFindBar> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.f3) {
-      if (HardwareKeyboard.instance.isShiftPressed) {
+      if (AppShortcutModifiers.instance.isShiftPressed) {
         widget.controller.previousMatch();
       } else {
         widget.controller.nextMatch();
@@ -102,7 +103,7 @@ class _ChatFindBarState extends State<ChatFindBar> {
     }
     if (event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter) {
-      if (HardwareKeyboard.instance.isShiftPressed) {
+      if (AppShortcutModifiers.instance.isShiftPressed) {
         widget.controller.previousMatch();
       } else {
         widget.controller.nextMatch();

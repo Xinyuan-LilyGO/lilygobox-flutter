@@ -61,21 +61,30 @@ Widget taskActionButton(
   VoidCallback? onPressed, {
   Key? key,
   bool compact = false,
-}) => AppTooltip(
-  message: label,
-  child: TitleBarIconButton(
-    key: key,
-    theme: theme,
-    isFocused: true,
-    size: compact ? 22 : 28,
-    iconSize: compact ? 14 : 18,
-    backgroundColor: Colors.transparent,
-    surfaceColor: theme.primary,
-    hoverColor: theme.isDark ? theme.primary : null,
-    icon: icon,
-    onPressed: onPressed,
-  ),
-);
+}) {
+  final cardBase = theme.adaptiveColor(
+    dark: theme.secondary,
+    light: theme.popupSurfaceColor,
+  );
+  return AppTooltip(
+    message: label,
+    child: TitleBarIconButton(
+      key: key,
+      theme: theme,
+      isFocused: true,
+      size: compact ? 22 : 28,
+      iconSize: compact ? 14 : 18,
+      backgroundColor: Colors.transparent,
+      surfaceColor: theme.primary,
+      // 卡片悬停时会先叠加一层状态色，内部操作按钮再叠一层保证深浅/纸张下都不融色。
+      hoverColor: theme.interactionHoverColor(
+        theme.interactionHoverColor(cardBase),
+      ),
+      icon: icon,
+      onPressed: onPressed,
+    ),
+  );
+}
 
 Widget taskStepAction(
   AppTheme theme,

@@ -238,21 +238,22 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
+    final hoverColor = theme.interactionHoverColor(theme.popupSurfaceColor);
     await mouse.moveTo(tester.getCenter(option));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
     expect(
       background(tester, option),
-      Color.lerp(theme.popupSurfaceColor, theme.basePrimary, .5),
+      Color.lerp(theme.popupSurfaceColor, hoverColor, .5),
     );
     await tester.pumpAndSettle();
-    expect(background(tester, option), theme.basePrimary);
+    expect(background(tester, option), hoverColor);
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
     expect(
       background(tester, option),
-      Color.lerp(theme.basePrimary, theme.popupSurfaceColor, .5),
+      Color.lerp(hoverColor, theme.popupSurfaceColor, .5),
     );
     await tester.pumpAndSettle();
     expect(background(tester, option), theme.popupSurfaceColor);
@@ -268,9 +269,10 @@ void main() {
       of: find.text('Two').last,
       matching: find.byType(MenuItemSurface),
     );
+    expect(background(tester, selected), theme.basePrimary);
     await mouse.moveTo(tester.getCenter(selected));
     await tester.pumpAndSettle();
-    expect(background(tester, selected), theme.basePrimary);
+    expect(background(tester, selected), theme.baseTertiary);
     await tester.tap(selected);
     await tester.pumpAndSettle();
     expect(find.text('Two'), findsOneWidget);
@@ -316,11 +318,12 @@ void main() {
     await mouse.moveTo(tester.getCenter(reset));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
+    final popupBg = PopupMenuSurface.backgroundColorFor(themes.themeData);
     expect(
       background(tester, reset),
       Color.lerp(
-        PopupMenuSurface.backgroundColorFor(themes.themeData),
-        themes.themeData.basePrimary,
+        popupBg,
+        themes.themeData.interactionHoverColor(popupBg),
         .5,
       ),
     );

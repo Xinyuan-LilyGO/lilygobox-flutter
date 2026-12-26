@@ -187,16 +187,21 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                InkWell(
-                  key: ValueKey('message-changes-toggle-${widget.message.id}'),
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => setState(() => _expanded = !_expanded),
-                  onHover: (hovered) => setState(() => _hovered = hovered),
-                  hoverColor: Colors.transparent,
-                  splashColor: Colors.transparent,
-                  highlightColor: Colors.transparent,
+                Material(
+                  type: MaterialType.transparency,
                   borderRadius: BorderRadius.circular(6),
-                  child: InteractionDecoration.color(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey('message-changes-toggle-${widget.message.id}'),
+                    mouseCursor: SystemMouseCursors.click,
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    onHover: (hovered) => setState(() => _hovered = hovered),
+                    hoverColor: Colors.transparent,
+                    splashColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
+                    focusColor: Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                    child: InteractionDecoration.color(
                     palette: theme,
                     color: _hovered
                         ? theme.textColorPrimary
@@ -253,41 +258,41 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                     ),
                   ),
                 ),
+                ),
                 const Spacer(),
-                Material(
-                  color: theme.secondary,
+                MenuItemSurface(
+                  key: ValueKey('message-review-${widget.message.id}'),
+                  theme: theme,
+                  backgroundColor: theme.secondary,
+                  surfaceColor: theme.secondary,
+                  hoverColor: theme.interactionHoverColor(theme.secondary),
                   borderRadius: AppCornerRadius.full,
-                  child: InkWell(
-                    key: ValueKey('message-review-${widget.message.id}'),
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: () => WorkspaceOpenReview(
-                      messageId: widget.message.id,
-                    ).dispatch(context),
-                    borderRadius: AppCornerRadius.full,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 5,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Symbols.difference_rounded,
-                            size: 14,
+                  onPressed: () => WorkspaceOpenReview(
+                    messageId: widget.message.id,
+                  ).dispatch(context),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Symbols.difference_rounded,
+                          size: 14,
+                          color: theme.textColorPrimary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          zh ? '审阅' : 'Review',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
                             color: theme.textColorPrimary,
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            zh ? '审阅' : 'Review',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: theme.textColorPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -661,36 +666,13 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                     if (createdCount > 0 && editedCount > 0 || filter == 2)
                       (2, zh ? '修改' : 'Modified', editedCount),
                   ])
-                    InkWell(
-                      key: ValueKey('review-filter-$id'),
-                      mouseCursor: SystemMouseCursors.click,
-                      borderRadius: AppCornerRadius.full,
+                    _ReviewFilterPill(
+                      inkKey: ValueKey('review-filter-$id'),
+                      theme: theme,
+                      cardColor: cardColor,
+                      selected: filter == id,
+                      label: '$label $count',
                       onTap: () => setState(() => _view.filter = id),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: filter == id ? theme.basePrimary : cardColor,
-                          borderRadius: AppCornerRadius.full,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            '$label $count',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: filter == id
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                              color: filter == id
-                                  ? theme.materialColors.onPrimary
-                                  : theme.textColorSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
                     ),
                 ],
               ),
@@ -913,39 +895,45 @@ class _ReviewFileCardState extends State<_ReviewFileCard> {
           color: cardColor,
           borderRadius: AppCornerRadius.settingsPanel,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            RightClickMenuBuilder.buildMenuAnchor(
-              context: context,
-              controller: _menuController,
-              menuItems: [
-                for (final item in menuItems)
-                  RightClickMenuItem(
-                    key: item.key,
-                    label: item.label,
-                    labelWidget: item.labelWidget,
-                    icon: item.icon,
-                    isEnabled: item.isEnabled,
-                    showDivider: item.showDivider,
-                    isSelected: item.isSelected,
-                    children: item.children,
-                    onTap: item.onTap == null
-                        ? null
-                        : () {
-                            _menuController.close();
-                            item.onTap!();
-                          },
-                  ),
-              ],
-              theme: theme,
-              onSecondaryTap: () => Tooltip.dismissAllToolTips(),
-              fitHeightToWindow: true,
-              fitWidthToItems: true,
-              child: InkWell(
-                mouseCursor: SystemMouseCursors.click,
-                onTap: onToggle,
-                borderRadius: AppCornerRadius.settingsPanel,
+        // 隔离卡片内部墨水层，防止滚动后 InkWell 透出到上方筛选标签背景。
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              RightClickMenuBuilder.buildMenuAnchor(
+                context: context,
+                controller: _menuController,
+                menuItems: [
+                  for (final item in menuItems)
+                    RightClickMenuItem(
+                      key: item.key,
+                      label: item.label,
+                      labelWidget: item.labelWidget,
+                      icon: item.icon,
+                      isEnabled: item.isEnabled,
+                      showDivider: item.showDivider,
+                      isSelected: item.isSelected,
+                      children: item.children,
+                      onTap: item.onTap == null
+                          ? null
+                          : () {
+                              _menuController.close();
+                              item.onTap!();
+                            },
+                    ),
+                ],
+                theme: theme,
+                onSecondaryTap: () => Tooltip.dismissAllToolTips(),
+                fitHeightToWindow: true,
+                fitWidthToItems: true,
+                child: MenuItemSurface(
+                  theme: theme,
+                  backgroundColor: Colors.transparent,
+                  surfaceColor: cardColor,
+                  hoverColor: theme.interactionHoverColor(cardColor),
+                  borderRadius: AppCornerRadius.settingsPanel,
+                  onPressed: onToggle,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -1063,7 +1051,8 @@ class _ReviewFileCardState extends State<_ReviewFileCard> {
                   );
                 },
               ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -1438,4 +1427,110 @@ List<_DiffLine> _computeLineDiff(String before, String after) {
     ));
   }
   return out;
+}
+
+class _ReviewFilterPill extends StatefulWidget {
+  const _ReviewFilterPill({
+    required this.inkKey,
+    required this.theme,
+    required this.cardColor,
+    required this.selected,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Key inkKey;
+  final AppTheme theme;
+  final Color cardColor;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_ReviewFilterPill> createState() => _ReviewFilterPillState();
+}
+
+class _ReviewFilterPillState extends State<_ReviewFilterPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    final selectDuration = disabled
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    final hoverDuration = disabled
+        ? Duration.zero
+        : MenuItemSurface.animationDuration;
+    return Material(
+      type: MaterialType.transparency,
+      borderRadius: AppCornerRadius.full,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: widget.inkKey,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: AppCornerRadius.full,
+        hoverColor: Colors.transparent,
+        onHover: (value) {
+          if (_hovered != value) setState(() => _hovered = value);
+        },
+        onTap: widget.onTap,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: widget.selected ? 1.0 : 0.0),
+          duration: selectDuration,
+          curve: Curves.easeInOutCubic,
+          builder: (context, selectProgress, child) =>
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: _hovered && !widget.selected ? 1.0 : 0.0),
+                duration: hoverDuration,
+                curve: MenuItemSurface.animationCurve,
+                builder: (context, hoverProgress, child) {
+                  final idleColor = Color.lerp(
+                    widget.cardColor,
+                    widget.theme.interactionHoverColor(widget.cardColor),
+                    hoverProgress,
+                  )!;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(
+                        idleColor,
+                        widget.theme.basePrimary,
+                        selectProgress,
+                      ),
+                      borderRadius: AppCornerRadius.full,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.lerp(
+                          FontWeight.w400,
+                          FontWeight.w500,
+                          selectProgress,
+                        ),
+                        color: Color.lerp(
+                          widget.theme.textColorSecondary,
+                          widget.theme.materialColors.onPrimary,
+                          selectProgress,
+                        ),
+                      ),
+                      child: child!,
+                    ),
+                  );
+                },
+                child: child,
+              ),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

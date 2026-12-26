@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,87 +27,86 @@ Widget buildPopupMenuOption({
   bool next = false,
   bool uniformHeight = false,
   BorderRadius borderRadius = const BorderRadius.all(Radius.circular(6)),
-}) => MenuItemSurface(
-  key: key,
-  theme: theme,
-  isSelected: selected,
-  disableWhenSelected: false,
-  backgroundColor: backgroundColor ?? theme.popupSurfaceColor,
-  selectedColor: theme.primaryTextHoverColor,
-  hoverColor: theme.basePrimary,
-  foregroundColor: selected
-      ? theme.textColorPrimary
-      : theme.textColorSecondary,
-  hoverForegroundColor: theme.materialColors.onPrimary,
-  borderRadius: borderRadius,
-  onPressed: onPressed,
-  child: Builder(
-    builder: (context) {
-      final normal = theme.textColorSecondary;
-      final foreground = DefaultTextStyle.of(context).style.color ?? normal;
-      final highlighted = theme.materialColors.onPrimary;
-      double distance(Color first, Color second) =>
-          math.pow(first.r - second.r, 2).toDouble() +
-          math.pow(first.g - second.g, 2).toDouble() +
-          math.pow(first.b - second.b, 2).toDouble();
-      final total = distance(normal, highlighted);
-      final progress = total == 0
-          ? 0.0
-          : math.sqrt(distance(normal, foreground) / total).clamp(0.0, 1.0);
-      final titleStyle = AppDialogStyle.fieldTitleStyle(theme)
-          .copyWith(color: foreground);
-      final descriptionStyle = AppDialogStyle.descriptionStyle(theme).copyWith(
-        color: Color.lerp(theme.textColorTertiary, highlighted, progress),
-      );
-      StrutStyle? strut(TextStyle style) => uniformHeight
-          ? _optionStrut(DefaultTextStyle.of(context).style.merge(style))
-          : null;
-      return Padding(
-        padding: _optionPadding,
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
-                    strutStyle: strut(titleStyle),
-                  ),
-                  const SizedBox(height: _optionLineGap),
-                  Text(
-                    description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: descriptionStyle,
-                    strutStyle: strut(descriptionStyle),
-                  ),
-                ],
+}) {
+  final surface = backgroundColor ?? theme.popupSurfaceColor;
+  final onAccent = theme.materialColors.onPrimary;
+  return MenuItemSurface(
+    key: key,
+    theme: theme,
+    isSelected: selected,
+    disableWhenSelected: false,
+    backgroundColor: surface,
+    surfaceColor: surface,
+    selectedColor: theme.basePrimary,
+    selectedHoverColor: theme.baseTertiary,
+    hoverColor: theme.interactionHoverColor(surface),
+    foregroundColor: selected ? onAccent : theme.textColorSecondary,
+    hoverForegroundColor: theme.textColorPrimary,
+    borderRadius: borderRadius,
+    onPressed: onPressed,
+    child: Builder(
+      builder: (context) {
+        final foreground =
+            DefaultTextStyle.of(context).style.color ??
+            (selected ? onAccent : theme.textColorSecondary);
+        final titleStyle = AppDialogStyle.fieldTitleStyle(
+          theme,
+        ).copyWith(color: foreground);
+        final descriptionStyle = AppDialogStyle.descriptionStyle(theme).copyWith(
+          color: selected
+              ? onAccent.withValues(alpha: 0.85)
+              : theme.textColorTertiary,
+        );
+        StrutStyle? strut(TextStyle style) => uniformHeight
+            ? _optionStrut(DefaultTextStyle.of(context).style.merge(style))
+            : null;
+        return Padding(
+          padding: _optionPadding,
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle,
+                      strutStyle: strut(titleStyle),
+                    ),
+                    const SizedBox(height: _optionLineGap),
+                    Text(
+                      description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: descriptionStyle,
+                      strutStyle: strut(descriptionStyle),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 17,
-              child: selected
-                  ? const Icon(Symbols.check_rounded, size: 17)
-                  : null,
-            ),
-            if (next) ...[
-              const SizedBox(width: 4),
-              const SizedBox(
+              const SizedBox(width: 8),
+              SizedBox(
                 width: 17,
-                child: Icon(Symbols.chevron_right_rounded, size: 16),
+                child: selected
+                    ? const Icon(Symbols.check_rounded, size: 17)
+                    : null,
               ),
+              if (next) ...[
+                const SizedBox(width: 4),
+                const SizedBox(
+                  width: 17,
+                  child: Icon(Symbols.chevron_right_rounded, size: 16),
+                ),
+              ],
             ],
-          ],
-        ),
-      );
-    },
-  ),
-);
+          ),
+        );
+      },
+    ),
+  );
+}

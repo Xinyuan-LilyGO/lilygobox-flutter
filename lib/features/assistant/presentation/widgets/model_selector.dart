@@ -827,6 +827,10 @@ class _ModelSelectorState extends State<ModelSelector> {
                                       },
                                     );
                                   }
+                                  final selected = _isSelectedModel(
+                                    service,
+                                    model,
+                                  );
                                   return MenuItemSurface(
                                     key: ValueKey(
                                       'ai-model-${service.id}-$model',
@@ -834,25 +838,24 @@ class _ModelSelectorState extends State<ModelSelector> {
                                     theme: theme,
                                     disableWhenSelected: false,
                                     backgroundColor: theme.popupSurfaceColor,
-                                    selectedColor: theme.primaryTextHoverColor,
-                                    hoverColor: theme.basePrimary,
-                                    foregroundColor:
-                                        _isSelectedModel(service, model)
-                                        ? theme.textColorPrimary
-                                        : theme.textColorSecondary,
-                                    hoverForegroundColor: hoverForeground,
-                                    isSelected: _isSelectedModel(
-                                      service,
-                                      model,
+                                    surfaceColor: theme.popupSurfaceColor,
+                                    selectedColor: theme.basePrimary,
+                                    selectedHoverColor: theme.baseTertiary,
+                                    hoverColor: theme.interactionHoverColor(
+                                      theme.popupSurfaceColor,
                                     ),
+                                    foregroundColor: selected
+                                        ? hoverForeground
+                                        : theme.textColorSecondary,
+                                    hoverForegroundColor:
+                                        theme.textColorPrimary,
+                                    isSelected: selected,
                                     onPressed: _canSelect
                                         ? () => _select(service, model)
                                         : null,
                                     borderRadius: AppCornerRadius.full,
                                     child: SizedBox(
-                                      key: _isSelectedModel(service, model)
-                                          ? _selectedModelKey
-                                          : null,
+                                      key: selected ? _selectedModelKey : null,
                                       height: rowHeight,
                                       child: Padding(
                                         padding: _modelRowPadding,
@@ -860,7 +863,9 @@ class _ModelSelectorState extends State<ModelSelector> {
                                           children: [
                                             ModelBrandIcon(
                                               model: model,
-                                              menuHoverColor: hoverForeground,
+                                              accentForegroundColor: selected
+                                                  ? hoverForeground
+                                                  : null,
                                             ),
                                             const SizedBox(width: 4),
                                             Expanded(

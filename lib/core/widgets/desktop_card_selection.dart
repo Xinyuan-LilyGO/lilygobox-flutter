@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../context_menu/right_click_menu.dart';
+import '../keyboard/shortcut_modifiers.dart';
 import '../l10n/language_provider.dart';
 import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
@@ -140,9 +141,9 @@ class DesktopCardSelectionRegion extends StatelessWidget {
     if (primaryContext?.findAncestorStateOfType<EditableTextState>() != null) {
       return KeyEventResult.ignored;
     }
-    final keyboard = HardwareKeyboard.instance;
-    if (keyboard.isAltPressed) return KeyEventResult.ignored;
-    if ((keyboard.isControlPressed || keyboard.isMetaPressed) &&
+    final modifiers = AppShortcutModifiers.instance;
+    if (modifiers.isAltPressed) return KeyEventResult.ignored;
+    if (modifiers.isPrimaryPressed &&
         event.logicalKey == LogicalKeyboardKey.keyA) {
       _selectAll();
       return KeyEventResult.handled;
@@ -154,9 +155,8 @@ class DesktopCardSelectionRegion extends StatelessWidget {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.delete &&
-        !keyboard.isControlPressed &&
-        !keyboard.isMetaPressed &&
-        !keyboard.isShiftPressed &&
+        !modifiers.isPrimaryPressed &&
+        !modifiers.isShiftPressed &&
         selection.selected.isNotEmpty &&
         onDelete != null) {
       onDelete!();
@@ -284,14 +284,13 @@ class DesktopSelectableCard extends StatelessWidget {
           onTap: !region.enabled
               ? null
               : () {
-                  final keyboard = HardwareKeyboard.instance;
+                  final modifiers = AppShortcutModifiers.instance;
                   region.focusNode.requestFocus();
                   region.selection.select(
                     id,
                     region.ids,
-                    control:
-                        keyboard.isControlPressed || keyboard.isMetaPressed,
-                    shift: keyboard.isShiftPressed,
+                    control: modifiers.isPrimaryPressed,
+                    shift: modifiers.isShiftPressed,
                   );
                   region.onChanged();
                 },

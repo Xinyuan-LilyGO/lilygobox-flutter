@@ -702,15 +702,20 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
               child: hasDetails
                   ? Semantics(
                       expanded: _expanded,
-                      child: InkWell(
-                        onTap: _toggle,
-                        onHover: (value) => setState(() => _hovered = value),
-                        onFocusChange: (value) =>
-                            setState(() => _focused = value),
-                        mouseCursor: SystemMouseCursors.click,
-                        hoverColor: Colors.transparent,
+                      child: Material(
+                        type: MaterialType.transparency,
                         borderRadius: BorderRadius.circular(4),
-                        child: summary,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: _toggle,
+                          onHover: (value) => setState(() => _hovered = value),
+                          onFocusChange: (value) =>
+                              setState(() => _focused = value),
+                          mouseCursor: SystemMouseCursors.click,
+                          hoverColor: Colors.transparent,
+                          borderRadius: BorderRadius.circular(4),
+                          child: summary,
+                        ),
                       ),
                     )
                   : summary,

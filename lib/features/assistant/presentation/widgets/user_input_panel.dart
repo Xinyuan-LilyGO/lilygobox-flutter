@@ -123,12 +123,16 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                   isSelected: selected,
                   disableWhenSelected: false,
                   backgroundColor: theme.assistantQueueSurfaceColor,
-                  selectedColor: theme.primaryTextHoverColor,
-                  hoverColor: theme.basePrimary,
+                  surfaceColor: theme.assistantQueueSurfaceColor,
+                  selectedColor: theme.basePrimary,
+                  selectedHoverColor: theme.baseTertiary,
+                  hoverColor: theme.interactionHoverColor(
+                    theme.assistantQueueSurfaceColor,
+                  ),
                   foregroundColor: selected
-                      ? theme.textColorPrimary
+                      ? theme.materialColors.onPrimary
                       : theme.textColorSecondary,
-                  hoverForegroundColor: theme.materialColors.onPrimary,
+                  hoverForegroundColor: theme.textColorPrimary,
                   onPressed: _submitted
                       ? null
                       : () => setState(() {
@@ -169,25 +173,15 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Builder(
-                                builder: (context) {
-                                  final foreground = DefaultTextStyle.of(
-                                    context,
-                                  ).style.color;
-                                  return Text(
-                                    option.description,
-                                    style:
-                                        AppDialogStyle.descriptionStyle(
-                                          theme,
-                                        ).copyWith(
-                                          color:
-                                              foreground ==
-                                                  theme.textColorSecondary
-                                              ? theme.textColorTertiary
-                                              : foreground,
-                                        ),
-                                  );
-                                },
+                              Text(
+                                option.description,
+                                style: AppDialogStyle.descriptionStyle(theme)
+                                    .copyWith(
+                                      color: selected
+                                          ? theme.materialColors.onPrimary
+                                                .withValues(alpha: 0.85)
+                                          : theme.textColorTertiary,
+                                    ),
                               ),
                             ],
                           ),

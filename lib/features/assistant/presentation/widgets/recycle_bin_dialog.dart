@@ -1,10 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../../../../core/context_menu/right_click_menu.dart';
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
@@ -609,15 +609,14 @@ class _RecycleBinState extends State<_RecycleBin> {
                           onTap: disabled
                               ? null
                               : () {
-                                  final keyboard = HardwareKeyboard.instance;
+                                  final modifiers =
+                                      AppShortcutModifiers.instance;
                                   final focused =
                                       FocusManager.instance.primaryFocus != null;
                                   final control =
-                                      focused &&
-                                      (keyboard.isControlPressed ||
-                                          keyboard.isMetaPressed);
+                                      focused && modifiers.isPrimaryPressed;
                                   final shift =
-                                      focused && keyboard.isShiftPressed;
+                                      focused && modifiers.isShiftPressed;
                                   if (!control &&
                                       !shift &&
                                       selection.selected.isEmpty) {
@@ -633,20 +632,12 @@ class _RecycleBinState extends State<_RecycleBin> {
                                     ),
                                   );
                                 },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 167),
-                            curve: Curves.fastOutSlowIn,
-                            key: ValueKey('recycle-agent-card-${entry.id}'),
-                            decoration: BoxDecoration(
-                              color: cardSurface,
-                              border: Border.all(
-                                color: selection.selected.contains(entry.id)
-                                    ? theme.basePrimary
-                                    : Colors.transparent,
-                                width: 1,
-                              ),
-                              borderRadius: AppCornerRadius.mediumCard,
-                            ),
+                          child: _RecycleCardSurface(
+                            cardKey: ValueKey('recycle-agent-card-${entry.id}'),
+                            theme: theme,
+                            baseColor: cardSurface,
+                            selected: selection.selected.contains(entry.id),
+                            enabled: !disabled,
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
@@ -732,6 +723,63 @@ class _RecycleBinState extends State<_RecycleBin> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RecycleCardSurface extends StatefulWidget {
+  const _RecycleCardSurface({
+    required this.cardKey,
+    required this.theme,
+    required this.baseColor,
+    required this.selected,
+    required this.enabled,
+    required this.child,
+  });
+
+  final Key cardKey;
+  final AppTheme theme;
+  final Color baseColor;
+  final bool selected;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_RecycleCardSurface> createState() => _RecycleCardSurfaceState();
+}
+
+class _RecycleCardSurfaceState extends State<_RecycleCardSurface> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 167),
+        curve: Curves.fastOutSlowIn,
+        key: widget.cardKey,
+        decoration: BoxDecoration(
+          color: _hovered && widget.enabled
+              ? widget.theme.interactionHoverColor(widget.baseColor)
+              : widget.baseColor,
+          border: Border.all(
+            color: widget.selected
+                ? widget.theme.basePrimary
+                : Colors.transparent,
+            width: 1,
+          ),
+          borderRadius: AppCornerRadius.mediumCard,
+        ),
+        child: widget.child,
       ),
     );
   }

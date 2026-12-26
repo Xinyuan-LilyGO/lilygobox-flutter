@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../keyboard/shortcut_modifiers.dart';
 import 'desktop_window.dart';
 import 'tray.dart';
 
@@ -58,6 +59,7 @@ class WindowProvider with ChangeNotifier {
   void _setFocused(bool focused) {
     if (_disposed || _isFocused == focused) return;
     _isFocused = focused;
+    AppShortcutModifiers.instance.onWindowFocusChanged(focused);
     notifyListeners();
   }
 
@@ -120,9 +122,11 @@ class WindowProvider with ChangeNotifier {
       case WindowFocusedEvent():
         if (_nativeFocusAvailable) return;
         _isFocused = true;
+        AppShortcutModifiers.instance.onWindowFocusChanged(true);
       case WindowBlurredEvent():
         if (_nativeFocusAvailable) return;
         _isFocused = false;
+        AppShortcutModifiers.instance.onWindowFocusChanged(false);
       case WindowCloseRequestedEvent():
         if (!_nativeCloseAllowed) {
           event.request.cancel();

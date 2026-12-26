@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../context_menu/right_click_menu.dart';
+import '../keyboard/shortcut_modifiers.dart';
 import '../theme/definition.dart';
 import 'action_button.dart';
 import 'app_tooltip.dart';
@@ -87,7 +88,7 @@ class CardSelection<T> extends ChangeNotifier {
 
   void toggle(T id) {
     if (_disposed || !_visible.contains(id)) return;
-    if (HardwareKeyboard.instance.isShiftPressed && _anchor != null) {
+    if (AppShortcutModifiers.instance.isShiftPressed && _anchor != null) {
       final list = _visible.toList();
       final a = list.indexOf(_anchor as T), b = list.indexOf(id);
       _ids.addAll(list.getRange(a < b ? a : b, (a > b ? a : b) + 1));
@@ -171,12 +172,17 @@ class SelectableCard<T> extends StatefulWidget {
 
 class _SelectableCardState<T> extends State<SelectableCard<T>> {
   final controller = RightClickMenuController();
+  bool _hovered = false;
+
   @override
   Widget build(BuildContext context) {
     final s = widget.selection;
     final selected = s._ids.contains(widget.id);
     final color = widget.theme.basePrimary;
     final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final hoverScrim = widget.theme.textColorPrimary.withValues(
+      alpha: widget.theme.isDark ? 0.06 : 0.04,
+    );
     void toggle() => s.toggle(widget.id);
     Widget card = Semantics(
       selected: s.active ? selected : null,
@@ -185,6 +191,12 @@ class _SelectableCardState<T> extends State<SelectableCard<T>> {
         cursor: s.active && widget.enabled
             ? SystemMouseCursors.click
             : MouseCursor.defer,
+        onEnter: (_) {
+          if (!_hovered) setState(() => _hovered = true);
+        },
+        onExit: (_) {
+          if (_hovered) setState(() => _hovered = false);
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onLongPress: widget.enabled && !s.active
@@ -197,6 +209,9 @@ class _SelectableCardState<T> extends State<SelectableCard<T>> {
                 : const Duration(milliseconds: 167),
             curve: Curves.fastOutSlowIn,
             foregroundDecoration: BoxDecoration(
+              color: _hovered && s.active && widget.enabled
+                  ? hoverScrim
+                  : hoverScrim.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(widget.radius),
               border: Border.all(
                 color: selected ? color : color.withValues(alpha: 0),
@@ -212,13 +227,11 @@ class _SelectableCardState<T> extends State<SelectableCard<T>> {
     );
     if (!s.active && widget.enabled) {
       card = ListenableBuilder(
-        listenable: HardwareKeyboardModifiers.instance,
+        listenable: AppShortcutModifiers.instance,
         builder: (context, child) {
-          final kb = HardwareKeyboard.instance;
           final focused = FocusManager.instance.primaryFocus != null;
           final modifying =
-              focused &&
-              (kb.isControlPressed || kb.isMetaPressed || kb.isShiftPressed);
+              focused && AppShortcutModifiers.instance.isSelectionModifierPressed;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: modifying ? toggle : null,
@@ -331,35 +344,7 @@ class _SelectableCardState<T> extends State<SelectableCard<T>> {
   }
 }
 
-class HardwareKeyboardModifiers extends ChangeNotifier {
-  static final instance = HardwareKeyboardModifiers._();
-  HardwareKeyboardModifiers._();
-  bool _event(KeyEvent e) {
-    if ([
-      LogicalKeyboardKey.controlLeft,
-      LogicalKeyboardKey.controlRight,
-      LogicalKeyboardKey.metaLeft,
-      LogicalKeyboardKey.metaRight,
-      LogicalKeyboardKey.shiftLeft,
-      LogicalKeyboardKey.shiftRight,
-    ].contains(e.logicalKey)) {
-      notifyListeners();
-    }
-    return false;
-  }
-
-  @override
-  void addListener(VoidCallback listener) {
-    if (!hasListeners) HardwareKeyboard.instance.addHandler(_event);
-    super.addListener(listener);
-  }
-
-  @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
-    if (!hasListeners) HardwareKeyboard.instance.removeHandler(_event);
-  }
-}
+typedef HardwareKeyboardModifiers = AppShortcutModifiers;
 
 class CardSelectionBar<T> extends StatelessWidget {
   const CardSelectionBar({
@@ -459,11 +444,11 @@ class CardSelectionBar<T> extends StatelessWidget {
           if (e is! KeyDownEvent || ModalRoute.isCurrentOf(context) == false) {
             return KeyEventResult.ignored;
           }
-          final kb = HardwareKeyboard.instance;
+          final modifiers = AppShortcutModifiers.instance;
           if (e.logicalKey == LogicalKeyboardKey.escape) {
             s.exit();
           } else if (e.logicalKey == LogicalKeyboardKey.keyA &&
-              (kb.isControlPressed || kb.isMetaPressed)) {
+              modifiers.isPrimaryPressed) {
             s.selectAll();
           } else if (e.logicalKey == LogicalKeyboardKey.delete) {
             remove?.call();

@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/dialog_style.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/settings/compact_switch.dart';
 import '../../../../core/widgets/settings/search_field.dart';
 import '../../../../generated/l10n/app_localizations.dart';
@@ -459,59 +460,16 @@ class _FlowPanelState extends State<_FlowPanel> {
               runSpacing: 6,
               children: filterOrder.map((i) {
                 final selected = filter == i;
-                final duration = MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200);
-                return InkWell(
-                  key: ValueKey('task-filter-$i'),
-                  mouseCursor: SystemMouseCursors.click,
-                  borderRadius: AppCornerRadius.full,
+                return _TaskFilterPill(
+                  inkKey: ValueKey('task-filter-$i'),
+                  theme: theme,
+                  cardColor: cardColor,
+                  selected: selected,
+                  label: '${labels[i]} ${counts[i]}',
                   onTap: () => setState(() {
                     _editedPlan = null;
                     _view.filter = i;
                   }),
-                  // Animate selection, not the palette: offstage tickers may be muted.
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: selected ? 1.0 : 0.0),
-                    duration: duration,
-                    curve: Curves.easeInOutCubic,
-                    builder: (context, progress, child) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: Color.lerp(
-                          cardColor,
-                          theme.basePrimary,
-                          progress,
-                        ),
-                        borderRadius: AppCornerRadius.full,
-                      ),
-                      child: DefaultTextStyle.merge(
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.lerp(
-                            FontWeight.w400,
-                            FontWeight.w500,
-                            progress,
-                          ),
-                          color: Color.lerp(
-                            theme.textColorSecondary,
-                            theme.materialColors.onPrimary,
-                            progress,
-                          ),
-                        ),
-                        child: child!,
-                      ),
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        '${labels[i]} ${counts[i]}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
                 );
               }).toList(),
             ),
@@ -819,6 +777,10 @@ class _FlowPanelState extends State<_FlowPanel> {
         : const Duration(milliseconds: 200);
     const curve = Curves.easeInOutCubic;
     final expanded = _expanded.contains(id);
+    final cardColor = theme.adaptiveColor(
+      dark: theme.secondary,
+      light: theme.popupSurfaceColor,
+    );
     return KeyedSubtree(
       key: key,
       child: Padding(
@@ -832,23 +794,26 @@ class _FlowPanelState extends State<_FlowPanel> {
           child: Container(
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: theme.adaptiveColor(
-                dark: theme.secondary,
-                light: theme.popupSurfaceColor,
-              ),
+              color: cardColor,
               borderRadius: AppCornerRadius.settingsPanel,
             ),
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InkWell(
-                mouseCursor: SystemMouseCursors.click,
-                borderRadius: AppCornerRadius.settingsPanel,
-                onTap: () {
-                  setState(() {
-                    if (!_expanded.remove(id)) _expanded.add(id);
-                  });
-                },
+            // 隔离滚动卡片内部的墨水层，并复用 MenuItemSurface 提供与侧栏一致的平滑悬停过渡。
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MenuItemSurface(
+                    theme: theme,
+                    backgroundColor: Colors.transparent,
+                    surfaceColor: cardColor,
+                    hoverColor: theme.interactionHoverColor(cardColor),
+                    borderRadius: AppCornerRadius.settingsPanel,
+                    onPressed: () {
+                      setState(() {
+                        if (!_expanded.remove(id)) _expanded.add(id);
+                      });
+                    },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -933,7 +898,8 @@ class _FlowPanelState extends State<_FlowPanel> {
                   );
                 },
               ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1767,5 +1733,112 @@ class _RecordIndex {
       }
       yield (input, m);
     }
+  }
+}
+
+class _TaskFilterPill extends StatefulWidget {
+  const _TaskFilterPill({
+    required this.inkKey,
+    required this.theme,
+    required this.cardColor,
+    required this.selected,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Key inkKey;
+  final AppTheme theme;
+  final Color cardColor;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_TaskFilterPill> createState() => _TaskFilterPillState();
+}
+
+class _TaskFilterPillState extends State<_TaskFilterPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    final selectDuration = disabled
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    final hoverDuration = disabled
+        ? Duration.zero
+        : MenuItemSurface.animationDuration;
+    return Material(
+      type: MaterialType.transparency,
+      borderRadius: AppCornerRadius.full,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: widget.inkKey,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: AppCornerRadius.full,
+        hoverColor: Colors.transparent,
+        onHover: (value) {
+          if (_hovered != value) setState(() => _hovered = value);
+        },
+        onTap: widget.onTap,
+        // Animate selection & hover scalars, not palette colors: offstage tickers may be muted.
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: widget.selected ? 1.0 : 0.0),
+          duration: selectDuration,
+          curve: Curves.easeInOutCubic,
+          builder: (context, selectProgress, child) =>
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: _hovered && !widget.selected ? 1.0 : 0.0),
+                duration: hoverDuration,
+                curve: MenuItemSurface.animationCurve,
+                builder: (context, hoverProgress, child) {
+                  final idleColor = Color.lerp(
+                    widget.cardColor,
+                    widget.theme.interactionHoverColor(widget.cardColor),
+                    hoverProgress,
+                  )!;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(
+                        idleColor,
+                        widget.theme.basePrimary,
+                        selectProgress,
+                      ),
+                      borderRadius: AppCornerRadius.full,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.lerp(
+                          FontWeight.w400,
+                          FontWeight.w500,
+                          selectProgress,
+                        ),
+                        color: Color.lerp(
+                          widget.theme.textColorSecondary,
+                          widget.theme.materialColors.onPrimary,
+                          selectProgress,
+                        ),
+                      ),
+                      child: child!,
+                    ),
+                  );
+                },
+                child: child,
+              ),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

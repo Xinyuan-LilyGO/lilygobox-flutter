@@ -454,12 +454,8 @@ extension MaterialThemeRoles on AppTheme {
   /// 页面内小型图标操作按钮使用的高对比底色。
   Color get deepestControlColor => control;
 
-  /// 聊天输入框外层底板：与主画布拉开清晰明度差，避免与白底/暖纸底/深黑底融色。
-  Color get assistantFrameColor => adaptiveSurface(
-    dark: card,
-    light: control,
-    paper: control,
-  );
+  /// 聊天输入框外层底板：三套主题统一复用 `card`，配合四边 MD3 悬浮阴影与主画布、内层工作面自然分层。
+  Color get assistantFrameColor => card;
 
   /// 队列、内层文字输入区及嵌入式批准/提问卡共用抬升洁净表面。
   Color get assistantQueueSurfaceColor => adaptiveSurface(

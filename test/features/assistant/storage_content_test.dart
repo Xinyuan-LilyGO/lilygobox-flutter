@@ -846,7 +846,9 @@ void main() {
           final surface = tester.widget<TitleBarIconButton>(action);
           expect(surface.backgroundColor, Colors.transparent);
           expect(surface.surfaceColor, palette.secondary);
-          final hover = palette.interactionHoverColor(palette.secondary);
+          final hover = palette.interactionHoverColor(
+            palette.interactionHoverColor(palette.secondary),
+          );
           Color renderedColor() =>
               (tester
                           .widget<DecoratedBox>(

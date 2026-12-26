@@ -188,23 +188,24 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                 widget.selected.value = index == 0 ? null : entry.key,
             backgroundColor: theme.primary,
             surfaceColor: theme.primary,
-            selectedColor: theme.primaryTextHoverColor,
-            hoverColor: theme.basePrimary,
+            selectedColor: theme.basePrimary,
+            selectedHoverColor: theme.baseTertiary,
+            hoverColor: theme.interactionHoverColor(theme.primary),
             foregroundColor: active
-                ? theme.textColorPrimary
+                ? theme.materialColors.onPrimary
                 : theme.textColorSecondary,
-            hoverForegroundColor: theme.materialColors.onPrimary,
+            hoverForegroundColor: theme.textColorPrimary,
             borderRadius: AppCornerRadius.selectRow,
             child: Builder(
               builder: (context) {
                 final hovered = MenuItemSurface.isHoveredOf(context);
                 final onHover = hovered && !active;
-                final fg = onHover
+                final fg = active
                     ? theme.materialColors.onPrimary
-                    : active
+                    : onHover
                     ? theme.textColorPrimary
                     : theme.textColorSecondary;
-                final idFg = onHover
+                final idFg = active
                     ? theme.materialColors.onPrimary.withValues(alpha: 0.85)
                     : theme.textColorTertiary;
                 return SizedBox(

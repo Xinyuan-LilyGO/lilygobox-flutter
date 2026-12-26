@@ -6,6 +6,7 @@ import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
+import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/popup_menu_surface.dart';
 import 'package:lilygobox/core/widgets/title_bar_icon_button.dart';
@@ -381,9 +382,18 @@ void main() {
         );
         expect(buttons, hasLength(count));
         for (final button in buttons) {
+          final cardBase = button.theme.adaptiveColor(
+            dark: button.theme.secondary,
+            light: button.theme.popupSurfaceColor,
+          );
           expect(button.backgroundColor, Colors.transparent);
           expect(button.surfaceColor, button.theme.primary);
-          expect(button.hoverColor, isNull);
+          expect(
+            button.hoverColor,
+            button.theme.interactionHoverColor(
+              button.theme.interactionHoverColor(cardBase),
+            ),
+          );
           expect(button.size, 28);
           expect(button.iconSize, 18);
         }

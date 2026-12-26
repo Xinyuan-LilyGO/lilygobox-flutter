@@ -2,14 +2,19 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/widgets/menu_item_surface.dart';
 import '../../domain/model_brand.dart';
 
 class ModelBrandIcon extends StatelessWidget {
-  const ModelBrandIcon({super.key, required this.model, this.menuHoverColor});
+  const ModelBrandIcon({
+    super.key,
+    required this.model,
+    this.accentForegroundColor,
+  });
 
   final String? model;
-  final Color? menuHoverColor;
+
+  /// 当图标位于实心主题强调色选中行上时，将彩色品牌 SVG 转为高对比度前景色。
+  final Color? accentForegroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -20,9 +25,8 @@ class ModelBrandIcon extends StatelessWidget {
     }
     final artworkSize = brand == 'openai' ? 14.0 : size;
     final color = switch (brand) {
-      'deepseek' || 'gemini'
-          when menuHoverColor != null && MenuItemSurface.isHoveredOf(context) =>
-        menuHoverColor,
+      'deepseek' || 'gemini' when accentForegroundColor != null =>
+        accentForegroundColor,
       'deepseek' || 'gemini' => null,
       _ =>
         IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface,

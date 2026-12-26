@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
+import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
@@ -359,11 +360,13 @@ void main() {
             final requestOption = tester.widget<MenuItemSurface>(
               find.byKey(const ValueKey('ai-permission-mode-request')),
             );
+            expect(requestOption.selectedColor, theme.themeData.basePrimary);
             expect(
-              requestOption.selectedColor,
-              theme.themeData.primaryTextHoverColor,
+              requestOption.hoverColor,
+              theme.themeData.interactionHoverColor(
+                theme.themeData.popupSurfaceColor,
+              ),
             );
-            expect(requestOption.hoverColor, theme.themeData.basePrimary);
             final heading = tester.widget<Text>(
               find.byKey(const ValueKey('ai-permissions-heading')),
             );

@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
@@ -112,15 +113,14 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
   }
 
   void _selectModel(String model, List<String> models) {
+    final modifiers = AppShortcutModifiers.instance;
     _selectionFocus.requestFocus();
     setState(() {
       _selection.select(
         model,
         models,
-        control:
-            HardwareKeyboard.instance.isControlPressed ||
-            HardwareKeyboard.instance.isMetaPressed,
-        shift: HardwareKeyboard.instance.isShiftPressed,
+        control: modifiers.isPrimaryPressed,
+        shift: modifiers.isShiftPressed,
       );
     });
   }
@@ -271,48 +271,14 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
                                   child: Semantics(
                                     selected: _selectedModels.contains(model),
                                     button: true,
-                                    child: GestureDetector(
-                                      key: ValueKey(
+                                    child: _HoverableModelRow(
+                                      rowKey: ValueKey(
                                         'ai-model-discovery-row-$model',
                                       ),
-                                      behavior: HitTestBehavior.opaque,
+                                      theme: widget.theme,
+                                      selected: _selectedModels.contains(model),
+                                      model: model,
                                       onTap: () => _selectModel(model, added),
-                                      child: AnimatedContainer(
-                                        duration:
-                                            MediaQuery.disableAnimationsOf(
-                                              context,
-                                            )
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 167),
-                                        curve: Curves.fastOutSlowIn,
-                                        decoration: BoxDecoration(
-                                          color: widget.theme.secondary,
-                                          border: Border.all(
-                                            color:
-                                                _selectedModels.contains(model)
-                                                ? widget.theme.basePrimary
-                                                : Colors.transparent,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 10,
-                                          ),
-                                          child: Text(
-                                            model,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color:
-                                                  widget.theme.textColorPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
                                     ),
                                   ),
                                 ),
@@ -363,6 +329,75 @@ class _ModelDiscoveryDialogState extends State<ModelDiscoveryDialog> {
         if (didPop) _cancel();
       },
       child: dialog,
+    );
+  }
+}
+
+class _HoverableModelRow extends StatefulWidget {
+  const _HoverableModelRow({
+    required this.rowKey,
+    required this.theme,
+    required this.selected,
+    required this.model,
+    required this.onTap,
+  });
+
+  final Key rowKey;
+  final AppTheme theme;
+  final bool selected;
+  final String model;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverableModelRow> createState() => _HoverableModelRowState();
+}
+
+class _HoverableModelRowState extends State<_HoverableModelRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = widget.theme.secondary;
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: GestureDetector(
+        key: widget.rowKey,
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 167),
+          curve: Curves.fastOutSlowIn,
+          decoration: BoxDecoration(
+            color: _hovered
+                ? widget.theme.interactionHoverColor(baseColor)
+                : baseColor,
+            border: Border.all(
+              color: widget.selected
+                  ? widget.theme.basePrimary
+                  : Colors.transparent,
+            ),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Text(
+              widget.model,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: widget.theme.textColorPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

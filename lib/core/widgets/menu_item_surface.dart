@@ -24,6 +24,7 @@ class MenuItemSurface extends StatefulWidget {
     this.surfaceColor,
     this.hoverColor,
     this.selectedColor,
+    this.selectedHoverColor,
     this.splashColor,
     this.highlightColor,
     this.inkAboveChild = false,
@@ -72,6 +73,10 @@ class MenuItemSurface extends StatefulWidget {
   /// 局部控件可加强选中对比度，默认仍沿用设置导航的选中颜色。
   final Color? selectedColor;
 
+  /// 已选中且允许再次点击时（`disableWhenSelected: false`）的悬停底色；
+  /// 传入后已选中项悬停保持选中态色系与前景色，不回退到未选中悬停色。
+  final Color? selectedHoverColor;
+
   /// 特色卡片可指定与自身底色匹配的点击反馈。
   final Color? splashColor;
   final Color? highlightColor;
@@ -107,12 +112,16 @@ class _MenuItemSurfaceState extends State<MenuItemSurface> {
     final normalizedRest = restBackground.a == 0
         ? hoverBackground.withValues(alpha: 0)
         : restBackground;
-    final backgroundColor = hovered
+    final backgroundColor = widget.isSelected && hovered && widget.selectedHoverColor != null
+        ? widget.selectedHoverColor!
+        : hovered
         ? hoverBackground
         : widget.isSelected
         ? selectedBackground
         : normalizedRest;
-    final foregroundColor = hovered
+    final foregroundColor = widget.isSelected && hovered && widget.selectedHoverColor != null
+        ? widget.foregroundColor
+        : hovered
         ? widget.hoverForegroundColor ?? widget.foregroundColor
         : widget.foregroundColor;
     final foreground = foregroundColor == null

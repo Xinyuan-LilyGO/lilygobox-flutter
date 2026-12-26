@@ -68,7 +68,7 @@
 | 层级 | 浅色／纸张 | 深色 | 用途 |
 | --- | --- | --- | --- |
 | 主画布 | `canvas` | `canvas` | 对话背景 |
-| 外层框架 `assistantFrameColor` | `control` | `card` | 输入框外框（`ai-composer-context-layer`） |
+| 外层框架 `assistantFrameColor` | `card` | `card` | 输入框外框（`ai-composer-context-layer`，配合 `AppElevation.floating` 四边阴影与画布和内层自然分层） |
 | 内层工作面 `assistantQueueSurfaceColor` | `popup` | `control` | 文字输入区、待发送队列、批准面板、提问面板 |
 
 ## 跨模块联动与同步

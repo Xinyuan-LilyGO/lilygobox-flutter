@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/navigation/provider.dart';
 import '../../../../core/context_menu/right_click_menu.dart';
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
@@ -725,18 +726,14 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     }
   }
 
-  bool get _canvasShortcutModifierPressed {
-    final keyboard = HardwareKeyboard.instance;
-    return keyboard.isControlPressed ||
-        (defaultTargetPlatform != TargetPlatform.windows &&
-            keyboard.isMetaPressed);
-  }
+  bool get _canvasShortcutModifierPressed =>
+      AppShortcutModifiers.instance.isPrimaryPressed;
 
   bool get _extendSelection =>
       _canvasShortcutModifierPressed || _canvasShiftPressed;
 
   bool get _canvasShiftPressed =>
-      !_ignoreStaleShift && HardwareKeyboard.instance.isShiftPressed;
+      !_ignoreStaleShift && AppShortcutModifiers.instance.isShiftPressed;
 
   void _startMultiSelect(AiWorkspaceProvider workspaces, AiCanvasNode session) {
     _lastTapId = null;
@@ -788,7 +785,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
 
   void _menuPointerEvent(PointerEvent event) {
     if (event is PointerScrollEvent &&
-        HardwareKeyboard.instance.isControlPressed) {
+        AppShortcutModifiers.instance.isControlPressed) {
       GestureBinding.instance.pointerSignalResolver.register(event, (_) {
         final scene = _scenePoint(event.position);
         final anchor = MatrixUtils.transformPoint(_transform.value, scene);
@@ -3527,9 +3524,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         onPointerSignal: (event) {
           if (event is PointerScrollEvent) {
             GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-              final keyboard = HardwareKeyboard.instance;
               _closeCanvasMenus();
-              if (keyboard.isControlPressed) {
+              if (AppShortcutModifiers.instance.isControlPressed) {
                 _zoomAt(
                   math.exp(-event.scrollDelta.dy / 200),
                   event.localPosition,
@@ -4466,12 +4462,13 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         disableWhenSelected: false,
         backgroundColor: Colors.transparent,
         surfaceColor: theme.primary,
-        hoverColor: theme.basePrimary,
-        selectedColor: theme.secondaryTextSelectedColor,
+        hoverColor: theme.interactionHoverColor(theme.primary),
+        selectedColor: theme.basePrimary,
+        selectedHoverColor: theme.baseTertiary,
         foregroundColor: onPressed != null
             ? theme.textColorSecondary
             : theme.textColorTertiary,
-        hoverForegroundColor: theme.materialColors.onPrimary,
+        hoverForegroundColor: theme.textColorPrimary,
         borderRadius: AppCornerRadius.full,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -4609,10 +4606,11 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
         onPressed: onPressed,
         backgroundColor: Colors.transparent,
         surfaceColor: theme.primary,
-        hoverColor: theme.basePrimary,
-        selectedColor: theme.secondaryTextSelectedColor,
+        hoverColor: theme.interactionHoverColor(theme.primary),
+        selectedColor: theme.basePrimary,
+        selectedHoverColor: theme.baseTertiary,
         foregroundColor: theme.textColorSecondary,
-        hoverForegroundColor: theme.materialColors.onPrimary,
+        hoverForegroundColor: theme.textColorPrimary,
         borderRadius: AppCornerRadius.canvasViewControl,
         child: SizedBox.square(
           dimension: AppCornerRadius.canvasViewControlHeight,

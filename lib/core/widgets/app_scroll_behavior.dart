@@ -11,6 +11,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../keyboard/shortcut_modifiers.dart';
+
 /// 公共滚动在启动位移动画前通知用户意图，便于聊天取消底部跟随。
 class AppUserScrollNotification extends Notification {
   const AppUserScrollNotification({
@@ -472,10 +474,7 @@ class _WheelRegionState extends State<_WheelRegion>
 
   /// 按实际轴向及 Shift 修饰键换算滚轮位移。
   double _delta(PointerScrollEvent event) {
-    final keys = HardwareKeyboard.instance.logicalKeysPressed;
-    final swap =
-        keys.contains(LogicalKeyboardKey.shiftLeft) ||
-        keys.contains(LogicalKeyboardKey.shiftRight);
+    final swap = AppShortcutModifiers.instance.isShiftPressed;
     final horizontal = axisDirectionToAxis(widget.direction) == Axis.horizontal;
     final delta = horizontal != swap
         ? event.scrollDelta.dx

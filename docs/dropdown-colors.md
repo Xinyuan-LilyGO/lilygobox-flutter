@@ -11,4 +11,4 @@
 
 设置文本输入框（`SettingTextField`、`SettingControlledTextField`）也统一使用 `selectControlColorForSurface` 派生底色，与同一承载背景上的下拉框一致，亮色和深色主题均适用。弹窗取实际弹窗背景，嵌入式面板取 `AppDialogScope` 的背景，普通设置页默认取 `secondary`；不要修改页面背景色来调整输入框颜色。
 
-展开菜单的圆角、内边距、勾选位置及展开收起动画在浅色、深色与纸张主题中保持一致；只通过公共主题色改变明暗与暖度。暗色选中项使用较菜单底色稍亮的灰色，悬停与高亮沿用当前配置的主题强调色（详见[主题与色彩系统](theme-and-color-system.md)）。所有复用公共浮层的下拉、模型与权限选择及右键菜单使用同一背景角色与 `AppElevation.overlay` 阴影，避免局部出现割裂菜单。
+展开菜单的圆角、内边距、勾选位置及展开收起动画在浅色、深色与纸张主题中保持一致；只通过公共主题色改变明暗与暖度。遵循 Google MD3 状态层层级：**已选中项**使用实心主题强调色（`basePrimary` + `onPrimary` 高对比前景，已选中悬停微调至 `baseTertiary` 保持色系不回退为灰底），**未选中悬停项**使用柔和中性状态层（`interactionHoverColor(popupSurfaceColor)` + `textColorPrimary`），不再用刺眼的实心主题色抢夺选中态焦点。所有复用公共浮层的下拉、角色卡、模型、权限、离线语音及右键菜单使用同一套背景、悬停／选中配色与 `AppElevation.overlay` 阴影。

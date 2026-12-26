@@ -12,6 +12,7 @@ import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/dialog_style.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/settings/fields.dart';
 import '../../../../core/widgets/settings/select.dart';
 import 'content_layout.dart';
@@ -310,58 +311,61 @@ class _AccentSwatch extends StatelessWidget {
               ? MaterialPalette.readableForeground(color)
               : theme.textColorSecondary);
 
+    final selectedSurface = theme.interactionSelectedColor(theme.card);
     return Semantics(
       button: true,
-      selected: selected,
       label: label,
-      child: Material(
-        color: selected
-            ? theme.interactionSelectedColor(theme.card)
-            : Colors.transparent,
+      child: MenuItemSurface(
+        theme: theme,
+        isSelected: selected,
+        disableWhenSelected: icon == null,
+        backgroundColor: Colors.transparent,
+        surfaceColor: theme.card,
+        hoverColor: theme.interactionHoverColor(theme.card),
+        selectedColor: selectedSurface,
+        selectedHoverColor: icon != null
+            ? theme.interactionHoverColor(selectedSurface)
+            : null,
         borderRadius: AppCornerRadius.full,
-        child: InkWell(
-          borderRadius: AppCornerRadius.full,
-          hoverColor: theme.interactionHoverColor(theme.card),
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                  child: (selected || icon != null)
-                      ? Icon(
-                          selected && icon == null
-                              ? Symbols.check_rounded
-                              : (icon ?? Symbols.check_rounded),
-                          size: 14,
-                          color: fg,
-                        )
-                      : null,
+        onPressed: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: selected
-                          ? theme.textColorPrimary
-                          : theme.textColorSecondary,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    ),
+                child: (selected || icon != null)
+                    ? Icon(
+                        selected && icon == null
+                            ? Symbols.check_rounded
+                            : (icon ?? Symbols.check_rounded),
+                        size: 14,
+                        color: fg,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: selected
+                        ? theme.textColorPrimary
+                        : theme.textColorSecondary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

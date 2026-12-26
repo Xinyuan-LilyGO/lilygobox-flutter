@@ -216,17 +216,35 @@ void main() {
 
       await hover(character);
       expect(details, findsOneWidget);
-      expect(iconColor(character, Icons.badge_outlined), Colors.white);
-      expect(iconColor(character, Icons.chevron_right), Colors.white);
+      expect(
+        iconColor(character, Icons.badge_outlined),
+        theme.themeData.textColorPrimary,
+      );
+      expect(
+        iconColor(character, Icons.chevron_right),
+        theme.themeData.textColorPrimary,
+      );
       await hover(storage);
       expect(details, findsNothing);
       expect(storedChats, findsOneWidget);
-      expect(iconColor(character, Icons.chevron_right), isNot(Colors.white));
-      expect(iconColor(storage, Icons.storage), Colors.white);
+      expect(
+        iconColor(character, Icons.chevron_right),
+        theme.themeData.textColorSecondary,
+      );
+      expect(
+        iconColor(storage, Icons.storage),
+        theme.themeData.textColorPrimary,
+      );
       await hover(find.text('Copy'));
       expect(find.byType(PopupMenuSurface), findsOneWidget);
-      expect(iconColor(storage, Icons.storage), isNot(Colors.white));
-      expect(iconColor(storage, Icons.chevron_right), isNot(Colors.white));
+      expect(
+        iconColor(storage, Icons.storage),
+        theme.themeData.textColorSecondary,
+      );
+      expect(
+        iconColor(storage, Icons.chevron_right),
+        theme.themeData.textColorSecondary,
+      );
       final storageButton = tester.widget<TextButton>(
         find.ancestor(of: storage, matching: find.byType(TextButton)),
       );

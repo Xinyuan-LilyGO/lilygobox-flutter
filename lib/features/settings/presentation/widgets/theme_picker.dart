@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 
 /// 用应用缩略图直接选择基础主题，沿用设置选项的交互效果。
@@ -72,30 +73,60 @@ class ThemePicker extends StatelessWidget {
               child: ExcludeSemantics(
                 child: SizedBox(
                   height: 74,
-                  child: Ink(
-                    color: preview.canvas,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          height: double.infinity,
-                          child: Ink(color: preview.sidebar),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Ink(
+                        color: preview.canvas,
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 28,
+                              height: double.infinity,
+                              child: Ink(color: preview.sidebar),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 12, top: 18),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _previewLine(preview.basePrimary),
+                                  const SizedBox(height: 8),
+                                  _previewLine(preview.control),
+                                  const SizedBox(height: 8),
+                                  _previewLine(preview.control),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 12, top: 18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _previewLine(preview.basePrimary),
-                              const SizedBox(height: 8),
-                              _previewLine(preview.control),
-                              const SizedBox(height: 8),
-                              _previewLine(preview.control),
-                            ],
+                      ),
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Builder(
+                            builder: (context) {
+                              final hovered = MenuItemSurface.isHoveredOf(
+                                context,
+                              );
+                              final scrim = preview.textColorPrimary.withValues(
+                                alpha: preview.isDark ? 0.08 : 0.05,
+                              );
+                              return InteractionDecoration(
+                                palette: preview,
+                                duration: MenuItemSurface.animationDuration,
+                                curve: MenuItemSurface.animationCurve,
+                                decoration: BoxDecoration(
+                                  color: hovered
+                                      ? scrim
+                                      : scrim.withValues(alpha: 0),
+                                ),
+                                child: const SizedBox.expand(),
+                              );
+                            },
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),

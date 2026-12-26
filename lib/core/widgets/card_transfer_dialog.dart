@@ -1,9 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../keyboard/shortcut_modifiers.dart';
 import '../l10n/language_provider.dart';
 import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
+import '../theme/material_palette.dart';
 import 'action_button.dart';
 import 'app_scroll_behavior.dart';
 import 'confirmation_dialog.dart';
@@ -172,49 +173,98 @@ class _CardTransferDialogState<Item> extends State<CardTransferDialog<Item>> {
       child: Semantics(
         selected: selected,
         button: true,
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 167),
-          curve: Curves.fastOutSlowIn,
-          decoration: BoxDecoration(
-            color: theme.secondary,
-            border: Border.all(
-              color: selected ? theme.basePrimary : Colors.transparent,
-            ),
-            borderRadius: radius,
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              mouseCursor: WidgetStateMouseCursor.clickable,
-              borderRadius: radius,
-              hoverColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              onTap: () {
-                final keyboard = HardwareKeyboard.instance;
-                _focus.requestFocus();
-                setState(
-                  () => _selection.select(
-                    id,
-                    _ids,
-                    control:
-                        !keyboard.isShiftPressed ||
-                        keyboard.isControlPressed ||
-                        keyboard.isMetaPressed,
-                    shift: keyboard.isShiftPressed,
-                  ),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: widget.buildInfo(item),
+        child: _HoverableTransferCard(
+          theme: theme,
+          selected: selected,
+          radius: radius,
+          onTap: () {
+            final modifiers = AppShortcutModifiers.instance;
+            _focus.requestFocus();
+            setState(
+              () => _selection.select(
+                id,
+                _ids,
+                control:
+                    !modifiers.isShiftPressed || modifiers.isPrimaryPressed,
+                shift: modifiers.isShiftPressed,
               ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
             ),
+            child: widget.buildInfo(item),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverableTransferCard extends StatefulWidget {
+  const _HoverableTransferCard({
+    required this.theme,
+    required this.selected,
+    required this.radius,
+    required this.onTap,
+    required this.child,
+  });
+
+  final AppTheme theme;
+  final bool selected;
+  final BorderRadius radius;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_HoverableTransferCard> createState() => _HoverableTransferCardState();
+}
+
+class _HoverableTransferCardState extends State<_HoverableTransferCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = widget.theme.secondary;
+    final stateColors = widget.theme.buttonColorsForSurface(baseColor);
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 167),
+        curve: Curves.fastOutSlowIn,
+        decoration: BoxDecoration(
+          color: _hovered
+              ? widget.theme.interactionHoverColor(baseColor)
+              : baseColor,
+          border: Border.all(
+            color: widget.selected
+                ? widget.theme.basePrimary
+                : Colors.transparent,
+          ),
+          borderRadius: widget.radius,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: widget.radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
+            borderRadius: widget.radius,
+            hoverColor: Colors.transparent,
+            highlightColor: stateColors.pressed.withValues(alpha: .38),
+            splashColor: stateColors.pressed.withValues(alpha: .5),
+            splashFactory: InkRipple.splashFactory,
+            onTap: widget.onTap,
+            child: widget.child,
           ),
         ),
       ),

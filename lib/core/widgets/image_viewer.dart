@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../keyboard/shortcut_modifiers.dart';
 import '../l10n/language_provider.dart';
 import '../theme/definition.dart';
 import 'app_tooltip.dart';
@@ -61,7 +62,7 @@ class _ImageViewerState extends State<_ImageViewer> {
 
   void _zoom(PointerSignalEvent event) {
     if (event is! PointerScrollEvent ||
-        !HardwareKeyboard.instance.isControlPressed) {
+        !AppShortcutModifiers.instance.isControlPressed) {
       return;
     }
     GestureBinding.instance.pointerSignalResolver.register(event, (signal) {

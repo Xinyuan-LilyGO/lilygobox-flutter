@@ -543,7 +543,7 @@ void main() {
     );
     final selectedOption = tester.widget<MenuItemSurface>(noCard);
     expect(selectedOption.borderRadius, BorderRadius.circular(6));
-    expect(selectedOption.selectedColor, theme.themeData.primaryTextHoverColor);
+    expect(selectedOption.selectedColor, theme.themeData.basePrimary);
     final firstTitle = find.descendant(
       of: firstCard,
       matching: find.text('Yuna'),
@@ -575,33 +575,45 @@ void main() {
     );
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: tester.getCenter(trigger));
-    bool hasHoverColor(Finder option) => tester
+    final neutralHover = theme.themeData.interactionHoverColor(
+      theme.themeData.popupSurfaceColor,
+    );
+    bool hasColor(Finder option, Color target) => tester
         .widgetList<InteractionDecoration>(
           find.descendant(
             of: option,
             matching: find.byType(InteractionDecoration),
           ),
         )
-        .any((item) => item.decoration.color == theme.themeData.basePrimary);
-    for (final option in [noCard, firstCard]) {
-      await mouse.moveTo(tester.getCenter(option));
-      await tester.pumpAndSettle();
-      expect(hasHoverColor(option), isTrue);
-      final label = option == noCard ? noCardTitle : firstTitle;
-      expect(
-        DefaultTextStyle.of(tester.element(label)).style.color,
-        theme.themeData.materialColors.onPrimary,
-      );
-    }
+        .any((item) => item.decoration.color == target);
+    expect(hasColor(noCard, theme.themeData.basePrimary), isTrue);
     expect(
-      tester.widget<Text>(metadata).style?.color,
+      DefaultTextStyle.of(tester.element(noCardTitle)).style.color,
       theme.themeData.materialColors.onPrimary,
     );
-    expect(hasHoverColor(noCard), isFalse);
+    await mouse.moveTo(tester.getCenter(noCard));
+    await tester.pumpAndSettle();
+    expect(hasColor(noCard, theme.themeData.baseTertiary), isTrue);
+    expect(
+      DefaultTextStyle.of(tester.element(noCardTitle)).style.color,
+      theme.themeData.materialColors.onPrimary,
+    );
+    await mouse.moveTo(tester.getCenter(firstCard));
+    await tester.pumpAndSettle();
+    expect(hasColor(firstCard, neutralHover), isTrue);
+    expect(
+      DefaultTextStyle.of(tester.element(firstTitle)).style.color,
+      theme.themeData.textColorPrimary,
+    );
+    expect(
+      tester.widget<Text>(metadata).style?.color,
+      theme.themeData.textColorTertiary,
+    );
+    expect(hasColor(noCard, theme.themeData.basePrimary), isTrue);
     expect(tester.widget<MenuItemSurface>(noCard).isSelected, isTrue);
     await mouse.removePointer();
     await tester.pumpAndSettle();
-    expect(hasHoverColor(firstCard), isFalse);
+    expect(hasColor(firstCard, neutralHover), isFalse);
 
     Future<void> expectPageTransition(Finder outgoing, Finder incoming) async {
       await tester.pump();

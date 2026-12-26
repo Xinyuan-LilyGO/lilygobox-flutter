@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/theme/material_palette.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
 import '../../domain/models.dart';
 import 'task_navigation_scope.dart';
 
@@ -151,9 +153,13 @@ class AgentIdentityLine extends StatelessWidget {
           ? heading
           : Align(
               alignment: AlignmentDirectional.centerStart,
-              child: InkWell(
-                mouseCursor: SystemMouseCursors.click,
-                onTap: () => navigation.openTask(id!),
+              child: MenuItemSurface(
+                theme: theme,
+                backgroundColor: Colors.transparent,
+                surfaceColor: theme.primary,
+                hoverColor: theme.interactionHoverColor(theme.primary),
+                borderRadius: BorderRadius.circular(4),
+                onPressed: () => navigation.openTask(id!),
                 child: heading,
               ),
             ),

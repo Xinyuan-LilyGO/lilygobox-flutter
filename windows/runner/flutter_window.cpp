@@ -335,6 +335,19 @@ bool FlutterWindow::OnCreate() {
     if (call.method_name() == "isPhysicalShiftDown") {
       result->Success(flutter::EncodableValue(GetAsyncKeyState(VK_SHIFT) < 0));
       return;
+    } else if (call.method_name() == "physicalModifiers") {
+      result->Success(flutter::EncodableValue(flutter::EncodableMap{
+          {flutter::EncodableValue("control"),
+           flutter::EncodableValue(GetAsyncKeyState(VK_CONTROL) < 0)},
+          {flutter::EncodableValue("shift"),
+           flutter::EncodableValue(GetAsyncKeyState(VK_SHIFT) < 0)},
+          {flutter::EncodableValue("alt"),
+           flutter::EncodableValue(GetAsyncKeyState(VK_MENU) < 0)},
+          {flutter::EncodableValue("meta"),
+           flutter::EncodableValue(GetAsyncKeyState(VK_LWIN) < 0 ||
+                                   GetAsyncKeyState(VK_RWIN) < 0)},
+      }));
+      return;
     } else if (call.method_name() == "focus") {
       SetForegroundWindow(GetHandle());
       if (GetForegroundWindow() == GetHandle()) {

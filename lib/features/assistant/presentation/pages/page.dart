@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/navigation/provider.dart';
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
@@ -287,17 +288,9 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _handleHardwareFindKey(KeyEvent event) {
     if (!mounted || event is! KeyDownEvent) return false;
     if (event.logicalKey != LogicalKeyboardKey.keyF) return false;
-    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
-    final hasModifier =
-        pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight);
-    final hasExtraModifier =
-        pressed.contains(LogicalKeyboardKey.altLeft) ||
-        pressed.contains(LogicalKeyboardKey.altRight) ||
-        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
-        pressed.contains(LogicalKeyboardKey.shiftRight);
+    final modifiers = AppShortcutModifiers.instance;
+    final hasModifier = modifiers.isPrimaryPressed;
+    final hasExtraModifier = modifiers.isAltPressed || modifiers.isShiftPressed;
     if (!hasModifier || hasExtraModifier) return false;
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return false;
@@ -2656,27 +2649,31 @@ class _MessageViewState extends State<_MessageView> {
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: InkWell(
-            key: ValueKey('ai-response-details-${message.id}'),
-            onTap: () {
-              final selection = context
-                  .findAncestorStateOfType<SelectionAreaState>();
-              selection?.selectableRegion.clearSelection();
-              selection?.selectableRegion.hideToolbar();
-              setState(() => _detailsExpanded = !_detailsExpanded);
-              PageStorage.maybeOf(context)?.writeState(
-                context,
-                _detailsExpanded,
-                identifier: ValueKey('chat-details-${message.id}'),
-              );
-            },
-            onHover: (hovered) => setState(() => _detailsHovered = hovered),
-            onFocusChange: (focused) =>
-                setState(() => _detailsFocused = focused),
-            mouseCursor: SystemMouseCursors.click,
-            hoverColor: Colors.transparent,
+          child: Material(
+            type: MaterialType.transparency,
             borderRadius: BorderRadius.circular(4),
-            child: InteractionDecoration.color(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: ValueKey('ai-response-details-${message.id}'),
+              onTap: () {
+                final selection = context
+                    .findAncestorStateOfType<SelectionAreaState>();
+                selection?.selectableRegion.clearSelection();
+                selection?.selectableRegion.hideToolbar();
+                setState(() => _detailsExpanded = !_detailsExpanded);
+                PageStorage.maybeOf(context)?.writeState(
+                  context,
+                  _detailsExpanded,
+                  identifier: ValueKey('chat-details-${message.id}'),
+                );
+              },
+              onHover: (hovered) => setState(() => _detailsHovered = hovered),
+              onFocusChange: (focused) =>
+                  setState(() => _detailsFocused = focused),
+              mouseCursor: SystemMouseCursors.click,
+              hoverColor: Colors.transparent,
+              borderRadius: BorderRadius.circular(4),
+              child: InteractionDecoration.color(
               palette: widget.theme,
               color: _detailsHovered || _detailsFocused
                   ? widget.theme.textColorPrimary
@@ -2736,6 +2733,7 @@ class _MessageViewState extends State<_MessageView> {
                   ],
                 ),
               ),
+            ),
             ),
           ),
         ),

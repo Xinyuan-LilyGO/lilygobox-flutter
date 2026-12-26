@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/clipboard/image_clipboard.dart';
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/context_menu/text_selection_menu.dart';
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
@@ -503,7 +504,7 @@ class ChatComposer extends StatelessWidget {
                         // 不截获输入法候选确认，也不改变 Shift+Enter 换行行为。
                         if (event is KeyDownEvent &&
                             event.logicalKey == LogicalKeyboardKey.enter &&
-                            !HardwareKeyboard.instance.isShiftPressed &&
+                            !AppShortcutModifiers.instance.isShiftPressed &&
                             input.value.composing.isCollapsed) {
                           if (!voiceRecording &&
                               assistant.canSendMessage &&

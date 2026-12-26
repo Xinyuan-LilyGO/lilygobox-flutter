@@ -615,7 +615,6 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                   left: 28,
                   top: cardTop,
                   child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
                     onEnter: (_) {
                       _hideTimer?.cancel();
                       _popoverHovered = true;
@@ -665,66 +664,74 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
     required _TurnAnchor turn,
     required int totalTurns,
     required AppTheme theme,
-  }) => GestureDetector(
-    key: const ValueKey('workspace-turn-popover'),
-    onTap: () => _jumpToTurn(segIndex, turn.jumpId),
-    child: Container(
+  }) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: AppCornerRadius.settingsPanel,
+      boxShadow: AppElevation.overlay(theme),
+    ),
+    child: SizedBox(
       width: 288,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      decoration: BoxDecoration(
-        color: theme.popupSurfaceColor,
+      child: MenuItemSurface(
+        key: const ValueKey('workspace-turn-popover'),
+        theme: theme,
+        backgroundColor: theme.popupSurfaceColor,
+        surfaceColor: theme.popupSurfaceColor,
+        hoverColor: theme.interactionHoverColor(theme.popupSurfaceColor),
         borderRadius: AppCornerRadius.settingsPanel,
-        boxShadow: AppElevation.overlay(theme),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            turn.title.replaceAll(_whitespace, ' '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14.5,
-              height: 1.35,
-              fontWeight: FontWeight.w600,
-              color: theme.textColorPrimary,
-            ),
-          ),
-          if (turn.replySnippet.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              turn.replySnippet.replaceAll(_whitespace, ' '),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.4,
-                color: theme.textColorSecondary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Row(
+        onPressed: () => _jumpToTurn(segIndex, turn.jumpId),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                _zh
-                    ? '第 ${turn.globalIndex + 1} / $totalTurns 轮'
-                    : '${turn.globalIndex + 1} of $totalTurns',
-                style: AppDialogStyle.descriptionStyle(
-                  theme,
-                ).copyWith(fontFeatures: aiTimeFigures),
+                turn.title.replaceAll(_whitespace, ' '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                  color: theme.textColorPrimary,
+                ),
               ),
-              const Spacer(),
-              Text(
-                _formatTime(turn.time),
-                style: AppDialogStyle.descriptionStyle(
-                  theme,
-                ).copyWith(fontFeatures: aiTimeFigures),
+              if (turn.replySnippet.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  turn.replySnippet.replaceAll(_whitespace, ' '),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: theme.textColorSecondary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text(
+                    _zh
+                        ? '第 ${turn.globalIndex + 1} / $totalTurns 轮'
+                        : '${turn.globalIndex + 1} of $totalTurns',
+                    style: AppDialogStyle.descriptionStyle(
+                      theme,
+                    ).copyWith(fontFeatures: aiTimeFigures),
+                  ),
+                  const Spacer(),
+                  Text(
+                    _formatTime(turn.time),
+                    style: AppDialogStyle.descriptionStyle(
+                      theme,
+                    ).copyWith(fontFeatures: aiTimeFigures),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     ),
   );
@@ -747,9 +754,13 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: segment.turns.isEmpty
+        MenuItemSurface(
+          theme: theme,
+          backgroundColor: theme.popupSurfaceColor,
+          surfaceColor: theme.popupSurfaceColor,
+          hoverColor: theme.interactionHoverColor(theme.popupSurfaceColor),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          onPressed: segment.turns.isEmpty
               ? null
               : () => _jumpToTurn(segIndex, segment.turns.first.jumpId),
           child: Padding(
@@ -792,12 +803,15 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
                 disableWhenSelected: false,
                 backgroundColor: theme.popupSurfaceColor,
                 surfaceColor: theme.popupSurfaceColor,
-                selectedColor: theme.secondaryTextSelectedColor,
-                hoverColor: theme.basePrimary,
+                selectedColor: theme.basePrimary,
+                selectedHoverColor: theme.baseTertiary,
+                hoverColor: theme.interactionHoverColor(
+                  theme.popupSurfaceColor,
+                ),
                 foregroundColor: selected
                     ? theme.materialColors.onPrimary
                     : theme.textColorPrimary,
-                hoverForegroundColor: theme.materialColors.onPrimary,
+                hoverForegroundColor: theme.textColorPrimary,
                 borderRadius: AppCornerRadius.full,
                 onPressed: () => _jumpToTurn(segIndex, turn.jumpId),
                 child: Builder(

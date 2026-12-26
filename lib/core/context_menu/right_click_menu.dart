@@ -10,6 +10,7 @@ import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
 import '../widgets/animated_symbol_icon.dart';
+import '../widgets/interaction_decoration.dart';
 import '../widgets/menu_item_surface.dart';
 import '../widgets/popup_menu_surface.dart';
 import '../widgets/popup_menu_transition.dart';
@@ -533,7 +534,7 @@ class RightClickMenuBuilder {
     );
   }
 
-  // 构建自定义菜单项。
+  // 构建自定义菜单项（MD3 规则：选中用实心主题色，悬停用柔和中性状态层）。
   static Widget buildMenuItem({
     required RightClickMenuItem item,
     required AppTheme theme,
@@ -545,21 +546,26 @@ class RightClickMenuBuilder {
     BorderRadius? borderRadius,
     double height = AppCornerRadius.contextMenuRowHeight,
   }) {
+    final surface = itemColor ?? PopupMenuSurface.backgroundColorFor(theme);
+    final resolvedSelected = selectedColor ?? theme.basePrimary;
     return MenuItemSurface(
       key: item.key,
       theme: theme,
       isSelected: item.isSelected,
       disableWhenSelected: false,
-      backgroundColor: itemColor ?? PopupMenuSurface.backgroundColorFor(theme),
-      surfaceColor: itemColor ?? PopupMenuSurface.backgroundColorFor(theme),
-      selectedColor: selectedColor ?? theme.secondaryTextSelectedColor,
-      hoverColor: hoverColor ?? theme.basePrimary,
+      backgroundColor: surface,
+      surfaceColor: surface,
+      selectedColor: resolvedSelected,
+      selectedHoverColor: selectedColor == null
+          ? theme.baseTertiary
+          : theme.interactionHoverColor(resolvedSelected),
+      hoverColor: hoverColor ?? theme.interactionHoverColor(surface),
       foregroundColor: item.isSelected
           ? selectedForegroundColor ?? theme.materialColors.onPrimary
           : item.isEnabled
           ? theme.textColorSecondary
           : theme.textColorTertiary,
-      hoverForegroundColor: theme.materialColors.onPrimary,
+      hoverForegroundColor: theme.textColorPrimary,
       onPressed: item.isEnabled ? item.onTap : null,
       borderRadius: borderRadius ?? capsuleRadiusForHeight(height),
       child: Container(
@@ -686,11 +692,14 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final theme = widget.theme;
+    final surface = PopupMenuSurface.backgroundColorFor(theme);
+    final hoverTarget =
+        widget.hoverColor ?? theme.interactionHoverColor(surface);
     bool highlighted(Set<WidgetState> states) =>
         _open || states.contains(WidgetState.hovered);
     final foreground = WidgetStateProperty.resolveWith(
       (states) => highlighted(states)
-          ? theme.materialColors.onPrimary
+          ? theme.textColorPrimary
           : theme.textColorSecondary,
     );
     return SizedBox(
@@ -708,12 +717,25 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
         ),
         menuStyle: RightClickMenuBuilder._panelStyle,
         style: ButtonStyle(
+          animationDuration: MenuItemSurface.animationDuration,
+          splashFactory: InkRipple.splashFactory,
           mouseCursor: WidgetStateMouseCursor.clickable,
-          backgroundBuilder: (_, _, child) => GestureDetector(
+          backgroundBuilder: (_, states, child) => GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             onTap: _open ? () {} : null,
-            child: child,
+            child: InteractionDecoration(
+              palette: theme,
+              duration: MenuItemSurface.animationDuration,
+              curve: MenuItemSurface.animationCurve,
+              decoration: BoxDecoration(
+                color: highlighted(states)
+                    ? hoverTarget
+                    : hoverTarget.withValues(alpha: 0),
+                borderRadius: AppCornerRadius.contextMenuRow,
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(
@@ -733,11 +755,7 @@ class _RightClickSubmenuState extends State<_RightClickSubmenu> {
                 ? null
                 : Colors.transparent,
           ),
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => highlighted(states)
-                ? widget.hoverColor ?? theme.basePrimary
-                : Colors.transparent,
-          ),
+          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
               borderRadius: AppCornerRadius.contextMenuRow,

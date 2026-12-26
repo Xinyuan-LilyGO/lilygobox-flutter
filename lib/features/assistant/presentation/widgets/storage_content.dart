@@ -11,6 +11,7 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/context_menu/text_selection_menu.dart';
 import '../../../../core/files/zstd_file.dart';
+import '../../../../core/keyboard/shortcut_modifiers.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
@@ -23,6 +24,8 @@ import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/desktop_card_selection.dart';
 import '../../../../core/widgets/dialog_style.dart';
+import '../../../../core/widgets/interaction_decoration.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/settings/compact_switch.dart';
 import '../../../../core/widgets/settings/fields.dart';
 import '../../../../core/widgets/settings/search_field.dart';
@@ -1664,16 +1667,10 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
         ],
         child: Semantics(
           selected: selected,
-          child: Material(
-            animationDuration: const Duration(milliseconds: 167),
-            color: theme.secondary,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppCornerRadius.mediumCard,
-              side: BorderSide(
-                color: selected ? theme.basePrimary : Colors.transparent,
-                width: 1,
-              ),
-            ),
+          child: _MemoryHoverMaterial(
+            theme: theme,
+            selected: selected,
+            enabled: enabled,
             child: Theme(
               data: Theme.of(context)
                   .copyWith(highlightColor: Colors.transparent),
@@ -1713,13 +1710,10 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                 onTap: !enabled
                     ? null
                     : () {
-                        final keyboard = HardwareKeyboard.instance;
+                        final modifiers = AppShortcutModifiers.instance;
                         final focused = FocusManager.instance.primaryFocus != null;
-                        final control =
-                            focused &&
-                            (keyboard.isControlPressed ||
-                                keyboard.isMetaPressed);
-                        final shift = focused && keyboard.isShiftPressed;
+                        final control = focused && modifiers.isPrimaryPressed;
+                        final shift = focused && modifiers.isShiftPressed;
                         if (!control &&
                             !shift &&
                             _memorySelection.selected.isEmpty) {
@@ -2579,9 +2573,72 @@ class _MemoryActionButton extends StatelessWidget {
         size: 30,
         backgroundColor: Colors.transparent,
         surfaceColor: theme.secondary,
-        hoverColor: theme.interactionHoverColor(theme.secondary),
+        // 卡片悬停时会抬升一层状态色，内部图标按钮再叠加一层避免与悬停卡片融色。
+        hoverColor: theme.interactionHoverColor(
+          theme.interactionHoverColor(theme.secondary),
+        ),
         iconColor: theme.textColorSecondary,
       ),
     ),
   );
+}
+
+class _MemoryHoverMaterial extends StatefulWidget {
+  const _MemoryHoverMaterial({
+    required this.theme,
+    required this.selected,
+    required this.enabled,
+    required this.child,
+  });
+
+  final AppTheme theme;
+  final bool selected;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_MemoryHoverMaterial> createState() => _MemoryHoverMaterialState();
+}
+
+class _MemoryHoverMaterialState extends State<_MemoryHoverMaterial> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = widget.theme.secondary;
+    final targetColor = _hovered && widget.enabled
+        ? widget.theme.interactionHoverColor(baseColor)
+        : baseColor;
+    // Material 在设置 shape 时走 _MaterialInterior，不会对 color 做补间动画，需由 InteractionDecoration 驱动平滑过渡。
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: InteractionDecoration.color(
+        palette: widget.theme,
+        color: targetColor,
+        duration: MenuItemSurface.animationDuration,
+        curve: MenuItemSurface.animationCurve,
+        builder: (context, animatedColor) => Material(
+          animationDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 167),
+          color: animatedColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppCornerRadius.mediumCard,
+            side: BorderSide(
+              color: widget.selected
+                  ? widget.theme.basePrimary
+                  : Colors.transparent,
+              width: 1,
+            ),
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
