@@ -16,14 +16,14 @@ try {
         if ($compiler) { $IsccPath = $compiler.Source }
         else {
             $candidates = @(
-                "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-                "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+                "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+                "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
             )
             $IsccPath = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         }
     }
     if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath)) {
-        throw 'Install Inno Setup 6 or pass -IsccPath with the path to ISCC.exe.'
+        throw 'Install Inno Setup 7 or pass -IsccPath with the path to ISCC.exe.'
     }
     $versionLine = Get-Content -LiteralPath 'pubspec.yaml' | Where-Object { $_ -match '^version:\s*' } | Select-Object -First 1
     $baseVersion = ($versionLine -replace '^version:\s*', '').Trim() -replace '\+.*$', ''
