@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="了解 LilygoBox 的可视化多智能体工作流、模型与工具审批模式、本地离线语音和本机记忆存储。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LilygoBox">
+  <meta property="og:title" content="功能介绍 — LilygoBox">
+  <meta property="og:description" content="了解 LilygoBox 的可视化多智能体工作流、模型与工具审批模式、本地离线语音、角色卡库和本机记忆存储。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Xinyuan-LilyGO/lilygobox-flutter/master/images/desktop-zh-light.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <title data-en="Features — LilygoBox">功能介绍 — LilygoBox</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
+  <link rel="stylesheet" href="site.css?v=16">
+  <link rel="stylesheet" href="pages.css?v=13">
+  <script defer src="site.js?v=16"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-mark" href="index.html" data-page="index.html" aria-label="LilygoBox 首页" data-en-label="LilygoBox home">
+        <img src="assets/logo.svg" alt="" width="34" height="34">LilygoBox
+      </a>
+      <nav class="primary-nav" aria-label="主导航" data-en-label="Main navigation">
+        <a class="nav-link" href="index.html" data-page="index.html" data-en="Overview">首页</a>
+        <a class="nav-link" href="features.html" data-page="features.html" aria-current="page" data-en="Features">功能介绍</a>
+        <a class="nav-link" href="devices.html" data-page="devices.html" data-en="Devices">支持设备</a>
+        <a class="nav-link" href="download.html" data-page="download.html" data-en="Releases">下载与版本</a>
+      </nav>
+      <div class="header-tools">
+        <a class="tool-btn header-repo" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer">
+          <i data-icon="github"></i><span>GitHub</span>
+        </a>
+        <button class="tool-btn" type="button" data-action="lang">
+          <i data-icon="globe"></i><span data-en="简体中文">EN</span>
+        </button>
+        <button class="header-cta" type="button" data-action="download">
+          <i data-icon="windows"></i><span data-en="Download">下载</span>
+        </button>
+        <button class="tool-btn menu-toggle" type="button" data-action="menu" aria-label="打开导航菜单" data-en-label="Open menu">
+          <i data-icon="menu"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <div class="page-hero-inner">
+          <span class="eyebrow" data-en="Features &amp; Architecture">功能与设计</span>
+          <h1 data-en="Built for structured multi-agent work and local-first privacy.">为清晰协作、安全边界与全本地运行而设计。</h1>
+          <p data-en="See how LilygoBox brings together visual multi-agent workflows, per-agent models, clear tool approvals, offline voice, and local storage.">
+            从主子智能体的树形分工、按智能体独立的模型与速率控制，到可核验的系统权限与本地离线语音，每一层都透明可控。
+          </p>
+          <div class="jump-pills">
+            <a class="jump-pill" href="#workflow" data-en="Workflow canvas">智能体工作流</a>
+            <a class="jump-pill" href="#workspace-tools" data-en="Plans &amp; review">任务、审阅与搜索</a>
+            <a class="jump-pill" href="#models" data-en="Models &amp; permissions">模型与工具权限</a>
+            <a class="jump-pill" href="#voice" data-en="Offline voice">本地离线语音</a>
+            <a class="jump-pill" href="#characters" data-en="Character cards">角色卡与外观</a>
+            <a class="jump-pill" href="#memory" data-en="Memory &amp; storage">记忆与本地存储</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="workflow">
+      <div class="wrap">
+        <div class="split-grid">
+          <div class="detail-copy" data-reveal>
+            <span class="eyebrow" data-en="Workflow Canvas">智能体工作流</span>
+            <h2 data-en="Explicit delegation trees, unlimited canvas.">主子智能体归属树，清晰分工不断线。</h2>
+            <p data-en="Each workflow centres around one lead agent that can delegate tasks to child agents and keep conversations cleanly organized. You can split, rearrange, undo, or redo changes anytime on the canvas.">
+              每条工作流以一位主智能体为核心，可按需分派多个子智能体协作分工。所有节点支持自由整理、拆分重组与撤销重做，复杂任务依然条理清晰。
+            </p>
+            <ul class="bullet-list">
+              <li><i data-icon="check"></i><span data-en="Each agent card keeps its own chat history, model settings, and step-by-step execution timeline.">每张卡片都有独立对话、模型配置与详细的执行用时记录。</span></li>
+              <li><i data-icon="check"></i><span data-en="Deleting an agent keeps a snapshot in the recycle bin so you can restore it safely if needed.">删除智能体后会保留在回收站中，误删也可随时还原。</span></li>
+              <li><i data-icon="check"></i><span data-en="Pan and zoom smoothly across an open canvas with customizable background styles.">支持无边界平移缩放，并可切换喜欢的画布背景样式。</span></li>
+            </ul>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <img src="assets/screenshots/desktop-zh-light.png" data-en-src="assets/screenshots/desktop-en-light.png" alt="LilygoBox 工作流画布截图" data-en-alt="LilygoBox workflow canvas screenshot in light mode" style="width: 100%; height: auto; border-radius: 12px;" width="1400" height="840">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="models">
+      <div class="wrap">
+        <div class="section-head is-left" data-reveal>
+          <span class="eyebrow" data-en="Models &amp; Boundaries">模型能力与权限控制</span>
+          <h2 data-en="Per-agent model tuning and verified execution guardrails.">灵活切换模型思考深度，每次本机调用都有真实边界。</h2>
+          <p data-en="Assign different API providers per agent and pair them with manual, model-assisted automatic, or custom per-folder permission modes.">
+            支持同时配置 OpenAI、Google Gemini、DeepSeek 等多个服务节点；每一次文件读写、网页抓取或本机命令调用都由桌面端逐项核验，绝不靠提示词口头放行。
+          </p>
+        </div>
+
+        <div class="proto-grid" style="margin-top: 32px;">
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Reasoning effort &amp; response speed">思考强度与响应速度</h3>
+            <p style="font-size: 14px; color: var(--ink-2); margin: 0 0 14px;" data-en="Choose a provider and adjust reasoning depth or speed independently for each agent without affecting others.">
+              按单个智能体独立配置模型服务、思考深度与响应速度档位，不同任务按需匹配，互不干扰。
+            </p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <span class="device-pill">OpenAI</span>
+              <span class="device-pill">Google Gemini</span>
+              <span class="device-pill">DeepSeek</span>
+            </div>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Three approval modes">三种工具审批模式</h3>
+            <p style="font-size: 14px; color: var(--ink-2); margin: 0 0 14px;" data-en="Switch between manual confirmation, automatic review, or custom per-folder permissions right from the chat bar.">
+              聊天输入框下方即可切换「人工审批」「自动审批」或「自定义审批」，并支持按文件夹单独管理读写权限。
+            </p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <span class="device-pill" data-en="Manual approval">人工审批</span>
+              <span class="device-pill" data-en="Auto approval">自动审批</span>
+              <span class="device-pill" data-en="Custom folder rules">自定义目录规则</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-table-wrap" style="margin-top: 28px;" data-reveal>
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th data-en="Capability">工具能力</th>
+                <th data-en="What it does">用途说明</th>
+                <th data-en="Safety control">安全限制</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-en="Files &amp; folders">文件读写</td>
+                <td data-en="Browse directories and read or edit text files">浏览目录、读取和更新授权范围内的文本文件</td>
+                <td data-en="Follows your folder permissions and protects sensitive system paths">严格遵循文件夹授权范围，保护敏感目录不被改动</td>
+              </tr>
+              <tr>
+                <td data-en="Web reading">网页读取</td>
+                <td data-en="Fetch public HTTPS webpage content or JSON">读取公开网页内容用于资料查阅与总结</td>
+                <td data-en="Public HTTPS pages only; blocks private local network access">仅访问公开 HTTPS 页面，禁止访问局域网私密地址</td>
+              </tr>
+              <tr>
+                <td data-en="Commands &amp; processes">本机命令</td>
+                <td data-en="Run local tools, inspect output logs, and stop tasks">运行本地命令、查看日志并在需要时随时停止任务</td>
+                <td data-en="Requires approval according to your selected mode; high-risk operations are blocked">按当前审批模式核验放行，高危操作默认拦截</td>
+              </tr>
+              <tr>
+                <td data-en="Timers">任务定时</td>
+                <td data-en="Let an agent set and wait on its own countdown timer">支持智能体设置个人倒计时并在到期后继续汇总</td>
+                <td data-en="Scoped to each individual agent without interrupting other chats">仅作用于智能体自身，不影响其他对话分支</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="voice">
+      <div class="wrap">
+        <div class="split-grid is-reverse">
+          <div class="detail-copy" data-reveal>
+            <span class="eyebrow" data-en="Offline Speech">本地离线语音</span>
+            <h2 data-en="Private local speech recognition &amp; playback.">导入语音包即可离线识别与朗读，无需上传录音。</h2>
+            <p data-en="Import supported voice packs directly in Settings—no manual extraction needed. Speak directly into chat for live transcription, or play finished AI replies aloud using your chosen voice.">
+              直接在「设置 → 智能体 → 语音」导入语音模型包即可使用，无需手动解压。支持聊天语音实时转写输入，也支持为每个智能体单独选择音色朗读回复。
+            </p>
+          </div>
+
+          <div class="spec-table-wrap" data-reveal>
+            <table class="spec-table">
+              <thead>
+                <tr>
+                  <th data-en="Type">用途</th>
+                  <th data-en="Supported Voice Models">支持的模型类型</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-en="Speech Recognition">语音转文字</td>
+                  <td data-en="Streaming Zipformer, Paraformer &amp; offline SenseVoice">流式 Zipformer、Paraformer 及离线 SenseVoice</td>
+                </tr>
+                <tr>
+                  <td data-en="Chinese / Bilingual Voices">中文 / 中英混合朗读</td>
+                  <td data-en="Multi-speaker Chinese &amp; bilingual VITS models">多音色中文及中英混合 VITS 合成模型</td>
+                </tr>
+                <tr>
+                  <td data-en="English Voices">英文朗读</td>
+                  <td data-en="Supertonic &amp; Pocket TTS English voice models">Supertonic 与 Pocket TTS 英文合成模型</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="workspace-tools">
+      <div class="wrap">
+        <div class="section-head is-left" data-reveal>
+          <span class="eyebrow" data-en="Workspace Tools">协作辅助工具</span>
+          <h2 data-en="Plans, diff review, interactive prompts, and chat search.">把执行过程中的每一步都摊开在你眼前。</h2>
+          <p data-en="Stay in control of long-running agent tasks with integrated side panels, quick answers when AI asks for choices, and instant in-chat search.">
+            不用在聊天长文本里翻找进度或改动——右侧面板直接汇总任务、计划、文件审阅与内置终端。
+          </p>
+        </div>
+
+        <div class="proto-grid" style="margin-top: 28px;">
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Task plans &amp; side panel">任务计划、文件审阅与终端</h3>
+            <p style="font-size: 14.5px; color: var(--ink-2); margin: 0;" data-en="AI breaks complex work into step-by-step plans with live status. Inspect file modifications side-by-side in Review and follow command output in the built-in Terminal.">
+              AI 会按复杂度拆解多步计划并实时更新完成状态；「审阅」面板清晰列出文件增删差异，「终端」直接查看运行日志。
+            </p>
+          </div>
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Question cards &amp; Ctrl+F search">交互提问卡片、发图与页内搜索</h3>
+            <p style="font-size: 14.5px; color: var(--ink-2); margin: 0;" data-en="When an agent needs your decision, it presents selectable question cards inside the composer. Vision-capable models accept image attachments, and Ctrl+F jumps straight to any message.">
+              需要确认方案时会在输入框位置弹出可点选或自填的提问卡片；支持自动识别视觉模型发送图片附件，长对话可用 Ctrl+F 快速定位高亮。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="characters">
+      <div class="wrap">
+        <div class="split-grid is-reverse">
+          <div class="detail-copy" data-reveal>
+            <span class="eyebrow" data-en="Character Cards &amp; Personalization">角色卡与个性化</span>
+            <h2 data-en="PNG character cards, themes, fonts, and bilingual UI.">一张 PNG 导入角色卡，自由定制主题与字体。</h2>
+            <p data-en="Keep avatar and persona inside a single standard PNG character card. Assign different cards to different agents in Settings, or grab the official LilyGoBox Assistant card to help plan goals and troubleshoot hardware.">
+              头像与角色设定保存在同一张标准 PNG 文件里，在「设置 → 角色卡库」导入即可按智能体单独绑定。官方也提供了「LilyGoBox 助手」角色卡，协助梳理目标与排查设备问题。
+            </p>
+            <ul class="bullet-list">
+              <li><i data-icon="check"></i><span data-en="Character cards never alter your tool permissions or network access.">启用角色卡不会自动联网或放大工具权限，安全边界始终由你掌握。</span></li>
+              <li><i data-icon="check"></i><span data-en="Switch between Light and Dark themes, customize app fonts, and toggle English or Simplified Chinese anytime.">支持浅色 / 深色主题切换、自定义软件字体及中英文界面无缝切换。</span></li>
+            </ul>
+            <a class="btn-secondary" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/tree/master/character-cards" target="_blank" rel="noopener noreferrer" style="margin-top: 6px;">
+              <span data-en="Download official character card">获取官方角色卡 PNG</span><i data-icon="arrow-up-right"></i>
+            </a>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Ready-to-use assistant persona">内置推荐：LilyGoBox 助手</h3>
+            <p style="font-size: 14.5px; color: var(--ink-2); margin: 0 0 14px;" data-en="A calm, practical everyday assistant that guides you through LilygoBox features and LILYGO hardware references without scripted roleplay.">
+              冷静、主动的日常助手，无预设剧情限制，导入后即可帮你上手软件功能、梳理任务或核对设备文档。
+            </p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <span class="device-pill" data-en="Standard PNG card">标准 PNG 角色卡</span>
+              <span class="device-pill" data-en="Light &amp; Dark theme">深浅色主题</span>
+              <span class="device-pill" data-en="Custom font">自定义字体</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="memory">
+      <div class="wrap">
+        <div class="split-grid">
+          <div class="detail-copy" data-reveal>
+            <span class="eyebrow" data-en="Memory &amp; Persistence">记忆、角色卡与存储</span>
+            <h2 data-en="Everything stays local and portable.">聊天记录、长期记忆与角色卡全保存在本机。</h2>
+            <p data-en="All workflows, conversations, and memories are stored locally on your Windows PC. Search memories across agents, customize character cards, or export backups anytime.">
+              所有工作流、对话记录与智能体记忆均在本地管理，支持搜索历史记忆、自定义导入角色卡，并随时导出完整数据备份。
+            </p>
+            <ul class="bullet-list">
+              <li><i data-icon="check"></i><span data-en="Fast startup even with extensive conversation and tool history.">即使积累了大量对话与工具记录，也能快速打开工作台。</span></li>
+              <li><i data-icon="check"></i><span data-en="Each agent keeps its own isolated memory with automatic save safeguards.">每名智能体持有独立记忆，自动保存并保护数据不意外丢失。</span></li>
+            </ul>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Easy backup &amp; migration">轻松备份与跨设备迁移</h3>
+            <p style="font-size: 14.5px; color: var(--ink-2); margin: 0;" data-en="Export character cards, voice packs, memories, or entire agent workflows as portable packages to back up or move between Windows PCs.">
+              你可以按需将角色卡、语音模型、长期记忆或整个智能体打包导出，方便在多台 Windows 电脑之间备份与迁移。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="wrap">
+        <div class="cta-card" data-reveal>
+          <h2 data-en="Pair software workflows with real LILYGO hardware.">接下来看看它如何与 LILYGO 设备连接。</h2>
+          <p data-en="See which LILYGO devices are supported and how to connect over your local network.">
+            查看支持的 LILYGO 型号与局域网配对方式，或直接下载 Windows 版开始体验。
+          </p>
+          <div class="cta-actions">
+            <a class="btn-light" href="devices.html" data-page="devices.html">
+              <i data-icon="devices"></i><span data-en="Explore Supported Devices">查看支持设备页</span>
+            </a>
+            <button class="btn-ghost-dark" type="button" data-action="download">
+              <i data-icon="windows"></i><span data-en="Download Windows App">下载 Windows 版</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-mark" href="index.html" data-page="index.html"><img src="assets/logo.svg" alt="" width="30" height="30">LilygoBox</a>
+          <p data-en="An open-source Flutter desktop AI workspace crafted for multi-agent workflows and LILYGO hardware.">面向 LILYGO 硬件的开源 AI 工作空间与设备管理助手，基于 Flutter for Windows 构建。</p>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Product">产品导航</h3>
+          <ul>
+            <li><a href="index.html" data-page="index.html" data-en="Overview">首页概览</a></li>
+            <li><a href="features.html" data-page="features.html" data-en="Features">功能介绍</a></li>
+            <li><a href="devices.html" data-page="devices.html" data-en="Supported Devices">支持设备</a></li>
+            <li><a href="download.html" data-page="download.html" data-en="Releases">下载与版本</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Hardware">支持设备</h3>
+          <ul>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 (V1 / V2)</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 Air</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Glasses-P4</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Documentation">项目文档</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/assistant-workspaces.md" target="_blank" rel="noopener noreferrer"><span data-en="Workflow guide">工作流指南</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/device-connection.md" target="_blank" rel="noopener noreferrer"><span data-en="Device pairing">设备连接协议</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/offline-voice.md" target="_blank" rel="noopener noreferrer"><span data-en="Offline speech">离线语音文档</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Community">开源社区</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer"><span>GitHub</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/releases" target="_blank" rel="noopener noreferrer"><span data-en="Releases">版本发布页</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Official">LILYGO 官网</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© Xinyuan-LilyGO · LilygoBox · AGPL-3.0 License</span>
+        <div class="footer-legal">
+          <button type="button" data-action="lang" data-en="Switch to Chinese">English / 中文</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

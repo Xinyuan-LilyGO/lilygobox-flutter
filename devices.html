@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="查看 LilygoBox 当前支持的 LILYGO 硬件型号与版本（T-Display-P4、T-Display-P4 Air、T-Glasses-P4）以及局域网 TLS 配对协议说明。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LilygoBox">
+  <meta property="og:title" content="支持设备 — LilygoBox">
+  <meta property="og:description" content="查看 LilygoBox 当前支持的 LILYGO 硬件型号、规格与局域网安全连接说明。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Xinyuan-LilyGO/lilygobox-flutter/master/images/desktop-zh-light.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <title data-en="Supported Devices — LilygoBox">支持设备 — LilygoBox</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
+  <link rel="stylesheet" href="site.css?v=16">
+  <link rel="stylesheet" href="pages.css?v=13">
+  <script defer src="site.js?v=16"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-mark" href="index.html" data-page="index.html" aria-label="LilygoBox 首页" data-en-label="LilygoBox home">
+        <img src="assets/logo.svg" alt="" width="34" height="34">LilygoBox
+      </a>
+      <nav class="primary-nav" aria-label="主导航" data-en-label="Main navigation">
+        <a class="nav-link" href="index.html" data-page="index.html" data-en="Overview">首页</a>
+        <a class="nav-link" href="features.html" data-page="features.html" data-en="Features">功能介绍</a>
+        <a class="nav-link" href="devices.html" data-page="devices.html" aria-current="page" data-en="Devices">支持设备</a>
+        <a class="nav-link" href="download.html" data-page="download.html" data-en="Releases">下载与版本</a>
+      </nav>
+      <div class="header-tools">
+        <a class="tool-btn header-repo" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer">
+          <i data-icon="github"></i><span>GitHub</span>
+        </a>
+        <button class="tool-btn" type="button" data-action="lang">
+          <i data-icon="globe"></i><span data-en="简体中文">EN</span>
+        </button>
+        <button class="header-cta" type="button" data-action="download">
+          <i data-icon="windows"></i><span data-en="Download">下载</span>
+        </button>
+        <button class="tool-btn menu-toggle" type="button" data-action="menu" aria-label="打开导航菜单" data-en-label="Open menu">
+          <i data-icon="menu"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <div class="page-hero-inner">
+          <span class="eyebrow" data-en="LILYGO Hardware">支持设备清单</span>
+          <h1 data-en="Verified P4-series hardware with zero-cloud LAN pairing.">核对设备型号与版本，在可信局域网内安全配对。</h1>
+          <p data-en="LilygoBox automatically discovers supported hardware on your local network and sets up an encrypted connection after you confirm once on the device.">
+            无需云端账号或手动填写 IP。将电脑和硬件连入同一局域网并开启自动连接，确认一次即可安全配对。
+          </p>
+          <div class="jump-pills">
+            <a class="jump-pill" href="#hardware-list" data-en="Supported models">型号与版本</a>
+            <a class="jump-pill" href="#protocol" data-en="Connection &amp; privacy">连接与安全</a>
+            <a class="jump-pill" href="#troubleshooting" data-en="Setup checklist">配对与排查</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="hardware-list">
+      <div class="wrap">
+        <div class="section-head is-left" data-reveal>
+          <span class="eyebrow" data-en="Compatibility">支持设备</span>
+          <h2 data-en="Supported models and board revisions">已支持的硬件型号</h2>
+          <p data-en="Available controls depend on your device model and firmware version. Check your board revision before pairing.">
+            实际可用的控制功能取决于设备型号与固件版本，连接前请先核对硬件版本。
+          </p>
+        </div>
+
+        <div class="device-grid">
+          <article class="device-card" data-reveal>
+            <div class="device-media">
+              <img src="assets/devices/t_display_p4.webp" alt="LILYGO T-Display-P4 设备产品图" width="130" height="170">
+            </div>
+            <div>
+              <h3>T-Display-P4</h3>
+              <p style="margin: 8px 0 12px; font-size: 14px; color: var(--ink-2);" data-en="Powered by ESP32-P4 and ESP32-C6 with a 4.05″ TFT or 4.1″ AMOLED touch display, plus onboard audio, LoRa, GPS, Ethernet, camera, and SD card support.">
+                基于 ESP32-P4 主控与 ESP32-C6 无线协处理器，配备 4.05 英寸 TFT 或 4.1 英寸 AMOLED 触摸屏，板载音频、LoRa、GPS、以太网、摄像头与 SD 卡等外设。
+              </p>
+              <div class="device-meta">
+                <span class="device-pill" data-en="V1 / V2">硬件 V1 / V2</span>
+                <span class="device-pill is-muted" data-en="Voice AI">语音对话 AI</span>
+              </div>
+              <a class="bento-link" href="https://github.com/Xinyuan-LilyGO/T-Display-P4" target="_blank" rel="noopener noreferrer">
+                <span data-en="View GitHub repository">查看 GitHub 仓库</span><i data-icon="arrow-up-right"></i>
+              </a>
+            </div>
+          </article>
+
+          <article class="device-card" data-reveal>
+            <div class="device-media">
+              <div class="placeholder-icon"><i data-icon="devices"></i></div>
+            </div>
+            <div>
+              <h3>T-Display-P4 Air</h3>
+              <p style="margin: 8px 0 12px; font-size: 14px; color: var(--ink-2);" data-en="Not yet released. Hardware details and documentation will be published when available.">
+                暂未发布，具体硬件规格与开源仓库将在发布后补充。
+              </p>
+              <div class="device-meta">
+                <span class="device-pill is-muted" data-en="Not yet released">暂未发布</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="device-card" data-reveal>
+            <div class="device-media">
+              <div class="placeholder-icon"><i data-icon="sparkles"></i></div>
+            </div>
+            <div>
+              <h3>T-Glasses-P4</h3>
+              <p style="margin: 8px 0 12px; font-size: 14px; color: var(--ink-2);" data-en="Not yet released. Hardware details and documentation will be published when available.">
+                暂未发布，具体硬件规格与开源仓库将在发布后补充。
+              </p>
+              <div class="device-meta">
+                <span class="device-pill is-muted" data-en="Not yet released">暂未发布</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="protocol">
+      <div class="wrap">
+        <div class="section-head is-left" data-reveal>
+          <span class="eyebrow" data-en="Connection &amp; Privacy">连接与安全</span>
+          <h2 data-en="Local-first, encrypted, and confirmed on device.">无需云端中转，局域网内安全直连。</h2>
+          <p data-en="All traffic stays inside your local network over an encrypted connection. First-time pairing always requires physical confirmation on the device.">
+            所有通信仅在你的局域网内加密传输，无需经过第三方云端服务器，首次连接必须在设备屏幕上手动允许。
+          </p>
+        </div>
+
+        <div class="proto-grid">
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Confirmed on-device pairing">首次连接需在设备确认</h3>
+            <p style="font-size: 14.5px; color: var(--ink-2); margin: 0;" data-en="When you click Add Device on Windows, confirm the pairing request directly on your LILYGO screen so unauthorized computers cannot join.">
+              在桌面端选择设备发起配对后，需在硬件屏幕点击 Allow 才能完成授权，避免陌生电脑随意接入。
+            </p>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Up to 5 authorized PCs">支持多台电脑记住授权与自动重连</h3>
+            <p style="font-size: 14.5px; color: var(--ink-2); margin: 0;" data-en="Each device remembers up to 5 trusted desktop apps with customizable priority, and reconnects automatically even if its IP address changes.">
+              每台设备最多可保存 5 份电脑授权并自由调整连接优先级；断线或局域网 IP 变化后可自动重连，随时可在设备端一键移除授权。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="troubleshooting">
+      <div class="wrap">
+        <div class="split-grid">
+          <div class="detail-copy" data-reveal>
+            <span class="eyebrow" data-en="First-Time Setup">实机操作清单</span>
+            <h2 data-en="Pair smoothly on your local network.">配对与常见排查建议</h2>
+            <ul class="bullet-list">
+              <li><i data-icon="check"></i><span data-en="Ensure your LILYGO hardware is running firmware that supports LilygoBox pairing.">确保设备已刷入支持 LilygoBox 连接的固件。</span></li>
+              <li><i data-icon="check"></i><span data-en="On hardware, go to Settings → More Connections → LilygoBox App and enable Auto-connect.">在设备上进入 <b>Settings → More Connections → LilygoBox App</b> 并开启 <b>Auto-connect</b>。</span></li>
+              <li><i data-icon="check"></i><span data-en="Keep your PC and device on the same trusted local network (avoid guest networks or AP isolation).">确保电脑和设备处于同一个互通局域网（避免访客网络或路由器隔离），并允许 Windows 防火墙在专用网络放行。</span></li>
+              <li><i data-icon="check"></i><span data-en="If you reset or reflash the device, select Re-pair after confirming it is your own hardware.">如果设备重置或重新刷机后提示身份变更，确认是自己的设备后再点击「重新配对」。</span></li>
+            </ul>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Developer Documentation &amp; Wiki">开发文档与硬件百科</h3>
+            <p style="font-size: 14px; color: var(--ink-2); margin: 0 0 18px;" data-en="For firmware developers looking for protocol details, port numbers, or hardware references:">
+              如果你是开发者，想查阅底层通信协议细节或硬件资料，可前往文档查看：
+            </p>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+              <a class="btn-secondary" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/device-connection.md" target="_blank" rel="noopener noreferrer">
+                <span data-en="Technical Protocol Doc">连接协议文档</span><i data-icon="arrow-up-right"></i>
+              </a>
+              <a class="btn-secondary" href="https://wiki.lilygo.cc/" target="_blank" rel="noopener noreferrer">
+                <span data-en="LILYGO Wiki">硬件百科 Wiki</span><i data-icon="arrow-up-right"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-mark" href="index.html" data-page="index.html"><img src="assets/logo.svg" alt="" width="30" height="30">LilygoBox</a>
+          <p data-en="An open-source Flutter desktop AI workspace crafted for multi-agent workflows and LILYGO hardware.">面向 LILYGO 硬件的开源 AI 工作空间与设备管理助手，基于 Flutter for Windows 构建。</p>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Product">产品导航</h3>
+          <ul>
+            <li><a href="index.html" data-page="index.html" data-en="Overview">首页概览</a></li>
+            <li><a href="features.html" data-page="features.html" data-en="Features">功能介绍</a></li>
+            <li><a href="devices.html" data-page="devices.html" data-en="Supported Devices">支持设备</a></li>
+            <li><a href="download.html" data-page="download.html" data-en="Releases">下载与版本</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Hardware">支持设备</h3>
+          <ul>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 (V1 / V2)</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 Air</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Glasses-P4</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Documentation">项目文档</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/device-connection.md" target="_blank" rel="noopener noreferrer"><span data-en="Device pairing">设备连接协议</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://wiki.lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Wiki">硬件百科</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Community">开源社区</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer"><span>GitHub</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/releases" target="_blank" rel="noopener noreferrer"><span data-en="Releases">版本发布页</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Official">LILYGO 官网</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© Xinyuan-LilyGO · LilygoBox · AGPL-3.0 License</span>
+        <div class="footer-legal">
+          <button type="button" data-action="lang" data-en="Switch to Chinese">English / 中文</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

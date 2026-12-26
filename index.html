@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="zh-CN" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="LilygoBox 是一款开源的 Windows AI 工作空间，用于编排多智能体工作流、接入本地离线语音，并在局域网内安全控制 LILYGO 硬件设备。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LilygoBox">
+  <meta property="og:title" content="LilygoBox — 让智能体协作，让设备听懂你">
+  <meta property="og:description" content="面向 LILYGO 硬件的开源 Windows AI 工作空间，支持多智能体画布编排、离线语音与双向语音对话 AI。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Xinyuan-LilyGO/lilygobox-flutter/master/images/desktop-zh-light.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="LilygoBox — Multi-Agent Workspace &amp; LILYGO Hardware Control">
+  <meta name="twitter:description" content="Open-source Windows AI workspace for multi-agent workflows, local offline voice, and LILYGO hardware pairing.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/Xinyuan-LilyGO/lilygobox-flutter/master/images/desktop-en-light.png">
+  <title data-en="LilygoBox — Multi-Agent Workspace &amp; LILYGO Hardware Control">LilygoBox — 让智能体协作，让设备听懂你</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
+  <link rel="stylesheet" href="site.css?v=16">
+  <link rel="stylesheet" href="home.css?v=16">
+  <script defer src="site.js?v=16"></script>
+  <script defer src="particles.js?v=9"></script>
+  <script defer src="workbench.js?v=2"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-mark" href="index.html" data-page="index.html" aria-label="LilygoBox 首页" data-en-label="LilygoBox home">
+        <img src="assets/logo.svg" alt="" width="34" height="34">LilygoBox
+      </a>
+      <nav class="primary-nav" aria-label="主导航" data-en-label="Main navigation">
+        <a class="nav-link" href="index.html" data-page="index.html" aria-current="page" data-en="Overview">首页</a>
+        <a class="nav-link" href="features.html" data-page="features.html" data-en="Features">功能介绍</a>
+        <a class="nav-link" href="devices.html" data-page="devices.html" data-en="Devices">支持设备</a>
+        <a class="nav-link" href="download.html" data-page="download.html" data-en="Releases">下载与版本</a>
+      </nav>
+      <div class="header-tools">
+        <a class="tool-btn header-repo" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库">
+          <i data-icon="github"></i><span>GitHub</span>
+        </a>
+        <button class="tool-btn" type="button" data-action="lang">
+          <i data-icon="globe"></i><span data-en="简体中文">EN</span>
+        </button>
+        <button class="header-cta" type="button" data-action="download">
+          <i data-icon="windows"></i><span data-en="Download">下载</span>
+        </button>
+        <button class="tool-btn menu-toggle" type="button" data-action="menu" aria-label="打开导航菜单" data-en-label="Open menu">
+          <i data-icon="menu"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Section 1: Paper-white Particle Hero -->
+    <section class="hero-stage" id="top">
+      <div class="current" aria-hidden="true">
+        <canvas id="silk"></canvas>
+        <canvas id="wind"></canvas>
+      </div>
+
+      <div class="hero-inner">
+        <a class="hero-pill" href="download.html" data-page="download.html">
+          <span class="tag" data-version>v1.0.0-beta.11</span>
+          <span data-en="Latest beta release available — view release notes">最新测试版已发布 · 查看更新说明</span>
+          <i data-icon="arrow-right"></i>
+        </a>
+
+        <h1 class="headline">
+          <span class="line"><span data-en="Agents team up">让智能体协作</span><span class="comma" aria-hidden="true" data-en=",">，</span></span>
+          <span class="line"><span data-en="devices listen">让设备听懂你</span><span class="period" aria-hidden="true" data-en=".">。</span></span>
+        </h1>
+
+        <p class="hero-intro" data-en="Orchestrate multi-agent workflows on one canvas, run offline voice locally, and pair LILYGO hardware over your LAN.">
+          在一张画布上编排多个 AI 智能体协作，搭配全本地离线语音与长期记忆，通过加密局域网连接你的 LILYGO 硬件设备。
+        </p>
+
+        <div class="hero-actions">
+          <button class="btn-primary" type="button" data-action="download">
+            <i data-icon="windows"></i>
+            <span data-en="Download for Windows">下载 Windows 版</span>
+            <i data-icon="download"></i>
+          </button>
+          <a class="btn-secondary" href="#showcase">
+            <span data-en="Explore workspace">体验产品与交互演示</span>
+            <i data-icon="arrow-down"></i>
+          </a>
+        </div>
+
+        <div class="hero-meta">
+          <span data-version>v1.0.0-beta.11</span>
+          <span aria-hidden="true">·</span>
+          <span>Windows x64</span>
+          <span aria-hidden="true">·</span>
+          <span>AGPL-3.0</span>
+          <span aria-hidden="true">·</span>
+          <a href="download.html" data-page="download.html" data-en="All releases">全部版本</a>
+        </div>
+      </div>
+
+      <a class="scroll-hint" href="#showcase">
+        <span data-en="Scroll to explore">向下探索</span>
+        <i data-icon="chevron-down"></i>
+      </a>
+
+      <button class="motion-control" type="button" data-action="motion"></button>
+    </section>
+
+    <!-- Section 2: Google-style Product Showcase (Live Screenshot + Light Interactive Canvas) -->
+    <section class="showcase-section" id="showcase">
+      <div class="wrap">
+        <div class="section-head" data-reveal>
+          <span class="eyebrow" data-en="Product Preview">产品工作台预览</span>
+          <h2 data-en="Real desktop UI, intuitive node interaction.">真实桌面端，直观的节点交互体验。</h2>
+          <p data-en="Inspect the actual Flutter desktop interface in light or dark mode, or switch to the interactive canvas to drag nodes and tune T-Display-P4 brightness right in your browser.">
+            你可以直接查看 LilygoBox 桌面应用在浅色与深色主题下的真实工作台，也可以切换到轻量交互画布，在浏览器里拖动节点并体验设备亮度联动。
+          </p>
+        </div>
+
+        <div class="stage-bar" data-reveal>
+          <div class="segmented" role="group" aria-label="预览模式" data-en-label="Preview mode">
+            <button type="button" data-stage-tab="live" aria-pressed="true">
+              <i data-icon="sparkles"></i>
+              <span data-en="Desktop App UI">桌面真实界面</span>
+            </button>
+            <button type="button" data-stage-tab="interactive" aria-pressed="false">
+              <i data-icon="agents"></i>
+              <span data-en="Interactive Demo">交互画布演示</span>
+            </button>
+          </div>
+
+          <div class="segmented for-live" role="group" aria-label="界面主题" data-en-label="App theme">
+            <button type="button" data-shot-theme="light" aria-pressed="true" data-en="Light">浅色主题</button>
+            <button type="button" data-shot-theme="dark" aria-pressed="false" data-en="Dark">深色主题</button>
+          </div>
+        </div>
+
+        <div class="stage-shell" data-tab="live" data-reveal>
+          <!-- Pane 1: Real Flutter App Screenshots -->
+          <div class="pane-live">
+            <div class="shot-frame">
+              <img id="live-shot" src="assets/screenshots/desktop-zh-light.png" alt="LilygoBox 浅色桌面应用完整窗口，展示智能体工作流画布与侧边导航" width="1400" height="840" fetchpriority="high" decoding="async">
+            </div>
+          </div>
+
+          <!-- Pane 2: Light-Mode Interactive Workflow + Device Simulator -->
+          <div class="pane-interactive">
+            <div class="preview" aria-label="LilygoBox 交互演示，不连接真实设备" data-en-label="Interactive LilygoBox demo. No real hardware connected.">
+              <div class="app" data-view="flow">
+                <div class="app-bar">
+                  <img src="assets/logo.svg" alt="" width="20" height="20">
+                  <span>LilygoBox</span>
+                  <span class="demo-label" data-en="Interactive canvas">交互演示</span>
+                  <svg class="window-marks" aria-hidden="true" viewBox="0 0 92 14" fill="none" stroke="currentColor" stroke-width="1.2">
+                    <path d="M1 7h10M41 2.5h9.5V12H41zM81 2l10 10m-10 0L91 2"/>
+                  </svg>
+                </div>
+
+                <div class="rail" role="group" aria-label="演示视图" data-en-label="Demo views">
+                  <button type="button" data-page="flow" aria-label="智能体工作流" data-en-label="Agent workflow" aria-pressed="true"><i data-icon="agents"></i></button>
+                  <button type="button" data-page="device" aria-label="设备控制" data-en-label="Device controls" aria-pressed="false"><i data-icon="devices"></i></button>
+                  <button type="button" class="ask" aria-label="试用示例指令" data-en-label="Try sample commands" aria-expanded="false" aria-controls="commands"><i data-icon="voice"></i></button>
+                  <a class="rail-guide" href="devices.html" data-page="devices.html" aria-label="查看支持设备" data-en-label="Supported devices"><i data-icon="book"></i></a>
+                </div>
+
+                <div class="stage">
+                  <div class="stage-head">
+                    <h3>
+                      <span class="on-flow" data-en="Agent workflow &amp; voice AI (draggable)">智能体协作与语音设备演示（可拖动节点）</span>
+                      <span class="on-device" data-en="T-Display-P4 Voice &amp; Controls">T-Display-P4 语音对话与控制</span>
+                    </h3>
+                    <button type="button" class="swap">
+                      <span class="on-flow" data-en="Device controls">设备控制</span>
+                      <span class="on-device" data-en="Back to canvas">返回画布</span>
+                      <i data-icon="arrow-right"></i>
+                    </button>
+                  </div>
+
+                  <div class="scene">
+                    <svg class="wires on-flow" aria-hidden="true" fill="none" stroke-linecap="round" width="100%" height="100%">
+                      <defs>
+                        <path id="route1" pathLength="100"/><path id="route2" pathLength="100"/>
+                        <path id="route3" pathLength="100"/><path id="route4" pathLength="100"/>
+                      </defs>
+                      <g class="wire-pair"><use href="#route1"/><use href="#route2"/><use href="#route3"/><use href="#route4"/></g>
+                      <g class="wire-pair glow"><use href="#route1"/><use href="#route2"/><use href="#route3"/><use href="#route4"/></g>
+                      <g class="wire-pair spark"><use href="#route1"/><use href="#route2"/><use href="#route3"/><use href="#route4"/></g>
+                      <g id="ports"></g>
+                    </svg>
+
+                    <button type="button" class="node lead ask on-flow" aria-expanded="false" aria-controls="commands" aria-label="主智能体：点击发送示例指令" data-en-label="Lead agent: try sample commands">
+                      <span class="node-head">
+                        <svg class="bloom" aria-hidden="true" viewBox="0 0 60 60" fill="none">
+                          <defs>
+                            <linearGradient id="petal-ink" x1="0" y1="0" x2="1" y2="1">
+                              <stop stop-color="#c2a7ff"/><stop offset=".5" stop-color="#7c52f4"/><stop offset="1" stop-color="#488df8"/>
+                            </linearGradient>
+                            <ellipse id="petal" cx="30" cy="19.5" rx="11" ry="17.6" stroke="url(#petal-ink)" stroke-width="2"/>
+                          </defs>
+                          <g class="petals">
+                            <use href="#petal"/><use href="#petal" transform="rotate(30 30 30)"/><use href="#petal" transform="rotate(60 30 30)"/><use href="#petal" transform="rotate(90 30 30)"/>
+                            <use href="#petal" transform="rotate(120 30 30)"/><use href="#petal" transform="rotate(150 30 30)"/><use href="#petal" transform="rotate(180 30 30)"/><use href="#petal" transform="rotate(210 30 30)"/>
+                            <use href="#petal" transform="rotate(240 30 30)"/><use href="#petal" transform="rotate(270 30 30)"/><use href="#petal" transform="rotate(300 30 30)"/><use href="#petal" transform="rotate(330 30 30)"/>
+                          </g>
+                          <circle cx="30" cy="30" r="6.9" fill="#6942db"/>
+                        </svg>
+                        <strong data-en="Lead agent">主智能体</strong>
+                      </span>
+                      <span class="query"><i data-icon="voice"></i><span data-en="Try voice AI · Brightness">点击试用语音对话 · 亮度</span><span class="percent">80%</span></span>
+                    </button>
+
+                    <button type="button" class="node link-node on-flow" data-page="device" aria-label="设备助手：查看设备控制" data-en-label="Device agent: open device controls">
+                      <span class="node-head">
+                        <span class="node-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 8a14.1 14.1 0 0 1 19 0M6 11.6a9 9 0 0 1 12 0M9.4 15.2a4 4 0 0 1 5.2 0"/><circle fill="currentColor" stroke="none" cx="12" cy="18.4" r="1.55"/></svg></span>
+                        <strong data-en="Device agent">设备助手</strong>
+                      </span>
+                      <span class="state" data-en="Voice AI · LAN connected">双向语音 · 局域网已连接</span>
+                    </button>
+
+                    <div class="node display-node on-flow">
+                      <span class="node-head">
+                        <span class="node-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.2M12 19.8V22M2 12h2.2m15.6 0H22M4.9 4.9l1.6 1.6m11 11 1.6 1.6m-14.2 0 1.6-1.6m11-11 1.6-1.6"/></svg></span>
+                        <strong data-en="Display agent">显示助手</strong>
+                      </span>
+                      <div class="level">
+                        <input type="range" min="10" max="100" value="80" aria-label="调整演示屏幕亮度" data-en-label="Adjust demo brightness">
+                        <span class="percent">80%</span>
+                      </div>
+                    </div>
+
+                    <button type="button" class="hardware" aria-label="T-Display-P4：打开设备控制" data-en-label="T-Display-P4: open device controls">
+                      <svg class="board" viewBox="0 0 162 328" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="p4-shell" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0" stop-color="#9b9ea7"/>
+                            <stop offset=".45" stop-color="#757880"/>
+                            <stop offset=".85" stop-color="#5d6068"/>
+                            <stop offset="1" stop-color="#80838c"/>
+                          </linearGradient>
+                          <linearGradient id="p4-bg" x1=".1" y1="0" x2=".9" y2="1">
+                            <stop offset="0" stop-color="#221b40"/>
+                            <stop offset=".45" stop-color="#4e3896"/>
+                            <stop offset=".8" stop-color="#7d59cc"/>
+                            <stop offset="1" stop-color="#2e235c"/>
+                          </linearGradient>
+                          <radialGradient id="p4-orb1" cx=".78" cy=".28" r=".55">
+                            <stop offset="0" stop-color="#d4b8ff" stop-opacity=".85"/>
+                            <stop offset=".55" stop-color="#986ff5" stop-opacity=".28"/>
+                            <stop offset="1" stop-color="#4e3896" stop-opacity="0"/>
+                          </radialGradient>
+                          <radialGradient id="p4-orb2" cx=".22" cy=".78" r=".58">
+                            <stop offset="0" stop-color="#60b5ff" stop-opacity=".55"/>
+                            <stop offset=".6" stop-color="#6366f1" stop-opacity=".18"/>
+                            <stop offset="1" stop-color="#221b40" stop-opacity="0"/>
+                          </radialGradient>
+                          <linearGradient id="p4-sheen" x1="0" y1="0" x2="1" y2=".7">
+                            <stop offset="0" stop-color="#ffffff" stop-opacity=".20"/>
+                            <stop offset=".38" stop-color="#ffffff" stop-opacity=".03"/>
+                            <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+                          </linearGradient>
+                          <clipPath id="p4-display-clip">
+                            <rect x="14" y="12" width="132" height="304" rx="21"/>
+                          </clipPath>
+                        </defs>
+
+                        <!-- Matte titanium-gray side buttons -->
+                        <rect x="154" y="92" width="4" height="38" rx="2" fill="#7c7f88"/>
+                        <rect x="2" y="78" width="4" height="24" rx="2" fill="#7c7f88"/>
+                        <rect x="2" y="112" width="4" height="24" rx="2" fill="#7c7f88"/>
+
+                        <!-- Matte titanium-gray rounded shell (no clunky corner screws) -->
+                        <rect x="5" y="2" width="150" height="324" rx="29" fill="url(#p4-shell)"/>
+                        <!-- Ultra-slim symmetric glass bezel -->
+                        <rect x="9.5" y="6.5" width="141" height="315" rx="25" fill="#101014"/>
+
+                        <!-- Edge-to-edge display canvas (responds to brightness slider) -->
+                        <g clip-path="url(#p4-display-clip)">
+                          <g class="screen">
+                            <rect x="14" y="12" width="132" height="304" fill="url(#p4-bg)"/>
+                            <rect x="14" y="12" width="132" height="304" fill="url(#p4-orb1)"/>
+                            <rect x="14" y="12" width="132" height="304" fill="url(#p4-orb2)"/>
+
+                            <!-- Refined minimal status row -->
+                            <g fill="#ffffff" opacity=".88">
+                              <circle cx="80" cy="24" r="2.6" fill="#0d0d12"/>
+                              <path d="M116 25a6.5 6.5 0 0 1 8.2 0l-4.1 4.2Z"/>
+                              <rect x="128" y="22.2" width="10" height="5.6" rx="1.6" fill="none" stroke="#fff" stroke-width="1"/>
+                              <rect x="129.6" y="23.8" width="6.2" height="2.4" rx=".8"/>
+                            </g>
+
+                            <!-- Sleek modern clock -->
+                            <text x="80" y="96" fill="#ffffff" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="300" letter-spacing="-1.8">10:08</text>
+                            <text x="80" y="114" fill="rgba(255,255,255,0.72)" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" font-weight="500" letter-spacing=".3">T-Display-P4</text>
+
+                            <!-- Minimal frosted bottom device widget -->
+                            <rect x="22" y="246" width="116" height="46" rx="14" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.22)" stroke-width=".75"/>
+                            <circle cx="34" cy="264" r="3.2" fill="#34d399"/>
+                            <text x="41" y="266.8" fill="#ffffff" font-family="Inter,system-ui,sans-serif" font-size="7.6" font-weight="600">LilygoBox</text>
+                            <text x="128" y="266.8" fill="rgba(255,255,255,0.8)" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="7.2" font-weight="500">语音 AI</text>
+                            <rect x="38" y="278" width="84" height="3.2" rx="1.6" fill="rgba(255,255,255,0.26)"/>
+                            <rect id="p4-level-bar" x="38" y="278" width="66" height="3.2" rx="1.6" fill="#ffffff" opacity=".92"/>
+
+                            <!-- Home indicator -->
+                            <rect x="61" y="305" width="38" height="2.8" rx="1.4" fill="#ffffff" opacity=".78"/>
+                          </g>
+                          <!-- Crisp diagonal glass reflection -->
+                          <path d="M14 12h132v145L14 235Z" fill="url(#p4-sheen)"/>
+                        </g>
+                      </svg>
+                      <span class="hw-label on-flow">T-Display-P4</span>
+                    </button>
+                  </div>
+
+                  <div class="tools on-flow" role="group" aria-label="画布工具" data-en-label="Canvas tools">
+                    <button type="button" data-mode="select" aria-label="选择和拖动节点" data-en-label="Select nodes" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3.5 19.8 13l-7 .9-3.2 6.8Z" fill="currentColor"/></svg></button>
+                    <button type="button" data-mode="pan" aria-label="平移画布" data-en-label="Pan canvas" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7.7 12.4V5a1.6 1.6 0 1 1 3.2 0v5m0-5V3.7a1.6 1.6 0 0 1 3.2 0V10m0-5a1.6 1.6 0 0 1 3.2 0v5.6m0-3a1.6 1.6 0 0 1 3.2 0v7.2c0 4.4-2.4 7.2-6.5 7.2h-1c-2.5 0-4.5-1.3-5.7-3L3 12.7c-1-1.6 1.1-3.5 2.6-2.3l2.1 2Z"/></svg></button>
+                    <span class="divider"></span>
+                    <button type="button" data-scale="-10" aria-label="缩小" data-en-label="Zoom out"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+                    <button type="button" id="ratio" data-scale="0" aria-label="实际大小" data-en-label="Actual size">100%</button>
+                    <button type="button" data-scale="10" aria-label="放大" data-en-label="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+                    <span class="divider"></span>
+                    <button type="button" id="reset" aria-label="恢复默认视图" data-en-label="Reset layout"><i data-icon="expand"></i></button>
+                  </div>
+
+                  <div class="device-controls on-device">
+                    <div class="device-heading"><h3>T-Display-P4</h3><span class="state" data-en="Connected">已连接</span></div>
+                    <div class="setting">
+                      <div class="setting-label"><label for="brightness" data-en="Demo Screen Brightness">示例屏幕亮度</label><span class="percent">80%</span></div>
+                      <input id="brightness" type="range" min="10" max="100" value="80">
+                      <div class="presets">
+                        <button type="button" data-preset="20" data-en="Dim">柔和</button>
+                        <button type="button" data-preset="60" data-en="Normal">日常</button>
+                        <button type="button" data-preset="100" data-en="Bright">明亮</button>
+                      </div>
+                    </div>
+                    <p data-en="Interactive preview only. Real T-Display-P4 devices support direct voice chat with AI alongside hardware controls over LAN.">仅供网页端演示；实机不仅支持联动调节亮度等控制，还可在设备上直接与 AI 语音对话。</p>
+                  </div>
+
+                  <div id="commands" hidden>
+                    <div class="command-panel" role="group" aria-labelledby="command-heading">
+                      <div>
+                        <h3 id="command-heading" data-en="Simulate voice chat from P4">模拟从 P4 发起语音指令</h3>
+                        <button type="button" aria-label="关闭" data-en-label="Close"><i data-icon="close"></i></button>
+                      </div>
+                      <button type="button" data-preset="20"><i data-icon="voice"></i><span data-en="“Dim the screen to 20%”">“把屏幕亮度调低到 20%”</span></button>
+                      <button type="button" data-preset="60"><i data-icon="voice"></i><span data-en="“Set brightness to 60%”">“将屏幕亮度设为 60%”</span></button>
+                      <button type="button" data-preset="100"><i data-icon="voice"></i><span data-en="“Turn brightness all the way up”">“把屏幕亮度调到最亮”</span></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-highlights" data-reveal>
+          <div class="stage-highlight">
+            <i data-icon="agents"></i>
+            <div>
+              <h3 data-en="Multi-agent visual canvas">多智能体画布协作</h3>
+              <p data-en="Split tasks across agents on an open canvas and follow each step clearly.">在一张自由画布上拆分子任务，随时查看每一步的执行进展。</p>
+            </div>
+          </div>
+          <div class="stage-highlight">
+            <i data-icon="devices"></i>
+            <div>
+              <h3 data-en="Direct LAN pairing">局域网直连 · 无需云端</h3>
+              <p data-en="Discover and pair LILYGO devices securely over your local network with no cloud account.">无需云端账号，同一局域网自动发现设备并加密连接。</p>
+            </div>
+          </div>
+          <div class="stage-highlight">
+            <i data-icon="voice"></i>
+            <div>
+              <h3 data-en="Local speech &amp; memory">全本地语音与记忆</h3>
+              <p data-en="Import voice packs for offline transcription and playback, with chats and memory kept on your PC.">导入语音包即可离线识别与朗读，对话与记忆均保存在本机。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Google Bento Grid Capabilities -->
+    <section class="bento-section" id="capabilities">
+      <div class="wrap">
+        <div class="section-head" data-reveal>
+          <span class="eyebrow" data-en="Core Architecture">核心能力矩阵</span>
+          <h2 data-en="Everything you need to run agents alongside real hardware.">把 AI 工作空间与嵌入式硬件接进同一套体验。</h2>
+          <p data-en="Designed natively with Flutter for Windows desktop responsiveness, strict execution boundaries, and direct LILYGO hardware telemetry.">
+            原生 Flutter Windows 桌面端打造，兼具可视化团队编排、精准模型控制、可核验的工具边界与本地隐私存储。
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-7" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="agents"></i><span data-en="Workflow Canvas">工作流画布</span></span>
+              <h3 data-en="Coordinate specialized agents in one visual tree">一卡一会话，自由拆分与重组智能体团队</h3>
+              <p data-en="Create lead and child agents, connect teammates, run timers, and follow real-time progress without losing your layout.">
+                主智能体可随时委派子智能体并行处理设计、编码与排查，支持节点复制、撤销重做与回收站恢复，协作脉络一目了然。
+              </p>
+              <a class="bento-link" href="features.html#workflow" data-page="features.html" data-hash="workflow">
+                <span data-en="Learn how workflows work">深入了解工作流机制</span><i data-icon="chevron-right"></i>
+              </a>
+            </div>
+            <div class="mini-flow" aria-hidden="true">
+              <div class="mini-node is-lead">
+                <strong data-en="Lead Agent · Product">主智能体 · 产品开发</strong>
+                <span data-en="Orchestrating 3 child agents">调度 3 个子智能体</span>
+              </div>
+              <div class="mini-wire"></div>
+              <div class="mini-stack">
+                <div class="mini-node">
+                  <strong data-en="Child · UI Design">子智能体 · 界面设计</strong>
+                  <span data-en="Done · Timeline archived">已完成 · 记录用时</span>
+                </div>
+                <div class="mini-node">
+                  <strong data-en="Child · Hardware Debug">子智能体 · 设备调试</strong>
+                  <span data-en="Connected via LAN">已连接局域网</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card span-5" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="devices"></i><span data-en="LILYGO Ecosystem">LILYGO 硬件与语音对话</span></span>
+              <h3 data-en="Two-way voice AI and LAN control for P4 hardware">不只是控制设备，也能用 P4 语音对话 AI</h3>
+              <p data-en="Already supports T-Display-P4 over your local network for two-way voice AI chat and device management. T-Display-P4 Air and T-Glasses-P4 are coming soon.">
+                现已支持 T-Display-P4（V1 / V2），既能由智能体联动管理，也能直接语音对话 AI；T-Display-P4 Air 与 T-Glasses-P4 暂未发布。
+              </p>
+              <a class="bento-link" href="devices.html" data-page="devices.html">
+                <span data-en="View supported devices">查看支持设备清单</span><i data-icon="chevron-right"></i>
+              </a>
+            </div>
+            <div class="device-visual">
+              <div class="device-chips">
+                <span class="chip is-ok">T-Display-P4</span>
+                <span class="chip" data-en="T-Display-P4 Air · Soon">T-Display-P4 Air · 暂未发布</span>
+                <span class="chip" data-en="T-Glasses-P4 · Soon">T-Glasses-P4 · 暂未发布</span>
+              </div>
+              <img src="assets/devices/t_display_p4.webp" alt="T-Display-P4 透明设备实拍图" width="92" height="118" loading="lazy" decoding="async">
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="sparkles"></i><span data-en="Multi-Model &amp; Vision">多模型与图片理解</span></span>
+              <h3 data-en="Models, speed tiers, and image input">独立切换模型与图片输入</h3>
+              <p data-en="Connect OpenAI, Gemini, DeepSeek, or custom services. Tune reasoning depth and speed per agent, and send images to vision-capable models.">
+                支持接入 OpenAI、Gemini、DeepSeek 等服务，灵活调节思考深度与速度；自动识别支持视觉的模型，聊天可直接发图。
+              </p>
+            </div>
+            <div class="brand-row">
+              <span class="brand-pill"><img src="assets/brands/openai.svg" alt="" width="18" height="18">OpenAI</span>
+              <span class="brand-pill"><img src="assets/brands/gemini.svg" alt="" width="18" height="18">Gemini</span>
+              <span class="brand-pill"><img src="assets/brands/deepseek.svg" alt="" width="18" height="18">DeepSeek</span>
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="book"></i><span data-en="Character Cards">角色卡库</span></span>
+              <h3 data-en="Import PNG character cards">导入 PNG 头像与人设</h3>
+              <p data-en="Import standard PNG character cards combining avatar and persona in one file, switch styles per agent, or use the official LilyGoBox Assistant card.">
+                支持直接导入包含头像与设定的 PNG 角色卡，为不同智能体绑定风格与职责，也提供官方「LilyGoBox 助手」开箱即用。
+              </p>
+              <a class="bento-link" href="features.html#characters" data-page="features.html" data-hash="characters">
+                <span data-en="Explore character cards">了解角色卡与主题设置</span><i data-icon="chevron-right"></i>
+              </a>
+            </div>
+            <div class="perm-pills">
+              <span class="chip" data-en="Avatar + Persona">头像与设定合一</span>
+              <span class="chip" data-en="Per-agent binding">按智能体绑定</span>
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="voice"></i><span data-en="Offline Speech">本地离线语音</span></span>
+              <h3 data-en="Offline voice input &amp; reply playback">语音输入与朗读，全程不上传音频</h3>
+              <p data-en="Import supported voice packs directly in Settings for private speech-to-text and natural playback right on your PC.">
+                在设置中导入常用语音模型包，即可在聊天里直接说话输入或一键朗读回复，音频全程在本地处理。
+              </p>
+            </div>
+            <div class="wave-box" aria-hidden="true">
+              <div class="wave-bars">
+                <i style="--h:12px;--d:0s"></i><i style="--h:24px;--d:.15s"></i><i style="--h:18px;--d:.3s"></i>
+                <i style="--h:28px;--d:.45s"></i><i style="--h:16px;--d:.2s"></i><i style="--h:22px;--d:.35s"></i>
+                <i style="--h:14px;--d:.1s"></i>
+              </div>
+              <span class="chip" data-en="Runs locally · Private">全本地离线运行</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-6" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="agents"></i><span data-en="Plans, Review &amp; Search">协作辅助工具</span></span>
+              <h3 data-en="Task plans, diff review, interactive prompts &amp; find">任务计划、代码审阅、提问卡片与聊天搜索</h3>
+              <p data-en="Track multi-step plans alongside file diff review and a built-in terminal. When AI needs clarification, it shows clickable question cards right inside the composer. Press Ctrl+F anytime to locate messages.">
+                侧边集成任务、计划、文件修改审阅与内置终端；遇到需确认的方案时会在输入区弹出可点选的提问卡片，并支持 Ctrl+F 快速搜索长对话。
+              </p>
+              <a class="bento-link" href="features.html#workspace-tools" data-page="features.html" data-hash="workspace-tools">
+                <span data-en="See all workspace tools">查看全部协作功能</span><i data-icon="chevron-right"></i>
+              </a>
+            </div>
+            <div class="perm-pills">
+              <span class="chip" data-en="Task &amp; Plan">任务与计划</span>
+              <span class="chip" data-en="Diff Review">文件审阅</span>
+              <span class="chip" data-en="Question cards">提问卡片</span>
+              <span class="chip" data-en="Ctrl+F Find">页内搜索</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-6" data-reveal>
+            <div class="bento-top">
+              <span class="bento-badge"><i data-icon="shield"></i><span data-en="Safety &amp; Memory">权限与存储</span></span>
+              <h3 data-en="Clear permissions &amp; local-first storage">可控的工具权限与本机存储</h3>
+              <p data-en="Choose manual, automatic, or custom per-folder approvals. Chats, memories, character cards, and themes stay on your computer with portable backup export.">
+                支持人工审批、自动审批与目录级权限；聊天记录、长期记忆、角色卡与个性化外观全保存在本机，支持打包备份迁移。
+              </p>
+            </div>
+            <div class="perm-pills">
+              <span class="chip" data-en="Manual approval">人工审批</span>
+              <span class="chip" data-en="Auto approval">自动审批</span>
+              <span class="chip" data-en="Light &amp; Dark themes">深浅主题与字体</span>
+              <span class="chip" data-en="Local backup">本地备份</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: 3-Step Quick Start -->
+    <section class="steps-section" id="quickstart">
+      <div class="wrap">
+        <div class="section-head" data-reveal>
+          <span class="eyebrow" data-en="Quick Start">三步上手</span>
+          <h2 data-en="Ready from installer to paired hardware in minutes.">从安装到配对，只需几分钟。</h2>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card" data-reveal>
+            <span class="step-num">01</span>
+            <h3 data-en="Run Windows x64 installer">安装 Windows x64 桌面端</h3>
+            <p data-en="Download the latest Beta installer from GitHub Releases and choose Simplified Chinese or English. Quit from the tray before upgrading.">
+              下载最新安装包并按向导安装，支持简体中文与英文界面；覆盖升级时请先等待设备固件更新结束并从托盘完全退出应用。
+            </p>
+          </div>
+          <div class="step-card" data-reveal>
+            <span class="step-num">02</span>
+            <h3 data-en="Configure models &amp; optional voice">配置模型服务与可选离线语音</h3>
+            <p data-en="Add your preferred OpenAI, Gemini, or DeepSeek API keys in Settings, and optionally import voice packs for offline speech.">
+              在设置中填入模型服务配置；如需离线语音识别或朗读，直接导入语音模型包即可使用。
+            </p>
+          </div>
+          <div class="step-card" data-reveal>
+            <span class="step-num">03</span>
+            <h3 data-en="Pair LILYGO hardware over LAN">同局域网配对你的 LILYGO 设备</h3>
+            <p data-en="Enable Auto-connect on your LILYGO device under Settings → More Connections → LilygoBox App, click Add Device in Windows, and tap Allow.">
+              将电脑与硬件连入同一可用局域网，在设备端开启 Auto-connect 后，打开桌面端「添加设备」并在屏幕上点击 Allow 即可完成授权。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Contrast Closing CTA -->
+    <section class="cta-band">
+      <div class="wrap">
+        <div class="cta-card" data-reveal>
+          <span class="eyebrow" data-en="Open Source · AGPL-3.0">开源项目 · AGPL-3.0</span>
+          <h2 data-en="Start orchestrating agents with LilygoBox.">开始体验多智能体与硬件协同工作台。</h2>
+          <p data-en="Free, open source, and built locally for Windows x64. Grab the installer or explore the Flutter codebase directly on GitHub.">
+            完全开源的 Windows 原生桌面体验。你可以直接下载最新版 Beta 安装包，也可以在 GitHub 查阅源码与设计文档。
+          </p>
+          <div class="cta-actions">
+            <button class="btn-light" type="button" data-action="download">
+              <i data-icon="windows"></i>
+              <span data-en="Download">下载 Windows 版</span>
+              <span data-version>v1.0.0-beta.11</span>
+            </button>
+            <a class="btn-ghost-dark" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer">
+              <i data-icon="github"></i>
+              <span data-en="Star on GitHub">查看 GitHub 仓库</span>
+              <i data-icon="arrow-up-right"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-mark" href="index.html" data-page="index.html">
+            <img src="assets/logo.svg" alt="" width="30" height="30">LilygoBox
+          </a>
+          <p data-en="An open-source Flutter desktop AI workspace crafted for multi-agent workflows and LILYGO hardware.">
+            面向 LILYGO 硬件的开源 AI 工作空间与设备管理助手，基于 Flutter for Windows 构建。
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-en="Product">产品导航</h3>
+          <ul>
+            <li><a href="index.html" data-page="index.html" data-en="Overview">首页概览</a></li>
+            <li><a href="features.html" data-page="features.html" data-en="Features">功能介绍</a></li>
+            <li><a href="devices.html" data-page="devices.html" data-en="Supported Devices">支持设备</a></li>
+            <li><a href="download.html" data-page="download.html" data-en="Releases">下载与版本</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-en="Hardware">支持设备</h3>
+          <ul>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 (V1 / V2)</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 Air</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Glasses-P4</a></li>
+            <li><a href="https://wiki.lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Wiki">硬件文档 Wiki</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-en="Documentation">项目文档</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/assistant-workspaces.md" target="_blank" rel="noopener noreferrer"><span data-en="Workflow guide">工作流指南</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/device-connection.md" target="_blank" rel="noopener noreferrer"><span data-en="Device pairing">设备连接协议</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/offline-voice.md" target="_blank" rel="noopener noreferrer"><span data-en="Offline speech">离线语音文档</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/assistant-permissions.md" target="_blank" rel="noopener noreferrer"><span data-en="Tool permissions">工具权限规则</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-en="Community">开源社区</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer"><span>GitHub</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/releases" target="_blank" rel="noopener noreferrer"><span data-en="GitHub Releases">版本发布页</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/issues" target="_blank" rel="noopener noreferrer"><span data-en="Issue tracker">问题反馈 Issues</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Official">LILYGO 官网</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© Xinyuan-LilyGO · LilygoBox · AGPL-3.0 License</span>
+        <div class="footer-legal">
+          <button type="button" data-action="lang" data-en="Switch to Chinese">English / 中文</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

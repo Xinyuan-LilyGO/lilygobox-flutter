@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="下载最新版 LilygoBox Windows x64 安装包，查看 Beta 更新日志、SHA-256 校验值与从源码构建说明。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LilygoBox">
+  <meta property="og:title" content="下载与版本 — LilygoBox">
+  <meta property="og:description" content="下载最新版 LilygoBox Windows x64 安装包，自动同步 GitHub Releases 最新版本。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Xinyuan-LilyGO/lilygobox-flutter/master/images/desktop-zh-light.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <title data-en="Download &amp; Releases — LilygoBox">下载与版本 — LilygoBox</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
+  <link rel="stylesheet" href="site.css?v=16">
+  <link rel="stylesheet" href="pages.css?v=13">
+  <script defer src="site.js?v=16"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-mark" href="index.html" data-page="index.html" aria-label="LilygoBox 首页" data-en-label="LilygoBox home">
+        <img src="assets/logo.svg" alt="" width="34" height="34">LilygoBox
+      </a>
+      <nav class="primary-nav" aria-label="主导航" data-en-label="Main navigation">
+        <a class="nav-link" href="index.html" data-page="index.html" data-en="Overview">首页</a>
+        <a class="nav-link" href="features.html" data-page="features.html" data-en="Features">功能介绍</a>
+        <a class="nav-link" href="devices.html" data-page="devices.html" data-en="Devices">支持设备</a>
+        <a class="nav-link" href="download.html" data-page="download.html" aria-current="page" data-en="Releases">下载与版本</a>
+      </nav>
+      <div class="header-tools">
+        <a class="tool-btn header-repo" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer">
+          <i data-icon="github"></i><span>GitHub</span>
+        </a>
+        <button class="tool-btn" type="button" data-action="lang">
+          <i data-icon="globe"></i><span data-en="简体中文">EN</span>
+        </button>
+        <button class="header-cta" type="button" data-action="download">
+          <i data-icon="windows"></i><span data-en="Download">下载</span>
+        </button>
+        <button class="tool-btn menu-toggle" type="button" data-action="menu" aria-label="打开导航菜单" data-en-label="Open menu">
+          <i data-icon="menu"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <div class="page-hero-inner">
+          <span class="eyebrow" data-en="Windows Desktop Installer">Windows x64 发布页</span>
+          <h1 data-en="Get LilygoBox for Windows.">获取最新版 LilygoBox。</h1>
+          <p data-en="Installers are hosted on GitHub Releases with English and Simplified Chinese setup wizards, and the source code is open source under AGPL-3.0.">
+            安装包由 GitHub Releases 托管发布，内置简体中文与英文安装向导，所有源代码基于 AGPL-3.0 协议开放。
+          </p>
+        </div>
+
+        <div class="dl-hero-card">
+          <div class="dl-hero-info">
+            <span class="device-pill" data-en="Latest Beta Release">当前推荐 Beta 版本</span>
+            <h2>LilygoBox <span data-version>v1.0.0-beta.11</span></h2>
+            <p data-en="Download the latest Windows x64 installer below. Release notes, checksums, and older versions are maintained on GitHub Releases.">
+              下载适用于 Windows x64 的最新测试版安装包；完整更新日志、校验信息与历史版本请前往 GitHub Releases 查看。
+            </p>
+            <div class="dl-hero-meta">
+              <span>Windows 10 / 11 (x64)</span>
+              <span>·</span>
+              <span data-size>20.4 MB</span>
+              <span>·</span>
+              <span data-en=".exe Installer">.exe 安装包</span>
+              <span>·</span>
+              <span data-date>2026-12-19</span>
+            </div>
+            <p style="margin-top: 14px;">
+              <a class="bento-link" style="margin-top: 0;" href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/releases" target="_blank" rel="noopener noreferrer">
+                <span data-en="View release notes &amp; all versions on GitHub">在 GitHub Releases 查看更新说明与历史版本</span><i data-icon="arrow-up-right"></i>
+              </a>
+            </p>
+          </div>
+
+          <div class="dl-hero-actions">
+            <a class="btn-primary" data-download-link href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/releases/download/v1.0.0-beta.11/LilygoBox-windows-x64-setup-1.0.0-beta.11.exe" target="_blank" rel="noopener noreferrer">
+              <i data-icon="download"></i><span data-en="Download .exe Installer">立即下载安装包</span>
+            </a>
+            <button class="btn-secondary" type="button" data-action="copy-dl">
+              <i data-icon="copy"></i><span data-en="Copy Direct Link">复制直链</span>
+            </button>
+            <span class="inline-note" id="dl-copy-note" role="status" style="text-align: center; margin: 0;"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block">
+      <div class="wrap">
+        <div class="split-grid">
+          <div class="detail-copy" data-reveal>
+            <span class="eyebrow" data-en="Install &amp; Upgrade Notes">安装与升级注意事项</span>
+            <h2 data-en="Smooth updates without interrupting firmware.">安全覆盖升级与运行环境要求</h2>
+            <ul class="bullet-list">
+              <li><i data-icon="check"></i><span data-en="If upgrading an existing install, wait for any active device firmware update to complete, then quit LilygoBox completely from the Windows system tray.">覆盖安装新版前，请先确认没有设备正在刷写或更新固件，并右键系统托盘图标完全退出 LilygoBox。</span></li>
+              <li><i data-icon="check"></i><span data-en="Fresh Windows PCs may require installing the official Microsoft Visual C++ Redistributable (x64).">全新 Windows 环境如缺少运行时，可按提示补充安装微软官方 Visual C++ 运行库（x64）。</span></li>
+              <li><i data-icon="check"></i><span data-en="Installer supports Simplified Chinese and English setup flows cleanly.">安装向导原生提供简体中文与英文可选界面。</span></li>
+            </ul>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <h3 data-en="Build from Source (Flutter &gt;= 3.50.0)">从源码构建 Windows Release</h3>
+            <p style="font-size: 14px; color: var(--ink-2); margin: 0;" data-en="Requires Flutter 3.50.0+, Dart 3.14.0, Visual Studio Windows desktop toolchain, and git submodules:">
+              需要 Flutter 3.50.0+、Dart 3.14.0 及 Windows 桌面端构建工具链，首次克隆需拉取子模块：
+            </p>
+            <pre class="code-block">git clone --recurse-submodules https://github.com/Xinyuan-LilyGO/lilygobox-flutter.git
+cd lilygobox-flutter
+flutter pub get
+flutter gen-l10n
+flutter build windows --release</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-mark" href="index.html" data-page="index.html"><img src="assets/logo.svg" alt="" width="30" height="30">LilygoBox</a>
+          <p data-en="An open-source Flutter desktop AI workspace crafted for multi-agent workflows and LILYGO hardware.">面向 LILYGO 硬件的开源 AI 工作空间与设备管理助手，基于 Flutter for Windows 构建。</p>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Product">产品导航</h3>
+          <ul>
+            <li><a href="index.html" data-page="index.html" data-en="Overview">首页概览</a></li>
+            <li><a href="features.html" data-page="features.html" data-en="Features">功能介绍</a></li>
+            <li><a href="devices.html" data-page="devices.html" data-en="Supported Devices">支持设备</a></li>
+            <li><a href="download.html" data-page="download.html" data-en="Releases">下载与版本</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Hardware">支持设备</h3>
+          <ul>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 (V1 / V2)</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Display-P4 Air</a></li>
+            <li><a href="devices.html" data-page="devices.html">T-Glasses-P4</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Documentation">项目文档</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/installer/windows/README.md" target="_blank" rel="noopener noreferrer"><span data-en="Windows installer docs">安装包构建文档</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/README.md" target="_blank" rel="noopener noreferrer"><span data-en="Docs index">开发文档目录</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Community">开源社区</h3>
+          <ul>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter" target="_blank" rel="noopener noreferrer"><span>GitHub</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/issues" target="_blank" rel="noopener noreferrer"><span data-en="Issue tracker">问题反馈</span><i data-icon="arrow-up-right"></i></a></li>
+            <li><a href="https://lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Official">LILYGO 官网</span><i data-icon="arrow-up-right"></i></a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© Xinyuan-LilyGO · LilygoBox · AGPL-3.0 License</span>
+        <div class="footer-legal">
+          <button type="button" data-action="lang" data-en="Switch to Chinese">English / 中文</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
