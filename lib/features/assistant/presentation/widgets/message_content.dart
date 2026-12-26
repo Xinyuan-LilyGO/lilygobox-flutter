@@ -1026,10 +1026,18 @@ class _ChatMessageActionsState extends State<ChatMessageActions> {
         ),
       ),
     );
-    final displayTime =
-        message.role == 'assistant' || message.role == 'compaction'
-        ? message.finishedAt
-        : message.createdAt;
+    final isReply = message.role == 'assistant' || message.role == 'compaction';
+    final ended = message.interrupted ||
+        message.status == AiResponseStatus.completed ||
+        message.status == AiResponseStatus.failed ||
+        message.status == AiResponseStatus.stopped;
+    // 历史中断记录可能只保存了创建时间和耗时，运行中的回复仍隐藏时间。
+    final displayTime = !isReply
+        ? message.createdAt
+        : message.finishedAt ??
+              (ended
+                  ? message.createdAt?.add(message.elapsed ?? Duration.zero)
+                  : null);
     final timestamp = displayTime == null
         ? null
         : Flexible(

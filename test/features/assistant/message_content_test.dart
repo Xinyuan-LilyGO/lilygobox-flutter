@@ -640,6 +640,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('reply timestamps fall back only after the reply ends', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    final start = DateTime(2026, 12, 26, 9, 7, 53);
+    final reply = AiMessage(
+      id: 'reply',
+      role: 'assistant',
+      content: 'Partial reply',
+      createdAt: start,
+      status: AiResponseStatus.stopped,
+    );
+    Future<void> check(AiMessage message, String? expected) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: appLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ChatMessageActions(message: message, theme: theme.themeData),
+          ),
+        ),
+      );
+      final time = find.byKey(const ValueKey('ai-message-time-reply'));
+      if (expected == null) {
+        expect(time, findsNothing);
+      } else {
+        expect(tester.widget<Text>(time).data, expected);
+      }
+    }
+
+    await check(reply, '2026.12.26 09:07:53');
+    final timed = reply.copyWith(elapsed: const Duration(seconds: 3));
+    for (final status in [
+      AiResponseStatus.stopped,
+      AiResponseStatus.failed,
+      AiResponseStatus.completed,
+    ]) {
+      await check(timed.copyWith(status: status), '2026.12.26 09:07:56');
+    }
+    await check(
+      AiMessage(
+        id: reply.id,
+        role: reply.role,
+        content: reply.content,
+        createdAt: start,
+        elapsed: timed.elapsed,
+        interrupted: true,
+      ),
+      '2026.12.26 09:07:56',
+    );
+    await check(timed.copyWith(status: AiResponseStatus.streaming), null);
+    await check(
+      timed.copyWith(finishedAt: start.add(const Duration(seconds: 5))),
+      '2026.12.26 09:07:58',
+    );
+  });
+
   testWidgets(
     'assistant without a completion time does not display its start time',
     (tester) async {

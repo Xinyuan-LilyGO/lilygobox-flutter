@@ -60,6 +60,25 @@ LilygoBox 是一款基于 Flutter 开发的开源 Windows 桌面应用。在一�
 
 从源码运行 LilygoBox 需要 Flutter 3.50.0 或更高版本、Dart 3.14.0（兼容的 3.x 版本），以及 [Windows 桌面构建工具链](https://docs.flutter.dev/platform-integration/windows/setup)。
 
+### 获取源码和子模块
+
+首次克隆时，一并拉取子模块。
+
+```bash
+git clone --recurse-submodules https://github.com/Xinyuan-LilyGO/lilygobox-flutter.git
+cd lilygobox-flutter
+```
+
+如果已经克隆了项目，在项目根目录执行以下命令。以后每次 `git pull` 后再执行一次，即可将子模块同步到主仓库指定的版本。
+
+```bash
+git submodule update --init --recursive
+```
+
+运行 `git submodule status` 检查状态。如果 `third_party/webrtc-audio-processing` 所在行以 `-` 开头，表示尚未初始化；以 `+` 开头，表示当前版本与主仓库指定的版本不一致。
+
+### 在 Windows 上运行
+
 ```bash
 flutter pub get
 flutter gen-l10n

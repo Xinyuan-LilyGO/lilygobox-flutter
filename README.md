@@ -60,6 +60,25 @@ Available controls depend on the device model and firmware. For pairing and conn
 
 To run LilygoBox from source, install Flutter 3.50.0 or later, Dart 3.14.0 (compatible 3.x versions), and the [Windows desktop build toolchain](https://docs.flutter.dev/platform-integration/windows/setup).
 
+### Get the source and submodules
+
+For a fresh checkout, clone the repository with its submodules.
+
+```bash
+git clone --recurse-submodules https://github.com/Xinyuan-LilyGO/lilygobox-flutter.git
+cd lilygobox-flutter
+```
+
+If you already have a checkout, run the following command from the project root. Run it again after `git pull` to sync submodules to the revisions pinned by the project.
+
+```bash
+git submodule update --init --recursive
+```
+
+Run `git submodule status` to verify the checkout. A leading `-` means `third_party/webrtc-audio-processing` is uninitialized. A leading `+` means its revision differs from the one pinned by the project.
+
+### Run on Windows
+
 ```bash
 flutter pub get
 flutter gen-l10n
