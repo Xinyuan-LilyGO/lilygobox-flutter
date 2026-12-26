@@ -96,6 +96,9 @@
       const hash = el.dataset.hash ? `#${el.dataset.hash}` : '';
       el.href = pageHref(el.dataset.page) + hash;
     });
+    $all('a[data-docs-link]').forEach(el => {
+      el.href = en ? 'docs/en/' : 'docs/';
+    });
   }
 
   const canMove = () => animate && !document.hidden && !activeModal;
@@ -231,6 +234,7 @@
         <h2 id="lbx-sheet-title">${t('导航菜单', 'Menu')}</h2>
         <div class="lbx-list">
           ${items.map(([page, ic, text]) => `<a href="${pageHref(page)}">${icon(ic)}<span>${text}</span>${icon('chevron-right')}</a>`).join('')}
+          <a href="${en ? 'docs/en/' : 'docs/'}">${icon('book')}<span>${t('文档', 'Docs')}</span>${icon('chevron-right')}</a>
           <button type="button" data-action="lang">${icon('globe')}<span>${t('Switch to English', '切换为简体中文')}</span>${icon('chevron-right')}</button>
           <a href="${repo}" target="_blank" rel="noopener noreferrer">${icon('github')}<span>GitHub</span>${icon('arrow-up-right')}</a>
         </div>
