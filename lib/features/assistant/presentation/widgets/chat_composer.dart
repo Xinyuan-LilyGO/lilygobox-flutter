@@ -23,6 +23,7 @@ import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_line_selection.dart';
 import '../../../../core/widgets/image_clipboard_menu.dart';
@@ -288,7 +289,7 @@ class ChatComposer extends StatelessWidget {
         iconSize: 20,
         backgroundColor: theme.textColorPrimary,
         hoverColor: theme.textColorSecondary,
-        iconColor: theme.primary,
+        iconColor: theme.assistantQueueSurfaceColor,
         onPressed: onPressed,
       ),
     ),
@@ -484,7 +485,7 @@ class ChatComposer extends StatelessWidget {
                       borderRadius: inputRadius,
                       child: ColoredBox(
                         key: const ValueKey('ai-composer-input-background'),
-                        color: theme.primary,
+                        color: theme.assistantQueueSurfaceColor,
                         child: child,
                       ),
                     ),
@@ -603,6 +604,10 @@ class ChatComposer extends StatelessWidget {
                                       'ai-attach-file-button',
                                     ),
                                     theme: theme,
+                                    surfaceColor:
+                                        theme.assistantQueueSurfaceColor,
+                                    backgroundColor:
+                                        theme.assistantQueueSurfaceColor,
                                     onPressed: () => _pickImages(context),
                                     borderRadius: BorderRadius.circular(14),
                                     child: SizedBox(
@@ -1909,7 +1914,7 @@ class _PendingGuidanceState extends State<_PendingGuidance> {
                   controller: _scroll,
                   shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  proxyDecorator: queueDragProxy,
+                  proxyDecorator: queueDragProxyFor(theme),
                       onReorderStart: (_) => _dragIds = [
                         for (final message in messages) message.id,
                       ],
@@ -2390,7 +2395,7 @@ class _ComposerDropTargetState extends State<_ComposerDropTarget> {
         color: theme.assistantFrameColor,
         borderRadius: ChatComposer.outerRadius,
         border: _draggingOver ? Border.all(color: theme.basePrimary) : null,
-        boxShadow: PopupMenuSurface.shadowsFor(theme),
+        boxShadow: AppElevation.floating(theme),
       ),
       child: widget.child,
     );

@@ -4498,6 +4498,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     );
     final toolbarSurface = CardShadow(
       theme: theme,
+      level: AppElevationLevel.floating,
       borderRadius: AppCornerRadius.full,
       child: Material(
         key: const ValueKey('topology-action-toolbar'),

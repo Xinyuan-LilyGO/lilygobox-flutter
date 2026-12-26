@@ -634,7 +634,7 @@ class _FlowPanelState extends State<_FlowPanel> {
                     owner.pendingTurnSteerId,
                   )),
                   itemCount: queued.length,
-                  proxyDecorator: queueDragProxy,
+                  proxyDecorator: queueDragProxyFor(theme),
                   itemBuilder: (context, i) => card(context, start + i),
                   onReorderItem: (from, to) {
                     if (from == to || !movable.contains(ids[to])) return;

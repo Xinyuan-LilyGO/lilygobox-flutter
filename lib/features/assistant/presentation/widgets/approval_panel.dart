@@ -9,10 +9,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
+import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/dialog_style.dart';
-import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../domain/command_policy.dart';
 import '../../domain/models.dart';
 import '../../domain/permissions.dart';
@@ -112,19 +113,16 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
     return DecoratedBox(
       key: const ValueKey('ai-approval-panel'),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          theme.primary.withValues(alpha: .42),
-          theme.secondary,
-        ),
+        color: theme.assistantFrameColor,
         borderRadius: ChatComposer.outerRadius,
-        boxShadow: PopupMenuSurface.shadowsFor(theme),
+        boxShadow: AppElevation.floating(theme),
       ),
       child: Padding(
         padding: ChatComposer.framePadding,
         child: DecoratedBox(
           key: const ValueKey('ai-approval-surface'),
           decoration: BoxDecoration(
-            color: theme.primary,
+            color: theme.assistantQueueSurfaceColor,
             borderRadius: ChatComposer.inputRadius,
           ),
           child: Padding(
@@ -274,7 +272,7 @@ class _AssistantApprovalPanelState extends State<AssistantApprovalPanel> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: AppDialogScope(
-                      surfaceColor: theme.primary,
+                      surfaceColor: theme.assistantQueueSurfaceColor,
                       child: Wrap(
                         alignment: WrapAlignment.end,
                         spacing: 8,

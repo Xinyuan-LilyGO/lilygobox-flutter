@@ -6647,7 +6647,7 @@ final _settingTools = <Map<String, Object?>>[
     'set_theme',
     'Change the application color theme.',
     {
-      'theme': _string(['dark', 'light']),
+      'theme': _string(['dark', 'light', 'paper']),
     },
     ['theme'],
   ),

@@ -1843,7 +1843,7 @@ class _AssistantPageState extends State<AssistantPage> {
       final standby = hasWakeWords && !assistant.speechWakeActive;
       final paused =
           assistant.speechContinuousPaused || _continuousErrorBlocked;
-      final surface = theme.primary;
+      final surface = theme.assistantQueueSurfaceColor;
       final directListening = !paused && !standby;
       final background = directListening
           ? theme.materialColors.error
@@ -1962,8 +1962,10 @@ class _AssistantPageState extends State<AssistantPage> {
         child: MenuItemSurface(
           key: const ValueKey('ai-voice-input'),
           theme: theme,
-          surfaceColor: theme.primary,
-          backgroundColor: manualRecording ? manualActiveColor : theme.primary,
+          surfaceColor: theme.assistantQueueSurfaceColor,
+          backgroundColor: manualRecording
+              ? manualActiveColor
+              : theme.assistantQueueSurfaceColor,
           hoverColor: manualRecording
               ? theme.hoverColorForBackground(manualActiveColor)
               : null,

@@ -895,7 +895,7 @@ MarkdownStyleSheet _markdownDefaults(BuildContext context) {
   final theme = Theme.of(context);
   final text = theme.textTheme.bodyMedium!;
   return MarkdownStyleSheet(
-    a: const TextStyle(color: Colors.blue),
+    a: TextStyle(color: theme.colorScheme.primary),
     p: text,
     pPadding: EdgeInsets.zero,
     code: text.copyWith(
@@ -1131,12 +1131,8 @@ class _SpeechReplyCardState extends State<SpeechReplyCard> {
         child: DecoratedBox(
           key: ValueKey('ai-voice-card-${message.id}'),
           decoration: BoxDecoration(
-            color: theme.primary,
+            color: theme.card,
             borderRadius: AppCornerRadius.settingsPanel,
-            border: Border.all(
-              color: (playing ? theme.basePrimary : theme.dividerColor)
-                  .withValues(alpha: playing ? 0.65 : 0.45),
-            ),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),

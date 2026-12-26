@@ -301,10 +301,10 @@ class _CapsuleTrackPainter extends CustomPainter {
       Paint()
         ..color = trackColor(
           Color.alphaBlend(
-            theme.type == ThemeType.dark
-                ? theme.textColorPrimary.withValues(alpha: .45)
-                : theme.textColorPrimary.withValues(alpha: .06),
-            theme.type == ThemeType.dark ? theme.secondary : theme.primary,
+            theme.isDark
+                ? theme.textColorPrimary.withValues(alpha: .36)
+                : theme.textColorPrimary.withValues(alpha: .10),
+            theme.isDark ? theme.control : theme.card,
           ),
         ),
     );

@@ -1,5 +1,5 @@
 /*
- * @Description: 使用浅色和深色预览卡片直接选择主题，并展示选中状态。
+ * @Description: 使用浅色、纸张和深色预览卡片直接选择基础主题，并展示选中状态。
  */
 
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +9,7 @@ import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 
-/// 用应用缩略图直接选择主题，沿用设置选项的交互效果。
+/// 用应用缩略图直接选择基础主题，沿用设置选项的交互效果。
 class ThemePicker extends StatelessWidget {
   const ThemePicker({
     super.key,
@@ -24,14 +24,24 @@ class ThemePicker extends StatelessWidget {
   final ThemeType value;
   final ValueChanged<ThemeType> onChanged;
 
+  static const _displayOrder = [
+    ThemeType.light,
+    ThemeType.dark,
+    ThemeType.paper,
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Wrap(
       spacing: 12,
       runSpacing: 12,
       children: [
-        for (final type in [ThemeType.light, ThemeType.dark])
-          _buildChoice(context, themes.firstWhere((item) => item.type == type)),
+        for (final type in _displayOrder)
+          if (themes.any((item) => item.type == type))
+            _buildChoice(
+              context,
+              themes.firstWhere((item) => item.type == type),
+            ),
       ],
     );
   }
@@ -56,20 +66,20 @@ class ThemePicker extends StatelessWidget {
               border: Border.all(
                 color: selected
                     ? theme.basePrimary
-                    : theme.dividerColor.withValues(alpha: 0.28),
+                    : theme.dividerColor.withValues(alpha: 0.45),
                 width: selected ? 2 : 1,
               ),
               child: ExcludeSemantics(
                 child: SizedBox(
                   height: 74,
                   child: Ink(
-                    color: preview.secondary,
+                    color: preview.canvas,
                     child: Row(
                       children: [
                         SizedBox(
                           width: 28,
                           height: double.infinity,
-                          child: Ink(color: preview.primary),
+                          child: Ink(color: preview.sidebar),
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: 12, top: 18),
@@ -78,9 +88,9 @@ class ThemePicker extends StatelessWidget {
                             children: [
                               _previewLine(preview.basePrimary),
                               const SizedBox(height: 8),
-                              _previewLine(preview.tertiary),
+                              _previewLine(preview.control),
                               const SizedBox(height: 8),
-                              _previewLine(preview.tertiary),
+                              _previewLine(preview.control),
                             ],
                           ),
                         ),
@@ -99,7 +109,7 @@ class ThemePicker extends StatelessWidget {
               style: TextStyle(
                 color: selected
                     ? theme.textColorPrimary
-                    : theme.textColorTertiary,
+                    : theme.textColorSecondary,
                 fontSize: 13,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),

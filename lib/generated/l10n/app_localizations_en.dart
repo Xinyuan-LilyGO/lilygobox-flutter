@@ -222,6 +222,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeLight => 'Light';
 
   @override
+  String get themePaper => 'Paper';
+
+  @override
+  String get themeAccent => 'Accent color';
+
+  @override
+  String get themeAccentDescription =>
+      'Applies only to buttons, switches, indicators, and links while keeping surfaces neutral.';
+
+  @override
+  String get accentPurple => 'Iris Purple';
+
+  @override
+  String get accentBlue => 'Google Blue';
+
+  @override
+  String get accentTeal => 'Celadon Teal';
+
+  @override
+  String get accentTerracotta => 'Terracotta';
+
+  @override
+  String get accentRose => 'Rose Berry';
+
+  @override
+  String get accentGraphite => 'Graphite';
+
+  @override
+  String get accentCustom => 'Custom';
+
+  @override
+  String get accentCustomDialogTitle => 'Custom accent color';
+
+  @override
+  String get accentCustomDialogHint =>
+      'Enter a 6-digit hex color such as #6D58C4.';
+
+  @override
+  String get accentCustomInvalid => 'Enter a valid #RRGGBB hex color.';
+
+  @override
   String get settings => 'Settings';
 
   @override
@@ -1373,7 +1414,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreDefaultsConfirmDescription =>
-      'The theme will reset to Dark, the language to English, and sidebar layouts to their defaults. Your account and added devices will be kept.';
+      'The theme will reset to Light with Iris Purple accent, the language to English, and sidebar layouts to their defaults. Your account and added devices will be kept.';
 
   @override
   String get settingsCancel => 'Cancel';

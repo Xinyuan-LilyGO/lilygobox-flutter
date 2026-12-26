@@ -43,38 +43,50 @@ class LilygoBoxApp extends StatefulWidget {
 class _LilygoBoxAppState extends State<LilygoBoxApp> {
   final _dialogs = AppDialogObserver();
   final _navigatorKey = GlobalKey<NavigatorState>();
-  // 完整 ThemeData 只创建两次，不在渐变的每一帧重新生成控件默认主题。
-  final _materialThemes = {
-    for (final type in ThemeType.values)
-      type: ThemeData(
-        useMaterial3: true,
-        progressIndicatorTheme: const ProgressIndicatorThemeData(
-          borderRadius: AppCornerRadius.linearProgress,
-        ),
-        scrollbarTheme: const ScrollbarThemeData(
-          crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-          mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
-        ),
-        colorScheme: MaterialPalette.create(type).materialColors,
-        tooltipTheme: TooltipThemeData(
-          decoration: BoxDecoration(
-            color: MaterialPalette.create(type).noticeBackgroundColor
-                .withValues(alpha: .8),
-            borderRadius: appTooltipRadius(defaultTargetPlatform),
-          ),
-        ),
-        snackBarTheme: SnackBarThemeData(
-          // 通知栏只复用悬停提示背景和透明度，其他样式保持原设置。
-          backgroundColor: MaterialPalette.create(type).noticeBackgroundColor
-              .withValues(alpha: .8),
-          contentTextStyle: TextStyle(
-            color: MaterialPalette.create(
-              type == ThemeType.dark ? ThemeType.light : ThemeType.dark,
-            ).textColorPrimary,
-          ),
+  // 仅在目标基础主题或强调色变化时重建 ThemeData，不在渐变帧内重建控件默认主题。
+  (ThemeType, ThemeAccent, Color?)? _cachedMaterialKey;
+  ThemeData? _cachedMaterialTheme;
+
+  ThemeData _materialThemeFor(
+    ThemeType type,
+    ThemeAccent accent,
+    Color? customAccent,
+  ) {
+    final key = (type, accent, customAccent);
+    if (_cachedMaterialKey == key && _cachedMaterialTheme != null) {
+      return _cachedMaterialTheme!;
+    }
+    final palette = MaterialPalette.create(
+      type,
+      accent: accent,
+      customAccent: customAccent,
+    );
+    final colors = palette.materialColors;
+    final data = ThemeData(
+      useMaterial3: true,
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        borderRadius: AppCornerRadius.linearProgress,
+      ),
+      scrollbarTheme: const ScrollbarThemeData(
+        crossAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+        mainAxisMargin: AppScrollBehavior.scrollbarEdgeInset,
+      ),
+      colorScheme: colors,
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: palette.noticeBackgroundColor.withValues(alpha: .88),
+          borderRadius: appTooltipRadius(defaultTargetPlatform),
         ),
       ),
-  };
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: palette.noticeBackgroundColor.withValues(alpha: .88),
+        contentTextStyle: TextStyle(color: colors.onInverseSurface),
+      ),
+    );
+    _cachedMaterialKey = key;
+    _cachedMaterialTheme = data;
+    return data;
+  }
 
   @override
   void dispose() {
@@ -88,20 +100,32 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
       unawaited(context.read<PackageInfoProvider>().initializePackageInfo());
     });
 
-    // 根组件只监听目标主题；中间配色帧由实际需要变色的组件监听。
+    // 根组件只监听目标主题与强调色；中间配色帧由实际需要变色的组件监听。
     final themeType = context.select<ThemeProvider, ThemeType>(
       (provider) => provider.currentTheme,
+    );
+    final accent = context.select<ThemeProvider, ThemeAccent>(
+      (provider) => provider.accent,
+    );
+    final customAccent = context.select<ThemeProvider, Color?>(
+      (provider) => provider.customAccent,
     );
     final fontFamily = context.select<ThemeProvider, String?>(
       (provider) => provider.fontFamily,
     );
     return ChangeNotifierProvider(
       create: (_) => WorkspaceToggle(),
-      child: _window(fontFamily, themeType),
+      child: _window(fontFamily, themeType, accent, customAccent),
     );
   }
 
-  Widget _window(String? fontFamily, ThemeType themeType) {
+  Widget _window(
+    String? fontFamily,
+    ThemeType themeType,
+    ThemeAccent accent,
+    Color? customAccent,
+  ) {
+    final materialTheme = _materialThemeFor(themeType, accent, customAccent);
     final startup = StartupPresentation.of(context);
     return Consumer2<WindowProvider, LanguageProvider>(
       builder: (context, windowProvider, languageProvider, child) {
@@ -110,13 +134,14 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
           shortcuts: appKeyboardShortcuts,
           scrollBehavior: const AppScrollBehavior(),
           theme: fontFamily == null
-              ? _materialThemes[themeType]
-              : _materialThemes[themeType]!.copyWith(
-                  textTheme: _materialThemes[themeType]!.textTheme.apply(
+              ? materialTheme
+              : materialTheme.copyWith(
+                  textTheme: materialTheme.textTheme.apply(
                     fontFamily: fontFamily,
                   ),
-                  primaryTextTheme: _materialThemes[themeType]!.primaryTextTheme
-                      .apply(fontFamily: fontFamily),
+                  primaryTextTheme: materialTheme.primaryTextTheme.apply(
+                    fontFamily: fontFamily,
+                  ),
                 ),
           // 内置控件与自定义配色采用相同的时间和曲线。
           themeAnimationDuration: ThemeProvider.transitionDuration,

@@ -1,188 +1,443 @@
 /*
- * @Description: 集中维护原有灰阶与紫色配色，并提供 Material 3 语义角色映射。
+ * @Description: 集中维护三套材质基础主题（素白/暖笺/石墨）、6 组精选强调色及 MD3 语义角色映射。
  */
 import 'package:material_ui/material_ui.dart';
 
 import 'definition.dart';
 
-/// 保留产品原有颜色种类；Material 3 负责角色组织，不替换品牌和灰阶。
+/// 软件艺术美学 × Google MD3 语义架构：
+/// - 主内容区（canvas）对比度最高、最清透，侧栏/顶栏（sidebar）退后半级；
+/// - 卡片/气泡（card）与控件（control）以柔和中性/暖纸明度差自然浮起；
+/// - 强调色可自由配置（默认鸢尾紫），表面绝不混入发脏的淡紫洗色。
 class MaterialPalette {
   static const successGreen = Color(0xFF3FB950);
   static const terminalIndicatorGreen = successGreen;
+  static const lightSurface = Color(0xFFFFFFFF);
+  static const darkSurface = Color(0xFF151517);
+  static const paperSurface = Color(0xFFFAF6EE);
 
-  static final Map<ThemeType, AppTheme> _themes = {
-    ThemeType.dark: AppTheme(
+  /// 设置页展示的 6 组精选预设强调色（不含 `custom`）。
+  static const List<ThemeAccent> presetAccents = [
+    ThemeAccent.purple,
+    ThemeAccent.blue,
+    ThemeAccent.teal,
+    ThemeAccent.terracotta,
+    ThemeAccent.rose,
+    ThemeAccent.graphite,
+  ];
+
+  /// 供缩略圆点使用的代表色（按当前基础主题解析）。
+  static Color resolveAccent(
+    ThemeAccent preset,
+    ThemeType type, {
+    Color? customColor,
+  }) {
+    final isDark = type == ThemeType.dark;
+    final isPaper = type == ThemeType.paper;
+    return switch (preset) {
+      ThemeAccent.purple => isDark
+          ? const Color(0xFF8B78E0)
+          : (isPaper ? const Color(0xFF634EB8) : const Color(0xFF6D58C4)),
+      ThemeAccent.blue => isDark
+          ? const Color(0xFF609BF7)
+          : (isPaper ? const Color(0xFF1D63C2) : const Color(0xFF1A73E8)),
+      ThemeAccent.teal => isDark
+          ? const Color(0xFF34BFA9)
+          : (isPaper ? const Color(0xFF0E6A63) : const Color(0xFF0F766E)),
+      ThemeAccent.terracotta => isDark
+          ? const Color(0xFFE58567)
+          : (isPaper ? const Color(0xFFA84426) : const Color(0xFFB84F30)),
+      ThemeAccent.rose => isDark
+          ? const Color(0xFFE474A2)
+          : (isPaper ? const Color(0xFF9E2354) : const Color(0xFFB22960)),
+      ThemeAccent.graphite => isDark
+          ? const Color(0xFFE4E4E7)
+          : (isPaper ? const Color(0xFF38322B) : const Color(0xFF27272A)),
+      ThemeAccent.custom => customColor ??
+          resolveAccent(ThemeAccent.purple, type),
+    };
+  }
+
+  /// 计算给定背景上的最高对比度前景文字色（白字或深墨黑）。
+  static Color readableForeground(Color background) {
+    final whiteRatio = _contrast(Colors.white, background);
+    const darkInk = Color(0xFF18181B);
+    final darkRatio = _contrast(darkInk, background);
+    return darkRatio >= whiteRatio ? darkInk : Colors.white;
+  }
+
+  static double _contrast(Color a, Color b) {
+    final la = a.computeLuminance() + 0.05;
+    final lb = b.computeLuminance() + 0.05;
+    return la > lb ? la / lb : lb / la;
+  }
+
+  /// 按当前基础主题与强调色构建完整 [AppTheme]。
+  static AppTheme create(
+    ThemeType type, {
+    ThemeAccent accent = ThemeAccent.purple,
+    Color? customAccent,
+  }) {
+    final resolvedAccent = resolveAccent(
+      accent,
+      type,
+      customColor: customAccent,
+    );
+    final onAccent = readableForeground(resolvedAccent);
+
+    return switch (type) {
+      ThemeType.dark => _buildDark(accent, customAccent, resolvedAccent, onAccent),
+      ThemeType.paper => _buildPaper(accent, customAccent, resolvedAccent, onAccent),
+      ThemeType.light => _buildLight(accent, customAccent, resolvedAccent, onAccent),
+    };
+  }
+
+  static Color _accentHover(Color accent, {required bool isDark}) {
+    final hsl = HSLColor.fromColor(accent);
+    final target = isDark
+        ? (hsl.lightness + 0.08).clamp(0.0, 0.94)
+        : (hsl.lightness - 0.07).clamp(0.08, 1.0);
+    return hsl.withLightness(target).toColor();
+  }
+
+  static AppTheme _buildDark(
+    ThemeAccent preset,
+    Color? customAccent,
+    Color accent,
+    Color onAccent,
+  ) {
+    const sidebar = Color(0xFF1E1E21);
+    const canvas = Color(0xFF151517);
+    const card = Color(0xFF202024);
+    const popup = Color(0xFF26262B);
+    const control = Color(0xFF29292F);
+    const tertiary = Color(0xFF303037);
+    const text1 = Color(0xFFECECEF);
+    const text2 = Color(0xFFA8A8B3);
+    const text3 = Color(0xFF91919E);
+    const divider = Color(0xFF323238);
+    const error = Color(0xFFF47474);
+    const onError = Color(0xFF18181B);
+    const success = Color(0xFF4CC366);
+    const warning = Color(0xFFF59E0B);
+
+    final accentHover = _accentHover(accent, isDark: true);
+    final accentMuted = Color.lerp(text2, accent, 0.25)!;
+    final accentFg = Color.lerp(accent, text1, 0.28)!;
+
+    return AppTheme(
       type: ThemeType.dark,
+      accentPreset: preset,
+      customAccent: customAccent,
       nameKey: 'theme_dark',
-      // 暗色主背景微幅提亮，让全局侧栏与顶部栏更清晰地区分于窗口外层。
-      primary: const Color.fromARGB(255, 35, 35, 35),
-      secondary: const Color.fromARGB(255, 60, 60, 60),
-      tertiary: const Color.fromARGB(255, 70, 70, 70),
-      textColorPrimary: const Color.fromARGB(255, 230, 230, 230),
-      textColorSecondary: const Color.fromARGB(255, 220, 220, 220),
-      textColorTertiary: const Color.fromARGB(255, 150, 150, 150),
-      // 悬停保持较弱的灰阶反馈，选中使用更明确的实色层级。
-      primaryTextHoverColor: const Color.fromARGB(255, 52, 52, 52),
-      primaryTextSelectedColor: const Color.fromARGB(255, 64, 64, 64),
-      secondaryTextBackgroundColor: const Color.fromARGB(255, 60, 60, 60),
-      secondaryTextHoverColor: const Color.fromARGB(255, 72, 72, 72),
-      secondaryTextHoverColorAlt: const Color.fromARGB(255, 98, 98, 98),
-      secondaryTextSelectedColor: const Color.fromARGB(255, 112, 112, 112),
-      tertiaryTextBackgroundColor: const Color.fromARGB(255, 40, 40, 40),
-      tertiaryTextHoverColor: const Color.fromARGB(255, 66, 66, 66),
-      tertiaryTextHighlightColor: const Color.fromARGB(255, 80, 80, 80),
-      tertiaryTextSplashColor: const Color.fromARGB(255, 60, 60, 60),
-      tertiarySurfaceButtonBackgroundColor: const Color(0xFF363636),
-      tertiarySurfaceButtonHoverColor: const Color(0xFF404040),
-      tertiarySurfaceButtonPressedColor: const Color(0xFF4A4A4A),
+      sidebar: sidebar,
+      canvas: canvas,
+      card: card,
+      popup: popup,
+      control: control,
+      onAccent: onAccent,
+      errorColor: error,
+      onErrorColor: onError,
+      successColor: success,
+      warningColor: warning,
+      accentMutedColor: accentMuted,
+      accentForegroundColor: accentFg,
+      // 卡片/气泡使用 card，主阅读区/画布使用 canvas。
+      primary: card,
+      secondary: canvas,
+      tertiary: tertiary,
+      textColorPrimary: text1,
+      textColorSecondary: text2,
+      textColorTertiary: text3,
+      primaryTextHoverColor: const Color(0xFF2B2B31),
+      primaryTextSelectedColor: const Color(0xFF34343C),
+      secondaryTextBackgroundColor: const Color(0xFF26262B),
+      secondaryTextHoverColor: const Color(0xFF232328),
+      secondaryTextHoverColorAlt: const Color(0xFF36363F),
+      secondaryTextSelectedColor: const Color(0xFF3E3E48),
+      tertiaryTextBackgroundColor: control,
+      tertiaryTextHoverColor: const Color(0xFF34343C),
+      tertiaryTextHighlightColor: const Color(0xFF3E3E47),
+      tertiaryTextSplashColor: const Color(0xFF32323A),
+      tertiarySurfaceButtonBackgroundColor: const Color(0xFF37373F),
+      tertiarySurfaceButtonHoverColor: const Color(0xFF42424B),
+      tertiarySurfaceButtonPressedColor: const Color(0xFF4D4D57),
       tertiarySurfaceButtonHighlightColor: const Color.fromARGB(
-        97,
+        72,
         255,
         255,
         255,
       ),
       tertiarySurfaceButtonSplashColor: const Color.fromARGB(
-        128,
+        96,
         255,
         255,
         255,
       ),
-      appTitleTextColor: const Color.fromARGB(255, 215, 215, 215),
-      inactiveTextColor: Colors.grey,
-      iconColor: const Color.fromARGB(255, 215, 215, 215),
-      iconBackgroundColor: const Color.fromARGB(255, 80, 80, 80),
-      iconHoverColor: const Color.fromARGB(255, 120, 120, 120),
-      iconHighlightColor: const Color.fromARGB(255, 130, 130, 130),
-      iconSplashColor: const Color.fromARGB(255, 180, 180, 180),
-      inactiveIconColor: Colors.grey,
-      sidebarIconColor: const Color.fromARGB(255, 215, 215, 215),
-      sidebarHoverIconColor: const Color.fromARGB(255, 120, 120, 120),
-      sidebarHoverIconColor2: const Color.fromARGB(255, 100, 177, 76),
-      sidebarIconBackgroundColor: const Color.fromARGB(255, 55, 55, 55),
-      sidebarIndicatorColor: const Color.fromARGB(255, 200, 200, 200),
-      // 全局分割线在深色承载背景上保留清晰、克制的灰阶对比。
-      dividerColor: const Color(0xFF505050),
-      dividerColorNormal: const Color.fromARGB(255, 126, 109, 202),
-      basePrimary: const Color.fromARGB(255, 126, 109, 202),
-      baseSecondary: const Color.fromARGB(255, 126, 109, 202),
-      baseTertiary: const Color.fromARGB(255, 145, 127, 221),
-    ),
-    ThemeType.light: AppTheme(
+      appTitleTextColor: text1,
+      inactiveTextColor: text3,
+      iconColor: text2,
+      iconBackgroundColor: const Color(0xFF2F2F36),
+      iconHoverColor: const Color(0xFF3D3D46),
+      iconHighlightColor: const Color(0xFF474752),
+      iconSplashColor: const Color(0xFF565663),
+      inactiveIconColor: text3,
+      sidebarIconColor: text2,
+      sidebarHoverIconColor: text1,
+      sidebarHoverIconColor2: success,
+      sidebarIconBackgroundColor: const Color(0xFF2B2B31),
+      sidebarIndicatorColor: text1,
+      dividerColor: divider,
+      dividerColorNormal: accent,
+      basePrimary: accent,
+      baseSecondary: accent,
+      baseTertiary: accentHover,
+    );
+  }
+
+  static AppTheme _buildLight(
+    ThemeAccent preset,
+    Color? customAccent,
+    Color accent,
+    Color onAccent,
+  ) {
+    const sidebar = Color(0xFFF4F4F6);
+    const canvas = Color(0xFFFFFFFF);
+    const card = Color(0xFFF4F4F6);
+    const popup = Color(0xFFFFFFFF);
+    const control = Color(0xFFECECEF);
+    const tertiary = Color(0xFFE6E6EA);
+    const text1 = Color(0xFF18181B);
+    const text2 = Color(0xFF52525B);
+    const text3 = Color(0xFF686870);
+    const divider = Color(0xFFE4E4E7);
+    const error = Color(0xFFC5221F);
+    const onError = Colors.white;
+    const success = Color(0xFF136F34);
+    const warning = Color(0xFFA64B00);
+
+    final accentHover = _accentHover(accent, isDark: false);
+    final accentMuted = Color.lerp(text2, accent, 0.25)!;
+    final accentFg = Color.lerp(accent, text1, 0.22)!;
+
+    return AppTheme(
       type: ThemeType.light,
+      accentPreset: preset,
+      customAccent: customAccent,
       nameKey: 'theme_light',
-      primary: const Color(0xFFF5F5F5),
-      secondary: const Color(0xFFE6E6E6),
-      tertiary: const Color(0xFFE0E0E0),
-      textColorPrimary: const Color.fromARGB(255, 25, 25, 25),
-      textColorSecondary: const Color.fromARGB(255, 35, 35, 35),
-      textColorTertiary: const Color.fromARGB(255, 105, 105, 105),
-      primaryTextHoverColor: const Color.fromARGB(255, 223, 223, 223),
-      // 浅色主题用较小的灰阶差距，避免选中块显得过重。
-      primaryTextSelectedColor: const Color.fromARGB(255, 204, 204, 204),
-      secondaryTextBackgroundColor: const Color.fromARGB(255, 190, 190, 190),
-      secondaryTextHoverColor: const Color.fromARGB(255, 206, 206, 206),
-      secondaryTextHoverColorAlt: const Color.fromARGB(255, 180, 180, 180),
-      secondaryTextSelectedColor: const Color.fromARGB(255, 184, 184, 184),
-      tertiaryTextBackgroundColor: const Color.fromARGB(255, 160, 160, 160),
-      tertiaryTextHoverColor: const Color.fromARGB(255, 180, 180, 180),
-      tertiaryTextHighlightColor: const Color.fromARGB(100, 200, 200, 200),
-      tertiaryTextSplashColor: const Color.fromARGB(100, 210, 210, 210),
-      tertiarySurfaceButtonBackgroundColor: const Color(0xFFC6C6C6),
-      tertiarySurfaceButtonHoverColor: const Color(0xFFB8B8B8),
-      tertiarySurfaceButtonPressedColor: const Color(0xFFAAAAAA),
-      tertiarySurfaceButtonHighlightColor: const Color.fromARGB(48, 0, 0, 0),
-      tertiarySurfaceButtonSplashColor: const Color.fromARGB(72, 0, 0, 0),
-      appTitleTextColor: const Color.fromARGB(255, 50, 50, 50),
-      inactiveTextColor: Colors.grey,
-      iconColor: const Color.fromARGB(255, 40, 40, 40),
-      iconBackgroundColor: const Color.fromARGB(255, 200, 200, 200),
-      iconHoverColor: const Color.fromARGB(255, 180, 180, 180),
-      iconHighlightColor: const Color.fromARGB(255, 160, 160, 160),
-      iconSplashColor: const Color.fromARGB(255, 150, 150, 150),
-      inactiveIconColor: Colors.grey,
-      sidebarIconColor: const Color.fromARGB(255, 40, 40, 40),
-      sidebarHoverIconColor: const Color.fromARGB(255, 170, 170, 170),
-      sidebarHoverIconColor2: const Color.fromARGB(255, 125, 191, 105),
-      sidebarIconBackgroundColor: const Color.fromARGB(255, 200, 200, 200),
-      sidebarIndicatorColor: const Color.fromARGB(255, 40, 40, 40),
-      dividerColor: const Color(0xFFD0D0D0),
-      dividerColorNormal: const Color(0xFF7963C6),
-      basePrimary: const Color(0xFF7963C6),
-      baseSecondary: const Color(0xFF7963C6),
-      baseTertiary: const Color(0xFF7963C6),
-    ),
-  };
+      sidebar: sidebar,
+      canvas: canvas,
+      card: card,
+      popup: popup,
+      control: control,
+      onAccent: onAccent,
+      errorColor: error,
+      onErrorColor: onError,
+      successColor: success,
+      warningColor: warning,
+      accentMutedColor: accentMuted,
+      accentForegroundColor: accentFg,
+      primary: card,
+      secondary: canvas,
+      tertiary: tertiary,
+      textColorPrimary: text1,
+      textColorSecondary: text2,
+      textColorTertiary: text3,
+      primaryTextHoverColor: const Color(0xFFE8E8EC),
+      primaryTextSelectedColor: const Color(0xFFDFDFE5),
+      secondaryTextBackgroundColor: const Color(0xFFEEEEF1),
+      secondaryTextHoverColor: const Color(0xFFF0F0F3),
+      secondaryTextHoverColorAlt: const Color(0xFFE2E2E7),
+      secondaryTextSelectedColor: const Color(0xFFDADAE1),
+      tertiaryTextBackgroundColor: control,
+      tertiaryTextHoverColor: const Color(0xFFDFDFE5),
+      tertiaryTextHighlightColor: const Color.fromARGB(80, 0, 0, 0),
+      tertiaryTextSplashColor: const Color.fromARGB(60, 0, 0, 0),
+      tertiarySurfaceButtonBackgroundColor: const Color(0xFFD9D9DF),
+      tertiarySurfaceButtonHoverColor: const Color(0xFFCECED6),
+      tertiarySurfaceButtonPressedColor: const Color(0xFFC2C2CB),
+      tertiarySurfaceButtonHighlightColor: const Color.fromARGB(40, 0, 0, 0),
+      tertiarySurfaceButtonSplashColor: const Color.fromARGB(56, 0, 0, 0),
+      appTitleTextColor: text1,
+      inactiveTextColor: text3,
+      iconColor: text2,
+      iconBackgroundColor: const Color(0xFFE7E7EB),
+      iconHoverColor: const Color(0xFFDADAE0),
+      iconHighlightColor: const Color(0xFFCDCDD4),
+      iconSplashColor: const Color(0xFFC0C0C8),
+      inactiveIconColor: text3,
+      sidebarIconColor: text2,
+      sidebarHoverIconColor: text1,
+      sidebarHoverIconColor2: success,
+      sidebarIconBackgroundColor: const Color(0xFFE7E7EB),
+      sidebarIndicatorColor: text1,
+      dividerColor: divider,
+      dividerColorNormal: accent,
+      basePrimary: accent,
+      baseSecondary: accent,
+      baseTertiary: accentHover,
+    );
+  }
 
-  static final light = _colorScheme(_themes[ThemeType.light]!);
-  static final dark = _colorScheme(_themes[ThemeType.dark]!);
+  static AppTheme _buildPaper(
+    ThemeAccent preset,
+    Color? customAccent,
+    Color accent,
+    Color onAccent,
+  ) {
+    const sidebar = Color(0xFFF0E9DC);
+    const canvas = Color(0xFFFAF6EE);
+    const card = Color(0xFFF1EBDE);
+    const popup = Color(0xFFFFFDF8);
+    const control = Color(0xFFE8E0D1);
+    const tertiary = Color(0xFFE2D9C8);
+    const text1 = Color(0xFF2B2620);
+    const text2 = Color(0xFF5A5146);
+    const text3 = Color(0xFF6A6155);
+    const divider = Color(0xFFDDD4C4);
+    const error = Color(0xFFB3261E);
+    const onError = Colors.white;
+    const success = Color(0xFF176B35);
+    const warning = Color(0xFF9A4300);
 
-  /// 现有组件继续使用原来的表面、文字和交互颜色。
-  static AppTheme create(ThemeType type) => _themes[type]!;
+    final accentHover = _accentHover(accent, isDark: false);
+    final accentMuted = Color.lerp(text2, accent, 0.25)!;
+    final accentFg = Color.lerp(accent, text1, 0.22)!;
 
-  /// 内置 Material 控件使用语义角色，同时将所有常规表面固定为中性灰。
-  static ColorScheme _colorScheme(AppTheme theme) {
-    final isDark = theme.type == ThemeType.dark;
-    final control = isDark ? const Color(0xFF242424) : const Color(0xFFEEEEEE);
+    return AppTheme(
+      type: ThemeType.paper,
+      accentPreset: preset,
+      customAccent: customAccent,
+      nameKey: 'theme_paper',
+      sidebar: sidebar,
+      canvas: canvas,
+      card: card,
+      popup: popup,
+      control: control,
+      onAccent: onAccent,
+      errorColor: error,
+      onErrorColor: onError,
+      successColor: success,
+      warningColor: warning,
+      accentMutedColor: accentMuted,
+      accentForegroundColor: accentFg,
+      primary: card,
+      secondary: canvas,
+      tertiary: tertiary,
+      textColorPrimary: text1,
+      textColorSecondary: text2,
+      textColorTertiary: text3,
+      primaryTextHoverColor: const Color(0xFFE6DEC8),
+      primaryTextSelectedColor: const Color(0xFFDDD3BF),
+      secondaryTextBackgroundColor: const Color(0xFFEFE8DA),
+      secondaryTextHoverColor: const Color(0xFFEFE8D9),
+      secondaryTextHoverColorAlt: const Color(0xFFDFD5C2),
+      secondaryTextSelectedColor: const Color(0xFFD6CBB6),
+      tertiaryTextBackgroundColor: control,
+      tertiaryTextHoverColor: const Color(0xFFDDD3C0),
+      tertiaryTextHighlightColor: const Color.fromARGB(64, 43, 38, 32),
+      tertiaryTextSplashColor: const Color.fromARGB(52, 43, 38, 32),
+      tertiarySurfaceButtonBackgroundColor: const Color(0xFFD6CCB9),
+      tertiarySurfaceButtonHoverColor: const Color(0xFFCAC0AC),
+      tertiarySurfaceButtonPressedColor: const Color(0xFFBDB29D),
+      tertiarySurfaceButtonHighlightColor: const Color.fromARGB(
+        38,
+        43,
+        38,
+        32,
+      ),
+      tertiarySurfaceButtonSplashColor: const Color.fromARGB(52, 43, 38, 32),
+      appTitleTextColor: text1,
+      inactiveTextColor: text3,
+      iconColor: text2,
+      iconBackgroundColor: const Color(0xFFE4DCCB),
+      iconHoverColor: const Color(0xFFD7CEBC),
+      iconHighlightColor: const Color(0xFFCAC0AC),
+      iconSplashColor: const Color(0xFFBCB19D),
+      inactiveIconColor: text3,
+      sidebarIconColor: text2,
+      sidebarHoverIconColor: text1,
+      sidebarHoverIconColor2: success,
+      sidebarIconBackgroundColor: const Color(0xFFE4DCCB),
+      sidebarIndicatorColor: text1,
+      dividerColor: divider,
+      dividerColorNormal: accent,
+      basePrimary: accent,
+      baseSecondary: accent,
+      baseTertiary: accentHover,
+    );
+  }
+
+  /// 内置 Material 3 控件使用语义角色，所有常规表面固定为纯中性/暖纸色阶，无淡紫洗色。
+  static ColorScheme colorSchemeFor(AppTheme theme) {
+    final isDark = theme.isDark;
+    final inverseSurface = isDark
+        ? const Color(0xFFF4F4F6)
+        : (theme.type == ThemeType.paper
+            ? const Color(0xFF2B2620)
+            : const Color(0xFF1E1E21));
+    final onInverseSurface = isDark
+        ? const Color(0xFF18181B)
+        : (theme.type == ThemeType.paper
+            ? const Color(0xFFFAF6EE)
+            : const Color(0xFFF4F4F6));
     return ColorScheme.fromSeed(
       seedColor: theme.basePrimary,
       brightness: isDark ? Brightness.dark : Brightness.light,
     ).copyWith(
       primary: theme.basePrimary,
-      onPrimary: Colors.white,
-      primaryContainer: isDark
-          ? const Color(0xFF40394F)
-          : const Color(0xFFE2DDEB),
+      onPrimary: theme.onAccent,
+      // 去除 MD3 自动种子产生的淡紫/淡彩容器底色，统一保持干净中性/暖纸容器。
+      primaryContainer: theme.control,
       onPrimaryContainer: theme.textColorPrimary,
       secondary: theme.baseSecondary,
-      onSecondary: Colors.white,
+      onSecondary: theme.onAccent,
       secondaryContainer: theme.secondaryTextSelectedColor,
       onSecondaryContainer: theme.textColorPrimary,
       tertiary: theme.baseTertiary,
-      onTertiary: Colors.white,
+      onTertiary: theme.onAccent,
       tertiaryContainer: theme.primaryTextSelectedColor,
       onTertiaryContainer: theme.textColorPrimary,
-      surface: theme.primary,
-      surfaceDim: isDark ? theme.primary : theme.tertiary,
-      surfaceBright: isDark ? theme.tertiary : theme.primary,
-      surfaceContainerLowest: theme.primary,
-      surfaceContainerLow: theme.secondary,
-      surfaceContainer: theme.secondaryTextBackgroundColor,
-      surfaceContainerHigh: control,
+      surface: theme.canvas,
+      surfaceDim: isDark ? theme.canvas : theme.tertiary,
+      surfaceBright: isDark ? theme.tertiary : theme.canvas,
+      surfaceContainerLowest: theme.canvas,
+      surfaceContainerLow: theme.sidebar,
+      surfaceContainer: theme.card,
+      surfaceContainerHigh: theme.control,
       surfaceContainerHighest: theme.tertiary,
       onSurface: theme.textColorPrimary,
       onSurfaceVariant: theme.textColorTertiary,
       outline: theme.dividerColor,
       outlineVariant: theme.dividerColor,
-      inverseSurface: isDark ? lightSurface : darkSurface,
-      onInverseSurface: isDark ? darkSurface : lightSurface,
-      inversePrimary: isDark
-          ? const Color(0xFF7963C6)
-          : const Color(0xFF7E6DCA),
+      inverseSurface: inverseSurface,
+      onInverseSurface: onInverseSurface,
+      inversePrimary: resolveAccent(
+        theme.accentPreset,
+        isDark ? ThemeType.light : ThemeType.dark,
+        customColor: theme.customAccent,
+      ),
       surfaceTint: Colors.transparent,
-      // 同一红色既作提示文字，也作危险操作底色，深浅主题均保持正红与白色前景。
-      error: isDark ? const Color(0xFFE05252) : const Color(0xFFD93025),
-      onError: Colors.white,
+      error: theme.errorColor,
+      onError: theme.onErrorColor,
     );
   }
-
-  static const lightSurface = Color(0xFFF5F5F5);
-  static const darkSurface = Color(0xFF191919);
 }
 
-/// 语义颜色与既有 AppTheme.lerp 使用同一进度，保留平滑主题切换。
+/// 语义角色扩展：直接从当前插值后的 [AppTheme] 字段取值，天然支持三态平滑渐变。
 extension MaterialThemeRoles on AppTheme {
-  /// 下拉控件从承载背景派生底色，亮色主题降低对比并随主题切换平滑过渡。
+  /// 下拉控件从承载背景派生底色，并随主题切换平滑过渡。
   Color selectControlColorForSurface(Color surface) =>
-      Color.lerp(surface, textColorPrimary, .12 - .06 * lightProgress)!;
+      Color.lerp(surface, textColorPrimary, 0.10 - 0.04 * lightProgress)!;
 
   /// 设置页普通按钮、下拉控件和服务卡片共用的表面底色。
-  Color get settingsControlBackgroundColor =>
-      selectControlColorForSurface(secondary);
+  Color get settingsControlBackgroundColor => control;
 
   ButtonStateColors buttonColorsForSurface(Color surface) =>
       ButtonStateColors.forSurface(surface);
+
   ButtonStateColors get buttonStateColors => ButtonStateColors(
-    background: primary,
+    background: control,
     hover: iconBackgroundColor,
     pressed: iconHighlightColor,
     selected: primaryTextSelectedColor,
@@ -197,106 +452,90 @@ extension MaterialThemeRoles on AppTheme {
   );
 
   /// 页面内小型图标操作按钮使用的高对比底色。
-  /// 深色取最深表面，浅色取现有亮色图标按钮背景，避免控件变暗或融入页面。
-  Color get deepestControlColor =>
-      adaptiveColor(dark: primary, light: iconBackgroundColor);
+  Color get deepestControlColor => control;
 
-  /// 聊天输入框外层底板和计划卡共用的表面色。
-  Color get assistantFrameColor =>
-      Color.alphaBlend(primary.withValues(alpha: .42), secondary);
+  /// 聊天输入框外层底板：与主画布拉开清晰明度差，避免与白底/暖纸底/深黑底融色。
+  Color get assistantFrameColor => adaptiveSurface(
+    dark: card,
+    light: control,
+    paper: control,
+  );
 
-  /// 队列与内层文字输入区共用底色，交互色由这个实际背景派生。
-  Color get assistantQueueSurfaceColor => primary;
+  /// 队列、内层文字输入区及嵌入式批准/提问卡共用抬升洁净表面。
+  Color get assistantQueueSurfaceColor => adaptiveSurface(
+    dark: control,
+    light: popup,
+    paper: popup,
+  );
 
   /// 为任意控件背景生成不会与背景融为一体的交互层。
-  /// 颜色随背景明暗反向偏移，避免每个组件重复维护一套灰阶。
   Color interactionHoverColor(Color background) {
-    final isLight = background.computeLuminance() > .5;
+    final isLight = background.computeLuminance() > 0.5;
     return Color.lerp(
       background,
-      isLight ? Colors.black : Colors.white,
-      isLight ? .1 : .18,
+      isLight ? textColorPrimary : Colors.white,
+      isLight ? 0.07 : 0.12,
     )!;
   }
 
   Color interactionPressedColor(Color background) {
-    final isLight = background.computeLuminance() > .5;
+    final isLight = background.computeLuminance() > 0.5;
     return Color.lerp(
       background,
-      isLight ? Colors.black : Colors.white,
-      isLight ? .18 : .28,
+      isLight ? textColorPrimary : Colors.white,
+      isLight ? 0.13 : 0.19,
     )!;
   }
 
   Color interactionSelectedColor(Color background) {
-    final isLight = background.computeLuminance() > .5;
+    final isLight = background.computeLuminance() > 0.5;
     return Color.lerp(
       background,
-      isLight ? Colors.black : Colors.white,
-      isLight ? .14 : .24,
+      isLight ? textColorPrimary : Colors.white,
+      isLight ? 0.10 : 0.16,
     )!;
   }
 
-  /// 按控件实际底色选择悬停层级，避免主背景的悬停灰色融入二级背景。
+  /// 按控件实际底色选择悬停层级，避免主背景的悬停色融入卡片或画布。
   Color hoverColorForBackground(Color background) {
-    final surface = Color.alphaBlend(background, primary);
-    if (surface == primary) return primaryTextHoverColor;
-    if (surface == secondary) return secondaryTextHoverColor;
+    final surface = Color.alphaBlend(background, card);
+    if (surface == card) return primaryTextHoverColor;
+    if (surface == canvas) return secondaryTextHoverColor;
     return interactionHoverColor(surface);
   }
 
-  ColorScheme get materialColors => ColorScheme.lerp(
-    MaterialPalette.dark,
-    MaterialPalette.light,
-    lightProgress,
-  );
+  /// 由当前插值后的 [AppTheme] 直接派生 Material 3 ColorScheme（平滑兼容三态主题与自定义强调色）。
+  ColorScheme get materialColors => MaterialPalette.colorSchemeFor(this);
 
-  /// 紫色容器上的辅助内容单独配对，避免灰色文字发闷或对比度不足。
-  Color get deviceAccentMutedColor => adaptiveColor(
-    dark: const Color(0xFFBBB2CB),
-    light: const Color(0xFF655D75),
-  );
+  /// 强调色容器上的辅助文字（随用户强调色动态计算）。
+  Color get deviceAccentMutedColor => accentMutedColor;
 
-  /// 紫色容器上的连接方式强调色；不改变常规表面的品牌紫色。
-  Color get deviceAccentForegroundColor => adaptiveColor(
-    dark: const Color(0xFFC5B5EF),
-    light: const Color(0xFF6445AA),
-  );
+  /// 强调色容器上的前景色（随用户强调色动态计算）。
+  Color get deviceAccentForegroundColor => accentForegroundColor;
 
-  /// 设置侧栏与主界面导航和窗口顶部栏使用一致的主题背景色。
-  Color get settingsSidebarColor => primary;
+  /// 设置侧栏与主界面导航和窗口顶部栏使用一致的侧栏底色。
+  Color get settingsSidebarColor => sidebar;
 
-  /// 设置页搜索框在暗色背景上使用略亮的控件底色，亮色保持主背景白色。
-  Color get settingsSearchBackgroundColor => adaptiveColor(
-    dark: const Color(0xFF2A2A2A),
-    light: primary,
-  );
+  /// 设置页搜索框使用略微独立的控件底色。
+  Color get settingsSearchBackgroundColor => control;
 
   /// 悬停提示和应用通知共用的反色背景颜色。
   Color get noticeBackgroundColor => materialColors.inverseSurface;
 
-  /// 设置导航复用全局主表面的悬停色，避免独立灰阶低于侧栏底色。
-  Color get settingsHoverColor => buttonColorsForSurface(primary).hover;
+  /// 设置导航复用侧栏背景的悬停色。
+  Color get settingsHoverColor => buttonColorsForSurface(sidebar).hover;
 
-  /// 浮层使用亮色白底与暗色近黑底，不混入承载层灰色或种子色。
-  Color get popupSurfaceColor =>
-      adaptiveColor(dark: const Color(0xFF191919), light: Colors.white);
-
-  /// 成功与安全状态共用绿色；需留意但未失败的状态使用橙色。
-  Color get successColor => MaterialPalette.successGreen;
-
-  Color get warningColor => adaptiveColor(
-    dark: const Color(0xFFF59E0B),
-    light: const Color(0xFFC25900),
-  );
+  /// 浮层使用当前基础主题对应的抬升洁净表面。
+  Color get popupSurfaceColor => popup;
 
   Color get taskSuccessIndicatorColor => successColor;
   Color get permissionWarningColor => warningColor;
 
-  /// 正常电量使用绿色，亮暗主题分别保持图形对比度。
-  Color get batteryFillColor => adaptiveColor(
+  /// 正常电量使用绿色，亮暗/纸张主题分别保持清晰图形对比度。
+  Color get batteryFillColor => adaptiveSurface(
     dark: const Color(0xFF43E06A),
-    light: const Color(0xFF43D96A),
+    light: const Color(0xFF28B44D),
+    paper: const Color(0xFF2A9D49),
   );
 }
 
@@ -315,15 +554,13 @@ class ButtonStateColors {
   final Color selected;
 
   factory ButtonStateColors.forSurface(Color surface) {
-    final light = surface.computeLuminance() > .5;
+    final light = surface.computeLuminance() > 0.5;
     final contrast = light ? Colors.black : Colors.white;
     return ButtonStateColors(
-      background: Color.lerp(surface, contrast, light ? .1 : .2)!,
-      hover: light
-          ? const Color(0xFFE5E5E5)
-          : Color.lerp(surface, contrast, .10)!,
-      pressed: Color.lerp(surface, contrast, light ? .28 : .25)!,
-      selected: Color.lerp(surface, contrast, light ? .19 : .18)!,
+      background: Color.lerp(surface, contrast, light ? 0.08 : 0.14)!,
+      hover: Color.lerp(surface, contrast, light ? 0.06 : 0.10)!,
+      pressed: Color.lerp(surface, contrast, light ? 0.18 : 0.22)!,
+      selected: Color.lerp(surface, contrast, light ? 0.12 : 0.16)!,
     );
   }
 }

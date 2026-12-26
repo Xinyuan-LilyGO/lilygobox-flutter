@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
+import 'animated_symbol_icon.dart';
 import 'interaction_decoration.dart';
 import 'menu_item_surface.dart';
 
@@ -19,6 +20,7 @@ class TitleBarIconButton extends StatefulWidget {
     required this.icon,
     this.size = 24,
     this.iconSize = 16,
+    this.isActive = false,
     this.hoverColor,
     this.iconColor,
     this.backgroundColor,
@@ -31,6 +33,9 @@ class TitleBarIconButton extends StatefulWidget {
   final IconData icon;
   final double size;
   final double iconSize;
+
+  /// 切换型或导航型图标在激活态下按 MD3 规则切为实心填充。
+  final bool isActive;
 
   /// 位于不同背景层级时，可复用该层级的主题悬停色。
   final Color? hoverColor;
@@ -119,11 +124,11 @@ class _TitleBarIconButtonState extends State<TitleBarIconButton> {
               highlightColor: stateColors.pressed.withValues(alpha: .38),
               splashColor: stateColors.pressed.withValues(alpha: .5),
               child: Center(
-                child: Icon(
+                child: AnimatedSymbolIcon(
                   widget.icon,
+                  filled: widget.isActive,
                   size: widget.iconSize,
                   color: colors.icon,
-                  fill: 0,
                   weight: 400,
                 ),
               ),

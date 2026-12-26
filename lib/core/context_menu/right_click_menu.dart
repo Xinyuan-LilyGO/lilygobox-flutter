@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../theme/app_corner_radius.dart';
 import '../theme/definition.dart';
 import '../theme/material_palette.dart';
+import '../widgets/animated_symbol_icon.dart';
 import '../widgets/menu_item_surface.dart';
 import '../widgets/popup_menu_surface.dart';
 import '../widgets/popup_menu_transition.dart';
@@ -568,10 +569,10 @@ class RightClickMenuBuilder {
         child: Row(
           children: [
             if (item.icon != null) ...[
-              Icon(
-                item.icon,
+              AnimatedSymbolIcon(
+                item.icon!,
+                filled: item.isSelected,
                 size: _iconSize,
-                fill: 0,
                 grade: 200,
                 opticalSize: 20,
                 weight: 300,

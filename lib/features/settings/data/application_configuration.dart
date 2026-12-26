@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import '../../../core/theme/provider.dart';
+
 /// 可迁移的应用界面偏好；不包含账号、设备配对信息或缓存。
 class ApplicationConfiguration {
   const ApplicationConfiguration({
     required this.theme,
+    this.accent = 'purple',
+    this.customAccent,
     required this.language,
     required this.font,
     required this.sidebarWidth,
@@ -16,6 +20,8 @@ class ApplicationConfiguration {
   static const schemaVersion = 1;
 
   final String theme;
+  final String accent;
+  final String? customAccent;
   final String language;
   final String font;
   final double sidebarWidth;
@@ -31,6 +37,9 @@ class ApplicationConfiguration {
         .toIso8601String(),
     'settings': {
       'theme': theme,
+      'accent': accent,
+      if (customAccent != null && customAccent!.isNotEmpty)
+        'customAccent': customAccent!,
       'language': language,
       'font': font,
       'sidebarWidth': sidebarWidth,
@@ -60,8 +69,36 @@ class ApplicationConfiguration {
       throw const FormatException('Missing configuration settings.');
     }
 
+    final accentRaw = settings['accent'];
+    final allowedAccents = ThemeAccent.values.map((item) => item.name).toSet();
+    final accent = accentRaw == null
+        ? ThemeProvider.defaultAccent.name
+        : (accentRaw is String && allowedAccents.contains(accentRaw)
+              ? accentRaw
+              : throw const FormatException('Invalid configuration value: accent.'));
+
+    final customRaw = settings['customAccent'];
+    String? customAccent;
+    if (customRaw != null) {
+      if (customRaw is! String ||
+          ThemeProvider.parseHexColor(customRaw) == null) {
+        throw const FormatException(
+          'Invalid configuration value: customAccent.',
+        );
+      }
+      customAccent = ThemeProvider.formatHexColor(
+        ThemeProvider.parseHexColor(customRaw)!,
+      );
+    }
+
     return ApplicationConfiguration(
-      theme: _enumValue(settings, 'theme', const {'dark', 'light'}),
+      theme: _enumValue(
+        settings,
+        'theme',
+        ThemeType.values.map((item) => item.name).toSet(),
+      ),
+      accent: accent,
+      customAccent: customAccent,
       language: _enumValue(settings, 'language', const {'auto', 'en', 'zh'}),
       font: _enumValue(settings, 'font', const {
         'system',

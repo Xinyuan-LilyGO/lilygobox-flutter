@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/card_shadow.dart';
 
 class QueueDragHandle extends StatefulWidget {
   const QueueDragHandle({super.key, required this.index, required this.theme});
@@ -49,8 +50,10 @@ class _QueueDragHandleState extends State<QueueDragHandle> {
   );
 }
 
-Widget queueDragProxy(Widget child, int index, Animation<double> animation) =>
-    MouseRegion(
+Widget Function(Widget, int, Animation<double>) queueDragProxyFor(
+  AppTheme theme,
+) =>
+    (Widget child, int index, Animation<double> animation) => MouseRegion(
       cursor: SystemMouseCursors.grabbing,
       child: Material(
         type: MaterialType.transparency,
@@ -60,13 +63,11 @@ Widget queueDragProxy(Widget child, int index, Animation<double> animation) =>
           builder: (context, child) => DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: AppCornerRadius.settingsPanel,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: .18 * animation.value),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+              boxShadow: BoxShadow.lerpList(
+                AppElevation.none,
+                AppElevation.floating(theme),
+                animation.value,
+              ),
             ),
             child: child,
           ),

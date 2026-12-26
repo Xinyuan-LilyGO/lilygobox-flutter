@@ -12,9 +12,9 @@ import '../../core/context_menu/right_click_menu.dart';
 import '../../core/theme/app_corner_radius.dart';
 import '../../core/theme/material_palette.dart';
 import '../../core/theme/provider.dart';
+import '../../core/widgets/card_shadow.dart';
 import '../../core/widgets/menu_item_surface.dart';
 import '../../core/widgets/popup_menu_transition.dart';
-import '../../core/widgets/window_shadow.dart';
 
 class TrayMenuApp extends StatefulWidget {
   const TrayMenuApp({super.key});
@@ -58,9 +58,28 @@ class _TrayMenuAppState extends State<TrayMenuApp>
         final requestId = args['requestId'] as int? ?? _requestId + 1;
         if (requestId < _requestId) return;
         _requestId = requestId;
-        _theme.setTheme(
-          args['theme'] == 'light' ? ThemeType.light : ThemeType.dark,
+        final themeName = args['theme'] as String?;
+        final targetTheme = ThemeType.values.firstWhere(
+          (item) => item.name == themeName,
+          orElse: () => ThemeProvider.defaultTheme,
         );
+        _theme.setTheme(targetTheme);
+        final accentName = args['accent'] as String?;
+        if (accentName != null) {
+          final targetAccent = ThemeAccent.values.firstWhere(
+            (item) => item.name == accentName,
+            orElse: () => ThemeProvider.defaultAccent,
+          );
+          final customHex = args['customAccent'] as String?;
+          final parsedCustom = customHex == null
+              ? null
+              : ThemeProvider.parseHexColor(customHex);
+          if (targetAccent == ThemeAccent.custom && parsedCustom != null) {
+            _theme.setCustomAccent(parsedCustom);
+          } else {
+            _theme.setAccent(targetAccent);
+          }
+        }
         setState(() {
           _show = args['show'] as String;
           _exit = args['exit'] as String;
@@ -195,7 +214,7 @@ class _TrayMenuAppState extends State<TrayMenuApp>
                           fade: false,
                           child: RightClickMenuBuilder.buildMenuPanel(
                             theme: _theme.themeData,
-                            shadows: appWindowShadows,
+                            shadows: AppElevation.windowFor(_theme.themeData),
                             menuItems: [
                               RightClickMenuItem(
                                 label: _show,

@@ -12,7 +12,6 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/definition.dart';
-import '../../../../core/theme/material_palette.dart';
 import '../../../speech/domain/speech_reply_text.dart';
 import '../../domain/models.dart';
 import 'chat_find_markers.dart';

@@ -13,9 +13,9 @@ void main() {
         tester,
       ) async {
         final theme = MaterialPalette.create(type);
-        final surface = type == ThemeType.light
-            ? Colors.white
-            : AppDialogStyle.backgroundColor(theme);
+        final surface = theme.isDark
+            ? AppDialogStyle.backgroundColor(theme)
+            : theme.popupSurfaceColor;
         final actions = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -60,9 +60,9 @@ void main() {
         );
         expect(
           button('secondary').backgroundColor,
-          type == ThemeType.light
-              ? Color.lerp(surface, theme.textColorPrimary, .06)
-              : theme.settingsControlBackgroundColor,
+          theme.isDark
+              ? theme.settingsControlBackgroundColor
+              : Color.lerp(surface, theme.textColorPrimary, .06),
         );
         expect(button('primary').backgroundColor, theme.basePrimary);
         for (final key in ['secondary', 'primary', 'destructive']) {

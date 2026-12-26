@@ -285,7 +285,7 @@ class DeviceDashboard extends StatelessWidget {
     // 特色卡片可能与全局主题明暗相反，点击波纹按实际底色选择对比色。
     final feedback =
         feedbackColor ??
-        ((color ?? theme.primary).computeLuminance() < .3
+        ((color ?? theme.card).computeLuminance() < .3
             ? Colors.white
             : theme.basePrimary);
     if (onTap == null) {

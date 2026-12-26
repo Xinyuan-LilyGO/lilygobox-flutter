@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
+import '../../../../core/widgets/animated_symbol_icon.dart';
+import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 
 enum DeviceDetailTab { control, connection, info }
@@ -41,13 +43,7 @@ class DeviceDetailNavigation extends StatelessWidget {
         decoration: BoxDecoration(
           color: theme.primary,
           borderRadius: AppCornerRadius.outsetUniformRadius(radius, inset),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .09),
-              blurRadius: 18,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          boxShadow: AppElevation.floating(theme),
         ),
         child: Padding(
           padding: const EdgeInsets.all(inset),
@@ -99,9 +95,9 @@ class DeviceDetailNavigation extends StatelessWidget {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
+                                  AnimatedSymbolIcon(
                                     icons[tab.index],
-                                    fill: 0,
+                                    filled: selected == tab,
                                     size: 23,
                                     color: selected == tab
                                         ? theme.baseTertiary

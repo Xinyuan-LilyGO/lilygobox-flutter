@@ -43,7 +43,7 @@ void main() {
             )
             .first,
       );
-      expect(background.color, MaterialPalette.create(type).primary);
+      expect(background.color, MaterialPalette.create(type).canvas);
       final frame = find.ancestor(
         of: find.byType(StartupScreen),
         matching: find.byType(AppWindowFrame),

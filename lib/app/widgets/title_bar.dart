@@ -53,6 +53,9 @@ class AppTitleBar extends StatelessWidget {
           provider.currentPage == AppPage.home ||
           provider.currentPage == AppPage.addDevice,
     );
+    final isSettingsPage = context.select<AppNavigationProvider, bool>(
+      (provider) => provider.currentPage == AppPage.settings,
+    );
     final workspace = context.watch<WorkspaceToggle?>()?.value;
     final zh = Localizations.localeOf(context).languageCode == 'zh';
     final fadeDuration = MediaQuery.disableAnimationsOf(context)
@@ -62,9 +65,10 @@ class AppTitleBar extends StatelessWidget {
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     // 底边对齐完整物理像素，避免非整数缩放下悬停背景露出浅色细线。
     final alignedHeight = (height * pixelRatio).ceilToDouble() / pixelRatio;
+    final sidebarHover = theme.buttonColorsForSurface(theme.sidebar).hover;
     return Container(
       height: alignedHeight,
-      color: theme.primary,
+      color: theme.sidebar,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -117,6 +121,7 @@ class AppTitleBar extends StatelessWidget {
                                 key: const ValueKey('toggle-sidebar'),
                                 icon: Symbols.dock_to_right,
                                 size: 22,
+                                isActive: isSidebarVisible,
                                 onPressed: navigationEnabled
                                     ? context
                                           .read<AppShellProvider>()
@@ -124,8 +129,8 @@ class AppTitleBar extends StatelessWidget {
                                     : null,
                                 isFocused: isFocused,
                                 theme: theme,
-                                backgroundColor: theme.primary,
-                                hoverColor: theme.primaryTextHoverColor,
+                                backgroundColor: theme.sidebar,
+                                hoverColor: sidebarHover,
                               ),
                             ),
                           ),
@@ -164,13 +169,14 @@ class AppTitleBar extends StatelessWidget {
                     key: const ValueKey('titlebar-settings'),
                     icon: Symbols.settings,
                     size: 22,
+                    isActive: isSettingsPage,
                     onPressed: navigationEnabled
                         ? () => navigationProvider.setPage(AppPage.settings)
                         : null,
                     isFocused: isFocused,
                     theme: theme,
-                    backgroundColor: theme.primary,
-                    hoverColor: theme.primaryTextHoverColor,
+                    backgroundColor: theme.sidebar,
+                    hoverColor: sidebarHover,
                   ),
                 ),
                 ClipRect(
@@ -200,13 +206,14 @@ class AppTitleBar extends StatelessWidget {
                                   key: const ValueKey('titlebar-workspace'),
                                   icon: Symbols.dock_to_left,
                                   size: 22,
+                                  isActive: workspace?.open == true,
                                   onPressed: navigationEnabled
                                       ? workspace?.toggle
                                       : null,
                                   isFocused: isFocused,
                                   theme: theme,
-                                  backgroundColor: theme.primary,
-                                  hoverColor: theme.primaryTextHoverColor,
+                                  backgroundColor: theme.sidebar,
+                                  hoverColor: sidebarHover,
                                 ),
                               ),
                             ),

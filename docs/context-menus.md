@@ -55,6 +55,6 @@ SelectableText(
 层级时，应传入所在层级的背景并据此派生表面色；不要将某个页面的菜单颜色改成全局固定值。
 
 更新共享菜单样式时，检查普通右键菜单、文本选择菜单、设置下拉菜单和托盘菜单的颜色、
-阴影、窗口边界定位以及悬停状态。
+阴影（应用内菜单统一取 `AppElevation.overlay(theme)`，独立托盘菜单与主窗口统一取 `AppElevation.windowFor(theme)`，详见[海拔与阴影规范](elevation-and-shadows.md)）、窗口边界定位以及悬停状态。
 
 Markdown 等跨段落富文本使用 `SelectionArea(contextMenuBuilder: AppTextSelectionMenu.buildRegion, child: ...)`，与 `SelectableText` 共用菜单面板、动画和系统操作，禁止另建默认样式的选择菜单。

@@ -511,11 +511,12 @@ class _UpdateStatusButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: available
-                ? const Color(0xFFE8F1FF)
-                : Color.alphaBlend(
-                    theme.secondary.withValues(alpha: .6),
-                    theme.primary,
-                  ),
+                ? theme.adaptiveSurface(
+                    dark: const Color(0xFF1F3147),
+                    light: const Color(0xFFE8F1FF),
+                    paper: const Color(0xFFE3EBF5),
+                  )
+                : theme.control,
             borderRadius: AppCornerRadius.full,
           ),
           child: Text(
@@ -526,7 +527,11 @@ class _UpdateStatusButton extends StatelessWidget {
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: available
-                  ? const Color(0xFF2878D4)
+                  ? theme.adaptiveSurface(
+                      dark: const Color(0xFF7CB8FF),
+                      light: const Color(0xFF2878D4),
+                      paper: const Color(0xFF1F63B5),
+                    )
                   : theme.textColorSecondary,
             ),
           ),

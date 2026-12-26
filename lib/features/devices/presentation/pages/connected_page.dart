@@ -414,7 +414,11 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                             decoration: BoxDecoration(
                               color: session.firmwareRelease == null
                                   ? checkBackground
-                                  : const Color(0xFFE8F1FF),
+                                  : theme.adaptiveSurface(
+                                      dark: const Color(0xFF1F3147),
+                                      light: const Color(0xFFE8F1FF),
+                                      paper: const Color(0xFFE3EBF5),
+                                    ),
                               borderRadius: AppCornerRadius.full,
                             ),
                             child: Text(
@@ -426,7 +430,11 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                               style: TextStyle(
                                 color: session.firmwareRelease == null
                                     ? theme.textColorSecondary
-                                    : const Color(0xFF2878D4),
+                                    : theme.adaptiveSurface(
+                                        dark: const Color(0xFF7CB8FF),
+                                        light: const Color(0xFF2878D4),
+                                        paper: const Color(0xFF1F63B5),
+                                      ),
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),

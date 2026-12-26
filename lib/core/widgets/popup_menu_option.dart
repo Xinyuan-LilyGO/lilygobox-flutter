@@ -38,9 +38,7 @@ Widget buildPopupMenuOption({
   selectedColor: theme.primaryTextHoverColor,
   hoverColor: theme.basePrimary,
   foregroundColor: selected
-      ? theme.type == ThemeType.light
-            ? Colors.black
-            : theme.materialColors.onPrimary
+      ? theme.textColorPrimary
       : theme.textColorSecondary,
   hoverForegroundColor: theme.materialColors.onPrimary,
   borderRadius: borderRadius,

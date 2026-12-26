@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
+import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_transition.dart';
@@ -673,15 +674,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
       decoration: BoxDecoration(
         color: theme.popupSurfaceColor,
         borderRadius: AppCornerRadius.settingsPanel,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.type == ThemeType.dark ? 0.45 : 0.12,
-            ),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        boxShadow: AppElevation.overlay(theme),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -748,15 +741,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
     decoration: BoxDecoration(
       color: theme.popupSurfaceColor,
       borderRadius: AppCornerRadius.settingsPanel,
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(
-            alpha: theme.type == ThemeType.dark ? 0.45 : 0.12,
-          ),
-          blurRadius: 16,
-          offset: const Offset(0, 6),
-        ),
-      ],
+      boxShadow: AppElevation.overlay(theme),
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,

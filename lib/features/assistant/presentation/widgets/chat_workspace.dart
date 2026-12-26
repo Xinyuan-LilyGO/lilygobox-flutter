@@ -10,6 +10,7 @@ import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../../core/widgets/workspace_toggle.dart';
@@ -336,13 +337,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                         dark: theme.primary,
                                         light: theme.popupSurfaceColor,
                                       ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Color(0x14000000),
-                                          blurRadius: 3,
-                                          offset: Offset(0, 1),
-                                        ),
-                                      ],
+                                      boxShadow: AppElevation.chip(theme),
                                       borderRadius:
                                           AppCornerRadius.actionButton,
                                     ),

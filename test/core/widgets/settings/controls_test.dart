@@ -36,15 +36,17 @@ void main() {
   test('popup surfaces mirror light and dark contrast and interpolate', () {
     final dark = MaterialPalette.create(ThemeType.dark);
     final light = MaterialPalette.create(ThemeType.light);
-    expect(dark.popupSurfaceColor, const Color(0xFF191919));
+    final paper = MaterialPalette.create(ThemeType.paper);
+    expect(dark.popupSurfaceColor, const Color(0xFF26262B));
     expect(light.popupSurfaceColor, Colors.white);
+    expect(paper.popupSurfaceColor, const Color(0xFFFFFDF8));
     expect(
       dark.popupSurfaceColor.computeLuminance(),
-      lessThan(dark.secondary.computeLuminance()),
+      greaterThan(dark.canvas.computeLuminance()),
     );
     expect(
       dark.primaryTextHoverColor.computeLuminance(),
-      greaterThan(dark.popupSurfaceColor.computeLuminance()),
+      greaterThan(dark.canvas.computeLuminance()),
     );
     expect(
       AppTheme.lerp(dark, light, .5).popupSurfaceColor,

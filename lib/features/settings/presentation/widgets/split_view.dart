@@ -11,7 +11,9 @@ import '../../../../app/navigation/provider.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/storage/preferences.dart';
 import '../../../../core/theme/app_corner_radius.dart';
+import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
+import '../../../../core/widgets/animated_symbol_icon.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
@@ -447,9 +449,9 @@ class _SettingsSplitViewState extends State<SettingsSplitView> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: Row(
         children: [
-          Icon(
+          AnimatedSymbolIcon(
             icon,
-            fill: 0,
+            filled: selected,
             size: 16,
             color: selected ? theme.textColorPrimary : theme.textColorTertiary,
           ),
@@ -590,8 +592,8 @@ class _SettingsSplitViewState extends State<SettingsSplitView> {
         size: 28,
         iconSize: 18,
         backgroundColor: Colors.transparent,
-        surfaceColor: theme.primary,
-        hoverColor: theme.primary,
+        surfaceColor: theme.canvas,
+        hoverColor: theme.buttonColorsForSurface(theme.canvas).hover,
         onPressed: onPressed,
       );
 }

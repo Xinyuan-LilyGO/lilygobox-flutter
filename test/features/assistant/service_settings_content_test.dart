@@ -891,7 +891,7 @@ void main() {
             ),
           );
           await mouse.removePointer();
-          if (type == ThemeType.light) {
+          if (!theme.themeData.isDark) {
             expect(
               theme.themeData.tertiarySurfaceButtonHoverColor
                   .computeLuminance(),
@@ -900,9 +900,14 @@ void main() {
                     .computeLuminance(),
               ),
             );
-            expect(theme.themeData.tertiary, const Color(0xFFE0E0E0));
+            expect(
+              theme.themeData.tertiary,
+              type == ThemeType.paper
+                  ? const Color(0xFFE2D9C8)
+                  : const Color(0xFFE6E6EA),
+            );
           } else {
-            expect(theme.themeData.tertiary, const Color(0xFF464646));
+            expect(theme.themeData.tertiary, const Color(0xFF303037));
           }
           expect(tester.takeException(), isNull);
           await capture(

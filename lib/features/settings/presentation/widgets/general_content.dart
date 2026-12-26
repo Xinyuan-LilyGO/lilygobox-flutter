@@ -138,6 +138,10 @@ class GeneralSettingsContent extends StatelessWidget {
     final shell = context.read<AppShellProvider>();
     return ApplicationConfiguration(
       theme: themeProvider.currentTheme.name,
+      accent: themeProvider.accent.name,
+      customAccent: themeProvider.customAccent == null
+          ? null
+          : ThemeProvider.formatHexColor(themeProvider.customAccent!),
       language: context.read<LanguageProvider>().languageCode,
       font: themeProvider.fontChoice,
       sidebarWidth: shell.sidebarWidth,
@@ -155,6 +159,15 @@ class GeneralSettingsContent extends StatelessWidget {
   ) {
     final themeProvider = context.read<ThemeProvider>();
     themeProvider.setTheme(ThemeType.values.byName(configuration.theme));
+    final parsedCustom = configuration.customAccent == null
+        ? null
+        : ThemeProvider.parseHexColor(configuration.customAccent!);
+    if (configuration.accent == ThemeAccent.custom.name &&
+        parsedCustom != null) {
+      themeProvider.setCustomAccent(parsedCustom);
+    } else {
+      themeProvider.setAccent(ThemeAccent.values.byName(configuration.accent));
+    }
     themeProvider.setFontChoice(configuration.font);
     context.read<LanguageProvider>().changeLanguage(configuration.language);
 
@@ -192,7 +205,7 @@ class GeneralSettingsContent extends StatelessWidget {
     );
     if (!confirmed || !context.mounted) return;
     // 仅重置明确的应用偏好，不清空设备列表或其他持久化数据。
-    context.read<ThemeProvider>().setTheme(ThemeProvider.defaultTheme);
+    context.read<ThemeProvider>().resetAppearanceDefaults();
     context.read<LanguageProvider>().changeLanguage('en');
     context.read<AppShellProvider?>()?.resetLayout();
     context.read<SplitViewProvider?>()?.resetSplitWidth();

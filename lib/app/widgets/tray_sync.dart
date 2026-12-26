@@ -19,11 +19,15 @@ class TraySync extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>().themeData;
     final l10n = context.l10n;
+    final customAccent = theme.customAccent;
     unawaited(
       context.read<WindowProvider>().configureTray({
         'show': l10n.trayShowWindow,
         'exit': l10n.trayExit,
         'theme': theme.type.name,
+        'accent': theme.accentPreset.name,
+        if (customAccent != null)
+          'customAccent': ThemeProvider.formatHexColor(customAccent),
         'reduceMotion': MediaQuery.disableAnimationsOf(context),
       }),
     );

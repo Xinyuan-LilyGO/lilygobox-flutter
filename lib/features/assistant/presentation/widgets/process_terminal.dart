@@ -622,7 +622,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                       _parseAnsiSpan(
                         raw,
                         style,
-                        dark: theme.type == ThemeType.dark,
+                        dark: theme.isDark,
                       ),
                       softWrap: _softWrap,
                     );

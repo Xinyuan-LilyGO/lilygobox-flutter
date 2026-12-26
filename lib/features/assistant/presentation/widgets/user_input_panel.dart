@@ -14,9 +14,9 @@ import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
+import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
-import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../../../core/widgets/settings/fields.dart';
 import '../../domain/user_input.dart';
 import 'chat_composer.dart';
@@ -122,13 +122,11 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
                   borderRadius: AppCornerRadius.settingsPanel,
                   isSelected: selected,
                   disableWhenSelected: false,
-                  backgroundColor: theme.primary,
+                  backgroundColor: theme.assistantQueueSurfaceColor,
                   selectedColor: theme.primaryTextHoverColor,
                   hoverColor: theme.basePrimary,
                   foregroundColor: selected
-                      ? theme.type == ThemeType.light
-                            ? Colors.black
-                            : theme.materialColors.onPrimary
+                      ? theme.textColorPrimary
                       : theme.textColorSecondary,
                   hoverForegroundColor: theme.materialColors.onPrimary,
                   onPressed: _submitted
@@ -248,22 +246,19 @@ class _AssistantUserInputPanelState extends State<AssistantUserInputPanel> {
     return DecoratedBox(
       key: const ValueKey('ai-user-input-panel'),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          theme.primary.withValues(alpha: .42),
-          theme.secondary,
-        ),
+        color: theme.assistantFrameColor,
         borderRadius: ChatComposer.outerRadius,
-        boxShadow: PopupMenuSurface.shadowsFor(theme),
+        boxShadow: AppElevation.floating(theme),
       ),
       child: Padding(
         padding: ChatComposer.framePadding,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: theme.primary,
+            color: theme.assistantQueueSurfaceColor,
             borderRadius: ChatComposer.inputRadius,
           ),
           child: AppDialogScope(
-            surfaceColor: theme.primary,
+            surfaceColor: theme.assistantQueueSurfaceColor,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: ConstrainedBox(

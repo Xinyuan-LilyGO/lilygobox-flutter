@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_corner_radius.dart';
 import '../../../core/theme/provider.dart';
+import '../../../core/widgets/animated_symbol_icon.dart';
 import '../../../core/widgets/menu_item_surface.dart';
 
 /// 图标与文字共用整行命中区域，长设备名不会撑开侧栏。
@@ -55,17 +56,30 @@ class SidebarNavigationItem extends StatelessWidget {
                 child: Row(
                   children: [
                     const SizedBox(width: 10),
-                    Icon(
-                      icon,
-                      size: 20,
-                      weight: 400,
-                      fill: iconFill,
-                      color:
-                          iconColor ??
-                          (isSelected
-                              ? theme.basePrimary
-                              : theme.sidebarIconColor),
-                    ),
+                    if (iconFill != null)
+                      Icon(
+                        icon,
+                        size: 20,
+                        weight: 400,
+                        fill: iconFill,
+                        color:
+                            iconColor ??
+                            (isSelected
+                                ? theme.basePrimary
+                                : theme.sidebarIconColor),
+                      )
+                    else
+                      AnimatedSymbolIcon(
+                        icon,
+                        filled: isSelected,
+                        size: 20,
+                        weight: 400,
+                        color:
+                            iconColor ??
+                            (isSelected
+                                ? theme.basePrimary
+                                : theme.sidebarIconColor),
+                      ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -167,7 +181,14 @@ class _SidebarSelectionGlowPainter extends CustomPainter {
       const Radius.circular(6),
     );
     final source = HSLColor.fromColor(color);
-    final luminous = source.withSaturation(.55).withLightness(.66).toColor();
+    // 无彩强调色（如石墨极简）保持低饱和中性光晕，不强制染色。
+    final targetSaturation = source.saturation < 0.08
+        ? source.saturation
+        : 0.55;
+    final luminous = source
+        .withSaturation(targetSaturation)
+        .withLightness(.66)
+        .toColor();
     final lowerShadow = tube.inflate(2);
     canvas.drawRRect(
       lowerShadow,
@@ -189,7 +210,10 @@ class _SidebarSelectionGlowPainter extends CustomPainter {
           end: Alignment.bottomCenter,
           colors: [
             luminous,
-            source.withSaturation(.55).withLightness(.61).toColor(),
+            source
+                .withSaturation(targetSaturation)
+                .withLightness(.61)
+                .toColor(),
           ],
         ).createShader(tube.outerRect),
     );

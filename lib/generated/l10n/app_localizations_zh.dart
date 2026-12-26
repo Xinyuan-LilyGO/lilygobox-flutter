@@ -209,6 +209,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeLight => '浅色';
 
   @override
+  String get themePaper => '纸张';
+
+  @override
+  String get themeAccent => '主题强调色';
+
+  @override
+  String get themeAccentDescription => '仅用于按钮、开关、指示条与链接，不影响大面积背景纯净度。';
+
+  @override
+  String get accentPurple => '鸢尾紫';
+
+  @override
+  String get accentBlue => '谷歌蓝';
+
+  @override
+  String get accentTeal => '青瓷绿';
+
+  @override
+  String get accentTerracotta => '赤陶暖橙';
+
+  @override
+  String get accentRose => '玫瑰莓红';
+
+  @override
+  String get accentGraphite => '石墨极简';
+
+  @override
+  String get accentCustom => '自定义';
+
+  @override
+  String get accentCustomDialogTitle => '自定义主题色';
+
+  @override
+  String get accentCustomDialogHint => '请输入 6 位十六进制颜色值，例如 #6D58C4。';
+
+  @override
+  String get accentCustomInvalid => '请输入有效的 #RRGGBB 颜色值。';
+
+  @override
   String get settings => '设置';
 
   @override
@@ -1289,7 +1328,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get restoreDefaultsConfirmDescription =>
-      '主题将恢复为深色，语言恢复为英语，侧栏布局恢复默认。账号与已添加设备会保留。';
+      '主题将恢复为浅色与默认鸢尾紫强调色，语言恢复为英语，侧栏布局恢复默认。账号与已添加设备会保留。';
 
   @override
   String get settingsCancel => '取消';

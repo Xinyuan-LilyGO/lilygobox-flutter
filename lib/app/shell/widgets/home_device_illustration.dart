@@ -39,7 +39,7 @@ class HomeDeviceIllustration extends StatelessWidget {
                 opticalSize: 48,
                 color: theme.adaptiveColor(
                   dark: theme.baseTertiary,
-                  light: theme.textColorPrimary.withValues(alpha: 0.65),
+                  light: theme.textColorPrimary.withValues(alpha: 0.72),
                 ),
               ),
             ),
@@ -90,9 +90,7 @@ class _DevicePainter extends CustomPainter {
     );
     canvas.drawCircle(const Offset(169, 38), 16, paint..color = accent);
     paint
-      ..color = ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-          ? Colors.white
-          : const Color(0xFF191919)
+      ..color = theme.onAccent
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(const Offset(163, 38), const Offset(175, 38), paint);

@@ -230,7 +230,7 @@ class _StartupScreenState extends State<StartupScreen> {
   Widget build(BuildContext context) {
     final theme = MaterialPalette.create(widget.themeType);
     final content = ColoredBox(
-      color: theme.primary,
+      color: theme.canvas,
       child: DragToMoveArea(
         child: Center(
           child: Semantics(

@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/definition.dart';
-import '../../core/widgets/window_shadow.dart';
+import '../../core/widgets/card_shadow.dart';
 import '../../core/window/desktop_window.dart';
 
 class AppWindowFrame extends StatefulWidget {
@@ -159,7 +159,7 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
                 : BorderRadius.circular(10),
             boxShadow: isMaximized || !widget.showShadow
                 ? []
-                : appWindowShadows,
+                : AppElevation.windowFor(theme),
           ),
           child: ClipRRect(
             // 仅圆角窗口需要离屏遮罩；最大化或贴靠时的
@@ -171,7 +171,7 @@ class _AppWindowFrameState extends State<AppWindowFrame> {
                 ? BorderRadius.zero
                 : BorderRadius.circular(10),
             child: ColoredBox(
-              color: isMaximized ? theme.primary.withAlpha(255) : theme.primary,
+              color: isMaximized ? theme.sidebar.withAlpha(255) : theme.sidebar,
               child: child,
             ),
           ),

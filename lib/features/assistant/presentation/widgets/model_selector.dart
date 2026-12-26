@@ -838,9 +838,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                                     hoverColor: theme.basePrimary,
                                     foregroundColor:
                                         _isSelectedModel(service, model)
-                                        ? theme.type == ThemeType.light
-                                              ? Colors.black
-                                              : theme.materialColors.onPrimary
+                                        ? theme.textColorPrimary
                                         : theme.textColorSecondary,
                                     hoverForegroundColor: hoverForeground,
                                     isSelected: _isSelectedModel(
@@ -1087,10 +1085,10 @@ class _ModelSelectorState extends State<ModelSelector> {
           borderRadius: AppCornerRadius.full,
           theme: theme,
           surfaceColor: widget.fieldSurfaceColor == null
-              ? theme.primary
+              ? theme.assistantQueueSurfaceColor
               : theme.selectControlColorForSurface(widget.fieldSurfaceColor!),
           backgroundColor: widget.fieldSurfaceColor == null
-              ? theme.primary
+              ? theme.assistantQueueSurfaceColor
               : theme.selectControlColorForSurface(widget.fieldSurfaceColor!),
           onPressed: assistant.credentialLoaded
               ? () => controller.isOpen ? controller.close() : controller.open()

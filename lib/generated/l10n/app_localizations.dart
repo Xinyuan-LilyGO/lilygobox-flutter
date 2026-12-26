@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -82,8 +82,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -91,9 +90,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -461,6 +458,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Light'**
   String get themeLight;
+
+  /// No description provided for @themePaper.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper'**
+  String get themePaper;
+
+  /// No description provided for @themeAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent color'**
+  String get themeAccent;
+
+  /// No description provided for @themeAccentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies only to buttons, switches, indicators, and links while keeping surfaces neutral.'**
+  String get themeAccentDescription;
+
+  /// No description provided for @accentPurple.
+  ///
+  /// In en, this message translates to:
+  /// **'Iris Purple'**
+  String get accentPurple;
+
+  /// No description provided for @accentBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Blue'**
+  String get accentBlue;
+
+  /// No description provided for @accentTeal.
+  ///
+  /// In en, this message translates to:
+  /// **'Celadon Teal'**
+  String get accentTeal;
+
+  /// No description provided for @accentTerracotta.
+  ///
+  /// In en, this message translates to:
+  /// **'Terracotta'**
+  String get accentTerracotta;
+
+  /// No description provided for @accentRose.
+  ///
+  /// In en, this message translates to:
+  /// **'Rose Berry'**
+  String get accentRose;
+
+  /// No description provided for @accentGraphite.
+  ///
+  /// In en, this message translates to:
+  /// **'Graphite'**
+  String get accentGraphite;
+
+  /// No description provided for @accentCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get accentCustom;
+
+  /// No description provided for @accentCustomDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom accent color'**
+  String get accentCustomDialogTitle;
+
+  /// No description provided for @accentCustomDialogHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a 6-digit hex color such as #6D58C4.'**
+  String get accentCustomDialogHint;
+
+  /// No description provided for @accentCustomInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid #RRGGBB hex color.'**
+  String get accentCustomInvalid;
 
   /// No description provided for @settings.
   ///
@@ -2457,7 +2532,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreDefaultsConfirmDescription.
   ///
   /// In en, this message translates to:
-  /// **'The theme will reset to Dark, the language to English, and sidebar layouts to their defaults. Your account and added devices will be kept.'**
+  /// **'The theme will reset to Light with Iris Purple accent, the language to English, and sidebar layouts to their defaults. Your account and added devices will be kept.'**
   String get restoreDefaultsConfirmDescription;
 
   /// No description provided for @settingsCancel.

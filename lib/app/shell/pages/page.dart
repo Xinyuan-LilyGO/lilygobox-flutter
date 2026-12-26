@@ -83,7 +83,7 @@ class _AppShellState extends State<AppShell> {
       ),
       content: Container(
         decoration: BoxDecoration(
-          color: theme.secondary,
+          color: theme.canvas,
           borderRadius: const BorderRadius.only(topLeft: Radius.circular(10)),
         ),
         child: ClipRRect(
@@ -154,7 +154,7 @@ class _AppShellState extends State<AppShell> {
     final theme = context.read<ThemeProvider>().themeData;
 
     return ColoredBox(
-      color: theme.primary,
+      color: theme.sidebar,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -202,7 +202,6 @@ class _AppShellState extends State<AppShell> {
                 key: const ValueKey('sidebar-home'),
                 showIndicator: false,
                 icon: Symbols.blur_on,
-                iconFill: 0,
                 iconColor: theme.textColorSecondary,
                 label: context.l10n.sidebarHome,
                 onPressed: () {
@@ -215,7 +214,6 @@ class _AppShellState extends State<AppShell> {
                 key: const ValueKey('sidebar-devices'),
                 showIndicator: false,
                 icon: Symbols.devices_other_rounded,
-                iconFill: 0,
                 iconColor: theme.textColorSecondary,
                 label: context.l10n.deviceManagement,
                 onPressed: () {

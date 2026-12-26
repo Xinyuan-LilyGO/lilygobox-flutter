@@ -354,9 +354,7 @@ class _SettingSelectDropdownState<T> extends State<_SettingSelectDropdown<T>> {
             menuWidth: double.infinity,
             itemColor: theme.popupSurfaceColor,
             selectedColor: theme.primaryTextHoverColor,
-            selectedForegroundColor: theme.type == ThemeType.light
-                ? Colors.black
-                : null,
+            selectedForegroundColor: theme.textColorPrimary,
             hoverColor: theme.basePrimary,
             borderRadius: AppCornerRadius.selectRow,
             height: AppCornerRadius.selectRowHeight,

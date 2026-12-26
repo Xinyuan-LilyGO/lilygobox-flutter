@@ -27,7 +27,8 @@ class SettingsToolHandler {
     switch (name) {
       case 'set_theme':
         final value = arguments['theme'];
-        if (value is! String || !['dark', 'light'].contains(value)) {
+        if (value is! String ||
+            !ThemeType.values.any((item) => item.name == value)) {
           throw const FormatException('Invalid theme');
         }
         theme.setTheme(ThemeType.values.byName(value));

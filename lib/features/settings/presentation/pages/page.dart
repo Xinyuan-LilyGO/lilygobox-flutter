@@ -16,7 +16,7 @@ class SettingsPage extends StatelessWidget {
     final theme = Provider.of<ThemeProvider>(context).themeData;
 
     return ColoredBox(
-      color: theme.primary,
+      color: theme.sidebar,
       child: ClipRRect(
         // 设置页覆盖在主窗口内容区内，左上角要与其他页面保持同样的圆角。
         borderRadius: const BorderRadius.only(topLeft: Radius.circular(10)),

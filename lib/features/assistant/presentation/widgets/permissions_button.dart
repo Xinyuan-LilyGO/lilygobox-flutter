@@ -112,8 +112,8 @@ class _AssistantPermissionsButtonState
           key: const ValueKey('ai-permissions-button'),
           theme: theme,
           borderRadius: AppCornerRadius.full,
-          backgroundColor: fieldColor,
-          surfaceColor: fieldColor,
+          backgroundColor: fieldColor ?? theme.assistantQueueSurfaceColor,
+          surfaceColor: fieldColor ?? theme.assistantQueueSurfaceColor,
           onPressed: () =>
               controller.isOpen ? controller.close() : controller.open(),
           child: Padding(

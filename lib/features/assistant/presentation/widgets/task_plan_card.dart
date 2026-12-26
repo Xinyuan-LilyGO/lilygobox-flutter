@@ -71,7 +71,7 @@ Widget taskActionButton(
     iconSize: compact ? 14 : 18,
     backgroundColor: Colors.transparent,
     surfaceColor: theme.primary,
-    hoverColor: theme.type == ThemeType.dark ? theme.primary : null,
+    hoverColor: theme.isDark ? theme.primary : null,
     icon: icon,
     onPressed: onPressed,
   ),

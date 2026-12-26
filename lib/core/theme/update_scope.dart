@@ -29,7 +29,14 @@ class ThemeUpdateScope extends StatefulWidget {
 class _ThemeUpdateScopeState extends State<ThemeUpdateScope> {
   CapturedThemes? _pausedThemes;
   bool _notifyTheme = false;
-  ({ThemeProvider source, AppTheme palette, ThemeType type, String fontChoice})?
+  ({
+    ThemeProvider source,
+    AppTheme palette,
+    ThemeType type,
+    ThemeAccent accent,
+    Color? customAccent,
+    String fontChoice,
+  })?
   _publishedTheme;
 
   @override
@@ -41,6 +48,8 @@ class _ThemeUpdateScopeState extends State<ThemeUpdateScope> {
             source: source,
             palette: source.themeData,
             type: source.currentTheme,
+            accent: source.accent,
+            customAccent: source.customAccent,
             fontChoice: source.fontChoice,
           );
     _notifyTheme = widget.active && snapshot != _publishedTheme;

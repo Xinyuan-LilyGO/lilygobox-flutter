@@ -4,7 +4,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
-import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../generated/l10n/app_localizations.dart';
@@ -1147,9 +1146,11 @@ String _aiActionSummary(
     'list_directory' || 'glob' => '${l10n.aiToolList}: ${args['path']}',
     'read_file' || 'grep' => '${l10n.aiToolRead}: ${args['path']}',
     'write_file' || 'edit_file' => '${l10n.aiToolWrite}: ${args['path']}',
-    'set_theme' => l10n.aiActionTheme(
-      args['theme'] == 'dark' ? l10n.themeDark : l10n.themeLight,
-    ),
+    'set_theme' => l10n.aiActionTheme(switch (args['theme']) {
+      'dark' => l10n.themeDark,
+      'paper' => l10n.themePaper,
+      _ => l10n.themeLight,
+    }),
     'set_language' => l10n.aiActionLanguage(switch (args['language']) {
       'en' => l10n.languageEnglish,
       'zh' => l10n.languageChinese,
