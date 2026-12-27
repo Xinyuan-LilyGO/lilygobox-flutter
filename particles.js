@@ -86,7 +86,10 @@
 
   // Zero ctx.filter blur() — pure GPU-friendly soft radial gradients painted once per resize
   function paintStaticAurora() {
-    back.clearRect(0, 0, width, height);
+    back.save();
+    back.setTransform(1, 0, 0, 1, 0, 0);
+    back.clearRect(0, 0, back.canvas.width, back.canvas.height);
+    back.restore();
     const blobs = small
       ? [
           { x: 0.20, y: 0.34, rx: 0.52, ry: 0.32, c: 'rgba(116, 86, 245, 0.085)' },
@@ -124,7 +127,11 @@
     mouse.y += (mouse.ty - mouse.y) * follow;
     mouse.force += (Number(mouse.over) - mouse.force) * follow;
 
-    front.clearRect(0, 0, width, height);
+    // Clear the full physical backing store so fractional DPR (e.g. 1.5x) never leaves a 1px residue streak.
+    front.save();
+    front.setTransform(1, 0, 0, 1, 0, 0);
+    front.clearRect(0, 0, front.canvas.width, front.canvas.height);
+    front.restore();
 
     // Layer A: Smooth C-infinity continuous silk strands with cached gradients
     const strandSteps = small ? 42 : 64;

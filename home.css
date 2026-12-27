@@ -68,6 +68,7 @@ html[data-motion="off"] :is(.hero-pill, .headline, .hero-intro, .hero-actions, .
 .hero-pill {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   gap: 8px;
   padding: 6px 14px 6px 12px;
   border-radius: 100px;
@@ -75,6 +76,7 @@ html[data-motion="off"] :is(.hero-pill, .headline, .hero-intro, .hero-actions, .
   font-size: 13px;
   font-weight: 480;
   color: var(--ink-2);
+  text-align: left;
   margin-bottom: clamp(18px, 3svh, 28px);
   transition: background-color .16s, color .16s;
 }
@@ -83,6 +85,8 @@ html[data-motion="off"] :is(.hero-pill, .headline, .hero-intro, .hero-actions, .
   color: var(--ink);
 }
 .hero-pill .tag {
+  flex: none;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--ink);
   display: inline-flex;
@@ -282,12 +286,6 @@ body.is-scrolled .scroll-hint {
 .stage-bar .for-live {
   transition: opacity .24s var(--ease), transform .24s var(--ease), visibility .24s;
 }
-.showcase-section:has(.stage-shell[data-tab="interactive"]) .for-live {
-  opacity: 0;
-  transform: translateY(4px) scale(.97);
-  visibility: hidden;
-  pointer-events: none;
-}
 
 .stage-shell {
   --window-radius: 10px;
@@ -297,6 +295,7 @@ body.is-scrolled .scroll-hint {
     0 0 3px -3px rgba(0, 0, 0, .20),
     0 0 2px -4px rgba(0, 0, 0, .20),
     0 0 1px -5px rgba(0, 0, 0, .10);
+  position: relative;
   display: grid;
   background: var(--surface);
   border-radius: clamp(20px, 2.2vw, 26px);
@@ -318,10 +317,13 @@ body.is-scrolled .scroll-hint {
 }
 .stage-shell[data-tab="live"] .pane-interactive,
 .stage-shell[data-tab="interactive"] .pane-live {
+  position: absolute;
+  inset: clamp(14px, 1.8vw, 22px);
   opacity: 0;
   transform: scale(.984) translateY(8px);
   visibility: hidden;
   pointer-events: none;
+  overflow: hidden;
 }
 .stage-shell[data-tab="live"] .pane-live,
 .stage-shell[data-tab="interactive"] .pane-interactive {
@@ -660,7 +662,8 @@ body.is-scrolled .scroll-hint {
 .bloom { flex: none; width: clamp(24px, 4.8cqw, 40px); }
 .petals { transform-origin: 50% 50%; animation: bloom 32s linear infinite; }
 @keyframes bloom { to { transform: rotate(360deg); } }
-.query { gap: .45em; font-size: clamp(10.5px, 1.5cqw, 12.5px); white-space: nowrap; font-weight: 460; }
+.query { gap: .45em; font-size: clamp(10.5px, 1.5cqw, 12.5px); white-space: normal; line-height: 1.32; font-weight: 460; }
+.query [data-icon] { flex: none; }
 .percent { font-variant-numeric: tabular-nums; }
 .node-icon {
   display: grid;
@@ -855,6 +858,161 @@ body.is-scrolled .scroll-hint {
 }
 .command-panel > button:hover { background: var(--surface-2); }
 .command-panel > button [data-icon] { font-size: 17px; color: var(--ink-2); }
+
+/* Dark theme for Interactive Demo (mirrors LilygoBox desktop dark palette) */
+.stage-shell .app,
+.stage-shell .stage,
+.stage-shell .app-bar,
+.stage-shell .stage-switch,
+.stage-shell .tools,
+.stage-shell .setting,
+.stage-shell .command-panel,
+.stage-shell #commands {
+  transition:
+    background-color .32s cubic-bezier(.22, 1, .36, 1),
+    color .32s cubic-bezier(.22, 1, .36, 1),
+    box-shadow .32s cubic-bezier(.22, 1, .36, 1);
+}
+.stage-shell[data-theme="dark"] .app,
+.stage-shell[data-theme="dark"] .stage {
+  background: #151517;
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .stage::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, .14) .85px, transparent 1px) center / 22px 22px;
+}
+.stage-shell[data-theme="light"] .demo-logo-light,
+.stage-shell[data-theme="dark"] .demo-logo-dark {
+  display: none;
+}
+.stage-shell[data-theme="dark"] .app-bar {
+  background: rgba(38, 38, 43, .88);
+  color: #ececef;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.stage-shell[data-theme="dark"] .demo-label {
+  background: #2f2f36;
+  color: #c2c2cc;
+}
+.stage-shell[data-theme="dark"] .stage-head h3 {
+  color: #a8a8b3;
+}
+.stage-shell[data-theme="dark"] .stage-switch {
+  background: rgba(38, 38, 43, .88);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.stage-shell[data-theme="dark"] .stage-switch .seg-thumb {
+  background: #34343c;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+}
+.stage-shell[data-theme="dark"] .stage-switch button {
+  color: #a8a8b3;
+}
+.stage-shell[data-theme="dark"] .stage-switch button[aria-pressed="true"],
+.stage-shell[data-theme="dark"] .stage-switch button:hover:not([aria-pressed="true"]) {
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .wire-pair {
+  stroke: #484852;
+}
+.stage-shell[data-theme="dark"] .spark {
+  stroke: #9b89f0;
+}
+.stage-shell[data-theme="dark"] #ports {
+  fill: #202024;
+  stroke: #9898a6;
+}
+.stage-shell[data-theme="dark"] .node:not(.lead) {
+  background: #202024;
+  color: #ececef;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .38), 0 0 0 1px rgba(255, 255, 255, .06);
+}
+.stage-shell[data-theme="dark"] .node:not(.lead):hover,
+.stage-shell[data-theme="dark"] .node:not(.lead).dragging {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .48), 0 0 0 1px rgba(255, 255, 255, .14);
+}
+.stage-shell[data-theme="dark"] .node:not(.lead) .node-head strong {
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .node-icon {
+  background: #29292f;
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .state,
+.stage-shell[data-theme="dark"] .level,
+.stage-shell[data-theme="dark"] .hw-label {
+  color: #a8a8b3;
+}
+.stage-shell[data-theme="dark"] .stage input[type="range"] {
+  background: linear-gradient(to right, #8b78e0 var(--level), #36363f var(--level)) center / 100% 3px no-repeat;
+}
+.stage-shell[data-theme="dark"] .stage input::-webkit-slider-thumb {
+  background: #8b78e0;
+  border-color: #202024;
+}
+.stage-shell[data-theme="dark"] .board {
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, .48)) drop-shadow(0 3px 6px rgba(0, 0, 0, .28));
+}
+.stage-shell[data-theme="dark"] .tools {
+  background: rgba(38, 38, 43, .90);
+  color: #a8a8b3;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .42), 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.stage-shell[data-theme="dark"] .tool-thumb {
+  background: #34343c;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+}
+.stage-shell[data-theme="dark"] .tools.has-thumb button:hover:not([aria-pressed="true"]) {
+  background: rgba(255, 255, 255, .06);
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .tools [aria-pressed="true"] {
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .divider {
+  background: rgba(255, 255, 255, .14);
+}
+.stage-shell[data-theme="dark"] .device-heading h3,
+.stage-shell[data-theme="dark"] .setting-label .percent {
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .setting {
+  background: #202024;
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .presets button {
+  background: #29292f;
+  color: #a8a8b3;
+}
+.stage-shell[data-theme="dark"] .presets button:hover {
+  background: #34343c;
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .presets button[aria-pressed="true"] {
+  background: #ececef;
+  color: #151517;
+}
+.stage-shell[data-theme="dark"] .device-controls p {
+  color: #91919e;
+}
+.stage-shell[data-theme="dark"] #commands {
+  background: rgba(15, 15, 18, .68);
+}
+.stage-shell[data-theme="dark"] .command-panel {
+  background: #26262b;
+  color: #ececef;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+}
+.stage-shell[data-theme="dark"] .command-panel > button {
+  background: #2f2f36;
+  color: #ececef;
+}
+.stage-shell[data-theme="dark"] .command-panel > button:hover {
+  background: #383842;
+}
+.stage-shell[data-theme="dark"] .command-panel > button [data-icon] {
+  color: #a8a8b3;
+}
 
 /* Section 3: Borderless OpenAI-Style Bento Grid */
 .bento-section {
@@ -1143,6 +1301,7 @@ body.is-scrolled .scroll-hint {
   .stage-highlights, .steps-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
+  .hero-pill { font-size: 12px; padding: 6px 12px 6px 10px; gap: 6px; }
   .bento-card.span-7, .bento-card.span-5, .bento-card { grid-column: 1 / -1; }
   .headline { font-size: clamp(33px, min(11vw, 7.2svh), 64px); line-height: 1.24; }
   html:lang(en) .headline { font-size: clamp(30px, min(10vw, 6.8svh), 60px); }
@@ -1154,11 +1313,16 @@ body.is-scrolled .scroll-hint {
 }
 @container canvas (max-width: 470px) {
   .scene { --stack: 1; }
-  .node { width: 41%; height: 76px; padding-inline: 10px; }
+  .node { width: 44%; height: auto; min-height: 76px; padding: 10px 11px; gap: 6px; }
+  .lead { height: auto; min-height: 82px; padding: 10px 12px; }
   .lead, .display-node { left: 25%; }
   .lead, .link-node { top: 27%; }
   .link-node { left: 75%; }
   .display-node { top: 65%; }
+  .query { flex-wrap: wrap; align-items: flex-start; gap: 2px 4px; font-size: 10.5px; line-height: 1.35; }
+  .query [data-icon] { margin-top: 2px; }
+  .state { align-items: flex-start; line-height: 1.32; }
+  .state::before { flex: none; margin-top: .42em; }
   .hardware { left: 75%; top: 62%; width: 58px; }
   [data-view="device"] .hardware { left: 20%; width: 28%; }
   .device-controls { width: 56%; left: 39%; }

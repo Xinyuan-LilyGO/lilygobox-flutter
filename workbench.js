@@ -13,6 +13,7 @@
   const stagePanel = showcase.querySelector('.stage-shell');
   let shotTheme = 'light';
   let swapToken = 0;
+  stagePanel.dataset.theme = shotTheme;
 
   // --- Sliding pill thumb for segmented controls ---
   function syncThumb(group, instant = false) {
@@ -119,6 +120,7 @@
       const nextTheme = btn.dataset.shotTheme || 'light';
       if (shotTheme === nextTheme) return;
       shotTheme = nextTheme;
+      stagePanel.dataset.theme = shotTheme;
       for (const b of themeButtons) b.setAttribute('aria-pressed', String(b === btn));
       syncAllThumbs(false);
       updateScreenshot(true);

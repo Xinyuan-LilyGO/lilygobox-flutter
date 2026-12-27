@@ -18,17 +18,18 @@
     sha: ''
   };
 
-  // Language priority: URL ?lang= -> saved manual preference -> browser locale
+  // Language priority: URL ?lang= -> /docs/en/ path -> saved manual preference -> browser locale
   function detectInitialEnglish() {
     const q = params.get('lang');
     if (q === 'en') return true;
     if (q === 'zh' || q === 'zh-CN') return false;
+    if (/\/docs\/en(\/|$)/.test(location.pathname)) return true;
     try {
       const saved = localStorage.getItem('lbx_lang');
       if (saved === 'en') return true;
       if (saved === 'zh') return false;
     } catch {}
-    const browserLang = (navigator.languages && navigator.languages[0]) || navigator.language || 'zh-CN';
+    const browserLang = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
     return !/^zh\b/i.test(browserLang);
   }
 

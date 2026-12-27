@@ -18,11 +18,11 @@
   <link rel="icon" href="assets/icon.png">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
-  <link rel="stylesheet" href="site.css?v=17">
-  <link rel="stylesheet" href="home.css?v=24">
-  <script defer src="site.js?v=17"></script>
-  <script defer src="particles.js?v=9"></script>
-  <script defer src="workbench.js?v=6"></script>
+  <link rel="stylesheet" href="site.css?v=18">
+  <link rel="stylesheet" href="home.css?v=28">
+  <script defer src="site.js?v=19"></script>
+  <script defer src="particles.js?v=10"></script>
+  <script defer src="workbench.js?v=7"></script>
 </head>
 <body>
   <header class="site-header">
@@ -138,7 +138,7 @@
           </div>
         </div>
 
-        <div class="stage-shell" data-tab="live" data-reveal>
+        <div class="stage-shell" data-tab="live" data-theme="light" data-reveal>
           <!-- Pane 1: Real Flutter App Screenshots -->
           <div class="pane-live">
             <div class="shot-frame">
@@ -151,7 +151,8 @@
             <div class="preview" aria-label="LilygoBox 交互演示，不连接真实设备" data-en-label="Interactive LilygoBox demo. No real hardware connected.">
               <div class="app" data-view="flow">
                 <div class="app-bar">
-                  <img src="assets/logo.svg" alt="" width="20" height="20">
+                  <img class="demo-logo-dark" src="assets/logo.svg" alt="" width="20" height="20">
+                  <img class="demo-logo-light" src="assets/logo-light.svg" alt="" width="20" height="20">
                   <span>LilygoBox</span>
                   <span class="demo-label" data-en="Interactive canvas">交互演示</span>
                   <svg class="window-marks" aria-hidden="true" viewBox="0 0 92 14" fill="none" stroke="currentColor" stroke-width="1.2">
@@ -616,16 +617,6 @@
             <li><a href="devices.html" data-page="devices.html">T-Display-P4 Air</a></li>
             <li><a href="devices.html" data-page="devices.html">T-Glasses-P4</a></li>
             <li><a href="https://wiki.lilygo.cc/" target="_blank" rel="noopener noreferrer"><span data-en="LILYGO Wiki">硬件文档 Wiki</span><i data-icon="arrow-up-right"></i></a></li>
-          </ul>
-        </div>
-
-        <div class="footer-col">
-          <h3 data-en="Documentation">项目文档</h3>
-          <ul>
-            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/assistant-workspaces.md" target="_blank" rel="noopener noreferrer"><span data-en="Workflow guide">工作流指南</span><i data-icon="arrow-up-right"></i></a></li>
-            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/device-connection.md" target="_blank" rel="noopener noreferrer"><span data-en="Device pairing">设备连接协议</span><i data-icon="arrow-up-right"></i></a></li>
-            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/offline-voice.md" target="_blank" rel="noopener noreferrer"><span data-en="Offline speech">离线语音文档</span><i data-icon="arrow-up-right"></i></a></li>
-            <li><a href="https://github.com/Xinyuan-LilyGO/lilygobox-flutter/blob/master/docs/assistant-permissions.md" target="_blank" rel="noopener noreferrer"><span data-en="Tool permissions">工具权限规则</span><i data-icon="arrow-up-right"></i></a></li>
           </ul>
         </div>
 
