@@ -122,6 +122,30 @@ export default defineConfig({
     ['link', { rel: 'icon', href: '/lilygobox-flutter/docs/branding/lilygobox_app_icon.png' }],
     ['link', { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: '/lilygobox-flutter/docs/fonts/GoogleSansFlex.woff2' }],
     ['link', { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: '/lilygobox-flutter/docs/fonts/Inter.woff2' }],
+    ['script', {}, `(() => {
+      const base = '/lilygobox-flutter/docs/';
+      const enBase = base + 'en/';
+      const path = location.pathname;
+      const isEnPath = path === base + 'en' || path.startsWith(enBase);
+      let saved = '';
+      try { saved = localStorage.getItem('lbx_lang') || ''; } catch {}
+      document.addEventListener('click', (e) => {
+        const link = e.target && e.target.closest ? e.target.closest('.VPNavBarTranslations a, .VPNavScreenTranslations a') : null;
+        if (!link) return;
+        try {
+          const dest = new URL(link.getAttribute('href') || '', location.href).pathname;
+          const nextEn = dest === base + 'en' || dest.startsWith(enBase);
+          localStorage.setItem('lbx_lang', nextEn ? 'en' : 'zh');
+        } catch {}
+      }, true);
+      if (isEnPath || !path.startsWith(base)) return;
+      if (saved === 'zh') return;
+      const browserLang = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      const preferEn = saved === 'en' || !/^zh\\b/i.test(browserLang);
+      if (!preferEn) return;
+      const rest = path.slice(base.length);
+      location.replace(enBase + rest + location.search + location.hash);
+    })()`],
   ],
   themeConfig: {
     i18nRouting: true,
@@ -176,6 +200,13 @@ export default defineConfig({
         lightModeSwitchTitle: '切换到浅色模式',
         darkModeSwitchTitle: '切换到深色模式',
         langMenuLabel: '切换语言',
+        notFound: {
+          code: '404',
+          title: '找不到页面',
+          quote: '该文档链接可能已失效或地址有误，请返回文档首页或使用顶部搜索查找内容。',
+          linkLabel: '返回文档首页',
+          linkText: '返回文档首页',
+        },
         footer: {
           message: '基于 AGPL-3.0 协议开源 · 与 LILYGO 硬件生态联动',
           copyright: 'Copyright © Xinyuan-LilyGO',
@@ -202,6 +233,13 @@ export default defineConfig({
         lightModeSwitchTitle: 'Switch to light theme',
         darkModeSwitchTitle: 'Switch to dark theme',
         langMenuLabel: 'Change language',
+        notFound: {
+          code: '404',
+          title: 'Page Not Found',
+          quote: 'This documentation link may be outdated or mistyped. Return home or use search above.',
+          linkLabel: 'Go to docs home',
+          linkText: 'Back to docs home',
+        },
         editLink: {
           pattern: 'https://github.com/Xinyuan-LilyGO/lilygobox-flutter/edit/master/wiki/:path',
           text: 'Edit this page on GitHub',

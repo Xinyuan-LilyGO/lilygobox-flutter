@@ -536,3 +536,36 @@
 .VPNavBar .content-body {
   border-bottom-color: var(--vp-c-divider);
 }
+
+/* Fix mobile/tablet outline dropdown translucent 1px grid gap & borderless tonal polish */
+.VPLocalNavOutlineDropdown .items {
+  background-color: var(--lb-surface) !important;
+  border: none !important;
+  border-radius: 14px !important;
+  gap: 0 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14) !important;
+  overflow: hidden auto !important;
+}
+
+.dark .VPLocalNavOutlineDropdown .items {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+}
+
+.VPLocalNavOutlineDropdown .items .header {
+  background-color: var(--lb-surface) !important;
+  border-bottom: 1px solid var(--vp-c-divider) !important;
+}
+
+.VPLocalNavOutlineDropdown .items .outline {
+  background-color: var(--lb-surface) !important;
+}
+
+/* Allow wide documentation tables to scroll horizontally on narrow phones without overflowing the viewport */
+@media (max-width: 768px) {
+  .vp-doc table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
