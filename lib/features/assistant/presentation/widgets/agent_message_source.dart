@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
@@ -158,9 +159,15 @@ class AgentIdentityLine extends StatelessWidget {
                 backgroundColor: Colors.transparent,
                 surfaceColor: theme.primary,
                 hoverColor: theme.interactionHoverColor(theme.primary),
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: AppCornerRadius.settingsPanel,
                 onPressed: () => navigation.openTask(id!),
-                child: heading,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: heading,
+                ),
               ),
             ),
     );

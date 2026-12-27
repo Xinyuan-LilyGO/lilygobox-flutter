@@ -60,6 +60,7 @@
 | 普通行内代码 | 正文和表格一致：单行使用全圆角，`半径 =（代码文字单行行高 + 上下各 1）÷ 2`。代码折成多行时仍沿用这个单行半径，不按折行后的总高度重算；字号缩放时重算单行基准。Markdown 链接里的行内代码仍保持 **4**。 |
 | 左侧对话刻度轨悬浮卡片 | 外框固定小卡片 **16**（`AppCornerRadius.settingsPanel`），无外边框，使用 `theme.popupSurfaceColor` 与柔和投影；分段卡片内部列表项复用 `AppCornerRadius.full` 全圆角，项间纵向留白 **4 px**。 |
 | 回复末尾文件修改汇总卡 | 外框固定小卡片 **16**（`AppCornerRadius.settingsPanel`），无外边框；右侧 `Review` 按钮及内部文件列表行均使用 `AppCornerRadius.full` 全圆角。 |
+| 聊天内可折叠标题与来源链接（用时／状态行、过程事件行、文件修改汇总卡折叠标题、来信来源标题） | 点击背景、水波纹与焦点反馈统一使用固定小卡片 **16**（`AppCornerRadius.settingsPanel`），单行呈柔和胶囊、多行保留 **16** 圆角，并保留适量水平内边距避免圆弧贴边。 |
 
 详见 [聊天响应细节](assistant-response-details.md)和[滚动、选区与消息布局](scroll-behavior.md)。
 

@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
+import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../generated/l10n/app_localizations.dart';
@@ -673,25 +674,28 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         ),
       ),
     );
-    final summary = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(
-            presentation.icon,
-            fill: presentation.fill,
-            size: 12,
-            color: accent ?? theme.textColorTertiary,
+    final summary = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              presentation.icon,
+              fill: presentation.fill,
+              size: 12,
+              color: accent ?? theme.textColorTertiary,
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(child: titleView),
-      ],
+          const SizedBox(width: 8),
+          Flexible(child: titleView),
+        ],
+      ),
     );
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -704,7 +708,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                       expanded: _expanded,
                       child: Material(
                         type: MaterialType.transparency,
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: AppCornerRadius.settingsPanel,
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           onTap: _toggle,
@@ -713,7 +717,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                               setState(() => _focused = value),
                           mouseCursor: SystemMouseCursors.click,
                           hoverColor: Colors.transparent,
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: AppCornerRadius.settingsPanel,
                           child: summary,
                         ),
                       ),

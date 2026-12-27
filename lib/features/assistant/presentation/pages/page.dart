@@ -2649,91 +2649,97 @@ class _MessageViewState extends State<_MessageView> {
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: Material(
-            type: MaterialType.transparency,
-            borderRadius: BorderRadius.circular(4),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: ValueKey('ai-response-details-${message.id}'),
-              onTap: () {
-                final selection = context
-                    .findAncestorStateOfType<SelectionAreaState>();
-                selection?.selectableRegion.clearSelection();
-                selection?.selectableRegion.hideToolbar();
-                setState(() => _detailsExpanded = !_detailsExpanded);
-                PageStorage.maybeOf(context)?.writeState(
-                  context,
-                  _detailsExpanded,
-                  identifier: ValueKey('chat-details-${message.id}'),
-                );
-              },
-              onHover: (hovered) => setState(() => _detailsHovered = hovered),
-              onFocusChange: (focused) =>
-                  setState(() => _detailsFocused = focused),
-              mouseCursor: SystemMouseCursors.click,
-              hoverColor: Colors.transparent,
-              borderRadius: BorderRadius.circular(4),
-              child: InteractionDecoration.color(
-              palette: widget.theme,
-              color: _detailsHovered || _detailsFocused
-                  ? widget.theme.textColorPrimary
-                  : widget.theme.textColorTertiary,
-              builder: (context, color) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (processSummary != null) ...[
-                      Icon(
-                        processSummary.icon,
-                        size: 12,
-                        fill: processSummary.fill,
-                        color: statusColor ?? color,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            if (processSummary != null) ...[
-                              TextSpan(text: processSummary.label),
-                              if (elapsed != null || !message.interrupted)
-                                const TextSpan(text: ' · '),
-                            ],
-                            if (elapsed != null || !message.interrupted)
-                              TextSpan(
-                                text: l10n.aiResponseElapsed(
-                                  aiDuration(
-                                    context,
-                                    elapsed ?? Duration.zero,
-                                    live: !turnFinished && !widget.paused,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Material(
+              type: MaterialType.transparency,
+              borderRadius: AppCornerRadius.settingsPanel,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey('ai-response-details-${message.id}'),
+                onTap: () {
+                  final selection = context
+                      .findAncestorStateOfType<SelectionAreaState>();
+                  selection?.selectableRegion.clearSelection();
+                  selection?.selectableRegion.hideToolbar();
+                  setState(() => _detailsExpanded = !_detailsExpanded);
+                  PageStorage.maybeOf(context)?.writeState(
+                    context,
+                    _detailsExpanded,
+                    identifier: ValueKey('chat-details-${message.id}'),
+                  );
+                },
+                onHover: (hovered) => setState(() => _detailsHovered = hovered),
+                onFocusChange: (focused) =>
+                    setState(() => _detailsFocused = focused),
+                mouseCursor: SystemMouseCursors.click,
+                hoverColor: Colors.transparent,
+                borderRadius: AppCornerRadius.settingsPanel,
+                child: InteractionDecoration.color(
+                  palette: widget.theme,
+                  color: _detailsHovered || _detailsFocused
+                      ? widget.theme.textColorPrimary
+                      : widget.theme.textColorTertiary,
+                  builder: (context, color) => Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (processSummary != null) ...[
+                          Icon(
+                            processSummary.icon,
+                            size: 12,
+                            fill: processSummary.fill,
+                            color: statusColor ?? color,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (processSummary != null) ...[
+                                  TextSpan(text: processSummary.label),
+                                  if (elapsed != null || !message.interrupted)
+                                    const TextSpan(text: ' · '),
+                                ],
+                                if (elapsed != null || !message.interrupted)
+                                  TextSpan(
+                                    text: l10n.aiResponseElapsed(
+                                      aiDuration(
+                                        context,
+                                        elapsed ?? Duration.zero,
+                                        live: !turnFinished && !widget.paused,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                          ],
+                              ],
+                            ),
+                            style: TextStyle(
+                              color: statusColor ?? color,
+                              fontSize: 12,
+                              fontFeatures: aiTimeFigures,
+                            ),
+                          ),
                         ),
-                        style: TextStyle(
-                          color: statusColor ?? color,
-                          fontSize: 12,
-                          fontFeatures: aiTimeFigures,
+                        const SizedBox(width: 4),
+                        AnimatedRotation(
+                          turns: _detailsExpanded ? .25 : 0,
+                          duration: const Duration(milliseconds: 150),
+                          child: Icon(
+                            Symbols.chevron_right_rounded,
+                            size: 16,
+                            color: statusColor ?? color,
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    AnimatedRotation(
-                      turns: _detailsExpanded ? .25 : 0,
-                      duration: const Duration(milliseconds: 150),
-                      child: Icon(
-                        Symbols.chevron_right_rounded,
-                        size: 16,
-                        color: statusColor ?? color,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
             ),
           ),
         ),

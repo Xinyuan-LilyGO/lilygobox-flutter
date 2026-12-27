@@ -183,13 +183,13 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 7, 12, 7),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Material(
                   type: MaterialType.transparency,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: AppCornerRadius.settingsPanel,
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     key: ValueKey('message-changes-toggle-${widget.message.id}'),
@@ -200,14 +200,17 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                     splashColor: Colors.transparent,
                     highlightColor: Colors.transparent,
                     focusColor: Colors.transparent,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: AppCornerRadius.settingsPanel,
                     child: InteractionDecoration.color(
                     palette: theme,
                     color: _hovered
                         ? theme.textColorPrimary
                         : theme.textColorTertiary,
                     builder: (context, color) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
