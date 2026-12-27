@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -115,7 +116,10 @@ abstract final class ConversationCodec {
     'retries': m.retries.map(_writeRetry).toList(),
     'attachments': [
       for (final a in m.attachments)
-        {'name': a.name, 'mime': a.mimeType, 'bytes': base64Encode(a.bytes)},
+        if (a.isStoredLocally)
+          {'name': a.name, 'mime': a.mimeType, 'mediaFile': a.mediaFile}
+        else
+          {'name': a.name, 'mime': a.mimeType, 'bytes': base64Encode(a.bytes)},
     ],
     'events': [
       for (final e in m.processEvents)
@@ -256,11 +260,19 @@ abstract final class ConversationCodec {
       retries: [for (final r in m['retries'] as List) retry(r as Map)],
       attachments: [
         for (final a in m['attachments'] as List)
-          AiImageAttachment(
-            name: a['name'] as String,
-            bytes: base64Decode(a['bytes'] as String),
-            mimeType: a['mime'] as String,
-          ),
+          if (a is Map && a['mediaFile'] is String && (a['mediaFile'] as String).isNotEmpty)
+            AiImageAttachment(
+              name: a['name'] as String,
+              bytes: Uint8List(0),
+              mimeType: a['mime'] as String,
+              mediaFile: a['mediaFile'] as String,
+            )
+          else
+            AiImageAttachment(
+              name: a['name'] as String,
+              bytes: base64Decode(a['bytes'] as String),
+              mimeType: a['mime'] as String,
+            ),
       ],
       processEvents: _events(m['events'] as List),
     );

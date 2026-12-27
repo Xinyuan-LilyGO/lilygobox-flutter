@@ -18,6 +18,9 @@ import '../data/chat_completion_client.dart';
 import '../data/context_compaction.dart';
 import '../data/conversation_codec.dart';
 import '../data/credential_store.dart';
+import '../data/image_generation_client.dart';
+import '../data/image_generation_preferences.dart';
+import '../data/media_image_store.dart';
 import '../data/model_request_scheduler.dart';
 import '../data/model_service_repository.dart';
 import '../data/settings_tool_handler.dart';
@@ -25,6 +28,7 @@ import '../data/tool_resource_coordinator.dart';
 import '../domain/automatic_memory.dart';
 import '../domain/chat_history_search.dart';
 import '../domain/command_policy.dart';
+import '../domain/image_generation.dart';
 import '../domain/memory_conflict.dart';
 import '../domain/models.dart';
 import '../domain/permissions.dart';
@@ -572,6 +576,14 @@ class AiAssistantProvider extends ChangeNotifier {
 
   final AppPreferences _preferences;
   AppPreferences get workspacePreferences => _preferences;
+
+  AiImageGenerationConfig get imageGenerationConfig =>
+      ImageGenerationPreferences.load(_preferences);
+
+  void updateImageGenerationConfig(AiImageGenerationConfig config) {
+    ImageGenerationPreferences.save(_preferences, config);
+    _notify();
+  }
 
   /// Capture both rendered history and the complete model context at copy time.
   AiConversationFork snapshotConversationFork() {
@@ -5008,6 +5020,13 @@ class AiAssistantProvider extends ChangeNotifier {
             if (offerName) _firstNameTool,
             ...workspaceToolDefinitions,
             if (storage != null) ..._memoryTools,
+            if (imageGenerationConfig.isConfigured &&
+                (_repository
+                        .find(imageGenerationConfig.serviceId!)
+                        ?.models
+                        .contains(imageGenerationConfig.model) ??
+                    false))
+              imageGenerationToolDefinition,
           ],
           abortTrigger: Future.any<void>([
             modelAbort.future,
@@ -5329,6 +5348,7 @@ class AiAssistantProvider extends ChangeNotifier {
             (spec) => (spec['function'] as Map)['name'] == call.name,
           );
           final userInputTool = call.name == 'request_user_input';
+          final imageGenTool = call.name == 'generate_image';
           final prepared =
               naming ||
                   historyTool ||
@@ -5336,7 +5356,8 @@ class AiAssistantProvider extends ChangeNotifier {
                   memoryTool ||
                   workspaceTool ||
                   settingsTool ||
-                  userInputTool
+                  userInputTool ||
+                  imageGenTool
               ? null
               : await _awaitTurn(_tools.prepare(call.name, call.arguments));
           final checkedPermissions = _permissions;
@@ -5549,6 +5570,102 @@ class AiAssistantProvider extends ChangeNotifier {
                   for (final entry in answers.entries)
                     entry.key: {'answers': entry.value},
               },
+            });
+          } else if (imageGenTool) {
+            _recordStatus(
+              AiResponseStatus.executingTools,
+              toolName: call.name,
+              operationId: operationId,
+              toolArguments: call.arguments,
+            );
+            final config = imageGenerationConfig;
+            final service = config.serviceId == null
+                ? null
+                : _repository.find(config.serviceId!);
+            if (!config.isConfigured || service == null) {
+              throw const ImageGenerationException(
+                'Image generation model is not configured',
+              );
+            }
+            final apiKey = _repository.keyFor(service.id) ?? '';
+            final prompt = (call.arguments['prompt'] as String?)?.trim() ?? '';
+            if (prompt.isEmpty) {
+              throw const FormatException('Image prompt is required');
+            }
+            final rawCount = call.arguments['count'];
+            final count = rawCount is int ? rawCount.clamp(1, 4) : 1;
+            final size =
+                (call.arguments['size'] as String?)?.trim() ??
+                config.defaultSize;
+            final aspectRatio =
+                (call.arguments['aspect_ratio'] as String?)?.trim() ??
+                config.defaultAspectRatio;
+            final protocol = config.resolveProtocol(service.protocol);
+            final generated = await _awaitTurn(
+              ImageGenerationClient.standard().generate(
+                protocol: protocol,
+                request: AiImageGenerationRequest(
+                  prompt: prompt,
+                  model: config.model,
+                  size: size,
+                  aspectRatio: aspectRatio,
+                  count: count,
+                ),
+                baseUrl: service.baseUrl,
+                apiKey: apiKey,
+                abort: _abortRequest?.future,
+              ),
+            );
+            final saved = <AiImageAttachment>[];
+            for (final image in generated.images) {
+              saved.add(
+                await MediaImageStore.instance.saveBytes(
+                  image.bytes,
+                  mimeType: image.mimeType,
+                  displayName: image.suggestedName,
+                ),
+              );
+            }
+            if (saved.isNotEmpty && !_stopRequested && !_disposed) {
+              final activeIndex = _activeMessageId == null
+                  ? -1
+                  : _messages.indexWhere((m) => m.id == _activeMessageId);
+              if (activeIndex >= 0) {
+                final target = _messages[activeIndex];
+                _messages[activeIndex] = target.copyWith(
+                  attachments: [...target.attachments, ...saved],
+                );
+              } else {
+                _messages.add(
+                  AiMessage(
+                    id: _newId(),
+                    role: 'assistant',
+                    content: '',
+                    toolName: 'generate_image',
+                    flowInputId: _flows.current?.input.id,
+                    attachments: List.unmodifiable(saved),
+                    createdAt: DateTime.now(),
+                  ),
+                );
+              }
+              _notify();
+            }
+            final revised = generated.images
+                .map((i) => i.revisedPrompt)
+                .whereType<String>()
+                .where((s) => s.isNotEmpty)
+                .firstOrNull;
+            result = jsonEncode({
+              'images': [
+                for (final a in saved)
+                  {
+                    'file': a.mediaFile,
+                    'mime_type': a.mimeType,
+                    'size_bytes': a.bytes.length,
+                  },
+              ],
+              'revised_prompt': ?revised,
+              'note': 'Images have been saved locally and displayed directly to the user in this message.',
             });
           } else if (settingsTool) {
             _recordStatus(

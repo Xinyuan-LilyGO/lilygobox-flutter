@@ -37,6 +37,7 @@ import '../../../speech/domain/speech_model.dart';
 import '../../../speech/domain/speech_reply_text.dart';
 import '../../../speech/presentation/speech_labels.dart';
 import '../../../speech/state/speech_provider.dart';
+import '../../data/media_image_store.dart';
 import '../../domain/models.dart';
 import '../../domain/process_timeline.dart';
 import '../../state/agent_workspace_provider.dart';
@@ -2470,21 +2471,10 @@ class _MessageViewState extends State<_MessageView> {
             runSpacing: 8,
             children: [
               for (final attachment in message.attachments)
-                ImageClipboardMenu(
-                  bytes: attachment.bytes,
+                _AttachmentImageTile(
+                  attachment: attachment,
                   theme: widget.theme,
-                  child: ClipRRect(
-                    borderRadius: AppCornerRadius.chatThumbnail,
-                    child: ColoredBox(
-                      color: widget.theme.secondary,
-                      child: Image.memory(
-                        attachment.bytes,
-                        width: 100,
-                        height: 100,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
+                  isAssistant: !isUser,
                 ),
             ],
           ),
@@ -2896,6 +2886,143 @@ class _MessageViewState extends State<_MessageView> {
         else if (widget.beforeUser)
           const SizedBox(height: 16),
       ],
+    );
+  }
+}
+
+class _AttachmentImageTile extends StatefulWidget {
+  const _AttachmentImageTile({
+    required this.attachment,
+    required this.theme,
+    required this.isAssistant,
+  });
+
+  final AiImageAttachment attachment;
+  final AppTheme theme;
+  final bool isAssistant;
+
+  @override
+  State<_AttachmentImageTile> createState() => _AttachmentImageTileState();
+}
+
+class _AttachmentImageTileState extends State<_AttachmentImageTile> {
+  Future<Uint8List?>? _loadFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _initLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AttachmentImageTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.attachment.mediaFile != widget.attachment.mediaFile ||
+        oldWidget.attachment.bytes.length != widget.attachment.bytes.length) {
+      _initLoad();
+    }
+  }
+
+  void _initLoad() {
+    final attachment = widget.attachment;
+    if (attachment.bytes.isNotEmpty) {
+      _loadFuture = null;
+    } else if (attachment.isStoredLocally) {
+      _loadFuture = MediaImageStore.instance.readBytes(attachment.mediaFile!);
+    } else {
+      _loadFuture = null;
+    }
+  }
+
+  Widget _buildBox(Uint8List bytes) {
+    final maxWidth = widget.isAssistant ? 360.0 : 100.0;
+    final maxHeight = widget.isAssistant ? 280.0 : 100.0;
+    return ImageClipboardMenu(
+      bytes: bytes,
+      theme: widget.theme,
+      child: ClipRRect(
+        borderRadius: AppCornerRadius.chatThumbnail,
+        child: ColoredBox(
+          color: widget.theme.secondary,
+          child: widget.isAssistant
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: maxWidth,
+                    maxHeight: maxHeight,
+                  ),
+                  child: Image.memory(bytes, fit: BoxFit.contain),
+                )
+              : Image.memory(
+                  bytes,
+                  width: 100,
+                  height: 100,
+                  fit: BoxFit.contain,
+                ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.attachment.bytes.isNotEmpty) {
+      return _buildBox(widget.attachment.bytes);
+    }
+    final size = widget.isAssistant ? 160.0 : 100.0;
+    if (_loadFuture == null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: widget.theme.secondary,
+          borderRadius: AppCornerRadius.chatThumbnail,
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Symbols.broken_image_rounded,
+          color: widget.theme.textColorTertiary,
+        ),
+      );
+    }
+    return FutureBuilder<Uint8List?>(
+      future: _loadFuture,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done) {
+          return Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: widget.theme.secondary,
+              borderRadius: AppCornerRadius.chatThumbnail,
+            ),
+            alignment: Alignment.center,
+            child: SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: widget.theme.textColorTertiary,
+              ),
+            ),
+          );
+        }
+        if (data == null || data.isEmpty) {
+          return Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: widget.theme.secondary,
+              borderRadius: AppCornerRadius.chatThumbnail,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Symbols.broken_image_rounded,
+              color: widget.theme.textColorTertiary,
+            ),
+          );
+        }
+        return _buildBox(data);
+      },
     );
   }
 }

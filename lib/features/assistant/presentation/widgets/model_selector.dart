@@ -41,6 +41,10 @@ class ModelSelector extends StatefulWidget {
     this.fieldSurfaceColor,
     this.wrapLabel = false,
     this.compact = false,
+    this.showReasoning = true,
+    this.dropdownTapRegionGroupId,
+    this.triggerKey,
+    this.transparentTrigger = false,
   }) : assert(onAuxiliarySelected == null || onSelected == null);
   final AppTheme theme;
   final AiAssistantProvider assistant;
@@ -55,6 +59,10 @@ class ModelSelector extends StatefulWidget {
   final Color? fieldSurfaceColor;
   final bool wrapLabel;
   final bool compact;
+  final bool showReasoning;
+  final Object? dropdownTapRegionGroupId;
+  final Key? triggerKey;
+  final bool transparentTrigger;
 
   static const compactWidth = 32.0;
   static const labelChromeWidth = 22.0;
@@ -297,7 +305,9 @@ class _ModelSelectorState extends State<ModelSelector> {
         reasoningEffort: effort,
         processingSpeed: speed,
       ));
-      final options = AiReasoningCapabilities.forModel(model).levels;
+      final options = widget.showReasoning
+          ? AiReasoningCapabilities.forModel(model).levels
+          : const <AiReasoningEffort>[];
       if (options.isEmpty) {
         _menu.close();
       } else {
@@ -893,9 +903,10 @@ class _ModelSelectorState extends State<ModelSelector> {
                                                     )
                                                   : null,
                                             ),
-                                            if (AiReasoningCapabilities.forModel(
-                                              model,
-                                            ).levels.isNotEmpty)
+                                            if (widget.showReasoning &&
+                                                AiReasoningCapabilities.forModel(
+                                                  model,
+                                                ).levels.isNotEmpty)
                                               const Icon(
                                                 Symbols.chevron_right_rounded,
                                                 size: 16,
@@ -929,13 +940,19 @@ class _ModelSelectorState extends State<ModelSelector> {
     );
   }
 
-  Widget _dismissRegion(Widget child, {bool anchor = false}) => _auxiliary
-      ? TapRegion(
-          groupId: _dismissGroup,
-          onTapOutside: anchor && _menu.isOpen ? (_) => _menu.close() : null,
-          child: child,
-        )
-      : child;
+  Widget _dismissRegion(Widget child, {bool anchor = false}) {
+    final inner = _auxiliary
+        ? TapRegion(
+            groupId: _dismissGroup,
+            onTapOutside: anchor && _menu.isOpen ? (_) => _menu.close() : null,
+            child: child,
+          )
+        : child;
+    final outerGroup = widget.dropdownTapRegionGroupId;
+    if (outerGroup == null || anchor) return inner;
+    // 内层点击绘图卡片空白处可收起模型列表；点击模型列表内项仍算作外层卡片内部，不误关外层卡片。
+    return TapRegion(groupId: outerGroup, child: inner);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -954,10 +971,18 @@ class _ModelSelectorState extends State<ModelSelector> {
               service.models.contains(selectedModel),
         );
     final label = unavailable
-        ? l10n.aiAuxiliaryModelUnavailable(selectedModel)
-        : ModelSelector.labelFor(l10n, selectedModel, effort);
+        ? (widget.showReasoning
+              ? l10n.aiAuxiliaryModelUnavailable(selectedModel)
+              : l10n.aiSelectModel)
+        : ModelSelector.labelFor(
+            l10n,
+            selectedModel,
+            widget.showReasoning ? effort : null,
+          );
     final showsReasoning =
-        _reasoningModel != null && _reasoningModel == selectedModel;
+        widget.showReasoning &&
+        _reasoningModel != null &&
+        _reasoningModel == selectedModel;
     final headerHeight =
         math.max(
           16.0,
@@ -1019,7 +1044,8 @@ class _ModelSelectorState extends State<ModelSelector> {
         _error = null;
         final model = _selectedModel;
         _reasoningModel =
-            !unavailable &&
+            widget.showReasoning &&
+                !unavailable &&
                 model != null &&
                 AiReasoningCapabilities.forModel(model).levels.isNotEmpty
             ? model
@@ -1085,16 +1111,22 @@ class _ModelSelectorState extends State<ModelSelector> {
         ),
       ],
       builder: (context, controller, _) {
+        final triggerSurface = widget.fieldSurfaceColor == null
+            ? theme.assistantQueueSurfaceColor
+            : widget.transparentTrigger
+            ? widget.fieldSurfaceColor!
+            : theme.selectControlColorForSurface(widget.fieldSurfaceColor!);
         final trigger = MenuItemSurface(
-          key: const ValueKey('ai-model-selector'),
+          key: widget.triggerKey ?? const ValueKey('ai-model-selector'),
           borderRadius: AppCornerRadius.full,
           theme: theme,
-          surfaceColor: widget.fieldSurfaceColor == null
-              ? theme.assistantQueueSurfaceColor
-              : theme.selectControlColorForSurface(widget.fieldSurfaceColor!),
-          backgroundColor: widget.fieldSurfaceColor == null
-              ? theme.assistantQueueSurfaceColor
-              : theme.selectControlColorForSurface(widget.fieldSurfaceColor!),
+          surfaceColor: triggerSurface,
+          backgroundColor: widget.transparentTrigger
+              ? triggerSurface.withValues(alpha: 0)
+              : triggerSurface,
+          hoverColor: widget.transparentTrigger
+              ? theme.interactionHoverColor(triggerSurface)
+              : null,
           onPressed: assistant.credentialLoaded
               ? () => controller.isOpen ? controller.close() : controller.open()
               : null,

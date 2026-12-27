@@ -1357,6 +1357,33 @@ void _databaseWorker(List<dynamic> initialization) {
             'objectsRemoved': removed,
             'bytesFreed': freed > 0 ? freed : 0,
           };
+        case 'referencedMediaFiles':
+          final pattern = RegExp(
+            r'"mediaFile"\s*:\s*"([a-f0-9]{16,64}\.[a-z0-9]{2,5})"',
+          );
+          final refs = <String>{};
+          for (final row in db.select('SELECT value FROM state')) {
+            final value = row['value'];
+            if (value is String) {
+              for (final match in pattern.allMatches(value)) {
+                final name = match.group(1);
+                if (name != null) refs.add(name);
+              }
+            }
+          }
+          for (final row in db.select('SELECT body FROM objects')) {
+            final body = row['body'];
+            if (body is! List<int>) continue;
+            final raw = AgentCompression.decompressObject(
+              body is Uint8List ? body : Uint8List.fromList(body),
+            );
+            final text = utf8.decode(raw, allowMalformed: true);
+            for (final match in pattern.allMatches(text)) {
+              final name = match.group(1);
+              if (name != null) refs.add(name);
+            }
+          }
+          result = refs.toList();
         case 'close':
           closing = true;
           maintenanceTimer?.cancel();

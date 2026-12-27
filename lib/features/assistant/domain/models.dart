@@ -12,11 +12,18 @@ class AiImageAttachment {
     required this.name,
     required this.bytes,
     required this.mimeType,
+    this.mediaFile,
   });
 
   final String name;
   final Uint8List bytes;
   final String mimeType;
+
+  /// 当图片已持久化在本地媒体目录（`data/media/images/`）时保存其裸文件名；
+  /// 序列化会话时仅写入此引用，不重复写入 base64 字节。
+  final String? mediaFile;
+
+  bool get isStoredLocally => mediaFile != null && mediaFile!.isNotEmpty;
 }
 
 enum AiApiProtocol { openAiChatCompletions, openAiResponses, googleGemini }

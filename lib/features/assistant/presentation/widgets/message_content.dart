@@ -4,11 +4,13 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_symbols_icons/symbols.dart';
@@ -22,6 +24,7 @@ import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/image_viewer.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../speech/domain/speech_model.dart';
@@ -258,7 +261,13 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
           ? (_, href, _) => unawaited(_openLink(context, href))
           : null,
       imageBuilder: widget.allowExternalContent
-          ? null
+          ? (uri, title, alt) => _MarkdownImage(
+              uri: uri,
+              alt: alt ?? title ?? '',
+              theme: theme,
+              textStyle: text,
+              onOpenLink: (href) => unawaited(_openLink(context, href)),
+            )
           : (_, _, alt) => Text(alt ?? '', style: text),
       styleSheet: MarkdownStyleSheet(
         p: text,
@@ -1406,6 +1415,147 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
       omitFinalLineBreak: true,
       language: language,
       theme: theme,
+    );
+  }
+}
+
+class _MarkdownImage extends StatefulWidget {
+  const _MarkdownImage({
+    required this.uri,
+    required this.alt,
+    required this.theme,
+    required this.textStyle,
+    required this.onOpenLink,
+  });
+
+  final Uri uri;
+  final String alt;
+  final AppTheme theme;
+  final TextStyle textStyle;
+  final ValueChanged<String> onOpenLink;
+
+  @override
+  State<_MarkdownImage> createState() => _MarkdownImageState();
+}
+
+class _MarkdownImageState extends State<_MarkdownImage> {
+  Future<Uint8List>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MarkdownImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri) {
+      _future = _load();
+    }
+  }
+
+  Future<Uint8List> _load() async {
+    final scheme = widget.uri.scheme.toLowerCase();
+    if (scheme == 'http' || scheme == 'https') {
+      final response = await http
+          .get(widget.uri)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      return response.bodyBytes;
+    }
+    if (scheme == 'file') {
+      return File.fromUri(widget.uri).readAsBytes();
+    }
+    throw UnsupportedError('Unsupported image scheme: $scheme');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final label = widget.alt.trim().isEmpty
+        ? widget.uri.toString()
+        : widget.alt.trim();
+    return FutureBuilder<Uint8List>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => widget.onOpenLink(widget.uri.toString()),
+              child: Text(
+                label,
+                style: widget.textStyle.copyWith(
+                  color: theme.basePrimary,
+                  decoration: TextDecoration.underline,
+                  decorationColor: theme.basePrimary,
+                ),
+              ),
+            ),
+          );
+        }
+        final bytes = snapshot.data;
+        if (bytes == null || bytes.isEmpty) {
+          return Container(
+            width: 120,
+            height: 80,
+            decoration: BoxDecoration(
+              color: theme.secondary,
+              borderRadius: AppCornerRadius.chatThumbnail,
+            ),
+            alignment: Alignment.center,
+            child: SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: theme.textColorTertiary,
+              ),
+            ),
+          );
+        }
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => unawaited(
+              showAppImageViewer(
+                context: context,
+                bytes: bytes,
+                theme: theme,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: AppCornerRadius.chatThumbnail,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 420,
+                  maxHeight: 320,
+                ),
+                child: ColoredBox(
+                  color: theme.secondary,
+                  child: Image.memory(
+                    bytes,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        label,
+                        style: widget.textStyle.copyWith(
+                          color: theme.basePrimary,
+                          decoration: TextDecoration.underline,
+                          decorationColor: theme.basePrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

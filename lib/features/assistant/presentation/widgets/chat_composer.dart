@@ -39,6 +39,7 @@ import 'agent_message_source.dart';
 import 'approval_panel.dart';
 import 'chat_workspace.dart';
 import 'composer_metric_style.dart';
+import 'image_generation_button.dart';
 import 'model_selector.dart';
 import 'permissions_button.dart';
 import 'queue_reorder.dart';
@@ -390,6 +391,8 @@ class ChatComposer extends StatelessWidget {
         width -
         (_attachmentButtonSize +
             _toolGap +
+            ImageGenerationButton.buttonSize +
+            _toolGap +
             AssistantPermissionsButton.compactWidth +
             ModelSelector.compactWidth +
             _sendGap +
@@ -637,10 +640,22 @@ class ChatComposer extends StatelessWidget {
                               Expanded(
                                 child: Align(
                                   alignment: Alignment.centerRight,
-                                  child: ModelSelector(
-                                    theme: theme,
-                                    assistant: assistant,
-                                    compact: modelCompact,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ImageGenerationButton(
+                                        theme: theme,
+                                        assistant: assistant,
+                                      ),
+                                      const SizedBox(width: _toolGap),
+                                      Flexible(
+                                        child: ModelSelector(
+                                          theme: theme,
+                                          assistant: assistant,
+                                          compact: modelCompact,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),

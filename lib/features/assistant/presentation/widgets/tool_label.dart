@@ -126,6 +126,8 @@ String toolLabel(
   'capture_device_camera' => l10n.aiToolDeviceCamera,
   'set_voice_listening_mode' => l10n.aiToolVoiceListening,
   'list_agent_models' => l10n.aiToolAgentModels,
+  'generate_image' =>
+    l10n.localeName.startsWith('zh') ? '生成图片' : 'Generate image',
   null => l10n.aiExecutingTools,
   _ =>
     planToolLabel(l10n, toolName, args: toolArguments) ??

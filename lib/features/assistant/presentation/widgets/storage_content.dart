@@ -35,6 +35,7 @@ import '../../../../generated/l10n/app_localizations.dart';
 import '../../../settings/presentation/widgets/content_layout.dart';
 import '../../../speech/domain/speech_model.dart';
 import '../../../speech/state/speech_provider.dart';
+import '../../data/media_image_store.dart';
 import '../../domain/agent_package_progress.dart';
 import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart' show AiContextCompactionOutcome;
@@ -240,10 +241,16 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
       await controller.workspaces.flush();
       final result =
           await controller.workspaces.main.storage!.request('clean') as Map;
+      final refs = await controller.workspaces.main.storage!.request(
+        'referencedMediaFiles',
+      ) as List;
+      final mediaPruned = await MediaImageStore.instance.pruneUnreferenced(
+        refs.whereType<String>().toSet(),
+      );
       await controller.refreshStats();
       if (!mounted) return;
-      final count = result['objectsRemoved'] as int;
-      final bytes = result['bytesFreed'] as int;
+      final count = (result['objectsRemoved'] as int) + mediaPruned.filesRemoved;
+      final bytes = (result['bytesFreed'] as int) + mediaPruned.bytesFreed;
       final message = count > 0
           ? l.agentStorageCleanResult(count, _StorageOverview._size(bytes))
           : bytes > 0

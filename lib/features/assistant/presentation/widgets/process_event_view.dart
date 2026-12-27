@@ -1022,6 +1022,7 @@ IconData _toolIcon(String name) => switch (name) {
   'get_current_time' => Symbols.schedule_rounded,
   'read_webpage' => Symbols.language_rounded,
   'web_search' => Symbols.search_rounded,
+  'generate_image' => Symbols.image_rounded,
   'run_command' => Symbols.terminal_rounded,
   'get_execution_environment' => Symbols.computer_rounded,
   'manage_tasks' => Symbols.checklist_rounded,
