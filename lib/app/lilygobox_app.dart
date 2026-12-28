@@ -62,8 +62,25 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
       customAccent: customAccent,
     );
     final colors = palette.materialColors;
+    final inkBase = switch (type) {
+      ThemeType.dark => Colors.white,
+      ThemeType.paper => const Color(0xFF5C4D35),
+      ThemeType.light => const Color(0xFF18181B),
+    };
     final data = ThemeData(
       useMaterial3: true,
+      highlightColor: inkBase.withValues(
+        alpha: type == ThemeType.dark ? 0.12 : 0.10,
+      ),
+      splashColor: inkBase.withValues(
+        alpha: type == ThemeType.dark ? 0.12 : 0.10,
+      ),
+      hoverColor: inkBase.withValues(
+        alpha: type == ThemeType.dark ? 0.08 : 0.06,
+      ),
+      focusColor: inkBase.withValues(
+        alpha: type == ThemeType.dark ? 0.12 : 0.10,
+      ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         borderRadius: AppCornerRadius.linearProgress,
       ),

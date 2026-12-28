@@ -335,18 +335,23 @@ class MaterialPalette {
       secondaryTextSelectedColor: const Color(0xFFD6CBB6),
       tertiaryTextBackgroundColor: control,
       tertiaryTextHoverColor: const Color(0xFFDDD3C0),
-      tertiaryTextHighlightColor: const Color.fromARGB(64, 43, 38, 32),
-      tertiaryTextSplashColor: const Color.fromARGB(52, 43, 38, 32),
+      tertiaryTextHighlightColor: const Color.fromARGB(64, 0x5C, 0x4D, 0x35),
+      tertiaryTextSplashColor: const Color.fromARGB(52, 0x5C, 0x4D, 0x35),
       tertiarySurfaceButtonBackgroundColor: const Color(0xFFD6CCB9),
       tertiarySurfaceButtonHoverColor: const Color(0xFFCAC0AC),
       tertiarySurfaceButtonPressedColor: const Color(0xFFBDB29D),
       tertiarySurfaceButtonHighlightColor: const Color.fromARGB(
         38,
-        43,
-        38,
-        32,
+        0x5C,
+        0x4D,
+        0x35,
       ),
-      tertiarySurfaceButtonSplashColor: const Color.fromARGB(52, 43, 38, 32),
+      tertiarySurfaceButtonSplashColor: const Color.fromARGB(
+        52,
+        0x5C,
+        0x4D,
+        0x35,
+      ),
       appTitleTextColor: text1,
       inactiveTextColor: text3,
       iconColor: text2,
@@ -424,11 +429,26 @@ class MaterialPalette {
   }
 }
 
+Color _shiftLightness(Color surface, double delta) {
+  final hsl = HSLColor.fromColor(surface);
+  // 近白暖色表面（如纸张弹窗 #FFFDF8）在 HSL 中饱和度虚高至 100%，直接降明度会偏黄过艳；
+  // 仅对高明度浅底色限制饱和度上限，既避免暖纸发灰，也防止弹窗/画布悬停发黄。
+  final saturation = hsl.lightness > 0.85 && hsl.saturation > 0.35
+      ? 0.35
+      : hsl.saturation;
+  return hsl
+      .withSaturation(saturation)
+      .withLightness((hsl.lightness + delta).clamp(0.0, 1.0))
+      .toColor();
+}
+
 /// 语义角色扩展：直接从当前插值后的 [AppTheme] 字段取值，天然支持三态平滑渐变。
 extension MaterialThemeRoles on AppTheme {
-  /// 下拉控件从承载背景派生底色，并随主题切换平滑过渡。
+  /// 下拉控件从承载背景派生底色；浅色/纸张按 HSL 仅降明度以保留原色相与饱和度。
   Color selectControlColorForSurface(Color surface) =>
-      Color.lerp(surface, textColorPrimary, 0.10 - 0.04 * lightProgress)!;
+      surface.computeLuminance() > 0.5
+      ? _shiftLightness(surface, -0.045)
+      : Color.lerp(surface, textColorPrimary, 0.10)!;
 
   /// 设置页普通按钮、下拉控件和服务卡片共用的表面底色。
   Color get settingsControlBackgroundColor => control;
@@ -464,33 +484,21 @@ extension MaterialThemeRoles on AppTheme {
     paper: popup,
   );
 
-  /// 为任意控件背景生成不会与背景融为一体的交互层。
-  Color interactionHoverColor(Color background) {
-    final isLight = background.computeLuminance() > 0.5;
-    return Color.lerp(
-      background,
-      isLight ? textColorPrimary : Colors.white,
-      isLight ? 0.07 : 0.12,
-    )!;
-  }
+  /// 为任意控件背景生成不会与背景融为一体的交互层；浅色/纸张按 HSL 降明度避免混灰。
+  Color interactionHoverColor(Color background) =>
+      background.computeLuminance() > 0.5
+      ? _shiftLightness(background, -0.05)
+      : Color.lerp(background, Colors.white, 0.12)!;
 
-  Color interactionPressedColor(Color background) {
-    final isLight = background.computeLuminance() > 0.5;
-    return Color.lerp(
-      background,
-      isLight ? textColorPrimary : Colors.white,
-      isLight ? 0.13 : 0.19,
-    )!;
-  }
+  Color interactionPressedColor(Color background) =>
+      background.computeLuminance() > 0.5
+      ? _shiftLightness(background, -0.105)
+      : Color.lerp(background, Colors.white, 0.19)!;
 
-  Color interactionSelectedColor(Color background) {
-    final isLight = background.computeLuminance() > 0.5;
-    return Color.lerp(
-      background,
-      isLight ? textColorPrimary : Colors.white,
-      isLight ? 0.10 : 0.16,
-    )!;
-  }
+  Color interactionSelectedColor(Color background) =>
+      background.computeLuminance() > 0.5
+      ? _shiftLightness(background, -0.075)
+      : Color.lerp(background, Colors.white, 0.16)!;
 
   /// 按控件实际底色选择悬停层级，避免主背景的悬停色融入卡片或画布。
   Color hoverColorForBackground(Color background) {
@@ -549,14 +557,22 @@ class ButtonStateColors {
   final Color pressed;
   final Color selected;
 
+  /// 浅色/纸张表面按 HSL 仅降明度，保留原底色的色相与饱和度（避免暖纸色发灰）；
+  /// 深色表面按白色提亮维持原有层次。
   factory ButtonStateColors.forSurface(Color surface) {
-    final light = surface.computeLuminance() > 0.5;
-    final contrast = light ? Colors.black : Colors.white;
+    if (surface.computeLuminance() > 0.5) {
+      return ButtonStateColors(
+        background: _shiftLightness(surface, -0.06),
+        hover: _shiftLightness(surface, -0.045),
+        pressed: _shiftLightness(surface, -0.125),
+        selected: _shiftLightness(surface, -0.085),
+      );
+    }
     return ButtonStateColors(
-      background: Color.lerp(surface, contrast, light ? 0.08 : 0.14)!,
-      hover: Color.lerp(surface, contrast, light ? 0.06 : 0.10)!,
-      pressed: Color.lerp(surface, contrast, light ? 0.18 : 0.22)!,
-      selected: Color.lerp(surface, contrast, light ? 0.12 : 0.16)!,
+      background: Color.lerp(surface, Colors.white, 0.14)!,
+      hover: Color.lerp(surface, Colors.white, 0.10)!,
+      pressed: Color.lerp(surface, Colors.white, 0.22)!,
+      selected: Color.lerp(surface, Colors.white, 0.16)!,
     );
   }
 }

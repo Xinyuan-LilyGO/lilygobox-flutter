@@ -40,7 +40,8 @@ abstract final class AppElevation {
   static Color _ink(AppTheme theme, double lightA, double paperA, double darkA) {
     final color = theme.adaptiveSurface(
       light: const Color(0xFF18181B),
-      paper: const Color(0xFF2B2620),
+      // 暖笺棕墨（H≈37°、S≈27%），避免低饱和 #2B2620 在暖纸底上叠加后显灰。
+      paper: const Color(0xFF5C4D35),
       dark: Colors.black,
     );
     final alpha = switch (theme.type) {
@@ -81,18 +82,18 @@ abstract final class AppElevation {
     ),
   ];
 
-  /// Level 2（柔和发散）：聊天输入框、批准/提问面板、画布悬浮工具条、拖动代理。
-  /// 去掉正 spreadRadius 并加大 blurRadius、降低透明度，避免边缘出现明显边界圈。
+  /// Level 2（紧凑贴边）：聊天输入框、批准/提问面板、画布悬浮工具条、拖动代理。
+  /// 收紧 blurRadius 与 offset，避免阴影过度发散冲淡外层框体轮廓。
   static List<BoxShadow> floating(AppTheme theme) => [
     BoxShadow(
-      color: _ink(theme, 0.08, 0.08, 0.24),
-      blurRadius: 4,
+      color: _ink(theme, 0.10, 0.12, 0.26),
+      blurRadius: 2,
       offset: const Offset(0, 1),
     ),
     BoxShadow(
-      color: _ink(theme, 0.06, 0.06, 0.18),
-      blurRadius: 14,
-      offset: const Offset(0, 3),
+      color: _ink(theme, 0.06, 0.08, 0.18),
+      blurRadius: 5,
+      offset: const Offset(0, 1.5),
     ),
   ];
 
