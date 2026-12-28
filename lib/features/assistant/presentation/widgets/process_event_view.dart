@@ -543,6 +543,15 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                     .where((stage) => stage.model != null)
                     .lastOrNull)
         : null;
+    final imageGenStage = toolName == 'generate_image'
+        ? widget.operationEvents
+              .where(
+                (stage) =>
+                    stage.status == AiResponseStatus.executingTools &&
+                    stage.model != null,
+              )
+              .lastOrNull
+        : null;
     final modelStage = compactionStage ?? approvalStage ?? memoryStage;
     // 保留原始事件用于分组和计时；完成后不再为通用进度构建子行。
     final stages = widget.operationEvents.where(
@@ -637,6 +646,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
             approvalStage != null ||
             compactionStage != null ||
             memoryStage != null ||
+            imageGenStage != null ||
             event.text.isNotEmpty ||
             (event.operationId != null && stages.isNotEmpty));
     final duration = MediaQuery.disableAnimationsOf(context)
@@ -797,6 +807,33 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (imageGenStage?.model case final imageModel?) ...[
+                            Text(
+                              l10n.localeName.startsWith('zh')
+                                  ? '生图模型：$imageModel'
+                                  : 'Image model: $imageModel',
+                              style: TextStyle(
+                                color: theme.textColorSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                            if (imageGenStage?.toolArguments?['resolutions']
+                                case final List resolutions
+                                when resolutions.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  l10n.localeName.startsWith('zh')
+                                      ? '生图分辨率：${resolutions.join('、')}'
+                                      : 'Image resolution: ${resolutions.join(', ')}',
+                                  style: TextStyle(
+                                    color: theme.textColorSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                          ],
                           if (modelStage?.model case final model?) ...[
                             Text(
                               compactionStage != null

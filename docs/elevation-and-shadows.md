@@ -21,7 +21,7 @@
 | `none` | Level 0 | 无 | 无 | 聊天正文、用户气泡、**语音台词卡（无边框无阴影）**、代码块、设置内联分组底板 |
 | `chip` | 低于 Level 1 | `(0,1)` blur `2` spread `0`（`0.12` · `0.30`） | `(0,0.5)` blur `1` spread `0`（`0.06` · `0.18`） | `chat_workspace.dart` 分段切换滑块 |
 | `card` | Level 1（`1dp`） | `(0,1)` blur `2` spread `0`（`0.18` · `0.36`） | `(0,1)` blur `3` spread `1`（`0.09` · `0.18`） | 画布智能体节点卡、主页设备卡、设备详情控制卡、工作流恢复卡（`CardShadow` 默认值） |
-| `floating` | Level 2（`3dp`） | `(0,1)` blur `2` spread `0`（`0.20` · `0.40`） | `(0,2)` blur `6` spread `2`（`0.10` · `0.20`） | 聊天输入框、批准/提问面板、画布悬浮工具条、设备详情悬浮导航、待发送队列拖动代理（`queueDragProxyFor(theme)`） |
+| `floating` | Level 2（柔和发散） | `(0,1)` blur `4` spread `0`（`0.08` · `0.24`） | `(0,3)` blur `14` spread `0`（`0.06` · `0.18`） | 聊天输入框、批准/提问面板、画布悬浮工具条、设备详情悬浮导航、待发送队列拖动代理（`queueDragProxyFor(theme)`） |
 | `overlay` | Level 3（`6dp`） | `(0,1)` blur `3` spread `0`（`0.22` · `0.46`） | `(0,4)` blur `8` spread `3`（`0.11` · `0.24`） | `PopupMenuSurface.shadowsFor(theme)`、应用内右键/下拉/账号菜单、左侧大纲悬浮气泡（`workspace_outline.dart`） |
 | `windowFor(theme)` | 独立原生窗口 | 5 层紧凑贴边：blur `5..1`、spread `-1..-5`、alpha `0.30 / 0.30 / 0.20 / 0.20 / 0.10` | — | 主窗口外框（`window_frame.dart`）与后台系统托盘右键菜单（`menu_app.dart`） |
 

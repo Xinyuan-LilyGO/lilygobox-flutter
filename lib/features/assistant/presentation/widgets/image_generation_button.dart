@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,14 +15,11 @@ import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../../../core/widgets/popup_menu_transition.dart';
 import '../../../../core/widgets/settings/compact_switch.dart';
-import '../../../../core/widgets/settings/fields.dart';
-import '../../../../core/widgets/settings/select.dart';
 import '../../domain/image_generation.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
+import 'model_brand_icon.dart';
 import 'model_selector.dart';
-
-const _customOption = '__custom__';
 
 /// 聊天输入框工具栏内紧邻文本模型左侧的紧凑绘图模型入口。
 /// 浮层阴影、圆角、入场动画、点击外部关闭及字体样式与 [ModelSelector] 保持完全一致。
@@ -28,10 +28,14 @@ class ImageGenerationButton extends StatefulWidget {
     super.key,
     required this.theme,
     required this.assistant,
+    this.fieldSurfaceColor,
   });
 
   final AppTheme theme;
   final AiAssistantProvider assistant;
+
+  /// 创建等标准弹窗中使用紧凑字段按钮，下方左对齐展开。
+  final Color? fieldSurfaceColor;
 
   static const buttonSize = 28.0;
 
@@ -42,37 +46,9 @@ class ImageGenerationButton extends StatefulWidget {
 class _ImageGenerationButtonState extends State<ImageGenerationButton> {
   final _menu = MenuController();
   final _tapRegionGroup = Object();
-  final _customSizeController = TextEditingController();
   int _openRevision = 0;
-  bool _customMode = false;
-  bool _customInvalid = false;
 
   static const _edgeGap = 16.0;
-  static const _openAiSizes = [
-    '1024x1024',
-    '1536x1024',
-    '1024x1536',
-    '1792x1024',
-    '1024x1792',
-    'auto',
-  ];
-  static const _geminiRatios = ['1:1', '16:9', '9:16', '4:3', '3:4'];
-  static final _sizePattern = RegExp(r'^[1-9]\d*[xX][1-9]\d*$');
-  static final _ratioPattern = RegExp(r'^[1-9]\d*:[1-9]\d*$');
-
-  @override
-  void dispose() {
-    _customSizeController.dispose();
-    super.dispose();
-  }
-
-  bool _isValidCustom(String value, {required bool isGemini}) {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty) return false;
-    return isGemini
-        ? _ratioPattern.hasMatch(trimmed)
-        : (trimmed.toLowerCase() == 'auto' || _sizePattern.hasMatch(trimmed));
-  }
 
   AiModelService? _resolveLiveService(
     AiAssistantProvider assistant,
@@ -83,20 +59,6 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
     final service = assistant.services.where((s) => s.id == id).firstOrNull;
     if (service == null || !assistant.hasServiceKey(service.id)) return null;
     return service;
-  }
-
-  void _syncCustomState(
-    AiImageGenerationConfig config, {
-    required bool isGemini,
-  }) {
-    final presets = isGemini ? _geminiRatios : _openAiSizes;
-    final current = isGemini ? config.defaultAspectRatio : config.defaultSize;
-    final isCustom = !presets.contains(current);
-    _customMode = isCustom;
-    _customInvalid = false;
-    if (isCustom) {
-      _customSizeController.text = current;
-    }
   }
 
   @override
@@ -114,23 +76,107 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
           config.model.isNotEmpty &&
           selectedService.models.contains(config.model);
       final active = config.enabled && modelExists;
-      final isGemini =
-          selectedService != null &&
-          AiImageGenerationProtocol.fromServiceProtocol(
-                selectedService.protocol,
-              ) ==
-              AiImageGenerationProtocol.googleGemini;
-      final sizeLabel = isGemini
-          ? config.defaultAspectRatio
-          : config.defaultSize;
       final tooltip = active
-          ? (zh
-                ? '绘图模型：${config.model} · $sizeLabel'
-                : 'Image model: ${config.model} · $sizeLabel')
+          ? (zh ? '绘图模型：${config.model}' : 'Image model: ${config.model}')
           : config.enabled
           ? (zh ? '绘图模型：${l10n.aiSelectModel}' : 'Image model: ${l10n.aiSelectModel}')
           : (zh ? '绘图模式：已关闭' : 'Image mode: Off');
       final surface = PopupMenuSurface.backgroundColorFor(theme);
+      final field = widget.fieldSurfaceColor != null;
+      if (field) {
+        final fieldColor = theme.selectControlColorForSurface(
+          widget.fieldSurfaceColor!,
+        );
+        final fieldLabel = active
+            ? config.model
+            : config.enabled
+            ? l10n.aiSelectModel
+            : (zh ? '已关闭' : 'Off');
+        return RawMenuAnchor(
+          controller: _menu,
+          onOpen: () => setState(() => _openRevision++),
+          onClose: () {
+            if (mounted) setState(() {});
+          },
+          overlayBuilder: (context, info) => _buildFieldOverlay(
+            context,
+            info,
+            theme: theme,
+            assistant: assistant,
+            zh: zh,
+            config: config,
+            selectedService: selectedService,
+            modelExists: modelExists,
+            surface: surface,
+          ),
+          builder: (context, controller, _) => AppTooltip(
+            message: tooltip,
+            child: Semantics(
+              label: tooltip,
+              button: true,
+              child: MenuItemSurface(
+                key: const ValueKey('ai-image-gen-button'),
+                theme: theme,
+                borderRadius: AppCornerRadius.full,
+                backgroundColor: fieldColor,
+                surfaceColor: fieldColor,
+                onPressed: () =>
+                    controller.isOpen ? controller.close() : controller.open(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 20),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        active
+                            ? IconTheme.merge(
+                                data: IconThemeData(
+                                  color: theme.textColorSecondary,
+                                ),
+                                child: ModelBrandIcon(model: config.model),
+                              )
+                            : AnimatedSymbolIcon(
+                                Symbols.image_rounded,
+                                filled: false,
+                                size: 16,
+                                color: theme.textColorSecondary,
+                              ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            fieldLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.textColorSecondary,
+                            ),
+                          ),
+                        ),
+                        AnimatedRotation(
+                          turns: controller.isOpen ? 0 : -.25,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : PopupMenuTransition.duration,
+                          child: Icon(
+                            Symbols.expand_more_rounded,
+                            size: 14,
+                            color: theme.textColorSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       final available = MediaQuery.sizeOf(context);
       final menuWidth = (available.width - _edgeGap * 4).clamp(0.0, 280.0);
 
@@ -147,10 +193,7 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
           surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
           padding: WidgetStatePropertyAll(EdgeInsets.zero),
         ),
-        onOpen: () => setState(() {
-          _openRevision++;
-          _syncCustomState(config, isGemini: isGemini);
-        }),
+        onOpen: () => setState(() => _openRevision++),
         onClose: () {
           if (mounted) setState(() {});
         },
@@ -186,7 +229,6 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
                         config: config,
                         selectedService: selectedService,
                         modelExists: modelExists,
-                        isGemini: isGemini,
                         surface: surface,
                       ),
                     ),
@@ -238,6 +280,88 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
     },
   );
 
+  Widget _buildFieldOverlay(
+    BuildContext context,
+    RawMenuOverlayInfo info, {
+    required AppTheme theme,
+    required AiAssistantProvider assistant,
+    required bool zh,
+    required AiImageGenerationConfig config,
+    required AiModelService? selectedService,
+    required bool modelExists,
+    required Color surface,
+  }) {
+    const inset = PopupMenuSurface.verticalInset;
+    const gap = PopupMenuSurface.fieldAnchorGap;
+    const preferredHeight = 140.0;
+    final bounds =
+        (const EdgeInsets.all(inset) +
+                MediaQuery.paddingOf(context) +
+                MediaQuery.viewInsetsOf(context))
+            .deflateRect(Offset.zero & info.overlaySize);
+    if (bounds.isEmpty) return const SizedBox.shrink();
+
+    final anchor = info.anchorRect;
+    final aboveEdge = (anchor.top - gap).clamp(bounds.top, bounds.bottom);
+    final belowEdge = (anchor.bottom + gap).clamp(bounds.top, bounds.bottom);
+    final above = aboveEdge - bounds.top;
+    final below = bounds.bottom - belowEdge;
+    final opensAbove = below < preferredHeight && above > below;
+    final width = math.min(bounds.width, 280.0);
+    final left = anchor.left.clamp(bounds.left, bounds.right - width);
+    return Positioned(
+      left: left,
+      width: width,
+      top: opensAbove ? null : belowEdge,
+      bottom: opensAbove ? info.overlaySize.height - aboveEdge : null,
+      child: TapRegion(
+        groupId: info.tapRegionGroupId,
+        onTapOutside: (_) {
+          if (_menu.isOpen) _menu.close();
+        },
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: (_, event) {
+            if (event.logicalKey != LogicalKeyboardKey.escape) {
+              return KeyEventResult.ignored;
+            }
+            if (event is KeyDownEvent) _menu.close();
+            return KeyEventResult.handled;
+          },
+          child: Material(
+            type: MaterialType.transparency,
+            child: PopupMenuTransition(
+              key: ValueKey(_openRevision),
+              alignment: opensAbove ? Alignment.bottomLeft : Alignment.topLeft,
+              child: PopupMenuSurface(
+                theme: theme,
+                borderRadius: AppCornerRadius.settingsPanel,
+                padding: const EdgeInsets.all(14),
+                child: AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : PopupMenuTransition.duration,
+                  curve: InteractionDecoration.animationCurve,
+                  alignment: Alignment.topCenter,
+                  child: _buildPanel(
+                    context,
+                    theme: theme,
+                    assistant: assistant,
+                    zh: zh,
+                    config: config,
+                    selectedService: selectedService,
+                    modelExists: modelExists,
+                    surface: surface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPanel(
     BuildContext context, {
     required AppTheme theme,
@@ -246,16 +370,8 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
     required AiImageGenerationConfig config,
     required AiModelService? selectedService,
     required bool modelExists,
-    required bool isGemini,
     required Color surface,
   }) {
-    final presets = isGemini ? _geminiRatios : _openAiSizes;
-    final currentValue = isGemini
-        ? config.defaultAspectRatio
-        : config.defaultSize;
-    final dropdownValue = _customMode || !presets.contains(currentValue)
-        ? _customOption
-        : currentValue;
     // 模型不存在或服务被移除时传 null，触发 ModelSelector 显示「选择模型」。
     final auxiliarySelection = modelExists && selectedService != null
         ? (
@@ -342,173 +458,16 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
               fieldSurfaceColor: surface,
               dropdownTapRegionGroupId: _tapRegionGroup,
               onAuxiliarySelected: (selection) {
-                final nextService = assistant.services
-                    .where((s) => s.id == selection.serviceId)
-                    .firstOrNull;
-                final nextIsGemini =
-                    nextService != null &&
-                    AiImageGenerationProtocol.fromServiceProtocol(
-                          nextService.protocol,
-                        ) ==
-                        AiImageGenerationProtocol.googleGemini;
-                final nextConfig = config.copyWith(
-                  serviceId: selection.serviceId,
-                  model: selection.model,
-                  clearProtocol: true,
-                );
-                setState(
-                  () => _syncCustomState(nextConfig, isGemini: nextIsGemini),
-                );
-                save(nextConfig);
-              },
-            ),
-          ),
-          const SizedBox(height: 10),
-          fieldRow(
-            isGemini ? (zh ? '比例' : 'Ratio') : (zh ? '尺寸' : 'Size'),
-            SettingSelect<String>(
-              key: ValueKey(
-                'composer-image-gen-size-${isGemini ? 'ratio' : 'px'}',
-              ),
-              theme: theme,
-              surfaceColor: surface,
-              dropdownTapRegionGroupId: _tapRegionGroup,
-              dropdownWidth: 168,
-              value: dropdownValue,
-              triggerBuilder: (context, onPressed) {
-                final controlBackground = theme.selectControlColorForSurface(
-                  surface,
-                );
-                return MenuItemSurface(
-                  theme: theme,
-                  borderRadius: AppCornerRadius.full,
-                  surfaceColor: controlBackground,
-                  backgroundColor: controlBackground,
-                  hoverColor: theme.hoverColorForBackground(controlBackground),
-                  onPressed: onPressed,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 20),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            dropdownValue == _customOption
-                                ? (zh ? '自定义' : 'Custom')
-                                : dropdownValue,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.textColorSecondary,
-                            ),
-                          ),
-                          const SizedBox(width: 3),
-                          Icon(
-                            Symbols.chevron_right_rounded,
-                            size: 16,
-                            color: theme.textColorSecondary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-              items: [
-                for (final preset in presets)
-                  DropdownMenuItem(
-                    value: preset,
-                    child: Text(
-                      preset,
-                      style: const TextStyle(fontSize: 13, height: 1.4),
-                    ),
-                  ),
-                DropdownMenuItem(
-                  value: _customOption,
-                  child: Text(
-                    zh ? '自定义' : 'Custom',
-                    style: const TextStyle(fontSize: 13, height: 1.4),
-                  ),
-                ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                if (value == _customOption) {
-                  setState(() {
-                    _customMode = true;
-                    if (_customSizeController.text.trim().isEmpty) {
-                      _customSizeController.text = currentValue;
-                    }
-                    _customInvalid = !_isValidCustom(
-                      _customSizeController.text,
-                      isGemini: isGemini,
-                    );
-                  });
-                  return;
-                }
-                setState(() {
-                  _customMode = false;
-                  _customInvalid = false;
-                });
                 save(
-                  isGemini
-                      ? config.copyWith(defaultAspectRatio: value)
-                      : config.copyWith(defaultSize: value),
+                  config.copyWith(
+                    serviceId: selection.serviceId,
+                    model: selection.model,
+                    clearProtocol: true,
+                  ),
                 );
               },
             ),
           ),
-          if (dropdownValue == _customOption) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 52),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SettingControlledTextField(
-                    key: const ValueKey('composer-image-gen-custom-size'),
-                    theme: theme,
-                    controller: _customSizeController,
-                    hasError: _customInvalid,
-                    hintText: isGemini ? '16:9' : '1280x720',
-                    onChanged: (raw) {
-                      final valid = _isValidCustom(raw, isGemini: isGemini);
-                      setState(() => _customInvalid = !valid);
-                      if (valid) {
-                        final value = isGemini
-                            ? raw.trim()
-                            : raw.trim().toLowerCase();
-                        save(
-                          isGemini
-                              ? config.copyWith(defaultAspectRatio: value)
-                              : config.copyWith(defaultSize: value),
-                        );
-                      }
-                    },
-                  ),
-                  if (_customInvalid) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      isGemini
-                          ? (zh
-                                ? '请输入如 16:9 的比例格式'
-                                : 'Use ratio format like 16:9')
-                          : (zh
-                                ? '请输入如 1280x720 或 auto'
-                                : 'Use WxH like 1280x720 or auto'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
         ],
       ],
     );

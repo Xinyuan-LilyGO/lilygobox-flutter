@@ -3,10 +3,12 @@
  */
 
 import 'dart:developer' as developer;
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../clipboard/image_clipboard.dart';
 import '../context_menu/right_click_menu.dart';
@@ -22,11 +24,15 @@ class ImageClipboardMenu extends StatefulWidget {
     required this.bytes,
     required this.theme,
     required this.child,
+    this.resolveFilePath,
   });
 
   final Uint8List bytes;
   final AppTheme theme;
   final Widget child;
+
+  /// 若图片有本地落盘文件，返回其绝对路径以显示「打开文件位置」菜单项。
+  final Future<String?> Function()? resolveFilePath;
 
   @override
   State<ImageClipboardMenu> createState() => _ImageClipboardMenuState();
@@ -42,6 +48,46 @@ class _ImageClipboardMenuState extends State<ImageClipboardMenu> {
       bytes: widget.bytes,
       theme: widget.theme,
     );
+  }
+
+  Future<void> _openFileLocation() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final zh = context.l10n.localeName.startsWith('zh');
+    final failure = zh ? '无法打开文件位置。' : 'Unable to open file location.';
+    final resolver = widget.resolveFilePath;
+    _menu.close();
+    if (resolver == null) return;
+    try {
+      final rawPath = (await resolver())?.trim() ?? '';
+      if (rawPath.isEmpty) {
+        if (messenger.mounted) showAppNotice(messenger, failure);
+        return;
+      }
+      final file = File(rawPath);
+      if (!await file.exists()) {
+        if (messenger.mounted) showAppNotice(messenger, failure);
+        return;
+      }
+      if (Platform.isWindows) {
+        final winPath = file.path.replaceAll('/', '\\');
+        await Process.run('explorer.exe', ['/select,$winPath']);
+      } else if (Platform.isMacOS) {
+        await Process.run('open', ['-R', file.path]);
+      } else {
+        await launchUrl(
+          Uri.directory(file.parent.path),
+          mode: LaunchMode.externalApplication,
+        );
+      }
+    } catch (error, stack) {
+      developer.log(
+        'Open image file location failed',
+        name: 'ImageFileService',
+        error: error,
+        stackTrace: stack,
+      );
+      if (messenger.mounted) showAppNotice(messenger, failure);
+    }
   }
 
   @override
@@ -107,6 +153,14 @@ class _ImageClipboardMenuState extends State<ImageClipboardMenu> {
           }
         },
       ),
+      if (widget.resolveFilePath != null)
+        RightClickMenuItem(
+          label: context.l10n.localeName.startsWith('zh')
+              ? '打开文件位置'
+              : 'Open file location',
+          icon: Symbols.folder_open_rounded,
+          onTap: _openFileLocation,
+        ),
     ],
   );
 }

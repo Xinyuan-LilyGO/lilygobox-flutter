@@ -516,6 +516,7 @@ void _databaseWorker(List<dynamic> initialization) {
       'independentApprovalModel': ?raw['independentApprovalModel'],
       'independentCompactionModel': ?raw['independentCompactionModel'],
       'independentMemoryModel': ?raw['independentMemoryModel'],
+      'imageGeneration': ?raw['imageGeneration'],
       'compactionModelContextWindowTokens':
           ?raw['compactionModelContextWindowTokens'],
       'compactionModelContextPercent': ?raw['compactionModelContextPercent'],
@@ -1361,15 +1362,24 @@ void _databaseWorker(List<dynamic> initialization) {
           final pattern = RegExp(
             r'"mediaFile"\s*:\s*"([a-f0-9]{16,64}\.[a-z0-9]{2,5})"',
           );
+          final inlinePattern = RegExp(
+            r'([a-f0-9]{32}\.(?:png|jpg|jpeg|webp|gif|bmp))',
+            caseSensitive: false,
+          );
           final refs = <String>{};
+          void collectRefs(String text) {
+            for (final match in pattern.allMatches(text)) {
+              final name = match.group(1);
+              if (name != null) refs.add(name);
+            }
+            for (final match in inlinePattern.allMatches(text)) {
+              final name = match.group(1);
+              if (name != null) refs.add(name.toLowerCase());
+            }
+          }
           for (final row in db.select('SELECT value FROM state')) {
             final value = row['value'];
-            if (value is String) {
-              for (final match in pattern.allMatches(value)) {
-                final name = match.group(1);
-                if (name != null) refs.add(name);
-              }
-            }
+            if (value is String) collectRefs(value);
           }
           for (final row in db.select('SELECT body FROM objects')) {
             final body = row['body'];
@@ -1377,11 +1387,7 @@ void _databaseWorker(List<dynamic> initialization) {
             final raw = AgentCompression.decompressObject(
               body is Uint8List ? body : Uint8List.fromList(body),
             );
-            final text = utf8.decode(raw, allowMalformed: true);
-            for (final match in pattern.allMatches(text)) {
-              final name = match.group(1);
-              if (name != null) refs.add(name);
-            }
+            collectRefs(utf8.decode(raw, allowMalformed: true));
           }
           result = refs.toList();
         case 'close':

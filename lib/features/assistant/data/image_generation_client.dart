@@ -96,13 +96,61 @@ String _extractErrorMessage(String body, int statusCode) {
   return trimmed.length > 240 ? '${trimmed.substring(0, 240)}...' : trimmed;
 }
 
-/// OpenAI `/v1/images/generations` 兼容协议实现。
+String _extensionForMime(String mimeType) => switch (mimeType.toLowerCase()) {
+  'image/jpeg' || 'image/jpg' => 'jpg',
+  'image/webp' => 'webp',
+  'image/gif' => 'gif',
+  'image/bmp' => 'bmp',
+  _ => 'png',
+};
+
+/// 构造 RFC 7578 multipart/form-data 请求体（无需直接依赖传递包 http_parser）。
+({Uint8List body, String contentType}) _encodeMultipart({
+  required Map<String, String> fields,
+  required List<AiReferenceImage> images,
+}) {
+  final boundary =
+      '----LilygoBoxImg${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
+  final builder = BytesBuilder(copy: false);
+  void writeText(String s) => builder.add(utf8.encode(s));
+
+  fields.forEach((key, value) {
+    writeText('--$boundary\r\n');
+    writeText('Content-Disposition: form-data; name="$key"\r\n\r\n');
+    writeText('$value\r\n');
+  });
+
+  final fieldName = images.length > 1 ? 'image[]' : 'image';
+  for (var i = 0; i < images.length; i++) {
+    final img = images[i];
+    final mime = _detectImageMime(img.bytes, img.mimeType);
+    final rawName = img.fileName?.trim() ?? '';
+    final safeName = rawName.isEmpty
+        ? 'reference_${i + 1}.${_extensionForMime(mime)}'
+        : rawName.replaceAll(RegExp(r'["\r\n\\/]'), '_');
+    writeText('--$boundary\r\n');
+    writeText(
+      'Content-Disposition: form-data; name="$fieldName"; filename="$safeName"\r\n',
+    );
+    writeText('Content-Type: $mime\r\n\r\n');
+    builder.add(img.bytes);
+    writeText('\r\n');
+  }
+  writeText('--$boundary--\r\n');
+  return (
+    body: builder.takeBytes(),
+    contentType: 'multipart/form-data; boundary=$boundary',
+  );
+}
+
+/// OpenAI `/v1/images/generations` 与 `/v1/images/edits` 兼容协议实现。
 /// 同时支持 `b64_json` 与临时 `url`（自动下载为本地字节）。
 class OpenAiImageGenerationProvider implements ImageGenerationProvider {
   const OpenAiImageGenerationProvider({
-    this.timeout = const Duration(seconds: 120),
+    this.timeout = const Duration(minutes: 10),
   });
 
+  /// 对齐官方 OpenAI SDK 默认超时（10 分钟 / 600 秒）。
   final Duration timeout;
 
   @override
@@ -122,36 +170,79 @@ class OpenAiImageGenerationProvider implements ImageGenerationProvider {
     if (base.isEmpty) {
       throw const ImageGenerationException('Base URL is required');
     }
+    final count = request.count.clamp(1, 10);
+    final hasRefs = request.referenceImages.isNotEmpty;
+    final cleanBase = base.endsWith('/images/generations')
+        ? base.substring(0, base.length - '/images/generations'.length)
+        : base.endsWith('/images/edits')
+        ? base.substring(0, base.length - '/images/edits'.length)
+        : base;
     final endpoint = Uri.parse(
-      base.endsWith('/images/generations')
-          ? base
-          : '$base/images/generations',
+      hasRefs ? '$cleanBase/images/edits' : '$cleanBase/images/generations',
     );
-    final count = request.count.clamp(1, 4);
-    final body = <String, Object?>{
-      'model': request.model,
-      'prompt': request.prompt,
-      'n': count,
-      if (request.size != null && request.size!.trim().isNotEmpty)
-        'size': request.size!.trim(),
-    };
     final ownsClient = client == null;
     final httpClient = client ?? http.Client();
     try {
-      final response = await _raceAbort(
-        httpClient
-            .post(
-              endpoint,
-              headers: {
-                'Content-Type': 'application/json',
-                if (apiKey.trim().isNotEmpty)
-                  'Authorization': 'Bearer ${apiKey.trim()}',
-              },
-              body: jsonEncode(body),
-            )
-            .timeout(timeout),
-        abort,
-      );
+      final http.Response response;
+      if (hasRefs) {
+        final fields = <String, String>{
+          'model': request.model,
+          'prompt': request.prompt,
+          'n': '$count',
+          if (request.size != null && request.size!.trim().isNotEmpty)
+            'size': request.size!.trim(),
+          if (request.background != null &&
+              request.background!.trim().isNotEmpty)
+            'background': request.background!.trim(),
+          if (request.quality != null && request.quality!.trim().isNotEmpty)
+            'quality': request.quality!.trim(),
+        };
+        final multipart = _encodeMultipart(
+          fields: fields,
+          images: request.referenceImages,
+        );
+        response = await _raceAbort(
+          httpClient
+              .post(
+                endpoint,
+                headers: {
+                  'Content-Type': multipart.contentType,
+                  if (apiKey.trim().isNotEmpty)
+                    'Authorization': 'Bearer ${apiKey.trim()}',
+                },
+                body: multipart.body,
+              )
+              .timeout(timeout),
+          abort,
+        );
+      } else {
+        final body = <String, Object?>{
+          'model': request.model,
+          'prompt': request.prompt,
+          'n': count,
+          if (request.size != null && request.size!.trim().isNotEmpty)
+            'size': request.size!.trim(),
+          if (request.background != null &&
+              request.background!.trim().isNotEmpty)
+            'background': request.background!.trim(),
+          if (request.quality != null && request.quality!.trim().isNotEmpty)
+            'quality': request.quality!.trim(),
+        };
+        response = await _raceAbort(
+          httpClient
+              .post(
+                endpoint,
+                headers: {
+                  'Content-Type': 'application/json',
+                  if (apiKey.trim().isNotEmpty)
+                    'Authorization': 'Bearer ${apiKey.trim()}',
+                },
+                body: jsonEncode(body),
+              )
+              .timeout(timeout),
+          abort,
+        );
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ImageGenerationException(
           _extractErrorMessage(response.body, response.statusCode),
@@ -226,11 +317,10 @@ class OpenAiImageGenerationProvider implements ImageGenerationProvider {
 
 /// Google Gemini 原生 `generateContent` 图片输出协议实现（`inlineData`）。
 class GeminiImageGenerationProvider implements ImageGenerationProvider {
-  const GeminiImageGenerationProvider({
-    this.timeout = const Duration(seconds: 120),
-  });
+  const GeminiImageGenerationProvider({this.timeout});
 
-  final Duration timeout;
+  /// 对齐官方 google-genai SDK 默认行为（不额外设置硬超时）。
+  final Duration? timeout;
 
   @override
   bool supports(AiImageGenerationProtocol protocol) =>
@@ -259,13 +349,21 @@ class GeminiImageGenerationProvider implements ImageGenerationProvider {
       if (aspectRatio != null && aspectRatio.isNotEmpty)
         'imageConfig': {'aspectRatio': aspectRatio},
     };
+    final parts = <Map<String, Object?>>[
+      {'text': request.prompt},
+      for (final img in request.referenceImages)
+        {
+          'inlineData': {
+            'mimeType': _detectImageMime(img.bytes, img.mimeType),
+            'data': base64Encode(img.bytes),
+          },
+        },
+    ];
     final body = <String, Object?>{
       'contents': [
         {
           'role': 'user',
-          'parts': [
-            {'text': request.prompt},
-          ],
+          'parts': parts,
         },
       ],
       'generationConfig': generationConfig,
@@ -273,17 +371,16 @@ class GeminiImageGenerationProvider implements ImageGenerationProvider {
     final ownsClient = client == null;
     final httpClient = client ?? http.Client();
     try {
+      final requestFuture = httpClient.post(
+        endpoint,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey.trim().isNotEmpty) 'x-goog-api-key': apiKey.trim(),
+        },
+        body: jsonEncode(body),
+      );
       final response = await _raceAbort(
-        httpClient
-            .post(
-              endpoint,
-              headers: {
-                'Content-Type': 'application/json',
-                if (apiKey.trim().isNotEmpty) 'x-goog-api-key': apiKey.trim(),
-              },
-              body: jsonEncode(body),
-            )
-            .timeout(timeout),
+        timeout == null ? requestFuture : requestFuture.timeout(timeout!),
         abort,
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {

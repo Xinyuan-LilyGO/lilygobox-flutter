@@ -2940,6 +2940,11 @@ class _AttachmentImageTileState extends State<_AttachmentImageTile> {
     return ImageClipboardMenu(
       bytes: bytes,
       theme: widget.theme,
+      resolveFilePath: widget.attachment.isStoredLocally
+          ? () async => (await MediaImageStore.instance.fileFor(
+              widget.attachment.mediaFile!,
+            )).path
+          : null,
       child: ClipRRect(
         borderRadius: AppCornerRadius.chatThumbnail,
         child: ColoredBox(

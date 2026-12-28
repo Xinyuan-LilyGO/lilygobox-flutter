@@ -81,19 +81,18 @@ abstract final class AppElevation {
     ),
   ];
 
-  /// Level 2（MD3 3dp）：聊天输入框、批准/提问面板、画布悬浮工具条、拖动代理。
-  /// 保留官方 MD3 几何（`0 1px 2px 0` + `0 2px 6px 2px`），透明度按桌面观感柔和调优（2:1 比例）。
+  /// Level 2（柔和发散）：聊天输入框、批准/提问面板、画布悬浮工具条、拖动代理。
+  /// 去掉正 spreadRadius 并加大 blurRadius、降低透明度，避免边缘出现明显边界圈。
   static List<BoxShadow> floating(AppTheme theme) => [
     BoxShadow(
-      color: _ink(theme, 0.20, 0.20, 0.40),
-      blurRadius: 2,
+      color: _ink(theme, 0.08, 0.08, 0.24),
+      blurRadius: 4,
       offset: const Offset(0, 1),
     ),
     BoxShadow(
-      color: _ink(theme, 0.10, 0.10, 0.20),
-      blurRadius: 6,
-      spreadRadius: 2,
-      offset: const Offset(0, 2),
+      color: _ink(theme, 0.06, 0.06, 0.18),
+      blurRadius: 14,
+      offset: const Offset(0, 3),
     ),
   ];
 

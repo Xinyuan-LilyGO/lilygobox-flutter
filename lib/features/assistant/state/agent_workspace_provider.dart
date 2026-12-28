@@ -18,6 +18,7 @@ import '../../speech/data/lan_device_audio_bridge.dart'
 import '../../speech/domain/speech_model.dart';
 import '../../speech/domain/speech_reply_text.dart';
 import '../data/chat_completion_client.dart' show AiRequestException;
+import '../domain/image_generation.dart';
 import '../domain/models.dart';
 import '../domain/permissions.dart';
 import '../domain/reasoning.dart';
@@ -2560,6 +2561,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     bool? approvalFollowsChat,
     bool? compactionFollowsChat,
     bool? memoryFollowsChat,
+    AiImageGenerationConfig? imageGenerationConfig,
     int? compactionModelContextWindowTokens,
     int? compactionModelContextPercent,
     bool? useMemory,
@@ -2583,6 +2585,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     approvalFollowsChat: approvalFollowsChat,
     compactionFollowsChat: compactionFollowsChat,
     memoryFollowsChat: memoryFollowsChat,
+    imageGenerationConfig: imageGenerationConfig,
     compactionModelContextWindowTokens: compactionModelContextWindowTokens,
     compactionModelContextPercent: compactionModelContextPercent,
     useMemory: useMemory,
@@ -2609,6 +2612,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     bool? approvalFollowsChat,
     bool? compactionFollowsChat,
     bool? memoryFollowsChat,
+    AiImageGenerationConfig? imageGenerationConfig,
     int? compactionModelContextWindowTokens,
     int? compactionModelContextPercent,
     bool? useMemory,
@@ -2773,6 +2777,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
     worker.compactionFollowsChat =
         compactionFollowsChat ?? template.compactionFollowsChat;
     worker.memoryFollowsChat = memoryFollowsChat ?? template.memoryFollowsChat;
+    worker.updateImageGenerationConfig(
+      imageGenerationConfig ?? template.imageGenerationConfig,
+    );
     if (!worker.creationModelsAvailable) {
       worker.dispose();
       throw StateError(

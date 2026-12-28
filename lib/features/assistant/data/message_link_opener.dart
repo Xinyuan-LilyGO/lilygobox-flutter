@@ -1,5 +1,5 @@
 /*
- * @Description: 解析聊天中的网页和本地 HTML 链接，并交给系统默认程序打开。
+ * @Description: 解析聊天中的网页、本地 HTML 与本地静态图片链接，并交给系统默认程序打开。
  */
 
 import 'dart:io';
@@ -15,6 +15,33 @@ class MessageLinkOpener {
   const MessageLinkOpener({this.launch = _launchExternally});
 
   final Future<bool> Function(Uri) launch;
+
+  static const localImageExtensions = {
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.webp',
+    '.gif',
+    '.bmp',
+  };
+
+  /// 当 [href] 指向本地存在的静态图片文件时返回其 `file://` URI；否则返回 null。
+  Uri? resolveLocalImage(
+    String? href, {
+    List<AiProcessingStep> steps = const [],
+  }) {
+    final value = href?.trim() ?? '';
+    if (value.isEmpty) return null;
+    final uri = _parse(value, decodePath: true);
+    if (uri == null || !_isLocalImage(uri)) return null;
+    try {
+      final file = File.fromUri(uri.replace(query: '', fragment: ''));
+      if (file.existsSync()) return uri;
+    } on Exception {
+      return null;
+    }
+    return null;
+  }
 
   Future<bool> open(String? href, {required AiMessage message}) async {
     try {
@@ -40,7 +67,7 @@ class MessageLinkOpener {
       return uri.host.isEmpty ? null : uri;
     }
     if (uri.scheme == 'mailto') return uri.path.isEmpty ? null : uri;
-    if (_isLocalHtml(uri)) return uri;
+    if (_isAllowedLocalFile(uri)) return uri;
     if (uri.hasScheme || uri.hasAuthority || uri.path.isEmpty) return null;
 
     // 相对链接只匹配本段实际写入成功的文件，不猜测工作目录或任意拼接路径。
@@ -53,7 +80,7 @@ class MessageLinkOpener {
       final path = step.arguments['path'];
       if (path is! String) continue;
       final target = _parse(path);
-      if (target == null || !_isLocalHtml(target)) continue;
+      if (target == null || !_isAllowedLocalFile(target)) continue;
       final resolved = target.resolveUri(uri);
       final file = resolved.replace(query: '', fragment: '').toString();
       final expected = target.replace(query: '', fragment: '').toString();
@@ -90,7 +117,7 @@ class MessageLinkOpener {
     return uri;
   }
 
-  bool _isLocalHtml(Uri uri) {
+  bool _isSafeLocalUri(Uri uri) {
     if (uri.scheme != 'file' ||
         uri.hasAuthority && uri.host.isNotEmpty ||
         !uri.path.startsWith('/') ||
@@ -112,8 +139,21 @@ class MessageLinkOpener {
     )) {
       return false;
     }
-    // 本地浏览预览只接入 HTML 文档，不交给系统执行脚本或可执行文件。
-    final name = segments.last.toLowerCase();
-    return name.endsWith('.html') || name.endsWith('.htm');
+    return true;
+  }
+
+  bool _isLocalImage(Uri uri) {
+    if (!_isSafeLocalUri(uri)) return false;
+    final name = uri.pathSegments.last.toLowerCase();
+    return localImageExtensions.any(name.endsWith);
+  }
+
+  bool _isAllowedLocalFile(Uri uri) {
+    if (!_isSafeLocalUri(uri)) return false;
+    // 本地预览只接入 HTML 文档与静态图片，不交给系统执行脚本或可执行文件。
+    final name = uri.pathSegments.last.toLowerCase();
+    return name.endsWith('.html') ||
+        name.endsWith('.htm') ||
+        localImageExtensions.any(name.endsWith);
   }
 }

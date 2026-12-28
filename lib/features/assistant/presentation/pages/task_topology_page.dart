@@ -49,6 +49,7 @@ import '../../state/provider.dart';
 import '../widgets/agent_direct_transfer.dart';
 import '../widgets/agent_transfer_layer.dart';
 import '../widgets/error_text.dart';
+import '../widgets/image_generation_button.dart';
 import '../widgets/model_selector.dart';
 import '../widgets/permissions_button.dart';
 import '../widgets/process_event_view.dart';
@@ -1963,9 +1964,10 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     builder: (context) {
       final theme = context.watch<ThemeProvider>().themeData;
       final l10n = context.l10n;
+      final zh = l10n.localeName.startsWith('zh');
       return AppDialog(
         theme: theme,
-        title: l10n.aiTopologyModel,
+        title: zh ? '模型配置' : 'Model settings',
         titleFontWeight: FontWeight.w500,
         constraints: const BoxConstraints(maxWidth: 540),
         contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
@@ -1981,6 +1983,8 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                   return Text(l10n.aiTopologyClosed);
                 }
                 if (session.busy) return Text(l10n.aiServiceBusy);
+                final dialogSurface = AppDialogStyle.backgroundColor(theme);
+                final stackBelow = MediaQuery.textScalerOf(context).scale(360);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1996,17 +2000,33 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                     const SizedBox(height: 16),
                     SettingsField(
                       theme: theme,
-                      title: l10n.aiSelectModel,
-                      description: l10n.aiTopologyModelHelp,
-                      stackTrailingBelowWidth: MediaQuery.textScalerOf(context)
-                          .scale(360),
+                      title: zh ? '对话模型' : 'Chat model',
+                      description: zh
+                          ? '用于日常对话、思考与任务执行的主模型。'
+                          : 'Main model used for chat, reasoning, and task execution.',
+                      stackTrailingBelowWidth: stackBelow,
                       trailing: ModelSelector(
                         key: const ValueKey('topology-agent-model-select'),
                         theme: theme,
                         assistant: session.assistant,
-                        fieldSurfaceColor: AppDialogStyle.backgroundColor(
-                          theme,
-                        ),
+                        fieldSurfaceColor: dialogSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SettingsField(
+                      theme: theme,
+                      title: zh
+                          ? '图片生成（可选）'
+                          : 'Image generation (optional)',
+                      description: zh
+                          ? '需要画图时调用的模型；关闭后不会生成图片。'
+                          : 'Model used when generating images; turn off to disable image output.',
+                      stackTrailingBelowWidth: stackBelow,
+                      trailing: ImageGenerationButton(
+                        key: const ValueKey('topology-agent-image-gen-select'),
+                        theme: theme,
+                        assistant: session.assistant,
+                        fieldSurfaceColor: dialogSurface,
                       ),
                     ),
                   ],
@@ -2311,7 +2331,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       if (!multipleTargets && !session.closed)
         RightClickMenuItem(
           key: const ValueKey('topology-context-model'),
-          label: l10n.aiTopologyModel,
+          label: l10n.localeName.startsWith('zh') ? '模型配置' : 'Model settings',
           icon: Symbols.tune_rounded,
           isEnabled: !session.busy,
           onTap: session.busy
@@ -5983,6 +6003,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
               approvalFollowsChat: _draft.approvalFollowsChat,
               memoryFollowsChat: _draft.memoryFollowsChat,
               compactionFollowsChat: _draft.compactionFollowsChat,
+              imageGenerationConfig: _draft.imageGenerationConfig,
               compactionModelContextWindowTokens:
                   compactionBudget != null && compactionBudget > 0
                   ? compactionBudget
@@ -6014,6 +6035,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
               approvalFollowsChat: _draft.approvalFollowsChat,
               memoryFollowsChat: _draft.memoryFollowsChat,
               compactionFollowsChat: _draft.compactionFollowsChat,
+              imageGenerationConfig: _draft.imageGenerationConfig,
               compactionModelContextWindowTokens:
                   compactionBudget != null && compactionBudget > 0
                   ? compactionBudget
@@ -6321,8 +6343,12 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                 ],
                 SettingsField(
                   theme: theme,
-                  title: l10n.aiTopologyModel,
-                  description: l10n.aiTopologyModelHelp,
+                  title: l10n.localeName.startsWith('zh')
+                      ? '对话模型'
+                      : 'Chat model',
+                  description: l10n.localeName.startsWith('zh')
+                      ? '用于日常对话、思考与任务执行的主模型。'
+                      : 'Main model used for chat, reasoning, and task execution.',
                   trailing: Flexible(
                     child: IgnorePointer(
                       ignoring: _working,
@@ -6346,6 +6372,32 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                               () => _model = jsonEncode([serviceId, model]),
                             );
                           },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SettingsField(
+                  theme: theme,
+                  title: l10n.localeName.startsWith('zh')
+                      ? '图片生成（可选）'
+                      : 'Image generation (optional)',
+                  description: l10n.localeName.startsWith('zh')
+                      ? '需要画图时调用的模型；关闭后不会生成图片。'
+                      : 'Model used when generating images; turn off to disable image output.',
+                  trailing: Flexible(
+                    child: IgnorePointer(
+                      ignoring: _working,
+                      child: ExcludeFocus(
+                        excluding: _working,
+                        child: ImageGenerationButton(
+                          key: const ValueKey('topology-image-gen-select'),
+                          theme: theme,
+                          assistant: _draft,
+                          fieldSurfaceColor: AppDialogStyle.backgroundColor(
+                            theme,
+                          ),
                         ),
                       ),
                     ),

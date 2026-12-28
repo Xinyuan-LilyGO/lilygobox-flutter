@@ -24,7 +24,7 @@ import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_tooltip.dart';
-import '../../../../core/widgets/image_viewer.dart';
+import '../../../../core/widgets/image_clipboard_menu.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import '../../../speech/domain/speech_model.dart';
@@ -1516,37 +1516,34 @@ class _MarkdownImageState extends State<_MarkdownImage> {
             ),
           );
         }
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: () => unawaited(
-              showAppImageViewer(
-                context: context,
-                bytes: bytes,
-                theme: theme,
+        return ImageClipboardMenu(
+          bytes: bytes,
+          theme: theme,
+          resolveFilePath: widget.uri.scheme.toLowerCase() == 'file'
+              ? () async =>
+                    File.fromUri(widget.uri.replace(query: '', fragment: ''))
+                        .path
+              : null,
+          child: ClipRRect(
+            borderRadius: AppCornerRadius.chatThumbnail,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: 420,
+                maxHeight: 320,
               ),
-            ),
-            child: ClipRRect(
-              borderRadius: AppCornerRadius.chatThumbnail,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 420,
-                  maxHeight: 320,
-                ),
-                child: ColoredBox(
-                  color: theme.secondary,
-                  child: Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        label,
-                        style: widget.textStyle.copyWith(
-                          color: theme.basePrimary,
-                          decoration: TextDecoration.underline,
-                          decorationColor: theme.basePrimary,
-                        ),
+              child: ColoredBox(
+                color: theme.secondary,
+                child: Image.memory(
+                  bytes,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      label,
+                      style: widget.textStyle.copyWith(
+                        color: theme.basePrimary,
+                        decoration: TextDecoration.underline,
+                        decorationColor: theme.basePrimary,
                       ),
                     ),
                   ),
