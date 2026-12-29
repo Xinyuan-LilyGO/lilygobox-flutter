@@ -23,6 +23,10 @@ class TrayIcon {
 
  private:
   bool EnsureIcon();
+  void ClearBalloonFields();
+  bool ShowNotification(const std::string& title, const std::string& body,
+                        const std::string& tag);
+  void FlashTaskbar(bool stop);
   bool EnsureMenuProcess();
   bool SendMenuCommand(const std::string& command);
   static LRESULT CALLBACK HostProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
@@ -63,6 +67,7 @@ class TrayIcon {
   DWORD menu_process_id_ = 0;
   bool menu_presented_ = false;
   int64_t request_id_ = 0;
+  std::string last_notification_tag_;
   HHOOK mouse_hook_ = nullptr;
   UINT swallow_mouse_up_ = 0;
   ULONGLONG fade_started_ = 0;

@@ -13,6 +13,7 @@ import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
+import '../../../../core/widgets/settings/compact_switch.dart';
 import '../../data/application_configuration.dart';
 import '../../data/application_configuration_file_service.dart';
 import 'content_layout.dart';
@@ -23,8 +24,13 @@ class GeneralSettingsContent extends StatelessWidget {
 
   final AppTheme theme;
 
+  static const chatNotificationsPreferenceKey = 'chatNotificationsEnabled';
+
   @override
   Widget build(BuildContext context) {
+    final preferences = context.watch<AppPreferences?>();
+    final notificationsEnabled =
+        preferences?.boolValue(chatNotificationsPreferenceKey, true) ?? true;
     return SettingsContentLayout(
       theme: theme,
       title: context.l10n.general,
@@ -53,6 +59,22 @@ class GeneralSettingsContent extends StatelessWidget {
             ],
           ),
         ),
+        if (preferences != null) ...[
+          const SizedBox(height: 12),
+          SettingsSection(
+            theme: theme,
+            title: context.l10n.chatNotificationsTitle,
+            description: context.l10n.chatNotificationsDescription,
+            trailing: CompactSettingSwitch(
+              controlKey: const ValueKey('settings-chat-notifications-switch'),
+              theme: theme,
+              surface: theme.card,
+              value: notificationsEnabled,
+              onChanged: (value) =>
+                  preferences.setValue(chatNotificationsPreferenceKey, value),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         SettingsSection(
           theme: theme,

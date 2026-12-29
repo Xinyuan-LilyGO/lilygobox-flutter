@@ -26,6 +26,7 @@ import 'bootstrap/startup.dart';
 import 'bootstrap/startup_presentation.dart';
 import 'keyboard_shortcuts.dart';
 import 'navigation/dialog_observer.dart';
+import 'widgets/chat_notification_sync.dart';
 import 'widgets/preferences_notice.dart';
 import 'widgets/title_bar.dart';
 import 'widgets/tray_sync.dart';
@@ -170,7 +171,8 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
           navigatorObservers: [_dialogs],
           // 标题栏位于 Navigator 上方，弹窗只覆盖下方内容区。
           builder: (context, navigator) => TraySync(
-            child: Scaffold(
+            child: ChatNotificationSync(
+              child: Scaffold(
               backgroundColor: Colors.transparent,
               body: Column(
                 children: [
@@ -293,6 +295,7 @@ class _LilygoBoxAppState extends State<LilygoBoxApp> {
                 ],
               ),
             ),
+          ),
           ),
           home: const Column(children: [WindowPageStack()]),
         );

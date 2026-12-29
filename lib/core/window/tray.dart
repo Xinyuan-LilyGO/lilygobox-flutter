@@ -10,6 +10,7 @@ class WindowTray {
   WindowTray({
     required Future<void> Function() onShow,
     required Future<void> Function() onExit,
+    Future<void> Function(String tag)? onNotificationClicked,
   }) {
     channel.setMethodCallHandler((call) async {
       switch (call.method) {
@@ -17,6 +18,13 @@ class WindowTray {
           await onShow();
         case 'exit':
           await onExit();
+        case 'notificationClicked':
+          final tag = call.arguments is String ? call.arguments as String : '';
+          if (onNotificationClicked != null) {
+            await onNotificationClicked(tag);
+          } else {
+            await onShow();
+          }
       }
     });
   }
@@ -27,6 +35,26 @@ class WindowTray {
   // 原生层再次检查图标是否有效，避免托盘不可用时把窗口隐藏后无法找回。
   Future<bool> hide() async =>
       await channel.invokeMethod<bool>('hide') ?? false;
+
+  Future<bool> showNotification({
+    required String title,
+    required String body,
+    String tag = '',
+  }) async =>
+      await channel.invokeMethod<bool>('notify', {
+        'title': title,
+        'body': body,
+        'tag': tag,
+      }) ??
+      false;
+
+  Future<void> flashTaskbar() async {
+    await channel.invokeMethod<void>('flashTaskbar');
+  }
+
+  Future<void> stopFlashTaskbar() async {
+    await channel.invokeMethod<void>('stopFlashTaskbar');
+  }
 
   void dispose() => channel.setMethodCallHandler(null);
 }

@@ -19,9 +19,15 @@ class WindowProvider with ChangeNotifier {
   ListenerId? _listener;
   bool _isMaximized = false;
   bool _isFocused = true;
+  bool _isHidden = false;
 
   bool get isMaximized => _isMaximized;
   bool get isFocused => _isFocused;
+  bool get isHidden => _isHidden;
+  bool get isInBackground =>
+      !_isFocused || _isHidden || (_window?.isMinimized ?? false);
+
+  void Function(String tag)? onNotificationClicked;
 
   WindowProvider({this.beforeClose, Window? window})
     : _useNativeMaximize =
@@ -29,7 +35,11 @@ class WindowProvider with ChangeNotifier {
           !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.windows {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
-      _tray = WindowTray(onShow: show, onExit: exit);
+      _tray = WindowTray(
+        onShow: show,
+        onExit: exit,
+        onNotificationClicked: _handleNotificationClicked,
+      );
     }
     if (_desktop) {
       _window = window ?? currentDesktopWindow();
@@ -59,8 +69,58 @@ class WindowProvider with ChangeNotifier {
   void _setFocused(bool focused) {
     if (_disposed || _isFocused == focused) return;
     _isFocused = focused;
+    if (focused) {
+      _isHidden = false;
+      unawaited(stopFlashTaskbar());
+    }
     AppShortcutModifiers.instance.onWindowFocusChanged(focused);
     notifyListeners();
+  }
+
+  Future<void> _handleNotificationClicked(String tag) async {
+    await show();
+    onNotificationClicked?.call(tag);
+  }
+
+  Future<bool> showNotification({
+    required String title,
+    required String body,
+    String tag = '',
+  }) async {
+    final tray = _tray;
+    if (tray == null || _disposed) return false;
+    try {
+      return await tray.showNotification(title: title, body: body, tag: tag);
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (error) {
+      debugPrint('Notification failed: ${error.code}');
+      return false;
+    }
+  }
+
+  Future<void> flashTaskbar() async {
+    final tray = _tray;
+    if (tray == null || _disposed) return;
+    try {
+      await tray.flashTaskbar();
+    } on MissingPluginException {
+      // 非 Windows 原生宿主忽略闪烁请求。
+    } on PlatformException catch (error) {
+      debugPrint('Taskbar flash failed: ${error.code}');
+    }
+  }
+
+  Future<void> stopFlashTaskbar() async {
+    final tray = _tray;
+    if (tray == null || _disposed) return;
+    try {
+      await tray.stopFlashTaskbar();
+    } on MissingPluginException {
+      // 非 Windows 原生宿主忽略停止闪烁请求。
+    } on PlatformException catch (error) {
+      debugPrint('Stop taskbar flash failed: ${error.code}');
+    }
   }
 
   bool _closing = false;
@@ -173,7 +233,12 @@ class WindowProvider with ChangeNotifier {
     if (_closing || _hiding) return;
     _hiding = true;
     try {
-      if (!await _tray!.hide()) await minimize();
+      final hidden = await _tray!.hide();
+      if (hidden) {
+        _isHidden = true;
+      } else {
+        await minimize();
+      }
     } catch (error) {
       debugPrint('Tray unavailable, minimizing instead: $error');
       await minimize();
@@ -184,9 +249,11 @@ class WindowProvider with ChangeNotifier {
 
   Future<void> show() async {
     if (_closing || _disposed) return;
+    _isHidden = false;
     if (_window?.isMinimized == true) _window?.restore();
     _window?.show();
     _window?.focus();
+    unawaited(stopFlashTaskbar());
   }
 
   // 仅显式退出才等待配置保存，并进入原有系统关闭流程。

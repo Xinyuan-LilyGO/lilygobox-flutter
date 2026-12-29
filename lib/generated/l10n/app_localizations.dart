@@ -2217,6 +2217,42 @@ abstract class AppLocalizations {
   /// **'Manage application preferences and defaults.'**
   String get generalSettingsDescription;
 
+  /// No description provided for @chatNotificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop notifications'**
+  String get chatNotificationsTitle;
+
+  /// No description provided for @chatNotificationsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a Windows notification when a reply finishes, fails, or needs approval or input while you are away from that chat, and flash the taskbar icon when the window is in the background.'**
+  String get chatNotificationsDescription;
+
+  /// No description provided for @chatNotificationReplyCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply completed'**
+  String get chatNotificationReplyCompleted;
+
+  /// No description provided for @chatNotificationReplyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply failed'**
+  String get chatNotificationReplyFailed;
+
+  /// No description provided for @chatNotificationApprovalNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval required'**
+  String get chatNotificationApprovalNeeded;
+
+  /// No description provided for @chatNotificationInputNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Input required'**
+  String get chatNotificationInputNeeded;
+
   /// No description provided for @aboutSettingsDescription.
   ///
   /// In en, this message translates to:

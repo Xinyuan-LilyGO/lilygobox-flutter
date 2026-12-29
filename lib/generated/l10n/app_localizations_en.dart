@@ -1232,6 +1232,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Manage application preferences and defaults.';
 
   @override
+  String get chatNotificationsTitle => 'Desktop notifications';
+
+  @override
+  String get chatNotificationsDescription =>
+      'Send a Windows notification when a reply finishes, fails, or needs approval or input while you are away from that chat, and flash the taskbar icon when the window is in the background.';
+
+  @override
+  String get chatNotificationReplyCompleted => 'Reply completed';
+
+  @override
+  String get chatNotificationReplyFailed => 'Reply failed';
+
+  @override
+  String get chatNotificationApprovalNeeded => 'Approval required';
+
+  @override
+  String get chatNotificationInputNeeded => 'Input required';
+
+  @override
   String get aboutSettingsDescription => 'Application information and version.';
 
   @override

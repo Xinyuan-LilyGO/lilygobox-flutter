@@ -53,6 +53,33 @@ int64_t ReadRequestId(const flutter::EncodableValue* arguments) {
   return -1;
 }
 
+std::wstring Utf8ToWide(const std::string& input) {
+  if (input.empty()) return {};
+  const int length = MultiByteToWideChar(
+      CP_UTF8, 0, input.data(), static_cast<int>(input.size()), nullptr, 0);
+  if (length <= 0) return {};
+  std::wstring output(static_cast<size_t>(length), L'\0');
+  MultiByteToWideChar(
+      CP_UTF8, 0, input.data(), static_cast<int>(input.size()),
+      output.data(), length);
+  return output;
+}
+
+std::string ReadStringArg(const flutter::EncodableMap& args, const char* key) {
+  const auto it = args.find(flutter::EncodableValue(key));
+  if (it == args.end()) return {};
+  if (const auto* value = std::get_if<std::string>(&it->second)) return *value;
+  return {};
+}
+
+void CopyTruncated(wchar_t* dest, size_t capacity, const std::wstring& value) {
+  if (capacity == 0) return;
+  const size_t max_chars = capacity - 1;
+  const size_t count = (std::min)(value.size(), max_chars);
+  wmemcpy(dest, value.data(), count);
+  dest[count] = L'\0';
+}
+
 void EnableTransparentComposition(HWND window) {
   // 阴影只由 Flutter 按卡片轮廓绘制，禁用宿主矩形的系统非客户区装饰。
   const DWMNCRENDERINGPOLICY rendering = DWMNCRP_DISABLED;
@@ -290,6 +317,24 @@ TrayIcon::TrayIcon(HWND owner, flutter::BinaryMessenger* messenger,
         ShowWindow(owner_, SW_HIDE);
       }
       result->Success(flutter::EncodableValue(ready));
+    } else if (call.method_name() == "notify") {
+      const auto* args = call.arguments()
+          ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!args) {
+        result->Error("invalid_arguments", "Notification payload is required");
+        return;
+      }
+      const auto title = ReadStringArg(*args, "title");
+      const auto body = ReadStringArg(*args, "body");
+      const auto tag = ReadStringArg(*args, "tag");
+      result->Success(
+          flutter::EncodableValue(ShowNotification(title, body, tag)));
+    } else if (call.method_name() == "flashTaskbar") {
+      FlashTaskbar(false);
+      result->Success();
+    } else if (call.method_name() == "stopFlashTaskbar") {
+      FlashTaskbar(true);
+      result->Success();
     } else {
       result->NotImplemented();
     }
@@ -317,8 +362,43 @@ TrayIcon::~TrayIcon() {
 
 bool TrayIcon::EnsureIcon() {
   if (!icon_.hIcon) return false;
+  ClearBalloonFields();
   if (Shell_NotifyIcon(NIM_MODIFY, &icon_)) return true;
   return Shell_NotifyIcon(NIM_ADD, &icon_) != FALSE;
+}
+
+void TrayIcon::ClearBalloonFields() {
+  icon_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  icon_.szInfo[0] = L'\0';
+  icon_.szInfoTitle[0] = L'\0';
+  icon_.dwInfoFlags = 0;
+}
+
+bool TrayIcon::ShowNotification(const std::string& title,
+                                const std::string& body,
+                                const std::string& tag) {
+  if (!EnsureIcon()) return false;
+  last_notification_tag_ = tag;
+  icon_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO;
+  icon_.dwInfoFlags = NIIF_NONE | NIIF_RESPECT_QUIET_TIME;
+  CopyTruncated(icon_.szInfoTitle, _countof(icon_.szInfoTitle),
+                Utf8ToWide(title.empty() ? "LilygoBox" : title));
+  CopyTruncated(icon_.szInfo, _countof(icon_.szInfo), Utf8ToWide(body));
+  const bool shown = Shell_NotifyIconW(NIM_MODIFY, &icon_) != FALSE;
+  // 立即清理气球字段，防止后续常规托盘刷新重复弹出旧通知。
+  ClearBalloonFields();
+  return shown;
+}
+
+void TrayIcon::FlashTaskbar(bool stop) {
+  if (!owner_ || !IsWindow(owner_)) return;
+  FLASHWINFO info{};
+  info.cbSize = sizeof(info);
+  info.hwnd = owner_;
+  info.dwFlags = stop ? FLASHW_STOP : (FLASHW_TRAY | FLASHW_TIMERNOFG);
+  info.uCount = 0;
+  info.dwTimeout = 0;
+  FlashWindowEx(&info);
 }
 
 void TrayIcon::RequestExit() {
@@ -382,6 +462,17 @@ bool TrayIcon::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     OpenMenu();
   }
   if (lparam == WM_LBUTTONUP || lparam == NIN_KEYSELECT) Activate(0);
+  if (lparam == NIN_BALLOONUSERCLICK) {
+    const auto tag = last_notification_tag_;
+    last_notification_tag_.clear();
+    if (channel_) {
+      channel_->InvokeMethod(
+          "notificationClicked",
+          std::make_unique<flutter::EncodableValue>(tag));
+    } else {
+      Activate(0);
+    }
+  }
   return true;
 }
 

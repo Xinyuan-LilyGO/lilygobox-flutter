@@ -3309,6 +3309,17 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
               TickerMode.valuesOf(context).enabled &&
               (ModalRoute.isCurrentOf(context) ?? true);
           workspaces.activeConversationId = _pageActive ? _openId : null;
+          if (_pageActive && workspaces.pendingOpenConversationId != null) {
+            final targetId = workspaces.takePendingOpenConversation();
+            final target = targetId == null ? null : workspaces.find(targetId);
+            if (target != null && _openId != target.id) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && workspaces.find(target.id) != null) {
+                  _open(workspaces, target);
+                }
+              });
+            }
+          }
           return content;
         },
       ),

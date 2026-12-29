@@ -221,6 +221,21 @@ class AiWorkspaceProvider extends ChangeNotifier {
   /// UI sets this only while an active agent conversation is being viewed.
   String? _activeConversationId;
   String? get activeConversationId => _activeConversationId;
+
+  String? _pendingOpenConversationId;
+  String? get pendingOpenConversationId => _pendingOpenConversationId;
+
+  void requestOpenConversation(String id) {
+    if (_disposed || find(id) == null) return;
+    _pendingOpenConversationId = id;
+    notifyListeners();
+  }
+
+  String? takePendingOpenConversation() {
+    final id = _pendingOpenConversationId;
+    _pendingOpenConversationId = null;
+    return id;
+  }
   set activeConversationId(String? id) {
     _activeConversationId = id;
     final session = find(id);

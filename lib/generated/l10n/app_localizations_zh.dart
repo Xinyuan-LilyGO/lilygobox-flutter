@@ -1164,6 +1164,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get generalSettingsDescription => '管理应用偏好与默认设置。';
 
   @override
+  String get chatNotificationsTitle => '桌面通知';
+
+  @override
+  String get chatNotificationsDescription =>
+      '不在对应对话页面或窗口不在前台时，在回复完成、失败或等待审批/提问时发送 Windows 通知；窗口在后台时同时闪烁任务栏图标。';
+
+  @override
+  String get chatNotificationReplyCompleted => '回复已完成';
+
+  @override
+  String get chatNotificationReplyFailed => '回复失败';
+
+  @override
+  String get chatNotificationApprovalNeeded => '等待工具审批';
+
+  @override
+  String get chatNotificationInputNeeded => '等待你的回答';
+
+  @override
   String get aboutSettingsDescription => '应用信息与版本。';
 
   @override
