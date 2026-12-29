@@ -106,6 +106,6 @@ lib/
 
 ## 相关资源
 
-- [角色卡](character-cards/README.md) — 导入 LilyGoBox 助手，协助使用软件和排查设备问题。
+- [角色卡](character-cards/README.md) — 导入 LilygoBox 助手，协助使用软件和排查设备问题。
 - [LilygoBox 官网](https://xinyuan-lilygo.github.io/lilygobox-flutter/) · [LILYGO 官网](https://lilygo.cc/) · [硬件 Wiki](https://wiki.lilygo.cc/)
 - [问题反馈](https://github.com/Xinyuan-LilyGO/lilygobox-flutter/issues)

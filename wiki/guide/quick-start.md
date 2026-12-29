@@ -25,7 +25,7 @@ LilygoBox 是本地优先应用，对话请求直接由你的电脑发往你配�
 
 ## 3. 导入内置助手角色卡（可选）
 
-仓库附带了一张 **LilyGoBox 助手** 角色卡（`character-cards/lilygobox-assistant.png`），可帮助你更快了解软件操作与设备排查。在 **设置 → 智能体 → 角色卡库 → 导入** 中手动导入即可，详见 [聊天搜索与角色卡](/ai/chat-search)。
+仓库附带了一张 **LilygoBox 助手** 角色卡（`character-cards/lilygobox-assistant.png`），可帮助你更快了解软件操作与设备排查。在 **设置 → 智能体 → 角色卡库 → 导入** 中手动导入即可，详见 [聊天搜索与角色卡](/ai/chat-search)。
 
 ## 4. 启用 Windows 离线语音（可选）
 

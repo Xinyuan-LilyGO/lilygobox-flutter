@@ -106,6 +106,6 @@ See [source code conventions (Chinese)](lib/README.md), [developer documentation
 
 ## Resources
 
-- [Character cards](character-cards/README.md) — Import the LilyGoBox Assistant for software guidance and device troubleshooting.
+- [Character cards](character-cards/README.md) — Import the LilygoBox Assistant for software guidance and device troubleshooting.
 - [LilygoBox website](https://xinyuan-lilygo.github.io/lilygobox-flutter/) · [LILYGO official website](https://lilygo.cc/) · [Hardware wiki](https://wiki.lilygo.cc/)
 - [Report an issue](https://github.com/Xinyuan-LilyGO/lilygobox-flutter/issues)

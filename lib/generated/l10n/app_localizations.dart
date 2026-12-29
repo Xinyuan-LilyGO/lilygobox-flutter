@@ -660,7 +660,7 @@ abstract class AppLocalizations {
   /// No description provided for @homePageContentStartDescription.
   ///
   /// In en, this message translates to:
-  /// **'LilygoBox is an integrated development and control center built specifically for Lilygo hardware.'**
+  /// **'LilygoBox is an integrated development and control center built specifically for LILYGO hardware.'**
   String get homePageContentStartDescription;
 
   /// No description provided for @language.

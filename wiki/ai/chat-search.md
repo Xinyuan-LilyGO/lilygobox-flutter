@@ -38,4 +38,4 @@ description: 使用 Ctrl+F 页内查找、查看回复详情与代码块、发�
   - 单卡原文件 ≤ **12 MiB**，元数据 JSON ≤ **256 KiB**；批量卡包（`lilygobox-character-cards.tar.zst`）最多 **1,024 张**、总大小 ≤ **256 MiB**。
   - **世界书（`character_book`）**：最多 **256** 条目、默认扫描深度 `4`（`1～12`），每次最多注入 **6 条 / 2,400 字符**，支持常驻（`constant`）、关键词选择性（`selective`）与大小写敏感。
 - **聊天内控制**：点击输入框附近角色卡菜单可切换/停用角色卡、独立开关 **角色设定** / **世界书** / **高级提示词**，以及选择开场白点击 **开始剧情**（会提示清空当前聊天记录）。
-- **内置示例卡**：仓库 `character-cards/lilygobox-assistant.png` 附带了一张 **LilyGoBox 助手** 卡，需在角色卡库中**手动导入**后使用。
+- **内置示例卡**：仓库 `character-cards/lilygobox-assistant.png` 附带了一张 **LilygoBox 助手** 卡，需在角色卡库中**手动导入**后使用。

@@ -326,7 +326,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homePageContentStartDescription =>
-      'LilygoBox is an integrated development and control center built specifically for Lilygo hardware.';
+      'LilygoBox is an integrated development and control center built specifically for LILYGO hardware.';
 
   @override
   String get language => 'Language';
