@@ -1250,6 +1250,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadAppUpdate => 'Download update';
 
   @override
+  String get downloadInBackground => 'Download in background';
+
+  @override
   String get cancelDownload => 'Cancel download';
 
   @override
@@ -1260,6 +1263,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get downloadingAppUpdate => 'Downloading update…';
+
+  @override
+  String appUpdateDownloadingPercent(int percent) {
+    return 'Downloading update $percent%';
+  }
+
+  @override
+  String get appUpdateReadyToInstall => 'Update ready to install';
+
+  @override
+  String get appUpdateDownloadFailedTooltip =>
+      'Update download failed, click to retry';
 
   @override
   String appUpdateDownloadProgress(Object received, Object total) {

@@ -56,9 +56,13 @@ class _AboutContentState extends State<AboutContent> {
             theme: theme,
             checking: updates.checking,
             available: updates.update != null,
+            downloading: updates.downloading,
+            downloadProgress: updates.downloadProgress,
+            downloadPercent: updates.downloadPercent,
+            readyToInstall: updates.readyToInstall,
             failed: updates.failure != null,
             onPressed: () {
-              // 与标题栏下载按钮保持一致：优先展示后台检查结果，
+              // 与标题栏下载按钮保持一致：优先展示后台检查/下载结果，
               // 没有缓存结果时由公共提示框显示检查状态并完成检查。
               showDialog<void>(
                 context: context,
@@ -102,52 +106,71 @@ class AppUpdateDialog extends StatefulWidget {
 }
 
 class _AppUpdateDialogState extends State<AppUpdateDialog> {
-  AppUpdate? _update;
-  AppUpdateFailureKind? _failure;
-  File? _installer;
-  bool _checking = true;
-  bool _downloading = false;
-  http.Client? _downloadClient;
-  bool _downloadCancelled = false;
+  AppUpdate? _localUpdate;
+  AppUpdateFailureKind? _localFailure;
+  File? _localInstaller;
+  bool _localChecking = true;
+  bool _localDownloading = false;
+  http.Client? _localDownloadClient;
+  bool _localDownloadCancelled = false;
   bool _installing = false;
-  int _downloadedBytes = 0;
+  int _localDownloadedBytes = 0;
+
+  AppUpdateProvider? get _provider =>
+      mounted ? context.read<AppUpdateProvider?>() : null;
 
   @override
   void dispose() {
-    _downloadClient?.close();
+    // 仅在无全局 AppUpdateProvider 的独立模式下关闭本地下载客户端；
+    // 正常应用内下载由 AppUpdateProvider 托管，关闭弹窗后在后台继续运行。
+    _localDownloadClient?.close();
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
-    _update = widget.initialUpdate;
-    _failure = widget.initialUpdate == null ? null : widget.initialFailure;
-    _checking = widget.initialUpdate == null;
-    if (_checking) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _check());
-    } else if (widget.initialUpdate case final update?) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _loadCachedInstaller(update);
-      });
-    }
+    _localUpdate = widget.initialUpdate;
+    _localFailure = widget.initialUpdate == null ? null : widget.initialFailure;
+    _localChecking = widget.initialUpdate == null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = _provider;
+      if (provider != null) {
+        if (!provider.checking &&
+            !provider.downloading &&
+            provider.update == null) {
+          provider.check();
+        } else if (provider.update != null &&
+            !provider.downloading &&
+            provider.installer == null) {
+          provider.syncCachedInstaller();
+        }
+        return;
+      }
+      if (_localChecking) {
+        _checkLocal();
+      } else if (widget.initialUpdate case final update?) {
+        _loadCachedInstallerLocal(update);
+      }
+    });
   }
 
-  Future<void> _loadCachedInstaller(AppUpdate update) async {
+  Future<void> _loadCachedInstallerLocal(AppUpdate update) async {
     final installer = await const AppUpdateService().findCachedInstaller(
       update,
     );
-    if (mounted && _update?.version == update.version) {
-      setState(() => _installer = installer);
+    if (mounted && _localUpdate?.version == update.version) {
+      setState(() => _localInstaller = installer);
     }
   }
 
-  Future<void> _check() async {
+  Future<void> _checkLocal() async {
     if (!mounted) return;
     setState(() {
-      _checking = true;
-      _failure = null;
-      _update = null;
+      _localChecking = true;
+      _localFailure = null;
+      _localUpdate = null;
     });
     try {
       const service = AppUpdateService();
@@ -157,69 +180,78 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           : await service.findCachedInstaller(update);
       if (!mounted) return;
       setState(() {
-        _update = update;
-        _installer = cachedInstaller;
-        _checking = false;
+        _localUpdate = update;
+        _localInstaller = cachedInstaller;
+        _localChecking = false;
       });
     } on AppUpdateException catch (error) {
       if (!mounted) return;
       setState(() {
-        _failure = error.kind;
-        _checking = false;
+        _localFailure = error.kind;
+        _localChecking = false;
       });
     } catch (error, stackTrace) {
       debugPrint('App update check failed unexpectedly: $error\n$stackTrace');
       if (!mounted) return;
       setState(() {
-        _failure = AppUpdateFailureKind.unknown;
-        _checking = false;
+        _localFailure = AppUpdateFailureKind.unknown;
+        _localChecking = false;
       });
     }
   }
 
   Future<void> _download() async {
-    final update = _update;
-    if (update == null || _downloading) return;
+    final provider = _provider;
+    if (provider != null) {
+      await provider.startDownload(target: provider.update ?? widget.initialUpdate);
+      return;
+    }
+    final update = _localUpdate;
+    if (update == null || _localDownloading) return;
     setState(() {
-      _downloading = true;
-      _downloadedBytes = 0;
-      _failure = null;
+      _localDownloading = true;
+      _localDownloadedBytes = 0;
+      _localFailure = null;
     });
     final client = http.Client();
-    _downloadCancelled = false;
-    _downloadClient = client;
+    _localDownloadCancelled = false;
+    _localDownloadClient = client;
     try {
       final installer = await AppUpdateService(client: client)
           .downloadInstaller(
             update,
-            isCancelled: () => _downloadCancelled || !mounted,
+            isCancelled: () => _localDownloadCancelled || !mounted,
             onProgress: (received, _) {
-              if (mounted && !_downloadCancelled) {
-                setState(() => _downloadedBytes = received);
+              if (mounted && !_localDownloadCancelled) {
+                setState(() => _localDownloadedBytes = received);
               }
             },
           );
-      if (mounted && !_downloadCancelled) {
-        setState(() => _installer = installer);
+      if (mounted && !_localDownloadCancelled) {
+        setState(() => _localInstaller = installer);
       }
     } on AppUpdateException catch (error) {
-      if (mounted && !_downloadCancelled) setState(() => _failure = error.kind);
+      if (mounted && !_localDownloadCancelled) {
+        setState(() => _localFailure = error.kind);
+      }
     } catch (_) {
-      if (mounted && !_downloadCancelled) {
-        setState(() => _failure = AppUpdateFailureKind.download);
+      if (mounted && !_localDownloadCancelled) {
+        setState(() => _localFailure = AppUpdateFailureKind.download);
       }
     } finally {
       client.close();
-      if (identical(_downloadClient, client)) _downloadClient = null;
-      if (mounted && !_downloadCancelled) setState(() => _downloading = false);
+      if (identical(_localDownloadClient, client)) _localDownloadClient = null;
+      if (mounted && !_localDownloadCancelled) {
+        setState(() => _localDownloading = false);
+      }
     }
   }
 
-  Future<void> _install() async {
-    final installer = _installer;
+  Future<void> _install(File? installer) async {
     if (installer == null || _installing) return;
     final windowProvider = context.read<WindowProvider>();
     final languageCode = Localizations.localeOf(context).languageCode;
+    final provider = _provider;
     setState(() => _installing = true);
     Future<void> Function()? cancelLaunch;
     try {
@@ -249,12 +281,17 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       } on FileSystemException catch (cancelError) {
         debugPrint('Cannot cancel installer handoff: $cancelError');
       }
-      if (mounted) {
+      final kind = error is AppUpdateException
+          ? error.kind
+          : AppUpdateFailureKind.installerLaunch;
+      if (provider != null) {
+        provider.markInstallFailure(kind);
+      } else if (mounted) {
         setState(() {
-          _failure = error is AppUpdateException
-              ? error.kind
-              : AppUpdateFailureKind.installerLaunch;
-          if (_failure == AppUpdateFailureKind.download) _installer = null;
+          _localFailure = kind;
+          if (_localFailure == AppUpdateFailureKind.download) {
+            _localInstaller = null;
+          }
         });
       }
     } finally {
@@ -262,22 +299,53 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     }
   }
 
-  Future<void> _retry() async {
-    if (_failure == AppUpdateFailureKind.installerLaunch &&
-        _installer != null) {
-      setState(() => _failure = null);
-      await _install();
-    } else if (_update != null) {
+  Future<void> _retry(
+    AppUpdate? update,
+    AppUpdateFailureKind? failure,
+    File? installer,
+  ) async {
+    final provider = _provider;
+    if (failure == AppUpdateFailureKind.installerLaunch && installer != null) {
+      if (provider != null) {
+        provider.clearFailure();
+      } else {
+        setState(() => _localFailure = null);
+      }
+      await _install(installer);
+    } else if (update != null) {
       await _download();
+    } else if (provider != null) {
+      await provider.check();
     } else {
-      await _check();
+      await _checkLocal();
     }
+  }
+
+  void _cancelDownloadAndClose() {
+    final provider = _provider;
+    if (provider != null) {
+      provider.cancelDownload();
+    } else {
+      _localDownloadCancelled = true;
+      _localDownloadClient?.close();
+    }
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final content = _checking
+    final provider = context.watch<AppUpdateProvider?>();
+    final update = provider != null ? provider.update : _localUpdate;
+    final failure = provider != null ? provider.failure : _localFailure;
+    final installer = provider != null ? provider.installer : _localInstaller;
+    final checking = provider != null ? provider.checking : _localChecking;
+    final downloading =
+        provider != null ? provider.downloading : _localDownloading;
+    final downloadedBytes =
+        provider != null ? provider.downloadedBytes : _localDownloadedBytes;
+
+    final content = checking
         ? Row(
             children: [
               const SizedBox(
@@ -289,7 +357,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               Expanded(child: Text(l10n.checkingForUpdates)),
             ],
           )
-        : _downloading
+        : downloading && update != null
         ? Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -297,30 +365,30 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               Text(l10n.downloadingAppUpdate),
               const SizedBox(height: 12),
               LinearProgressIndicator(
-                value: _update!.sizeBytes > 0
-                    ? (_downloadedBytes / _update!.sizeBytes).clamp(0, 1)
+                value: update.sizeBytes > 0
+                    ? (downloadedBytes / update.sizeBytes).clamp(0, 1)
                     : null,
               ),
               const SizedBox(height: 8),
               Text(
                 l10n.appUpdateDownloadProgress(
-                  (_downloadedBytes / 1024 / 1024).toStringAsFixed(1),
-                  (_update!.sizeBytes / 1024 / 1024).toStringAsFixed(1),
+                  (downloadedBytes / 1024 / 1024).toStringAsFixed(1),
+                  (update.sizeBytes / 1024 / 1024).toStringAsFixed(1),
                 ),
                 textAlign: TextAlign.end,
               ),
             ],
           )
-        : _failure != null
+        : failure != null
         ? Text(
-            _failureMessage(l10n),
+            _failureMessage(l10n, failure),
             style: TextStyle(
               fontSize: 13,
               height: 1.5,
               color: widget.theme.textColorSecondary,
             ),
           )
-        : _update == null
+        : update == null
         ? Text(
             l10n.upToDate,
             style: TextStyle(
@@ -347,10 +415,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                   const SizedBox(width: 10),
                   const Text('→'),
                   const SizedBox(width: 10),
-                  Text(_update!.version),
+                  Text(update.version),
                 ],
               ),
-              if (_installer != null) ...[
+              if (installer != null) ...[
                 const SizedBox(height: 12),
                 Text(l10n.appUpdateDownloaded),
               ],
@@ -365,51 +433,63 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       actions: [
         AppActionButton(
           theme: widget.theme,
-          label: _downloading
+          label: downloading
               ? l10n.cancelDownload
-              : _checking
+              : checking
               ? l10n.settingsCancel
               : l10n.close,
           settingBackground: true,
           onPressed: _installing
               ? null
               : () {
-                  if (_downloading) {
-                    _downloadCancelled = true;
-                    _downloadClient?.close();
+                  if (downloading) {
+                    _cancelDownloadAndClose();
+                    return;
                   }
                   Navigator.of(context).pop();
                 },
           fontSize: 12,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         ),
-        if (_failure != null)
+        if (downloading && provider != null)
           AppActionButton(
             theme: widget.theme,
-            label: _failure == AppUpdateFailureKind.integrity
+            label: l10n.downloadInBackground,
+            primary: true,
+            settingBackground: true,
+            onPressed: () => Navigator.of(context).pop(),
+            fontSize: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          ),
+        if (failure != null)
+          AppActionButton(
+            theme: widget.theme,
+            label: failure == AppUpdateFailureKind.integrity
                 ? l10n.redownloadUpdate
                 : l10n.retry,
             primary: true,
             settingBackground: true,
-            onPressed: _installing ? null : _retry,
+            onPressed: _installing
+                ? null
+                : () => _retry(update, failure, installer),
             fontSize: 12,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           ),
-        if (_update != null && _failure == null && !_checking && !_downloading)
+        if (update != null && failure == null && !checking && !downloading)
           AppActionButton(
             theme: widget.theme,
             label: _installing
                 ? l10n.preparingAppUpdate
-                : _installer == null
+                : installer == null
                 ? l10n.downloadAppUpdate
                 : l10n.installAppUpdate,
             primary: true,
             settingBackground: true,
-            onPressed: _downloading || _installing
+            onPressed: _installing
                 ? null
-                : _installer == null
+                : installer == null
                 ? _download
-                : _install,
+                : () => _install(installer),
             fontSize: 12,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           ),
@@ -417,7 +497,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     );
   }
 
-  String _failureMessage(AppLocalizations l10n) => switch (_failure!) {
+  String _failureMessage(
+    AppLocalizations l10n,
+    AppUpdateFailureKind failure,
+  ) => switch (failure) {
     AppUpdateFailureKind.network => l10n.updateCheckNetworkFailure,
     AppUpdateFailureKind.timeout => l10n.updateCheckTimeout,
     AppUpdateFailureKind.manifestNotFound => l10n.updateCheckManifestMissing(
@@ -444,6 +527,10 @@ class _UpdateStatusButton extends StatelessWidget {
     required this.theme,
     required this.checking,
     required this.available,
+    required this.downloading,
+    required this.downloadProgress,
+    required this.downloadPercent,
+    required this.readyToInstall,
     required this.failed,
     required this.onPressed,
   });
@@ -451,92 +538,141 @@ class _UpdateStatusButton extends StatelessWidget {
   final AppTheme theme;
   final bool checking;
   final bool available;
+  final bool downloading;
+  final double? downloadProgress;
+  final int? downloadPercent;
+  final bool readyToInstall;
   final bool failed;
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: context.l10n.appUpdateTitle,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppTooltip(
-          message: checking
-              ? context.l10n.checkingForUpdates
-              : available
-              ? context.l10n.appUpdateTitle
-              : context.l10n.checkForAppUpdates,
-          child: SizedBox(
-            width: 28,
-            height: 28,
-            child: MenuItemSurface(
-              theme: theme,
-              onPressed: checking ? null : onPressed,
-              borderRadius: BorderRadius.circular(14),
-              backgroundColor: available
-                  ? const Color(0xFF4B9AF5)
-                  : Color.alphaBlend(
-                      theme.secondary.withValues(alpha: .6),
-                      theme.primary,
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tooltip = checking
+        ? l10n.checkingForUpdates
+        : downloading
+        ? (downloadPercent != null
+              ? l10n.appUpdateDownloadingPercent(downloadPercent!)
+              : l10n.downloadingAppUpdate)
+        : readyToInstall
+        ? l10n.appUpdateReadyToInstall
+        : available
+        ? l10n.appUpdateTitle
+        : l10n.checkForAppUpdates;
+    final badgeText = downloading
+        ? (downloadPercent != null
+              ? '$downloadPercent%'
+              : l10n.downloadingAppUpdate)
+        : readyToInstall
+        ? l10n.installAppUpdate
+        : available
+        ? l10n.otaNewVersion
+        : l10n.checkForUpdates;
+    return Semantics(
+      button: true,
+      label: l10n.appUpdateTitle,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppTooltip(
+            message: tooltip,
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: MenuItemSurface(
+                theme: theme,
+                onPressed: checking ? null : onPressed,
+                borderRadius: BorderRadius.circular(14),
+                backgroundColor: available
+                    ? const Color(0xFF4B9AF5)
+                    : Color.alphaBlend(
+                        theme.secondary.withValues(alpha: .6),
+                        theme.primary,
+                      ),
+                foregroundColor: available
+                    ? Colors.white
+                    : theme.textColorSecondary,
+                hoverColor: available
+                    ? const Color(0xFF367FCF)
+                    : theme.secondaryTextHoverColor,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Center(
+                      child: checking
+                          ? SizedBox(
+                              width: 13,
+                              height: 13,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  available
+                                      ? Colors.white
+                                      : theme.textColorSecondary,
+                                ),
+                              ),
+                            )
+                          : Icon(
+                              readyToInstall
+                                  ? Symbols.download_done_rounded
+                                  : available
+                                  ? Symbols.download
+                                  : Symbols.refresh,
+                              size: downloading ? 14 : 18,
+                            ),
                     ),
-              foregroundColor: available
-                  ? Colors.white
-                  : theme.textColorSecondary,
-              hoverColor: available
-                  ? const Color(0xFF367FCF)
-                  : theme.secondaryTextHoverColor,
-              child: Center(
-                child: checking
-                    ? SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            available ? Colors.white : theme.textColorSecondary,
+                    if (downloading)
+                      IgnorePointer(
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: CircularProgressIndicator(
+                            value: downloadProgress,
+                            strokeWidth: 2,
+                            strokeCap: StrokeCap.round,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: .28,
+                            ),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
                           ),
                         ),
-                      )
-                    : Icon(
-                        available ? Symbols.download : Symbols.refresh,
-                        size: 18,
                       ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: available
-                ? theme.adaptiveSurface(
-                    dark: const Color(0xFF1F3147),
-                    light: const Color(0xFFE8F1FF),
-                    paper: const Color(0xFFE3EBF5),
-                  )
-                : theme.control,
-            borderRadius: AppCornerRadius.full,
-          ),
-          child: Text(
-            available
-                ? context.l10n.otaNewVersion
-                : context.l10n.checkForUpdates,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
               color: available
                   ? theme.adaptiveSurface(
-                      dark: const Color(0xFF7CB8FF),
-                      light: const Color(0xFF2878D4),
-                      paper: const Color(0xFF1F63B5),
+                      dark: const Color(0xFF1F3147),
+                      light: const Color(0xFFE8F1FF),
+                      paper: const Color(0xFFE3EBF5),
                     )
-                  : theme.textColorSecondary,
+                  : theme.control,
+              borderRadius: AppCornerRadius.full,
+            ),
+            child: Text(
+              badgeText,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: available
+                    ? theme.adaptiveSurface(
+                        dark: const Color(0xFF7CB8FF),
+                        light: const Color(0xFF2878D4),
+                        paper: const Color(0xFF1F63B5),
+                      )
+                    : theme.textColorSecondary,
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

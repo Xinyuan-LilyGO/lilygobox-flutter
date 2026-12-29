@@ -25,6 +25,9 @@ class TitleBarIconButton extends StatefulWidget {
     this.iconColor,
     this.backgroundColor,
     this.surfaceColor,
+    this.progress,
+    this.progressIndeterminate = false,
+    this.progressStrokeWidth = 2.0,
   });
 
   final VoidCallback? onPressed;
@@ -44,6 +47,11 @@ class TitleBarIconButton extends StatefulWidget {
   /// 页面内按钮传入所在背景，标题栏默认继续使用主背景。
   final Color? backgroundColor;
   final Color? surfaceColor;
+
+  /// 可选环形进度（0.0–1.0），用于后台下载等场景在圆球边缘展示实时进度。
+  final double? progress;
+  final bool progressIndeterminate;
+  final double progressStrokeWidth;
 
   @override
   State<TitleBarIconButton> createState() => _TitleBarIconButtonState();
@@ -123,14 +131,37 @@ class _TitleBarIconButtonState extends State<TitleBarIconButton> {
               hoverColor: Colors.transparent,
               highlightColor: stateColors.pressed.withValues(alpha: .38),
               splashColor: stateColors.pressed.withValues(alpha: .5),
-              child: Center(
-                child: AnimatedSymbolIcon(
-                  widget.icon,
-                  filled: widget.isActive,
-                  size: widget.iconSize,
-                  color: colors.icon,
-                  weight: 400,
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: AnimatedSymbolIcon(
+                      widget.icon,
+                      filled: widget.isActive,
+                      size: widget.iconSize,
+                      color: colors.icon,
+                      weight: 400,
+                    ),
+                  ),
+                  if (widget.progress != null || widget.progressIndeterminate)
+                    IgnorePointer(
+                      child: Padding(
+                        padding: const EdgeInsets.all(1.5),
+                        child: CircularProgressIndicator(
+                          key: const ValueKey('titlebar-button-progress'),
+                          value: widget.progressIndeterminate
+                              ? null
+                              : widget.progress,
+                          strokeWidth: widget.progressStrokeWidth,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: colors.icon.withValues(alpha: .28),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            colors.icon,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

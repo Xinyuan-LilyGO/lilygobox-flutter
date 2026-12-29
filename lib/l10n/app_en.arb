@@ -543,10 +543,21 @@
   "appUpdateTitle": "App update",
   "appVersion": "App version",
   "downloadAppUpdate": "Download update",
+  "downloadInBackground": "Download in background",
   "cancelDownload": "Cancel download",
   "installAppUpdate": "Install update",
   "preparingAppUpdate": "Preparing installer…",
   "downloadingAppUpdate": "Downloading update…",
+  "appUpdateDownloadingPercent": "Downloading update {percent}%",
+  "@appUpdateDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateReadyToInstall": "Update ready to install",
+  "appUpdateDownloadFailedTooltip": "Update download failed, click to retry",
   "appUpdateDownloadProgress": "{received} MB / {total} MB",
   "appUpdateDownloaded": "Download complete. The installer passed integrity verification.",
   "appUpdateDownloadFailure": "Update download failed. Check your network and free disk space, then retry.",

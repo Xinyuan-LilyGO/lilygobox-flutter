@@ -2253,6 +2253,12 @@ abstract class AppLocalizations {
   /// **'Download update'**
   String get downloadAppUpdate;
 
+  /// No description provided for @downloadInBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Download in background'**
+  String get downloadInBackground;
+
   /// No description provided for @cancelDownload.
   ///
   /// In en, this message translates to:
@@ -2276,6 +2282,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloading update…'**
   String get downloadingAppUpdate;
+
+  /// No description provided for @appUpdateDownloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading update {percent}%'**
+  String appUpdateDownloadingPercent(int percent);
+
+  /// No description provided for @appUpdateReadyToInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Update ready to install'**
+  String get appUpdateReadyToInstall;
+
+  /// No description provided for @appUpdateDownloadFailedTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Update download failed, click to retry'**
+  String get appUpdateDownloadFailedTooltip;
 
   /// No description provided for @appUpdateDownloadProgress.
   ///

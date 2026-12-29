@@ -1182,6 +1182,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadAppUpdate => '下载更新';
 
   @override
+  String get downloadInBackground => '后台下载';
+
+  @override
   String get cancelDownload => '取消下载';
 
   @override
@@ -1192,6 +1195,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get downloadingAppUpdate => '正在下载更新…';
+
+  @override
+  String appUpdateDownloadingPercent(int percent) {
+    return '正在下载更新 $percent%';
+  }
+
+  @override
+  String get appUpdateReadyToInstall => '更新已就绪，点击安装';
+
+  @override
+  String get appUpdateDownloadFailedTooltip => '更新下载失败，点击重试';
 
   @override
   String appUpdateDownloadProgress(Object received, Object total) {

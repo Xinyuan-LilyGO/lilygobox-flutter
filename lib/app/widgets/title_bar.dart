@@ -146,20 +146,46 @@ class AppTitleBar extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (context.watch<AppUpdateProvider>().update != null)
+                if (context.watch<AppUpdateProvider>()
+                    case final updates when updates.update != null)
                   AppTooltip(
-                    message: context.l10n.appUpdateTitle,
-                    child: TitleBarIconButton(
-                      key: const ValueKey('titlebar-update'),
-                      icon: Symbols.download_rounded,
-                      size: 22,
-                      iconSize: 15,
-                      onPressed: navigationEnabled ? onUpdatePressed : null,
-                      isFocused: isFocused,
-                      theme: theme,
-                      backgroundColor: const Color(0xFF4B9AF5),
-                      hoverColor: const Color(0xFF367FCF),
-                      iconColor: Colors.white,
+                    message: updates.downloading
+                        ? (updates.downloadPercent != null
+                              ? context.l10n.appUpdateDownloadingPercent(
+                                  updates.downloadPercent!,
+                                )
+                              : context.l10n.downloadingAppUpdate)
+                        : updates.readyToInstall
+                        ? context.l10n.appUpdateReadyToInstall
+                        : updates.failure != null
+                        ? context.l10n.appUpdateDownloadFailedTooltip
+                        : context.l10n.appUpdateTitle,
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: Center(
+                        child: TitleBarIconButton(
+                          key: const ValueKey('titlebar-update'),
+                          icon: updates.readyToInstall
+                              ? Symbols.download_done_rounded
+                              : Symbols.download_rounded,
+                          size: 18,
+                          iconSize: updates.downloading ? 10 : 12,
+                          onPressed: navigationEnabled ? onUpdatePressed : null,
+                          isFocused: isFocused,
+                          theme: theme,
+                          backgroundColor: const Color(0xFF4B9AF5),
+                          hoverColor: const Color(0xFF367FCF),
+                          iconColor: Colors.white,
+                          progress: updates.downloading
+                              ? updates.downloadProgress
+                              : null,
+                          progressIndeterminate:
+                              updates.downloading &&
+                              updates.downloadProgress == null,
+                          progressStrokeWidth: 1.6,
+                        ),
+                      ),
                     ),
                   ),
                 const SizedBox(width: 6),
