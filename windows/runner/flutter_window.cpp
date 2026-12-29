@@ -407,7 +407,21 @@ bool FlutterWindow::OnCreate() {
             result->Error("invalid_args", "Expected bool for syncFrame");
             return;
           }
-          SyncSnappedFrame(GetHandle(), *opaque);
+          const HWND hwnd = GetHandle();
+          const bool zoomed = IsZoomed(hwnd) != FALSE;
+          if (!*opaque) {
+            snapped_shadow_synced_ = false;
+            pending_shadow_refresh_ = false;
+            SyncSnappedFrame(hwnd, false);
+          } else if (zoomed) {
+            snapped_shadow_synced_ = false;
+            pending_shadow_refresh_ = false;
+            SyncSnappedFrame(hwnd, true);
+          } else if (!snapped_shadow_synced_ || pending_shadow_refresh_) {
+            pending_shadow_refresh_ = false;
+            SyncSnappedFrame(hwnd, true);
+            snapped_shadow_synced_ = true;
+          }
           result->Success();
           return;
         }
@@ -790,11 +804,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                flutter::EncodableValue(focused ? "focused" : "blurred")},
           }));
     }
-    // WM_NCACTIVATE 返回 TRUE 会跳过 DWM 默认阴影刷新，切换焦点后异步重刷贴靠阴影。
-    if (frameless_ && IsSystemSnapped(hwnd) && !IsZoomed(hwnd) &&
-        !layout_notification_pending_) {
-      layout_notification_pending_ =
-          PostMessageW(hwnd, kLayoutChangedMessage, 0, 0) != FALSE;
+    // WM_NCACTIVATE 返回 TRUE 会跳过 DWM 默认阴影刷新，切换焦点后仅刷新一次贴靠阴影。
+    if (frameless_ && IsSystemSnapped(hwnd) && !IsZoomed(hwnd)) {
+      pending_shadow_refresh_ = true;
+      if (!layout_notification_pending_) {
+        layout_notification_pending_ =
+            PostMessageW(hwnd, kLayoutChangedMessage, 0, 0) != FALSE;
+      }
     }
   }
   // IFileDialog 会禁用所属窗口，禁用时即使 lParam=-1，DefWindowProc
@@ -817,7 +833,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     interactive_move_ = false;
     interactive_resize_ = false;
     if (frameless_ && IsSystemSnapped(hwnd) && !IsZoomed(hwnd)) {
-      SyncSnappedFrame(hwnd, true);
+      if (!snapped_shadow_synced_ || pending_shadow_refresh_) {
+        pending_shadow_refresh_ = false;
+        SyncSnappedFrame(hwnd, true);
+        snapped_shadow_synced_ = true;
+      }
+    } else {
+      snapped_shadow_synced_ = false;
+      pending_shadow_refresh_ = false;
     }
   }
   if (message == kToggleMaximizeMessage) {
@@ -885,8 +908,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     const bool snapped = interactive_move_
                              ? interactive_resize_ && snapped_before_interaction_
                              : IsSystemSnapped(hwnd);
-    if (frameless_ && snapped && !IsZoomed(hwnd)) {
-      SyncSnappedFrame(hwnd, true);
+    const bool zoomed = IsZoomed(hwnd) != FALSE;
+    if (frameless_ && snapped && !zoomed) {
+      // 仅在首次进入贴靠态或焦点切换后重刷 DWM 阴影，避免移动/缩放每帧闪烁。
+      if (!snapped_shadow_synced_ || pending_shadow_refresh_) {
+        pending_shadow_refresh_ = false;
+        SyncSnappedFrame(hwnd, true);
+        snapped_shadow_synced_ = true;
+      }
+    } else {
+      snapped_shadow_synced_ = false;
+      pending_shadow_refresh_ = false;
     }
     if (layout_channel_) {
       layout_channel_->InvokeMethod(

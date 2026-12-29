@@ -14,6 +14,7 @@ import '../../core/l10n/language_provider.dart';
 import '../../core/theme/material_palette.dart';
 import '../../core/theme/provider.dart';
 import '../../core/widgets/app_tooltip.dart';
+import '../../core/widgets/interaction_decoration.dart';
 import '../../core/widgets/title_bar_icon_button.dart';
 import '../../core/widgets/workspace_toggle.dart';
 import '../../core/window/desktop_window.dart';
@@ -84,14 +85,18 @@ class AppTitleBar extends StatelessWidget {
                       opacity: showSidebarToggle ? 0 : 1,
                       duration: fadeDuration,
                       curve: Curves.easeInOut,
-                      child: Text(
-                        appName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                          color: isFocused
-                              ? theme.appTitleTextColor
-                              : theme.inactiveTextColor,
+                      child: InteractionDecoration.color(
+                        palette: theme,
+                        color: isFocused
+                            ? theme.appTitleTextColor
+                            : theme.inactiveTextColor,
+                        builder: (context, color) => Text(
+                          appName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            color: color,
+                          ),
                         ),
                       ),
                     ),

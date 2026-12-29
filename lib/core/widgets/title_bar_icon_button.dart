@@ -131,37 +131,43 @@ class _TitleBarIconButtonState extends State<TitleBarIconButton> {
               hoverColor: Colors.transparent,
               highlightColor: stateColors.pressed.withValues(alpha: .38),
               splashColor: stateColors.pressed.withValues(alpha: .5),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Center(
-                    child: AnimatedSymbolIcon(
-                      widget.icon,
-                      filled: widget.isActive,
-                      size: widget.iconSize,
-                      color: colors.icon,
-                      weight: 400,
+              child: InteractionDecoration.color(
+                palette: widget.theme,
+                color: colors.icon,
+                duration: MenuItemSurface.animationDuration,
+                curve: MenuItemSurface.animationCurve,
+                builder: (context, iconColor) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Center(
+                      child: AnimatedSymbolIcon(
+                        widget.icon,
+                        filled: widget.isActive,
+                        size: widget.iconSize,
+                        color: iconColor,
+                        weight: 400,
+                      ),
                     ),
-                  ),
-                  if (widget.progress != null || widget.progressIndeterminate)
-                    IgnorePointer(
-                      child: Padding(
-                        padding: const EdgeInsets.all(1.5),
-                        child: CircularProgressIndicator(
-                          key: const ValueKey('titlebar-button-progress'),
-                          value: widget.progressIndeterminate
-                              ? null
-                              : widget.progress,
-                          strokeWidth: widget.progressStrokeWidth,
-                          strokeCap: StrokeCap.round,
-                          backgroundColor: colors.icon.withValues(alpha: .28),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            colors.icon,
+                    if (widget.progress != null || widget.progressIndeterminate)
+                      IgnorePointer(
+                        child: Padding(
+                          padding: const EdgeInsets.all(1.5),
+                          child: CircularProgressIndicator(
+                            key: const ValueKey('titlebar-button-progress'),
+                            value: widget.progressIndeterminate
+                                ? null
+                                : widget.progress,
+                            strokeWidth: widget.progressStrokeWidth,
+                            strokeCap: StrokeCap.round,
+                            backgroundColor: iconColor.withValues(alpha: .28),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              iconColor,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

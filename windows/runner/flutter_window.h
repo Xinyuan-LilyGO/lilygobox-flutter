@@ -54,6 +54,8 @@ class FlutterWindow : public Win32Window {
   bool interactive_move_ = false;
   bool interactive_resize_ = false;
   bool snapped_before_interaction_ = false;
+  bool snapped_shadow_synced_ = false;
+  bool pending_shadow_refresh_ = false;
   bool frameless_ = false;
   bool has_shadow_ = true;
   bool intercept_close_ = false;

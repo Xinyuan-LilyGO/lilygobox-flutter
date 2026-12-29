@@ -78,6 +78,7 @@
 - **通用配置导入导出**：`ApplicationConfiguration` 新增 `accent`（缺省回退默认 `purple`）与可选 `customAccent`，详见[配置文件](configuration-file.md)。
 - **平滑过渡**：`AppTheme.adaptiveSurface` 配合 `lightProgress` / `darkProgress` 支持三态切换动画，并在减少动画模式下直接跳至目标色。
 - **阴影与海拔**：统一由 [海拔与阴影规范](elevation-and-shadows.md) 管理。
+- **失焦 / 禁用图标与标题色（`inactiveIconColor`、`inactiveTextColor`）**：三套主题统一按 `text1` 的 **38% 不透明度**派生（对齐 MD3 与 Windows 11 窗口失焦标准），确保标题栏 `LilygoBox` 标题、图标按钮、`— □ ×` 窗口控制按钮与禁用态图标在失焦时同步平滑退淡（`InteractionDecoration.color`，`150 ms`），不与 `text3` 三级文字色混用；彩色按钮失焦时同样按 `alpha * 0.38` 与底色混合（`title_bar_icon_button.dart`）。
 
 ## 激活态图标填充（MD3 Material Symbols FILL）
 
