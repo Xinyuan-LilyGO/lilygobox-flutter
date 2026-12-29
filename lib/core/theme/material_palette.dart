@@ -14,7 +14,7 @@ class MaterialPalette {
   static const terminalIndicatorGreen = successGreen;
   static const lightSurface = Color(0xFFFFFFFF);
   static const darkSurface = Color(0xFF151517);
-  static const paperSurface = Color(0xFFFAF6EE);
+  static const paperSurface = Color(0xFFFAF7EE);
 
   /// 设置页展示的 6 组精选预设强调色（不含 `custom`）。
   static const List<ThemeAccent> presetAccents = [
@@ -285,16 +285,16 @@ class MaterialPalette {
     Color accent,
     Color onAccent,
   ) {
-    const sidebar = Color(0xFFF0E9DC);
-    const canvas = Color(0xFFFAF6EE);
-    const card = Color(0xFFF1EBDE);
+    const sidebar = Color(0xFFF1ECDB);
+    const canvas = Color(0xFFFAF7EE);
+    const card = Color(0xFFF2EDDD);
     const popup = Color(0xFFFFFDF8);
-    const control = Color(0xFFE8E0D1);
-    const tertiary = Color(0xFFE2D9C8);
+    const control = Color(0xFFEAE3CF);
+    const tertiary = Color(0xFFE4DCC6);
     const text1 = Color(0xFF2B2620);
     const text2 = Color(0xFF5A5146);
     const text3 = Color(0xFF6A6155);
-    const divider = Color(0xFFDDD4C4);
+    const divider = Color(0xFFDFD8C2);
     const error = Color(0xFFB3261E);
     const onError = Colors.white;
     const success = Color(0xFF176B35);
@@ -327,19 +327,19 @@ class MaterialPalette {
       textColorPrimary: text1,
       textColorSecondary: text2,
       textColorTertiary: text3,
-      primaryTextHoverColor: const Color(0xFFE6DEC8),
-      primaryTextSelectedColor: const Color(0xFFDDD3BF),
-      secondaryTextBackgroundColor: const Color(0xFFEFE8DA),
-      secondaryTextHoverColor: const Color(0xFFEFE8D9),
-      secondaryTextHoverColorAlt: const Color(0xFFDFD5C2),
-      secondaryTextSelectedColor: const Color(0xFFD6CBB6),
+      primaryTextHoverColor: const Color(0xFFE7DFC7),
+      primaryTextSelectedColor: const Color(0xFFE0D7BC),
+      secondaryTextBackgroundColor: const Color(0xFFF0EAD9),
+      secondaryTextHoverColor: const Color(0xFFEFEAD9),
+      secondaryTextHoverColorAlt: const Color(0xFFE1D9C0),
+      secondaryTextSelectedColor: const Color(0xFFD8CFB4),
       tertiaryTextBackgroundColor: control,
-      tertiaryTextHoverColor: const Color(0xFFDDD3C0),
+      tertiaryTextHoverColor: const Color(0xFFE0D7BD),
       tertiaryTextHighlightColor: const Color.fromARGB(64, 0x5C, 0x4D, 0x35),
       tertiaryTextSplashColor: const Color.fromARGB(52, 0x5C, 0x4D, 0x35),
-      tertiarySurfaceButtonBackgroundColor: const Color(0xFFD6CCB9),
-      tertiarySurfaceButtonHoverColor: const Color(0xFFCAC0AC),
-      tertiarySurfaceButtonPressedColor: const Color(0xFFBDB29D),
+      tertiarySurfaceButtonBackgroundColor: const Color(0xFFD9D0B6),
+      tertiarySurfaceButtonHoverColor: const Color(0xFFCFC5A7),
+      tertiarySurfaceButtonPressedColor: const Color(0xFFC4B896),
       tertiarySurfaceButtonHighlightColor: const Color.fromARGB(
         38,
         0x5C,
@@ -355,15 +355,15 @@ class MaterialPalette {
       appTitleTextColor: text1,
       inactiveTextColor: text1.withValues(alpha: 0.38),
       iconColor: text2,
-      iconBackgroundColor: const Color(0xFFE4DCCB),
-      iconHoverColor: const Color(0xFFD7CEBC),
-      iconHighlightColor: const Color(0xFFCAC0AC),
-      iconSplashColor: const Color(0xFFBCB19D),
+      iconBackgroundColor: const Color(0xFFE6DFC9),
+      iconHoverColor: const Color(0xFFDBD2B8),
+      iconHighlightColor: const Color(0xFFCFC5A7),
+      iconSplashColor: const Color(0xFFC4B895),
       inactiveIconColor: text1.withValues(alpha: 0.38),
       sidebarIconColor: text2,
       sidebarHoverIconColor: text1,
       sidebarHoverIconColor2: success,
-      sidebarIconBackgroundColor: const Color(0xFFE4DCCB),
+      sidebarIconBackgroundColor: const Color(0xFFE6DFC9),
       sidebarIndicatorColor: text1,
       dividerColor: divider,
       dividerColorNormal: accent,
@@ -384,7 +384,7 @@ class MaterialPalette {
     final onInverseSurface = isDark
         ? const Color(0xFF18181B)
         : (theme.type == ThemeType.paper
-            ? const Color(0xFFFAF6EE)
+            ? const Color(0xFFFAF7EE)
             : const Color(0xFFF4F4F6));
     return ColorScheme.fromSeed(
       seedColor: theme.basePrimary,

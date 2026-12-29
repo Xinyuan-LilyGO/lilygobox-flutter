@@ -903,7 +903,7 @@ void main() {
             expect(
               theme.themeData.tertiary,
               type == ThemeType.paper
-                  ? const Color(0xFFE2D9C8)
+                  ? const Color(0xFFE4DCC6)
                   : const Color(0xFFE6E6EA),
             );
           } else {

@@ -69,6 +69,7 @@ class AssistantPage extends StatefulWidget {
     this.onManageContext,
     this.onManageMemory,
     this.loadingMessages,
+    this.loadingDelay = const Duration(milliseconds: 120),
   });
 
   final Widget? header;
@@ -78,6 +79,7 @@ class AssistantPage extends StatefulWidget {
   final VoidCallback? onManageContext;
   final VoidCallback? onManageMemory;
   final Widget? loadingMessages;
+  final Duration loadingDelay;
 
   @override
   State<AssistantPage> createState() => _AssistantPageState();
@@ -1548,6 +1550,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 id: _ConversationSlot.messages,
                 child: _ConversationMessages(
                   loading: widget.loadingMessages,
+                  loadingDelay: widget.loadingDelay,
                   child: messages.isEmpty
                       ? _Welcome(theme: theme)
                       : TextFieldTapRegion(
@@ -2027,9 +2030,14 @@ class _RenderMessageRepaintBoundary extends RenderRepaintBoundary {
 
 /// 仅在异步读取完成时交接进度提示和正文。已缓存的会话只播放外层切页动画。
 class _ConversationMessages extends StatefulWidget {
-  const _ConversationMessages({required this.loading, required this.child});
+  const _ConversationMessages({
+    required this.loading,
+    required this.loadingDelay,
+    required this.child,
+  });
 
   final Widget? loading;
+  final Duration loadingDelay;
   final Widget child;
 
   @override
@@ -2052,7 +2060,7 @@ class _ConversationMessagesState extends State<_ConversationMessages>
 
   void _waitForMessages() {
     // 快读不显示进度条，防止数据到达后才闪出提示。
-    _delay = Timer(const Duration(milliseconds: 120), () {
+    _delay = Timer(widget.loadingDelay, () {
       setState(() => _indicator = widget.loading);
     });
   }

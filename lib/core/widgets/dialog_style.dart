@@ -14,8 +14,11 @@ abstract final class AppDialogStyle {
   static const contentPadding = EdgeInsets.all(24);
   static const actionFontSize = 12.0;
 
-  static Color backgroundColor(AppTheme theme) =>
-      theme.materialColors.surfaceContainerHigh;
+  /// 浅色/纸张对话框使用更清透的 canvas 层级，避免控件色过暗发闷；深色保持 control 抬升层级。
+  static Color backgroundColor(AppTheme theme) => theme.adaptiveColor(
+    dark: theme.materialColors.surfaceContainerHigh,
+    light: theme.canvas,
+  );
 
   static TextStyle titleStyle(AppTheme theme) => TextStyle(
     fontSize: 18,
@@ -32,11 +35,11 @@ abstract final class AppDialogStyle {
   static TextStyle descriptionStyle(AppTheme theme) =>
       TextStyle(fontSize: 11, height: 1.4, color: theme.textColorTertiary);
 
-  /// 浅色表面沿用添加文件夹按钮的 6% 混色，深色保留现有层级。
+  /// 浅色/纸张表面按 HSL 仅降明度，保留底色色相避免混灰；深色保留现有层级。
   static Color neutralButtonColor(AppTheme theme, Color surface) =>
       theme.adaptiveColor(
         dark: theme.settingsControlBackgroundColor,
-        light: Color.lerp(surface, theme.textColorPrimary, .06)!,
+        light: theme.buttonColorsForSurface(surface).background,
       );
 }
 

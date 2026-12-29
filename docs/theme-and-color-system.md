@@ -8,16 +8,16 @@
 
 | 语义角色 | 用途 | 浅色（`light`，默认） | 深色（`dark`） | 纸张（`paper`） |
 | --- | --- | --- | --- | --- |
-| `sidebar` | 侧栏、顶部标题栏、窗口外框 | `#F4F4F6` | `#1E1E21` | `#F0E9DC` |
-| `canvas` | 主阅读、聊天、工作流画布、设置内容区、启动页底色 | `#FFFFFF` | `#151517` | `#FAF6EE` |
-| `card` | 卡片、用户气泡、语音台词底板 | `#F4F4F6` | `#202024` | `#F1EBDE` |
-| `popup` | 弹出菜单、下拉浮层、浅色/纸张对话框卡片 | `#FFFFFF` | `#26262B` | `#FFFFFDF8` |
-| `control` | 搜索框、中性按钮、设置分组内控件底色 | `#ECECEF` | `#29292F` | `#E8E0D1` |
-| `tertiary` | 第三层嵌套／按下态表面 | `#E6E6EA` | `#303037` | `#E2D9C8` |
+| `sidebar` | 侧栏、顶部标题栏、窗口外框 | `#F4F4F6` | `#1E1E21` | `#F1ECDB` |
+| `canvas` | 主阅读、聊天、工作流画布、设置内容区、启动页底色、浅色/纸张标准对话框（`AppDialogStyle.backgroundColor`） | `#FFFFFF` | `#151517` | `#FAF7EE` |
+| `card` | 卡片、用户气泡、语音台词底板、浅色/纸张弹窗内列表卡片 | `#F4F4F6` | `#202024` | `#F2EDDD` |
+| `popup` | 弹出菜单、下拉浮层、浅色/纸张输入工作面 | `#FFFFFF` | `#26262B` | `#FFFFFDF8` |
+| `control` | 搜索框、中性按钮、设置分组内控件底色、深色标准对话框 | `#ECECEF` | `#29292F` | `#EAE3CF` |
+| `tertiary` | 第三层嵌套／按下态表面 | `#E6E6EA` | `#303037` | `#E4DCC6` |
 | `textColorPrimary` | 主文字 | `#18181B` | `#ECECEF` | `#2B2620` |
 | `textColorSecondary` | 次级文字与常规图标 | `#52525B` | `#A8A8B3` | `#5A5146` |
 | `textColorTertiary` | 辅助说明与弱化标签 | `#686870` | `#91919E` | `#6A6155` |
-| `dividerColor` | 细分割线 | `#E4E4E7` | `#323238` | `#DDD4C4` |
+| `dividerColor` | 细分割线 | `#E4E4E7` | `#323238` | `#DFD8C2` |
 
 历史兼容字段由语义角色统一赋值：`primary` 映射至 `card`，`secondary` 映射至 `canvas`。新增界面优先直接引用 `sidebar`、`canvas`、`card`、`popup`、`control`。
 

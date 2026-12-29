@@ -217,7 +217,10 @@ class _RecycleBinState extends State<_RecycleBin> {
           ),
         );
     final theme = widget.theme;
-    final cardSurface = theme.secondary;
+    final cardSurface = theme.adaptiveColor(
+      dark: theme.secondary,
+      light: theme.card,
+    );
     final restoreBackground = theme
         .buttonColorsForSurface(cardSurface)
         .background;
@@ -296,6 +299,11 @@ class _RecycleBinState extends State<_RecycleBin> {
           key: searchFieldKey,
           theme: theme,
           controller: search,
+          // 与弹窗底色分层：浅色/纸张使用 control，深色使用 secondary。
+          backgroundColor: theme.adaptiveColor(
+            dark: theme.secondary,
+            light: theme.control,
+          ),
           hintText: l.agentRecycleSearch,
           onChanged: (_) => setState(() {}),
           onClear: () => setState(search.clear),

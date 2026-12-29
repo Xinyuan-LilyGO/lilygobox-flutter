@@ -1,10 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/core/theme/definition.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
 import 'package:lilygobox/core/widgets/dialog_style.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   for (final type in ThemeType.values) {
@@ -39,6 +39,12 @@ void main() {
               destructive: true,
               onPressed: () {},
             ),
+            AppActionButton.dialog(
+              key: const ValueKey('disabled'),
+              theme: theme,
+              label: 'Disabled',
+              onPressed: null,
+            ),
           ],
         );
         await tester.pumpWidget(
@@ -62,7 +68,16 @@ void main() {
           button('secondary').backgroundColor,
           theme.isDark
               ? theme.settingsControlBackgroundColor
-              : Color.lerp(surface, theme.textColorPrimary, .06),
+              : theme.buttonColorsForSurface(surface).background,
+        );
+        expect(
+          button('disabled').backgroundColor,
+          theme.isDark
+              ? Color.alphaBlend(
+                  theme.materialColors.onSurface.withValues(alpha: .12),
+                  surface,
+                )
+              : theme.selectControlColorForSurface(surface),
         );
         expect(button('primary').backgroundColor, theme.basePrimary);
         for (final key in ['secondary', 'primary', 'destructive']) {

@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/definition.dart';
-import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
@@ -336,7 +335,7 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                     SettingSelect<AiServicePreset>(
                       key: const ValueKey('ai-service-preset'),
                       theme: theme,
-                      surfaceColor: theme.materialColors.surfaceContainerHigh,
+                      surfaceColor: AppDialogStyle.backgroundColor(theme),
                       value: _preset,
                       items: [
                         DropdownMenuItem(
@@ -378,7 +377,7 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                     SettingSelect<AiApiProtocol>(
                       key: const ValueKey('ai-service-protocol'),
                       theme: theme,
-                      surfaceColor: theme.materialColors.surfaceContainerHigh,
+                      surfaceColor: AppDialogStyle.backgroundColor(theme),
                       value: _protocol,
                       items: [
                         DropdownMenuItem(

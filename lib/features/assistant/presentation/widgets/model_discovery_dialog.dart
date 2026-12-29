@@ -357,7 +357,10 @@ class _HoverableModelRowState extends State<_HoverableModelRow> {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = widget.theme.secondary;
+    final baseColor = widget.theme.adaptiveColor(
+      dark: widget.theme.secondary,
+      light: widget.theme.card,
+    );
     return MouseRegion(
       onEnter: (_) {
         if (!_hovered) setState(() => _hovered = true);

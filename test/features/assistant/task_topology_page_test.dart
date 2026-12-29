@@ -4967,11 +4967,13 @@ void main() {
       expect(storage.conversationReads, 0);
       await tester.tap(open);
       await tester.pump();
+      expect(chat, findsNothing);
+      await tester.pump(const Duration(milliseconds: 80));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 90));
+      await tester.pump(const Duration(milliseconds: 20));
       expect(fade(chat).opacity.value, inExclusiveRange(0, 1));
       expect(progress, findsNothing);
-      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(const Duration(milliseconds: 30));
       await tester.pump(const Duration(milliseconds: 90));
       expect(fade(progress).opacity.value, inExclusiveRange(0, 1));
       await tester.pump(const Duration(milliseconds: 200));
@@ -5027,6 +5029,113 @@ void main() {
       local.dispose();
     }
   });
+
+  testWidgets(
+    'fast lazy chat opens directly into one page fade without loading UI',
+    (tester) async {
+      final storage = _GatedWorkflowStorage();
+      addTearDown(storage.close);
+      final local = await createAssistantTestScope(
+        theme: theme,
+        language: language,
+        shell: shell,
+        splitView: split,
+        storage: storage,
+      );
+      const id = '10000-0';
+      final conversation = {
+        '@conversation': id,
+        'serviceId': '',
+        'model': '',
+        'messages': [
+          {
+            'id': 'm1',
+            'role': 'user',
+            'content': 'Hello',
+            'status': 'completed',
+            'createdAt': '2026-01-01T00:00:00.000Z',
+            'finishedAt': '2026-01-01T00:00:00.000Z',
+            'steps': const [],
+            'retries': const [],
+            'attachments': const [],
+            'events': const [],
+          },
+          {
+            'id': 'm2',
+            'role': 'assistant',
+            'content': 'Hi there',
+            'status': 'completed',
+            'createdAt': '2026-01-01T00:00:01.000Z',
+            'finishedAt': '2026-01-01T00:00:02.000Z',
+            'steps': const [],
+            'retries': const [],
+            'attachments': const [],
+            'events': const [],
+          },
+        ],
+        'history': const [],
+      };
+      storage.workflow.complete({
+        'version': 1,
+        'sessions': [
+          {
+            'id': id,
+            'title': 'Short chat',
+            'task': '',
+            'kind': 'primary',
+            'createdAt': '2026-01-01T00:00:00.000Z',
+            'conversation': {
+              '@conversation': id,
+              'lazy': true,
+              'serviceId': '',
+              'model': '',
+            },
+          },
+        ],
+        'connections': const [],
+      });
+      final restored = AiWorkspaceProvider(local.provider);
+      await restored.initialized;
+      final open = find.byKey(const ValueKey('topology-open-$id'));
+      final chat = find.byKey(const ValueKey('topology-chat-$id'));
+      final history = find.byKey(const ValueKey('ai-message-scroll'));
+      final progress = find.byType(LinearProgressIndicator);
+      FadeTransition fade(Finder item) => tester.widget<FadeTransition>(
+        find.ancestor(of: item, matching: find.byType(FadeTransition)).first,
+      );
+      try {
+        await tester.pumpWidget(app(restored: restored));
+        await tester.pumpAndSettle();
+        await tester.tap(open);
+        await tester.pump();
+        expect(chat, findsNothing);
+        expect(storage.conversationReads, 1);
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(chat, findsNothing);
+        storage.conversation.complete(
+          ConversationCodec.decodeSnapshot(conversation),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(chat, findsOneWidget);
+        expect(history, findsOneWidget);
+        expect(progress, findsNothing);
+        expect(fade(history).opacity.value, 1);
+        expect(fade(chat).opacity.value, 0);
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(fade(chat).opacity.value, inExclusiveRange(0, 1));
+        expect(fade(history).opacity.value, 1);
+        expect(progress, findsNothing);
+        await tester.pumpAndSettle();
+        expect(fade(chat).opacity.value, 1);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        restored.dispose();
+        local.dispose();
+      }
+    },
+  );
 
   testWidgets(
     'source links and model navigation retain drafts and return history',

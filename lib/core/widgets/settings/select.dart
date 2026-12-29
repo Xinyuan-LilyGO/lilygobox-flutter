@@ -11,6 +11,7 @@ import '../../theme/app_corner_radius.dart';
 import '../../theme/definition.dart';
 import '../../theme/material_palette.dart';
 import '../app_scroll_behavior.dart';
+import '../dialog_style.dart';
 import '../menu_item_surface.dart';
 import '../popup_menu_surface.dart';
 import '../popup_menu_transition.dart';
@@ -106,7 +107,14 @@ class _SettingSelectState<T> extends State<SettingSelect<T>>
     );
     const optionHeight = AppCornerRadius.selectTriggerHeight;
 
-    final surfaceColor = widget.surfaceColor ?? widget.theme.secondary;
+    final dialog = context.findAncestorWidgetOfExactType<Dialog>();
+    final surfaceColor =
+        widget.surfaceColor ??
+        AppDialogScope.maybeOf(context)?.surfaceColor ??
+        dialog?.backgroundColor ??
+        (dialog != null
+            ? AppDialogStyle.backgroundColor(widget.theme)
+            : widget.theme.secondary);
     final controlBackground = widget.theme.selectControlColorForSurface(
       surfaceColor,
     );

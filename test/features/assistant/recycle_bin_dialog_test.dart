@@ -7,7 +7,6 @@ import 'package:lilygobox/app/shell/state/provider.dart';
 import 'package:lilygobox/core/l10n/delegates.dart';
 import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
-import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/action_button.dart';
 import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
@@ -151,7 +150,7 @@ void main() {
           tester
               .widget<SettingSelect<int>>(find.byType(SettingSelect<int>))
               .surfaceColor,
-          theme.themeData.materialColors.surfaceContainerHigh,
+          AppDialogStyle.backgroundColor(theme.themeData),
         );
         final list = find.byKey(const ValueKey('recycle-agent-list-scroll'));
         final scrollable = find.descendant(
@@ -278,7 +277,12 @@ void main() {
         final restoreSurface = tester.widget<MenuItemSurface>(
           find.descendant(of: restore, matching: find.byType(MenuItemSurface)),
         );
-        final cardLuminance = theme.themeData.secondary.computeLuminance();
+        final cardLuminance = theme.themeData
+            .adaptiveColor(
+              dark: theme.themeData.secondary,
+              light: theme.themeData.card,
+            )
+            .computeLuminance();
         final dialogButtonLuminance = AppDialogStyle.neutralButtonColor(
           theme.themeData,
           AppDialogStyle.backgroundColor(theme.themeData),

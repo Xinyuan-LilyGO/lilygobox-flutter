@@ -1346,6 +1346,11 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                           key: const ValueKey('storage-memory-search'),
                           theme: theme,
                           controller: search,
+                          // 与弹窗底色分层：浅色/纸张使用 control，深色使用 secondary。
+                          backgroundColor: theme.adaptiveColor(
+                            dark: theme.secondary,
+                            light: theme.control,
+                          ),
                           enabled: !controller.busy,
                           onClear: () {
                             _searchDebounce?.cancel();
@@ -2576,10 +2581,15 @@ class _MemoryActionButton extends StatelessWidget {
         iconSize: 18,
         size: 30,
         backgroundColor: Colors.transparent,
-        surfaceColor: theme.secondary,
+        surfaceColor: theme.adaptiveColor(
+          dark: theme.secondary,
+          light: theme.card,
+        ),
         // 卡片悬停时会抬升一层状态色，内部图标按钮再叠加一层避免与悬停卡片融色。
         hoverColor: theme.interactionHoverColor(
-          theme.interactionHoverColor(theme.secondary),
+          theme.interactionHoverColor(
+            theme.adaptiveColor(dark: theme.secondary, light: theme.card),
+          ),
         ),
         iconColor: theme.textColorSecondary,
       ),
@@ -2609,7 +2619,10 @@ class _MemoryHoverMaterialState extends State<_MemoryHoverMaterial> {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = widget.theme.secondary;
+    final baseColor = widget.theme.adaptiveColor(
+      dark: widget.theme.secondary,
+      light: widget.theme.card,
+    );
     final targetColor = _hovered && widget.enabled
         ? widget.theme.interactionHoverColor(baseColor)
         : baseColor;

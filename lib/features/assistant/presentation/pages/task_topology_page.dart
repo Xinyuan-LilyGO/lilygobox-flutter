@@ -524,8 +524,14 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     _transform.addListener(_saveViewport);
   }
 
+  static const _lazyOpenDelay = Duration(milliseconds: 80);
+  Timer? _pendingOpenTimer;
+  String? _pendingOpenId;
+  int _pendingOpenToken = 0;
+
   @override
   void dispose() {
+    _cancelPendingOpen();
     _shiftReleaseCheck?.cancel();
     _shiftReleaseCheck = null;
     _transform.removeListener(_saveViewport);
@@ -556,11 +562,18 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     super.dispose();
   }
 
-  void _open(AiWorkspaceProvider workspaces, AiAgentWorkspace session) {
+  void _cancelPendingOpen() {
+    _pendingOpenTimer?.cancel();
+    _pendingOpenTimer = null;
+    _pendingOpenId = null;
+    _pendingOpenToken++;
+  }
+
+  void _activateConversation(
+    AiWorkspaceProvider workspaces,
+    AiAgentWorkspace session,
+  ) {
     if (_openId == session.id) return;
-    if (!session.conversationLoaded) {
-      unawaited(workspaces.ensureConversationLoaded(session.id));
-    }
     _conversationHistory.add(_openId);
     workspaces.activeConversationId = session.id;
     workspaces.select(session.id);
@@ -572,6 +585,36 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
       _lastVoiceSessionId = session.id;
       _visitedChats.add(session.id);
     });
+  }
+
+  void _open(AiWorkspaceProvider workspaces, AiAgentWorkspace session) {
+    if (_openId == session.id) {
+      _cancelPendingOpen();
+      return;
+    }
+    if (session.conversationLoaded) {
+      _cancelPendingOpen();
+      _activateConversation(workspaces, session);
+      return;
+    }
+    if (_pendingOpenId == session.id) return;
+    _cancelPendingOpen();
+    final token = _pendingOpenToken;
+    _pendingOpenId = session.id;
+    // 先等一小段时间再切页；短对话读完后可直接走一次整页渐变，
+    // 避免先淡入空白壳子再因首次挂载消息而跳帧或二次渐变。
+    void commit() {
+      if (!mounted || token != _pendingOpenToken) return;
+      _cancelPendingOpen();
+      final current = workspaces.find(session.id);
+      if (current == null || _openId == current.id) return;
+      _activateConversation(workspaces, current);
+    }
+
+    _pendingOpenTimer = Timer(_lazyOpenDelay, commit);
+    unawaited(
+      workspaces.ensureConversationLoaded(session.id).whenComplete(commit),
+    );
   }
 
   bool _openLinkedTask(AiWorkspaceProvider workspaces, String id) {
@@ -588,6 +631,7 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
   }
 
   void _backToConversation(AiWorkspaceProvider workspaces) {
+    _cancelPendingOpen();
     String? target;
     while (_conversationHistory.isNotEmpty) {
       final previous = _conversationHistory.removeLast();
@@ -5829,6 +5873,8 @@ class _TopologyConversation extends StatelessWidget {
       loadingMessages: conversationLoaded
           ? null
           : _ConversationLoading(label: l10n.aiTopologyLoading, theme: theme),
+      // _open 已为未加载会话预留 80ms，总计仍约 120ms 后再显示进度提示。
+      loadingDelay: const Duration(milliseconds: 40),
       initialDraft:
           !conversationLoaded ||
               !session.assistant.messages.every(

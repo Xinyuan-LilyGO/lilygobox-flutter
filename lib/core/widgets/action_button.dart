@@ -152,11 +152,15 @@ class AppActionButton extends StatelessWidget {
             : surfaceColor == null
             ? theme.settingsControlBackgroundColor
             : theme.selectControlColorForSurface(surfaceColor!));
+    final disabledSurface = inDialog ? dialogSurface : surfaceColor ?? theme.primary;
     final background = enabled
         ? activeBackground
-        : Color.alphaBlend(
-            theme.materialColors.onSurface.withValues(alpha: .12),
-            inDialog ? dialogSurface : surfaceColor ?? theme.primary,
+        : theme.adaptiveColor(
+            dark: Color.alphaBlend(
+              theme.materialColors.onSurface.withValues(alpha: .12),
+              disabledSurface,
+            ),
+            light: theme.selectControlColorForSurface(disabledSurface),
           );
     final foreground = !enabled
         ? theme.materialColors.onSurface.withValues(alpha: .38)
@@ -195,12 +199,12 @@ class AppActionButton extends StatelessWidget {
             hoverColor ??
             cardColors?.hover ??
             (inDialog
-                ? Color.alphaBlend(
-                    (filled ? foreground : theme.textColorPrimary).withValues(
-                      alpha: filled ? .1 : .06,
-                    ),
-                    background,
-                  )
+                ? (filled
+                    ? Color.alphaBlend(
+                        foreground.withValues(alpha: .1),
+                        background,
+                      )
+                    : theme.interactionHoverColor(background))
                 : !filled
                 ? theme.hoverColorForBackground(background)
                 : Color.alphaBlend(
