@@ -1372,9 +1372,7 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                               _MetricDetailRow(
                                 theme: theme,
                                 label: l10n.agentStorageAutoMemoryTitle,
-                                value:
-                                    assistant.useMemory &&
-                                        assistant.autoSaveMemory
+                                value: assistant.autoSaveMemory
                                     ? l10n.aiMemoryEnabledState
                                     : l10n.aiMemoryDisabledState,
                               ),

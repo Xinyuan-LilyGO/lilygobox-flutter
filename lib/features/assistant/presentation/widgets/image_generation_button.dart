@@ -10,6 +10,7 @@ import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/animated_symbol_icon.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_surface.dart';
@@ -215,12 +216,9 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
                     theme: theme,
                     borderRadius: AppCornerRadius.settingsPanel,
                     padding: const EdgeInsets.all(14),
-                    child: AnimatedSize(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : PopupMenuTransition.duration,
-                      curve: InteractionDecoration.animationCurve,
-                      alignment: Alignment.topCenter,
+                    child: _maybeAnimateSize(
+                      context,
+                      alignment: Alignment.bottomRight,
                       child: _buildPanel(
                         context,
                         theme: theme,
@@ -337,12 +335,11 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
                 theme: theme,
                 borderRadius: AppCornerRadius.settingsPanel,
                 padding: const EdgeInsets.all(14),
-                child: AnimatedSize(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : PopupMenuTransition.duration,
-                  curve: InteractionDecoration.animationCurve,
-                  alignment: Alignment.topCenter,
+                child: _maybeAnimateSize(
+                  context,
+                  alignment: opensAbove
+                      ? Alignment.bottomLeft
+                      : Alignment.topLeft,
                   child: _buildPanel(
                     context,
                     theme: theme,
@@ -361,6 +358,19 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
       ),
     );
   }
+
+  Widget _maybeAnimateSize(
+    BuildContext context, {
+    required Alignment alignment,
+    required Widget child,
+  }) => MediaQuery.disableAnimationsOf(context)
+      ? child
+      : AnimatedSize(
+          duration: PopupMenuTransition.duration,
+          curve: InteractionDecoration.animationCurve,
+          alignment: alignment,
+          child: child,
+        );
 
   Widget _buildPanel(
     BuildContext context, {
@@ -388,14 +398,7 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
 
     Widget fieldRow(String label, Widget control) => Row(
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.4,
-            color: theme.textColorSecondary,
-          ),
-        ),
+        Text(label, style: AppDialogStyle.fieldTitleStyle(theme)),
         const SizedBox(width: 12),
         Expanded(
           child: Align(
@@ -413,16 +416,22 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                zh ? '绘图模式' : 'Image mode',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  height: 1.4,
-                  color: theme.textColorPrimary,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    zh ? '绘图模式' : 'Image mode',
+                    style: AppDialogStyle.fieldTitleStyle(theme),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    zh ? '开启后可选择绘图模型。' : 'Turn on to pick an image model.',
+                    style: AppDialogStyle.descriptionStyle(theme),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: 8),
             CompactSettingSwitch(
               controlKey: const ValueKey('composer-image-gen-enabled'),
               theme: theme,
@@ -432,20 +441,8 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
             ),
           ],
         ),
-        if (!config.enabled) ...[
-          const SizedBox(height: 6),
-          Text(
-            zh
-                ? '默认关闭，开启后可选择绘图模型。'
-                : 'Off by default. Turn on to pick an image model.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: theme.textColorTertiary,
-            ),
-          ),
-        ] else ...[
-          const SizedBox(height: 12),
+        if (config.enabled) ...[
+          const SizedBox(height: 16),
           fieldRow(
             zh ? '模型' : 'Model',
             ModelSelector(

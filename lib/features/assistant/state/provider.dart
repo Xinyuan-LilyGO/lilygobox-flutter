@@ -1084,7 +1084,6 @@ class AiAssistantProvider extends ChangeNotifier {
   set useMemory(bool value) {
     if (_useMemory == value) return;
     _useMemory = value;
-    if (!value) _cancelMemoryConsolidation();
     _notify();
   }
 
@@ -1560,7 +1559,6 @@ class AiAssistantProvider extends ChangeNotifier {
         targetMessage == null ||
         targetMessage == _runningMemoryTurn ||
         _memoryQueue.containsKey(targetMessage) ||
-        !useMemory ||
         !autoSaveMemory ||
         _disposed ||
         _stopRequested ||
@@ -1659,7 +1657,6 @@ class AiAssistantProvider extends ChangeNotifier {
     bool current() =>
         !_disposed &&
         !_stopRequested &&
-        useMemory &&
         autoSaveMemory &&
         !abort.isCompleted &&
         memoryOwner == owner &&

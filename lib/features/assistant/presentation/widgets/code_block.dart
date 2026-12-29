@@ -49,7 +49,7 @@ class ChatCodeBlock extends StatefulWidget {
   /// 纯文本以阅读为主；命令和具名代码保留原始行结构。
   bool get initialSoftWrap => _initialSoftWrap ?? isPlainText;
 
-  /// 隐藏 Markdown 代码围栏自带的末尾换行，复制时保留原文。
+  /// 隐藏并省略 Markdown 代码围栏自带的末尾换行，使显示与复制结果一致。
   final bool omitFinalLineBreak;
 
   @override
@@ -136,7 +136,7 @@ class _ChatCodeBlockState extends State<ChatCodeBlock> {
   }
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.text));
+    await Clipboard.setData(ClipboardData(text: _displayText));
     if (!mounted) return;
     _reset?.cancel();
     setState(() => _copied = true);

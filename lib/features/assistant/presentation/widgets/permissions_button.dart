@@ -20,6 +20,7 @@ import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/dialog_style.dart';
+import '../../../../core/widgets/interaction_decoration.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_option.dart';
 import '../../../../core/widgets/popup_menu_surface.dart';
@@ -228,6 +229,7 @@ class _AssistantPermissionsButtonState
                   assistant: widget.assistant,
                   tapRegionGroupId: info.tapRegionGroupId,
                   maxHeight: math.min(480.0, opensAbove ? above : below),
+                  opensAbove: opensAbove,
                   onClose: _menu.close,
                 ),
               ),
@@ -247,6 +249,7 @@ class _PermissionsPanel extends StatefulWidget {
     required this.assistant,
     required this.tapRegionGroupId,
     required this.maxHeight,
+    this.opensAbove = true,
     required this.onClose,
   });
   final _PermissionsPage initialPage;
@@ -254,6 +257,7 @@ class _PermissionsPanel extends StatefulWidget {
   final AiAssistantProvider assistant;
   final Object tapRegionGroupId;
   final double maxHeight;
+  final bool opensAbove;
   final VoidCallback onClose;
 
   @override
@@ -651,16 +655,13 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
         color: theme.textColorTertiary,
         height: 1.4,
       );
-      return ConstrainedBox(
-        key: const ValueKey('ai-permissions-panel'),
-        constraints: BoxConstraints(maxHeight: widget.maxHeight),
-        child: PopupMenuPageTransition(
-          child: Padding(
-            key: ValueKey(_page),
-            padding: _subpage
-                ? const EdgeInsets.fromLTRB(0, 8, 0, 12)
-                : const EdgeInsets.all(popupMenuOptionPanelInset),
-            child: Column(
+      final content = PopupMenuPageTransition(
+        child: Padding(
+          key: ValueKey(_page),
+          padding: _subpage
+              ? const EdgeInsets.fromLTRB(0, 8, 0, 12)
+              : const EdgeInsets.all(popupMenuOptionPanelInset),
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1088,7 +1089,20 @@ class _PermissionsPanelState extends State<_PermissionsPanel> {
               ],
             ),
           ),
-        ),
+        );
+      return ConstrainedBox(
+        key: const ValueKey('ai-permissions-panel'),
+        constraints: BoxConstraints(maxHeight: widget.maxHeight),
+        child: MediaQuery.disableAnimationsOf(context)
+            ? content
+            : AnimatedSize(
+                duration: PopupMenuTransition.duration,
+                curve: InteractionDecoration.animationCurve,
+                alignment: widget.opensAbove
+                    ? Alignment.bottomLeft
+                    : Alignment.topLeft,
+                child: content,
+              ),
       );
     },
   );

@@ -22,20 +22,23 @@ class CompactSettingSwitch extends StatelessWidget {
   final Color? activeTrackColor;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 44,
-    height: 28,
-    child: FittedBox(
-      child: Switch(
-        key: controlKey,
-        value: value,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        activeTrackColor: activeTrackColor ?? theme.basePrimary,
-        inactiveTrackColor: theme.selectControlColorForSurface(surface),
-        activeThumbColor: theme.materialColors.onPrimary,
-        inactiveThumbColor: theme.materialColors.onPrimary,
-        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-        onChanged: onChanged,
+  Widget build(BuildContext context) => Opacity(
+    opacity: onChanged == null ? 0.45 : 1.0,
+    child: SizedBox(
+      width: 44,
+      height: 28,
+      child: FittedBox(
+        child: Switch(
+          key: controlKey,
+          value: value,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          activeTrackColor: activeTrackColor ?? theme.basePrimary,
+          inactiveTrackColor: theme.selectControlColorForSurface(surface),
+          activeThumbColor: theme.materialColors.onPrimary,
+          inactiveThumbColor: theme.materialColors.onPrimary,
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+          onChanged: onChanged,
+        ),
       ),
     ),
   );

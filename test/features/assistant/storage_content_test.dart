@@ -1014,8 +1014,11 @@ void main() {
         await tester.ensureVisible(useMemory);
         await tester.tap(useMemory);
         await tester.pump();
-        expect(tester.widget<Switch>(automaticMemory).onChanged, isNull);
+        expect(tester.widget<Switch>(automaticMemory).onChanged, isNotNull);
         expect(tester.widget<Switch>(useMemory).onChanged, isNotNull);
+        await tester.tap(automaticMemory);
+        await tick(tester);
+        expect(workspaces.find(owner!)!.assistant.autoSaveMemory, isTrue);
         await tester.tap(useMemory);
         await tick(tester);
         expect(tester.widget<Switch>(automaticMemory).onChanged, isNotNull);

@@ -6471,11 +6471,8 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                           theme: theme,
                           surface: AppDialogStyle.backgroundColor(theme),
                           value: _draft.autoSaveMemory,
-                          onChanged: _draft.useMemory
-                              ? (value) => setState(
-                                  () => _draft.autoSaveMemory = value,
-                                )
-                              : null,
+                          onChanged: (value) =>
+                              setState(() => _draft.autoSaveMemory = value),
                         ),
                       ),
                     ),

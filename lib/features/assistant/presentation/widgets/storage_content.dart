@@ -1843,13 +1843,10 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                                 ),
                                 label: l.agentStorageAutoMemoryTitle,
                                 value: selected.assistant.autoSaveMemory,
-                                onChanged: selected.assistant.useMemory
-                                    ? (value) => setState(
-                                        () =>
-                                            selected.assistant.autoSaveMemory =
-                                                value,
-                                      )
-                                    : null,
+                                onChanged: (value) => setState(
+                                  () =>
+                                      selected.assistant.autoSaveMemory = value,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 16),

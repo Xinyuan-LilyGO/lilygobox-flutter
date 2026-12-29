@@ -558,16 +558,18 @@ void main() {
     expect(workspaces.find(duplicate.id)!.assistant.autoSaveMemory, isFalse);
   });
 
-  test('either memory switch suppresses automatic extraction without changing reply', () async {
-    final agent = await create('Disabled automatic memory');
+  test('automatic extraction works independently of per-turn retrieval', () async {
+    final agent = await create('Independent automatic memory');
     agent.assistant.autoSaveMemory = false;
     await agent.assistant.sendMessage('One');
     expect(consolidationRequests(), isEmpty);
     agent.assistant.autoSaveMemory = true;
     agent.assistant.useMemory = false;
     await agent.assistant.sendMessage('Two');
-    expect(consolidationRequests(), isEmpty);
+    await agent.assistant.pendingMemoryConsolidation;
+    expect(consolidationRequests(), hasLength(1));
     expect(agent.assistant.autoSaveMemory, isTrue);
+    expect(agent.assistant.useMemory, isFalse);
     expect(agent.assistant.messages.last.content, 'Done');
   });
 
@@ -716,7 +718,6 @@ void main() {
   for (final interrupt in [
     'stop',
     'automatic off',
-    'memory off',
     'clear',
     'change model',
     'delete agent',
@@ -736,8 +737,6 @@ void main() {
           agent.assistant.stopGeneration();
         case 'automatic off':
           agent.assistant.autoSaveMemory = false;
-        case 'memory off':
-          agent.assistant.useMemory = false;
         case 'clear':
           agent.assistant.clearConversation();
         case 'change model':
@@ -3022,6 +3021,7 @@ void main() {
     agent.assistant.useMemory = false;
     requestMemoryTool = true;
     await agent.assistant.sendMessage('Save this preference manually');
+    await agent.assistant.pendingMemoryConsolidation;
     final toolNames = (requests.first['tools'] as List)
         .map((tool) => (tool['function'] as Map)['name'])
         .toSet();
@@ -3031,6 +3031,6 @@ void main() {
     );
     final saved = await storage.memories(agent.id);
     expect(saved.map((m) => m['content']), contains('Use filled icons'));
-    expect(consolidationRequests(), isEmpty);
+    expect(consolidationRequests(), hasLength(1));
   });
 }
