@@ -882,6 +882,7 @@ body.is-scrolled .scroll-hint {
   background: radial-gradient(circle, rgba(255, 255, 255, .14) .85px, transparent 1px) center / 22px 22px;
 }
 .stage-shell[data-theme="light"] .demo-logo-light,
+.stage-shell[data-theme="paper"] .demo-logo-light,
 .stage-shell[data-theme="dark"] .demo-logo-dark {
   display: none;
 }
@@ -1012,6 +1013,73 @@ body.is-scrolled .scroll-hint {
 }
 .stage-shell[data-theme="dark"] .command-panel > button [data-icon] {
   color: #a8a8b3;
+}
+
+/* Paper theme for Interactive Demo (LilygoBox desktop Paper palette) */
+.stage-shell[data-theme="paper"] .app {
+  --paper: #fffdf8;
+  --surface: #f2eddd;
+  --surface-2: #eae3cf;
+  --ink: #2b2620;
+  --ink-2: #5a5146;
+  --ink-3: #6a6155;
+  --divider-strong: #dfd8c2;
+  background: #faf7ee;
+}
+.stage-shell[data-theme="paper"] .stage {
+  background: #faf7ee;
+}
+.stage-shell[data-theme="paper"] .stage::after {
+  background: radial-gradient(circle, rgba(92, 77, 53, .17) .85px, transparent 1px) center / 22px 22px;
+}
+.stage-shell[data-theme="paper"] .app-bar,
+.stage-shell[data-theme="paper"] .tools {
+  background: rgba(241, 236, 219, .90);
+}
+.stage-shell[data-theme="paper"] .stage-switch {
+  background: #eae3cf;
+}
+.stage-shell[data-theme="paper"] .stage-switch .seg-thumb {
+  background: #fffdf8;
+}
+.stage-shell[data-theme="paper"] .wire-pair {
+  stroke: #a5997f;
+}
+.stage-shell[data-theme="paper"] .spark {
+  stroke: #6942db;
+}
+.stage-shell[data-theme="paper"] #ports {
+  fill: #f2eddd;
+  stroke: #6a6155;
+}
+.stage-shell[data-theme="paper"] .node:not(.lead) {
+  background: #f2eddd;
+}
+.stage-shell[data-theme="paper"] .node-icon,
+.stage-shell[data-theme="paper"] .tool-thumb {
+  background: #e6dfc9;
+}
+.stage-shell[data-theme="paper"] .stage input[type="range"] {
+  background-image: linear-gradient(to right, #6942db var(--level), #dfd8c2 var(--level));
+}
+.stage-shell[data-theme="paper"] .stage input::-webkit-slider-thumb {
+  border-color: #f2eddd;
+}
+.stage-shell[data-theme="paper"] .presets button {
+  background: #fffdf8;
+}
+.stage-shell[data-theme="paper"] .presets button:hover {
+  background: #eae3cf;
+}
+.stage-shell[data-theme="paper"] .presets button[aria-pressed="true"] {
+  background: #5c4d35;
+  color: #fffdf8;
+}
+.stage-shell[data-theme="paper"] #commands {
+  background: rgba(250, 247, 238, .72);
+}
+.stage-shell[data-theme="paper"] .command-panel {
+  background: #fffdf8;
 }
 
 /* Section 3: Borderless OpenAI-Style Bento Grid */

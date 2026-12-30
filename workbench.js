@@ -57,22 +57,27 @@
     if (!shotImg) return;
     const langCode = window.LilySite?.en ? 'en' : 'zh';
     const nextSrc = `assets/screenshots/desktop-${langCode}-${shotTheme}.png`;
-    const altZh = shotTheme === 'light'
-      ? 'LilygoBox 浅色桌面应用完整窗口，展示智能体工作流画布与侧边导航'
-      : 'LilygoBox 深色桌面应用完整窗口，展示智能体工作流画布与侧边导航';
-    const altEn = shotTheme === 'light'
-      ? 'LilygoBox light desktop window showing the agent workflow canvas and navigation'
-      : 'LilygoBox dark desktop window showing the agent workflow canvas and navigation';
-    shotImg.alt = window.LilySite?.t(altZh, altEn) || altZh;
+    const themeLabel = {
+      light: { zh: '浅色', en: 'light' },
+      dark: { zh: '深色', en: 'dark' },
+      paper: { zh: '纸张', en: 'paper' }
+    }[shotTheme];
+    const altZh = `LilygoBox ${themeLabel.zh}主题桌面应用完整窗口，展示智能体工作流画布与侧边导航`;
+    const altEn = `LilygoBox desktop window in ${themeLabel.en} theme showing the agent workflow canvas and navigation`;
+    const nextAlt = window.LilySite?.t(altZh, altEn) || altZh;
+    const token = ++swapToken;
 
-    if (shotImg.getAttribute('src') === nextSrc) return;
-
-    if (!animate || !shotFrame) {
-      shotImg.setAttribute('src', nextSrc);
+    if (shotImg.getAttribute('src') === nextSrc) {
+      shotImg.alt = nextAlt;
       return;
     }
 
-    const token = ++swapToken;
+    if (!animate || !shotFrame) {
+      shotImg.setAttribute('src', nextSrc);
+      shotImg.alt = nextAlt;
+      return;
+    }
+
     const prevSrc = shotImg.getAttribute('src');
     const preloader = new Image();
     preloader.onload = () => {
@@ -85,6 +90,7 @@
       ghost.setAttribute('aria-hidden', 'true');
       shotFrame.appendChild(ghost);
       shotImg.setAttribute('src', nextSrc);
+      shotImg.alt = nextAlt;
       void ghost.offsetWidth;
       requestAnimationFrame(() => ghost.classList.add('is-fading'));
       window.setTimeout(() => {
@@ -94,6 +100,7 @@
     preloader.onerror = () => {
       if (token !== swapToken) return;
       shotImg.setAttribute('src', nextSrc);
+      shotImg.alt = nextAlt;
     };
     preloader.src = nextSrc;
   }
@@ -134,7 +141,7 @@
     draw();
   });
 
-  // --- Interactive Agent Workflow + T-Display-P4 Demo (from Study C, light-themed) ---
+  // --- Interactive Agent Workflow + T-Display-P4 Demo ---
   const app = showcase.querySelector('.preview .app');
   if (!app) return;
 

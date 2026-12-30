@@ -19,10 +19,10 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/GoogleSansFlex.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/Inter.woff2">
   <link rel="stylesheet" href="site.css?v=18">
-  <link rel="stylesheet" href="home.css?v=30">
+  <link rel="stylesheet" href="home.css?v=31">
   <script defer src="site.js?v=19"></script>
   <script defer src="particles.js?v=10"></script>
-  <script defer src="workbench.js?v=7"></script>
+  <script defer src="workbench.js?v=8"></script>
 </head>
 <body>
   <header class="site-header">
@@ -115,8 +115,8 @@
         <div class="section-head" data-reveal>
           <span class="eyebrow" data-en="Product Preview">产品工作台预览</span>
           <h2 data-en="Real desktop UI, intuitive node interaction.">真实桌面端，直观的节点交互体验。</h2>
-          <p data-en="Inspect the actual Flutter desktop interface in light or dark mode, or switch to the interactive canvas to drag nodes and tune T-Display-P4 brightness right in your browser.">
-            你可以直接查看 LilygoBox 桌面应用在浅色与深色主题下的真实工作台，也可以切换到轻量交互画布，在浏览器里拖动节点并体验设备亮度联动。
+          <p data-en="Inspect the actual Flutter desktop interface in Light, Dark, or Paper theme, or switch to the interactive canvas to drag nodes and tune T-Display-P4 brightness right in your browser.">
+            你可以直接查看 LilygoBox 桌面应用在浅色、深色与纸张主题下的真实工作台，也可以切换到轻量交互画布，在浏览器里拖动节点并体验设备亮度联动。
           </p>
         </div>
 
@@ -135,6 +135,7 @@
           <div class="segmented for-live" role="group" aria-label="界面主题" data-en-label="App theme">
             <button type="button" data-shot-theme="light" aria-pressed="true" data-en="Light">浅色主题</button>
             <button type="button" data-shot-theme="dark" aria-pressed="false" data-en="Dark">深色主题</button>
+            <button type="button" data-shot-theme="paper" aria-pressed="false" data-en="Paper">纸张主题</button>
           </div>
         </div>
 
@@ -142,11 +143,11 @@
           <!-- Pane 1: Real Flutter App Screenshots -->
           <div class="pane-live">
             <div class="shot-frame">
-              <img id="live-shot" src="assets/screenshots/desktop-zh-light.png" alt="LilygoBox 浅色桌面应用完整窗口，展示智能体工作流画布与侧边导航" width="1400" height="840" fetchpriority="high" decoding="async">
+              <img id="live-shot" src="assets/screenshots/desktop-zh-light.png" alt="LilygoBox 浅色桌面应用完整窗口，展示智能体工作流画布与侧边导航" width="2088" height="1278" fetchpriority="high" decoding="async">
             </div>
           </div>
 
-          <!-- Pane 2: Light-Mode Interactive Workflow + Device Simulator -->
+          <!-- Pane 2: Interactive Workflow + Device Simulator -->
           <div class="pane-interactive">
             <div class="preview" aria-label="LilygoBox 交互演示，不连接真实设备" data-en-label="Interactive LilygoBox demo. No real hardware connected.">
               <div class="app" data-view="flow">
@@ -519,7 +520,7 @@
             <div class="perm-pills">
               <span class="chip" data-en="Manual approval">人工审批</span>
               <span class="chip" data-en="Auto approval">自动审批</span>
-              <span class="chip" data-en="Light &amp; Dark themes">深浅主题与字体</span>
+              <span class="chip" data-en="Light, Dark &amp; Paper themes">浅色、深色、纸张主题与字体</span>
               <span class="chip" data-en="Local backup">本地备份</span>
             </div>
           </article>
