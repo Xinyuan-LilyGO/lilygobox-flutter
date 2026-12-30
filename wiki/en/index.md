@@ -21,7 +21,6 @@ LilygoBox is an open-source Windows AI workspace for orchestrating multi-agent w
   <img class="only-dark" src="/images/desktop-en-dark.png" alt="LilygoBox desktop workspace (dark theme)" />
 </div>
 
-<p><a href="/lilygobox-flutter/docs/images/desktop-en-paper.png">View the Paper theme</a></p>
 
 ## Explore Core Capabilities
 

@@ -21,7 +21,6 @@ LilygoBox 是一款开源的 Windows AI 工作空间，用于编排多智能体�
   <img class="only-dark" src="/images/desktop-zh-dark.png" alt="LilygoBox 深色桌面工作空间" />
 </div>
 
-<p><a href="/lilygobox-flutter/docs/images/desktop-zh-paper.png">查看纸张主题</a></p>
 
 ## 探索核心能力
 
