@@ -1090,17 +1090,22 @@ class _ModelSelectorState extends State<ModelSelector> {
                         alignment: widget.fieldSurfaceColor == null
                             ? Alignment.bottomRight
                             : Alignment.topLeft,
-                        child: SingleChildScrollView(
-                          primary: false,
-                          child: PopupMenuPageTransition(
-                            child: showsReasoning
-                                ? _reasoningContent(headerHeight, headerRadius)
-                                : KeyedSubtree(
-                                    key: const ValueKey('ai-model-list-panel'),
-                                    child: _menuContent(menuWidth, menuMaxHeight),
+                        child: showsReasoning
+                            ? SingleChildScrollView(
+                                primary: false,
+                                child: PopupMenuPageTransition(
+                                  child: _reasoningContent(
+                                    headerHeight,
+                                    headerRadius,
                                   ),
-                          ),
-                        ),
+                                ),
+                              )
+                            : PopupMenuPageTransition(
+                                child: KeyedSubtree(
+                                  key: const ValueKey('ai-model-list-panel'),
+                                  child: _menuContent(menuWidth, menuMaxHeight),
+                                ),
+                              ),
                       ),
                     ),
                   ),

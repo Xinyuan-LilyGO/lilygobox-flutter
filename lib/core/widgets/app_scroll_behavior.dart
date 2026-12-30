@@ -618,16 +618,21 @@ class _WheelScrollActivity extends DrivenScrollActivity {
   }
 }
 
-/// 新增滚轮输入时，三次 Hermite 曲线段保持当前速度。
-/// 各曲线段共用动画时钟，反向输入会丢弃尚未完成的正向尾段。
+/// 新增滚轮输入时，使用轻快的 120 ms 指数收敛曲线（无急刹果冻尾段）。
+/// 各段共用同一动画时钟；连滚时保留当前瞬时速度平滑衔接，反向时立即丢弃旧尾段。
 class _WheelSimulation extends Simulation {
   _WheelSimulation(this._from, this._target)
-    : _startVelocity = 3 * (_target - _from) / _duration;
+    : _startVelocity = _initialSlope * (_target - _from) / _duration;
 
-  static const _duration = .200;
+  static const _duration = .120;
+  static const _decay = 4.2;
+  static final _norm = 1 - math.exp(-_decay);
+  static final _initialSlope = _decay / _norm;
+
   double _from;
   double _target;
   double _startVelocity;
+  bool _useExponential = true;
   double _startTime = 0;
   double _time = 0;
 
@@ -642,12 +647,16 @@ class _WheelSimulation extends Simulation {
     _target = target;
     _startTime = _time;
     final distance = target - from;
-    // 在动画活跃期内始终从当前瞬时速度平滑接续，避免出现先顿再加速的二段手感。
-    // 此斜率范围可确保曲线段在受限边界附近保持单调。
-    _startVelocity = reverse || velocity * distance < 0
-        ? 0
-        : velocity.sign *
-              math.min(velocity.abs(), 3 * distance.abs() / _duration);
+    if (reverse || velocity * distance <= 0) {
+      // 反向或静止起步立即切回纯指数收敛，干脆不拖尾。
+      _useExponential = true;
+      _startVelocity = _initialSlope * distance / _duration;
+    } else {
+      // 连滚时保持当前瞬时速度平滑接续，避免先顿再冲的二段手感。
+      _useExponential = false;
+      final maxSlope = 3 * distance.abs() / _duration;
+      _startVelocity = velocity.sign * math.min(velocity.abs(), maxSlope);
+    }
   }
 
   double _progress(double time) =>
@@ -657,6 +666,12 @@ class _WheelSimulation extends Simulation {
   double x(double time) {
     _time = time;
     final t = _progress(time);
+    if (t >= 1) return _target;
+    final distance = _target - _from;
+    if (_useExponential) {
+      final expBlend = (1 - math.exp(-_decay * t)) / _norm;
+      return _from + distance * expBlend;
+    }
     final t2 = t * t;
     final t3 = t2 * t;
     return (2 * t3 - 3 * t2 + 1) * _from +
@@ -667,6 +682,11 @@ class _WheelSimulation extends Simulation {
   @override
   double dx(double time) {
     final t = _progress(time);
+    if (t >= 1) return 0;
+    final distance = _target - _from;
+    if (_useExponential) {
+      return distance * (_decay * math.exp(-_decay * t)) / (_norm * _duration);
+    }
     return ((6 * t * t - 6 * t) * _from +
             (3 * t * t - 4 * t + 1) * _duration * _startVelocity +
             (-6 * t * t + 6 * t) * _target) /

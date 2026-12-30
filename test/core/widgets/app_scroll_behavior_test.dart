@@ -405,7 +405,7 @@ void main() {
     });
 
     testWidgets(
-      'mid-animation wheel input after 100ms continues smoothly without a velocity spike',
+      'mid-animation wheel input continues smoothly without a velocity spike',
       (tester) async {
         final controller = ScrollController(initialScrollOffset: 1000);
         addTearDown(controller.dispose);
@@ -430,13 +430,13 @@ void main() {
         await tester.pump();
         await tester.pump(frame);
         final firstFrame = controller.offset - start;
-        await tester.pump(const Duration(milliseconds: 129));
+        await tester.pump(const Duration(milliseconds: 84));
         final beforeSecond = controller.offset;
         await wheel(
           tester,
           point,
           100,
-          timeStamp: const Duration(milliseconds: 1145),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         await tester.pump(frame);
         final continuationStep = controller.offset - beforeSecond;

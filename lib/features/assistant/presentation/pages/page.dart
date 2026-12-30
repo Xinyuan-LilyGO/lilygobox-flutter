@@ -2780,26 +2780,41 @@ class _MessageViewState extends State<_MessageView> {
                       if (events.isNotEmpty ||
                           widget.incoming.isNotEmpty ||
                           terminalEventAt != null)
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 300),
-                          child: ScrollableSelectionGuard(
-                            child: ProcessDetailsScrollView(
-                              active: !turnFinished && !widget.paused,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  for (final input in widget.incoming)
-                                    AiProcessEventView.incoming(
-                                      input,
-                                      widget.theme,
-                                    ),
-                                  for (final entry in timeline)
-                                    if (!(turnFinished &&
-                                        entry.event.type ==
-                                            AiProcessEventType.status &&
-                                        entry.event.status ==
-                                            AiResponseStatus.thinking))
-                                      AiProcessEventView(
+                        Builder(
+                          builder: (context) {
+                            final visibleTimeline = [
+                              for (final entry in timeline)
+                                if (!(turnFinished &&
+                                    entry.event.type ==
+                                        AiProcessEventType.status &&
+                                    entry.event.status ==
+                                        AiResponseStatus.thinking))
+                                  entry,
+                            ];
+                            final incomingCount = widget.incoming.length;
+                            final totalCount =
+                                incomingCount +
+                                visibleTimeline.length +
+                                (terminalEventAt != null ? 1 : 0);
+                            return ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 300),
+                              child: ScrollableSelectionGuard(
+                                child: ProcessDetailsScrollView.builder(
+                                  active: !turnFinished && !widget.paused,
+                                  itemCount: totalCount,
+                                  itemBuilder: (context, index) {
+                                    if (index < incomingCount) {
+                                      return AiProcessEventView.incoming(
+                                        widget.incoming[index],
+                                        widget.theme,
+                                      );
+                                    }
+                                    final timelineIndex = index - incomingCount;
+                                    if (timelineIndex <
+                                        visibleTimeline.length) {
+                                      final entry =
+                                          visibleTimeline[timelineIndex];
+                                      return AiProcessEventView(
                                         key: ValueKey(entry.id),
                                         event: entry.event,
                                         processSnapshot: context
@@ -2810,7 +2825,12 @@ class _MessageViewState extends State<_MessageView> {
                                         reasoningEnd: entry.reasoningEnd,
                                         liveElapsed:
                                             !turnFinished && !widget.paused
-                                            ? context.read<AiAssistantProvider>().liveProcessElapsed(message, entry.event)
+                                            ? context
+                                                  .read<AiAssistantProvider>()
+                                                  .liveProcessElapsed(
+                                                    message,
+                                                    entry.event,
+                                                  )
                                             : null,
                                         inlineCompaction: !isCompaction,
                                         isThinking:
@@ -2818,9 +2838,9 @@ class _MessageViewState extends State<_MessageView> {
                                                 AiResponseStatus.thinking &&
                                             !widget.paused &&
                                             identical(entry.event, events.last),
-                                      ),
-                                  if (terminalEventAt != null)
-                                    AiProcessEventView(
+                                      );
+                                    }
+                                    return AiProcessEventView(
                                       key: ValueKey(
                                         message.interrupted
                                             ? 'ai-interrupted-${message.id}'
@@ -2829,15 +2849,16 @@ class _MessageViewState extends State<_MessageView> {
                                       event: AiProcessEvent(
                                         type: AiProcessEventType.status,
                                         status: message.status,
-                                        elapsed: terminalEventAt,
+                                        elapsed: terminalEventAt!,
                                       ),
                                       theme: widget.theme,
                                       interrupted: message.interrupted,
-                                    ),
-                                ],
+                                    );
+                                  },
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                     ],
                   ),

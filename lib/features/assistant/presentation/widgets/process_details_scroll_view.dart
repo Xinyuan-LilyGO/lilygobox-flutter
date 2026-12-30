@@ -8,11 +8,22 @@ class ProcessDetailsScrollView extends StatefulWidget {
   const ProcessDetailsScrollView({
     super.key,
     required this.active,
-    required this.child,
-  });
+    required Widget this.child,
+  }) : itemCount = null,
+       itemBuilder = null;
+
+  /// 长过程列表使用按需构建的 [ListView.builder]，避免展开上百条事件时一次性全量建树。
+  const ProcessDetailsScrollView.builder({
+    super.key,
+    required this.active,
+    required int this.itemCount,
+    required IndexedWidgetBuilder this.itemBuilder,
+  }) : child = null;
 
   final bool active;
-  final Widget child;
+  final Widget? child;
+  final int? itemCount;
+  final IndexedWidgetBuilder? itemBuilder;
 
   @override
   State<ProcessDetailsScrollView> createState() =>
@@ -146,16 +157,25 @@ class _ProcessDetailsScrollViewState extends State<ProcessDetailsScrollView> {
   }
 
   @override
-  Widget build(BuildContext context) => NotificationListener<Notification>(
-    onNotification: _handleScroll,
-    child: AppScrollbar(
-      controller: _scroll,
-      child: SingleChildScrollView(
-        key: const ValueKey('ai-process-details-scroll'),
-        controller: _scroll,
-        primary: false,
-        child: widget.child,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final scrollable = widget.itemBuilder != null
+        ? ListView.builder(
+            key: const ValueKey('ai-process-details-scroll'),
+            controller: _scroll,
+            primary: false,
+            shrinkWrap: true,
+            itemCount: widget.itemCount ?? 0,
+            itemBuilder: widget.itemBuilder!,
+          )
+        : SingleChildScrollView(
+            key: const ValueKey('ai-process-details-scroll'),
+            controller: _scroll,
+            primary: false,
+            child: widget.child!,
+          );
+    return NotificationListener<Notification>(
+      onNotification: _handleScroll,
+      child: AppScrollbar(controller: _scroll, child: scrollable),
+    );
+  }
 }

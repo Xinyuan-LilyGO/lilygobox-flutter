@@ -199,4 +199,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('builder mode lazily constructs only visible process rows', (
+    tester,
+  ) async {
+    final built = <int>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        scrollBehavior: const AppScrollBehavior(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300, maxWidth: 480),
+              child: ProcessDetailsScrollView.builder(
+                active: false,
+                itemCount: 301,
+                itemBuilder: (context, index) {
+                  built.add(index);
+                  return SizedBox(height: 24, child: Text('Event $index'));
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(built.length, lessThan(40));
+    expect(built, contains(0));
+    expect(built, isNot(contains(300)));
+  });
 }

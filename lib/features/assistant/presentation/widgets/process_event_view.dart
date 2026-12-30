@@ -396,8 +396,11 @@ class AiProcessEventView extends StatefulWidget {
   State<AiProcessEventView> createState() => _AiProcessEventViewState();
 }
 
-class _AiProcessEventViewState extends State<AiProcessEventView> {
+class _AiProcessEventViewState extends State<AiProcessEventView>
+    with SingleTickerProviderStateMixin {
   final _expandedNotifier = ValueNotifier<bool>(false);
+  AnimationController? _expandController;
+  Animation<double>? _expandAnimation;
   late final InlineSpan _arrowSpan = WidgetSpan(
     alignment: PlaceholderAlignment.middle,
     child: Padding(
@@ -427,17 +430,59 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
 
   @override
   void dispose() {
+    _expandController?.dispose();
     _expandedNotifier.dispose();
     super.dispose();
+  }
+
+  void _ensureExpandController(Duration duration) {
+    if (_expandController != null) {
+      _expandController!.duration = duration;
+      return;
+    }
+    final controller = AnimationController(
+      vsync: this,
+      duration: duration,
+      value: 0,
+    );
+    controller.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && mounted && !_expanded) {
+        setState(() {});
+      }
+    });
+    _expandController = controller;
+    _expandAnimation = CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
   }
 
   void _toggle() {
     final selection = context.findAncestorStateOfType<SelectionAreaState>();
     selection?.selectableRegion.clearSelection();
     selection?.selectableRegion.hideToolbar();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final duration = disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
     setState(() {
       _expanded = !_expanded;
       _expandedNotifier.value = _expanded;
+      _ensureExpandController(duration);
+      if (_expanded) {
+        if (disableAnimations) {
+          _expandController!.value = 1;
+        } else {
+          _expandController!.forward();
+        }
+      } else {
+        if (disableAnimations) {
+          _expandController!.value = 0;
+        } else {
+          _expandController!.reverse();
+        }
+      }
     });
   }
 
@@ -759,56 +804,19 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
         ],
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          row,
-          // 与总用时一致淡入并展开高度；退出内容隔离交互与选择，动画后移除。
-          ClipRect(
-            child: AnimatedSwitcher(
-              key: ValueKey(summaryOnly),
-              duration: duration,
-              reverseDuration: duration,
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeIn,
-              transitionBuilder: (child, animation) => SizeTransition(
-                sizeFactor: animation,
-                alignment: Alignment.topCenter,
-                child: FadeTransition(opacity: animation, child: child),
-              ),
-              layoutBuilder: (currentChild, previousChildren) => Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  for (final child in previousChildren)
-                    IgnorePointer(
-                      child: ExcludeFocus(
-                        child: ExcludeSemantics(
-                          child: TickerMode(
-                            enabled: false,
-                            child: SelectionContainer.disabled(child: child),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ?currentChild,
-                ],
-              ),
-              child: !_expanded || !hasDetails
-                  ? const SizedBox(
-                      key: ValueKey('ai-process-details-collapsed'),
-                      width: double.infinity,
-                    )
-                  : Padding(
-                      key: const ValueKey('ai-process-details-expanded'),
-                      padding: const EdgeInsets.only(
-                        left: 20,
-                        top: 5,
-                        bottom: 4,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+    if (_expandController != null) {
+      _expandController!.duration = duration;
+    }
+    final showAnimatedDetails =
+        hasDetails &&
+        _expandAnimation != null &&
+        (_expanded || (_expandController?.isDismissed == false));
+    final expandedContent = showAnimatedDetails
+        ? Padding(
+            key: const ValueKey('ai-process-details-expanded'),
+            padding: const EdgeInsets.only(left: 20, top: 5, bottom: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (imageGenStage?.model case final imageModel?) ...[
                             Text(
@@ -974,9 +982,38 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
                             ),
                         ],
                       ),
-                    ),
+                    )
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          if (expandedContent != null)
+            ClipRect(
+              child: SizeTransition(
+                sizeFactor: _expandAnimation!,
+                alignment: Alignment.topCenter,
+                child: FadeTransition(
+                  opacity: _expandAnimation!,
+                  child: _expanded
+                      ? expandedContent
+                      : IgnorePointer(
+                          child: ExcludeFocus(
+                            child: ExcludeSemantics(
+                              child: TickerMode(
+                                enabled: false,
+                                child: SelectionContainer.disabled(
+                                  child: expandedContent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
