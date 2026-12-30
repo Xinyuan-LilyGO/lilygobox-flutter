@@ -44,6 +44,6 @@
 - [设备连接](device-connection.md)
 - [GitHub 登录](github-login.md)
 - [光效](glow-effects.md)
-- [安装指南](installation-guide.md)
+- [安装指南](installation-guide.md)：Windows 安装、升级、卸载，以及应用内更新清单格式与自动发布流程。
 - [本地存储](local-storage.md)
 - [通知](notifications.md)

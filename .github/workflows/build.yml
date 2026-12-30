@@ -4,6 +4,9 @@ on:
   push:
     tags:
       - "v*"
+  release:
+    types:
+      - published
   workflow_dispatch:
     inputs:
       channel:
@@ -36,6 +39,7 @@ concurrency:
 jobs:
   prepare:
     name: Prepare release metadata
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -221,11 +225,66 @@ jobs:
           name: lilygobox-windows-x64-installer
           path: release_assets
 
-      - name: Generate SHA256SUMS.txt
+      - name: Generate SHA256SUMS.txt and draft update manifest
         shell: bash
+        env:
+          CURRENT_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          REPO: ${{ github.repository }}
         run: |
-          cd release_assets
-          sha256sum *.exe | tee SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          tag = os.environ["CURRENT_TAG"]
+          version = os.environ["VERSION"]
+          channel = os.environ["CHANNEL"]
+          repo = os.environ["REPO"]
+          assets_dir = Path("release_assets")
+          installers = sorted(assets_dir.glob("LilygoBox-windows-x64-setup-*.exe"))
+          if len(installers) != 1:
+              raise SystemExit(
+                  f"Expected exactly 1 Windows installer in {assets_dir}, found: {[p.name for p in installers]}"
+              )
+
+          installer = installers[0]
+          digest = hashlib.sha256()
+          with installer.open("rb") as fh:
+              for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          sha256_hex = digest.hexdigest().lower()
+          size_bytes = installer.stat().st_size
+
+          (assets_dir / "SHA256SUMS.txt").write_text(
+              f"{sha256_hex}  {installer.name}\n",
+              encoding="utf-8",
+          )
+
+          manifest = {
+              "kind": "lilygobox#appUpdateManifest",
+              "channel": channel,
+              "release": {"version": version},
+              "windows": {
+                  "x64": {
+                      "fileName": installer.name,
+                      "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/{installer.name}",
+                      "sizeBytes": size_bytes,
+                      "sha256": sha256_hex,
+                  }
+              },
+          }
+          manifest_name = f"lilygobox-app-update-manifest-{channel}-v1.json"
+          manifest_path = assets_dir / manifest_name
+          manifest_path.write_text(
+              json.dumps(manifest, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          print(f"Generated {manifest_name}:")
+          print(manifest_path.read_text(encoding="utf-8"))
+          PY
 
       - name: Draft release notes from feat/fix commits
         shell: bash
@@ -286,10 +345,13 @@ jobs:
               ])
 
           installers = sorted(p.name for p in Path("release_assets").glob("*.exe"))
+          manifests = sorted(p.name for p in Path("release_assets").glob("lilygobox-app-update-manifest-*-v1.json"))
           if installers:
               sections.extend(["### Installer Assets", ""])
               for name in installers:
                   sections.append(f"- `{name}`")
+              for name in manifests:
+                  sections.append(f"- `{name}` (archived; auto-published to rolling manifest channel on release publish)")
               sections.append("- `SHA256SUMS.txt`")
               sections.append("")
 
@@ -310,3 +372,130 @@ jobs:
           name: ${{ github.ref_name }}
           body_path: release_notes.md
           files: release_assets/*
+
+  publish-manifest:
+    name: Update rolling app update manifest
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Generate and publish channel update manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          default_branch = os.environ["DEFAULT_BRANCH"]
+
+          version = tag[1:] if tag.startswith("v") else tag
+          m = re.match(r"^\d+\.\d+\.\d+(?:-(alpha|beta)\.\d+)?$", version)
+          if not m:
+              print(f"Skipping tag '{tag}': does not match v<major>.<minor>.<patch>[-alpha.N|-beta.N].")
+              raise SystemExit(0)
+
+          channel = m.group(1) if m.group(1) else "stable"
+          manifest_tag = f"app-update-{channel}"
+          manifest_name = f"lilygobox-app-update-manifest-{channel}-v1.json"
+
+          meta = json.loads(
+              subprocess.check_output(
+                  ["gh", "release", "view", tag, "--repo", repo, "--json", "assets"],
+                  text=True,
+              )
+          )
+          exe_assets = [
+              a for a in meta.get("assets", [])
+              if re.match(r"^LilygoBox-windows-x64-setup-[A-Za-z0-9._-]+\.exe$", a["name"])
+          ]
+          if len(exe_assets) != 1:
+              raise SystemExit(
+                  f"Expected exactly 1 Windows installer asset on {tag}, found: {[a['name'] for a in exe_assets]}"
+              )
+
+          asset_name = exe_assets[0]["name"]
+          download_dir = Path("published_asset")
+          download_dir.mkdir(exist_ok=True)
+          subprocess.run(
+              [
+                  "gh", "release", "download", tag,
+                  "--repo", repo,
+                  "--pattern", asset_name,
+                  "--dir", str(download_dir),
+                  "--clobber",
+              ],
+              check=True,
+          )
+
+          installer = download_dir / asset_name
+          digest = hashlib.sha256()
+          with installer.open("rb") as fh:
+              for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          sha256_hex = digest.hexdigest().lower()
+          size_bytes = installer.stat().st_size
+          if size_bytes <= 0:
+              raise SystemExit(f"Downloaded asset is empty: {installer}")
+
+          manifest = {
+              "kind": "lilygobox#appUpdateManifest",
+              "channel": channel,
+              "release": {"version": version},
+              "windows": {
+                  "x64": {
+                      "fileName": asset_name,
+                      "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/{asset_name}",
+                      "sizeBytes": size_bytes,
+                      "sha256": sha256_hex,
+                  }
+              },
+          }
+          manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+          if len(manifest_bytes) > 32 * 1024:
+              raise SystemExit(f"Manifest exceeds 32 KiB limit ({len(manifest_bytes)} bytes).")
+
+          manifest_path = Path(manifest_name)
+          manifest_path.write_bytes(manifest_bytes)
+          print(f"Generated {manifest_name} for {manifest_tag}:")
+          print(manifest_bytes.decode("utf-8"))
+
+          exists = subprocess.run(
+              ["gh", "release", "view", manifest_tag, "--repo", repo],
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+          ).returncode == 0
+          if not exists:
+              subprocess.run(
+                  [
+                      "gh", "release", "create", manifest_tag,
+                      "--repo", repo,
+                      "--target", default_branch,
+                      "--title", f"App Update Manifest ({channel})",
+                      "--notes", f"Rolling Windows update manifest for the LilygoBox {channel} channel.",
+                  ],
+                  check=True,
+              )
+
+          subprocess.run(
+              [
+                  "gh", "release", "upload", manifest_tag, str(manifest_path),
+                  "--repo", repo,
+                  "--clobber",
+              ],
+              check=True,
+          )
+          print(f"Uploaded {manifest_name} to release {manifest_tag}.")
+          PY

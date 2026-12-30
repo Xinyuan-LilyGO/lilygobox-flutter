@@ -63,7 +63,8 @@
 
 仓库已提供 [`.github/workflows/build.yml`](../../.github/workflows/build.yml)，在 `windows-latest` 上自动安装 Inno Setup 7 并调用 `installer/windows/build.ps1` 生成安装包：
 
-- **打版本 Tag（`v*`）触发**：自动识别版本号与通道（含 `-alpha` / `-beta` 时自动标记 `prerelease`），生成 `LilygoBox-windows-x64-setup-<版本>.exe` 与 `SHA256SUMS.txt`，并筛选上一个 tag 之后的 `feat` / `fix` 提交创建 **Draft 草稿 Release**。
+- **打版本 Tag（`v*`）触发**：自动识别版本号与通道（含 `-alpha` / `-beta` 时自动标记 `prerelease`），生成 `LilygoBox-windows-x64-setup-<版本>.exe`、`SHA256SUMS.txt` 与清单存档 `lilygobox-app-update-manifest-<channel>-v1.json`，并筛选上一个 tag 之后的 `feat` / `fix` 提交创建 **Draft 草稿 Release**（草稿阶段不更新公开通道清单）。
+- **正式发布（`Publish release`）触发**：点击发布后自动触发 `publish-manifest` 任务，根据已发布 `.exe` 的真实大小与 SHA-256 生成并校验清单 JSON，自动覆盖更新到 `app-update-<channel>` Release。清单格式与说明见 [docs/installation-guide.md](../../docs/installation-guide.md#windows-应用内更新清单与发布流程)。
 - **手动触发（`workflow_dispatch`）**：在 GitHub 网页 **Actions → Build & Release Windows → Run workflow** 选择 `channel`、可选 `version` 及是否构建 `AEC3` 库（默认开启并缓存 `third_party/webrtc-audio-processing/build` 与 `subprojects`），产物上传至 **Actions Artifacts**（保留 30 天，不创建 Release）。
 
 > 首次使用请确认 GitHub 仓库 `Settings → Actions → General → Workflow permissions` 已设为 **Read and write permissions**。
