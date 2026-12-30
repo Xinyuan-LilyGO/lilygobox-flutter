@@ -24,6 +24,7 @@
   </picture>
 </p>
 
+
 ## 概述
 
 LilygoBox 是一款基于 Flutter 开发的开源 Windows 桌面应用。在一个工作空间中创建 AI 智能体、组织协作工作流，并管理已连接的 LILYGO 设备。
