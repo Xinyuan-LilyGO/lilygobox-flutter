@@ -503,7 +503,14 @@ void main() {
       );
       expect(
         tester.getCenter(fetchButton).dy,
-        closeTo((tester.getRect(modelTitle).top + tester.getRect(modelsHint).bottom) / 2, .01),
+        closeTo(
+          (tester.getRect(modelTitle).top + tester.getRect(modelsHint).bottom) / 2,
+          .01,
+        ),
+      );
+      expect(
+        tester.getRect(fetchButton).left - tester.getRect(modelsHint).right,
+        closeTo(12, .01),
       );
       await fill(tester);
       expect(scope.provider.services, isEmpty);

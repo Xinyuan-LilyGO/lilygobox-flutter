@@ -64,6 +64,7 @@ void main() {
         final title = find.descendant(of: toggle, matching: find.text(summary));
         expect(chevron, findsOneWidget);
         expect(title, findsOneWidget);
+        expect(tester.getSize(toggle).height, greaterThanOrEqualTo(26));
         expect(tester.getTopLeft(chevron).dx, lessThan(tester.getTopLeft(title).dx));
 
         final reviewButton = find.byKey(const ValueKey('message-review-msg-1'));

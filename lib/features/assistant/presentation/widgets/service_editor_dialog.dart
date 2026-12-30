@@ -460,35 +460,39 @@ class _ServiceEditorDialogState extends State<ServiceEditorDialog> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.aiServiceRequiredLabel(l10n.aiModelLabel),
-                              style: AppDialogStyle.fieldTitleStyle(theme),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              l10n.aiModelsHint,
-                              style: AppDialogStyle.descriptionStyle(theme),
-                            ),
-                          ],
+                  LayoutBuilder(
+                    builder: (context, constraints) => Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.aiServiceRequiredLabel(l10n.aiModelLabel),
+                                style: AppDialogStyle.fieldTitleStyle(theme),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                l10n.aiModelsHint,
+                                style: AppDialogStyle.descriptionStyle(theme),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: AppActionButton(
-                          key: const ValueKey('ai-discover-models'),
-                          theme: theme,
-                          label: l10n.aiFetchModels,
-                          onPressed: _working ? null : _discover,
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: (constraints.maxWidth - 12) / 2,
+                          ),
+                          child: AppActionButton(
+                            key: const ValueKey('ai-discover-models'),
+                            theme: theme,
+                            label: l10n.aiFetchModels,
+                            onPressed: _working ? null : _discover,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Semantics(

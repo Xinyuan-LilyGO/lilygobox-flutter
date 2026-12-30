@@ -4482,6 +4482,7 @@ void main() {
     final header = find.byKey(ValueKey('ai-response-details-${reply.id}'));
     await tester.ensureVisible(header);
     final trigger = tester.getRect(header);
+    expect(trigger.height, greaterThanOrEqualTo(26));
     final messageRect = tester.getRect(
       find.ancestor(of: header, matching: find.byType(Column)).first,
     );

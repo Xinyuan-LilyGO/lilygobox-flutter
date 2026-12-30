@@ -76,7 +76,6 @@ void editQueuedMessage(
 class ChatComposer extends StatelessWidget {
   static const _attachmentButtonSize = 28.0;
   static const _toolGap = 4.0;
-  static const _sendGap = 6.0;
   static const _sendButtonSize = 30.0;
   static const _labelPreviewWidth = 96.0;
   static const framePadding = EdgeInsets.all(5);
@@ -395,9 +394,9 @@ class ChatComposer extends StatelessWidget {
             _toolGap +
             AssistantPermissionsButton.compactWidth +
             ModelSelector.compactWidth +
-            _sendGap +
+            _toolGap +
             _sendButtonSize +
-            (voiceButton == null ? 0 : _sendGap + _sendButtonSize));
+            (voiceButton == null ? 0 : _toolGap + _sendButtonSize));
     final labelStyle = DefaultTextStyle.of(context).style.copyWith(
       fontSize: 12,
       fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
@@ -660,10 +659,10 @@ class ChatComposer extends StatelessWidget {
                                 ),
                               ),
                               if (voiceButton case final button?) ...[
-                                const SizedBox(width: _sendGap),
+                                const SizedBox(width: _toolGap),
                                 button,
                               ],
-                              const SizedBox(width: _sendGap),
+                              const SizedBox(width: _toolGap),
                               ValueListenableBuilder<TextEditingValue>(
                                 valueListenable: input,
                                 builder: (context, value, _) =>

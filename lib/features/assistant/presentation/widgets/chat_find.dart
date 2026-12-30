@@ -1187,12 +1187,12 @@ class _ChatFindHighlightPainter extends CustomPainter {
     final overlayBounds = Offset.zero & size;
     final active = controller.activeMatch;
     final isDark = theme.lightProgress < 0.5;
-    final highlight = theme.warningColor;
+    final highlight = theme.basePrimary;
     final matchFill = Paint()
       ..color = highlight.withValues(alpha: isDark ? 0.22 : 0.16);
     final activeFill = Paint()
       ..color = highlight.withValues(alpha: isDark ? 0.34 : 0.26);
-    // 全橙色区分并沿用全应用统一的 1.0 描边粗细，避免与鼠标紫色划词选区混淆。
+    // 搜索高亮跟随主题强调色，当前命中通过更深的填充及 1.0 描边区分。
     final activeBorder = Paint()
       ..color = highlight
       ..style = PaintingStyle.stroke

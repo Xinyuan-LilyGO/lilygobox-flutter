@@ -206,7 +206,7 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                     builder: (context, color) => Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 2,
+                        vertical: 5,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,

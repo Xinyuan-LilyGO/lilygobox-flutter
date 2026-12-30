@@ -9,9 +9,9 @@
 - **开关、计数与快捷键**：`Aa`、`ab`、`.*` 沿用代码块折行按钮的中性态切换风格，不引入额外紫色选中环；计数使用 `aiTimeFigures` 等宽数字。支持 `Ctrl+F`（聚焦并全选已有查询词）、`Enter` / `F3`（下一项）、`Shift+Enter` / `Shift+F3`（上一项）与 `Esc`（关闭并归还输入焦点）。
 - **显隐动效**：打开与关闭采用 200 ms（`easeOutCubic`）/ 180 ms（`easeInCubic`）的淡入淡出叠加顶部轻微位移；`MediaQuery.disableAnimationsOf(context)` 为真时立即切换。
 
-## 全橙色高亮与字形框合并
+## 主题色高亮与字形框合并
 
-- **颜色与线宽**：为避免与鼠标划词的紫色选区混淆，搜索命中全部使用系统警示橙色 `theme.warningColor`：普通命中采用低透明橙色填充，当前命中提高填充透明度并叠加全局统一的 `1.0 px` 实线描边。
+- **颜色与线宽**：搜索命中使用主题强调色 `theme.basePrimary`，随主题和强调色变化。普通命中采用低透明度填充，当前命中提高填充透明度并叠加全局统一的 `1.0 px` 实线描边。
 - **中文多字连框问题**：`RenderParagraph.getBoxesForSelection` 对同一行内的中文词常按字形拆出多个相邻 `TextBox`，直接逐个绘制会出现“一字一框”。`mergeChatFindLineRects`（`lib/features/assistant/presentation/widgets/chat_find.dart`）会在垂直重叠超过最小行高 40% 时将同行矩形合并为单个连续选区框，跨行折行仍保持逐行独立矩形。
 - **索引边界一致**：索引范围限定在已渲染可见消息正文、行内代码、表格与代码块内容内；通过 `ChatFindIgnoreMarker` 排除代码块顶部语言栏，并排除折叠过程卡与消息底部操作/时间栏，保证“第 N 项 / 共 M 项”与屏幕可定位元素一一对应。高亮绘制包裹在 `RepaintBoundary` 中，并在遍历子树时结合可视裁剪框跳过屏外消息与分段。
 
