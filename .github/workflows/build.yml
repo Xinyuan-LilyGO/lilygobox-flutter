@@ -179,18 +179,19 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           ISCC_PATH: ${{ steps.inno.outputs.iscc_path }}
         run: |
-          $argsList = @(
-            '-IsccPath', $env:ISCC_PATH,
-            '-ReleaseChannel', $env:RELEASE_CHANNEL
-          )
+          $buildArgs = @{
+            IsccPath       = $env:ISCC_PATH
+            ReleaseChannel = $env:RELEASE_CHANNEL
+          }
           if ($env:RELEASE_VERSION) {
-            $argsList += @('-ReleaseVersion', $env:RELEASE_VERSION)
+            $buildArgs['ReleaseVersion'] = $env:RELEASE_VERSION
           }
           if ('${{ needs.prepare.outputs.build_aec3 }}' -ne 'true') {
-            $argsList += '-SkipAec3'
+            $buildArgs['SkipAec3'] = $true
           }
-          Write-Host "Running: .\installer\windows\build.ps1 $($argsList -join ' ')"
-          & .\installer\windows\build.ps1 @argsList
+          $summary = ($buildArgs.GetEnumerator() | ForEach-Object { "-$($_.Key) $($_.Value)" }) -join ' '
+          Write-Host "Running: .\installer\windows\build.ps1 $summary"
+          & .\installer\windows\build.ps1 @buildArgs
           Get-ChildItem -Path build\installer\*.exe | Format-Table Name, Length
 
       - name: Upload Windows installer artifact
