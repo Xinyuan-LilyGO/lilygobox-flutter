@@ -73,8 +73,13 @@ Source: "{#ReleaseDir}\*"; DestDir: "{app}"; Excludes: "kernel_blob.bin,*.pdb,*.
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\LilygoBox"; Filename: "{app}\lilygobox-windows-x64.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\LilygoBox"; Filename: "{app}\lilygobox-windows-x64.exe"; WorkingDir: "{app}"; AppUserModelID: "LILYGO.LilygoBox"
 Name: "{userdesktop}\LilygoBox"; Filename: "{app}\lilygobox-windows-x64.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\LILYGO.LilygoBox"; ValueType: string; ValueName: "DisplayName"; ValueData: "LilygoBox"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\LILYGO.LilygoBox"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\toast_icon.png"
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\LILYGO.LilygoBox"; ValueType: string; ValueName: "IconBackgroundColor"; ValueData: "00000000"
 
 [Run]
 Filename: "{app}\lilygobox-windows-x64.exe"; Description: "{cm:LaunchProgram,LilygoBox}"; Flags: nowait postinstall skipifsilent

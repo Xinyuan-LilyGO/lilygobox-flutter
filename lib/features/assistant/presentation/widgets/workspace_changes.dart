@@ -187,20 +187,17 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Material(
-                  type: MaterialType.transparency,
-                  borderRadius: AppCornerRadius.settingsPanel,
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
+                MouseRegion(
+                  onEnter: (_) => setState(() => _hovered = true),
+                  onExit: (_) => setState(() => _hovered = false),
+                  child: MenuItemSurface(
                     key: ValueKey('message-changes-toggle-${widget.message.id}'),
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: () => setState(() => _expanded = !_expanded),
-                    onHover: (hovered) => setState(() => _hovered = hovered),
-                    hoverColor: Colors.transparent,
-                    splashColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
-                    focusColor: Colors.transparent,
+                    theme: theme,
+                    backgroundColor: Colors.transparent,
+                    surfaceColor: theme.primary,
+                    hoverColor: theme.interactionHoverColor(theme.primary),
                     borderRadius: AppCornerRadius.settingsPanel,
+                    onPressed: () => setState(() => _expanded = !_expanded),
                     child: InteractionDecoration.color(
                     palette: theme,
                     color: _hovered
@@ -1465,6 +1462,7 @@ class _ReviewFilterPillState extends State<_ReviewFilterPill> {
     final hoverDuration = disabled
         ? Duration.zero
         : MenuItemSurface.animationDuration;
+    final stateColors = widget.theme.buttonColorsForSurface(widget.cardColor);
     return Material(
       type: MaterialType.transparency,
       borderRadius: AppCornerRadius.full,
@@ -1474,6 +1472,9 @@ class _ReviewFilterPillState extends State<_ReviewFilterPill> {
         mouseCursor: SystemMouseCursors.click,
         borderRadius: AppCornerRadius.full,
         hoverColor: Colors.transparent,
+        highlightColor: stateColors.pressed.withValues(alpha: .38),
+        splashColor: stateColors.pressed.withValues(alpha: .5),
+        splashFactory: InkRipple.splashFactory,
         onHover: (value) {
           if (_hovered != value) setState(() => _hovered = value);
         },

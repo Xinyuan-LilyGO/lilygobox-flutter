@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "image_clipboard.cpp"
   "reader_mode.cpp"
   "tray_icon.cpp"
+  "toast_notifications.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -25,6 +26,7 @@ add_executable(${BINARY_NAME} WIN32
 apply_standard_settings(${BINARY_NAME})
 target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
 set_source_files_properties("ble_provisioning.cpp" PROPERTIES COMPILE_OPTIONS "/std:c++20")
+set_source_files_properties("toast_notifications.cpp" PROPERTIES COMPILE_OPTIONS "/std:c++20")
 
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
@@ -47,3 +49,11 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+# 复制高分辨率 PNG 图标至输出目录，供 Windows 10/11 原生 Toast 通知（IconUri）清晰显示。
+# 避免直接使用 .ico 时系统读取首帧 16x16 位图并拉伸导致模糊。
+add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/toast_icon.png"
+    "$<TARGET_FILE_DIR:${BINARY_NAME}>/toast_icon.png"
+)

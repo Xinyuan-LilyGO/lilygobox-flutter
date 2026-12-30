@@ -48,6 +48,11 @@ class WindowTray {
       }) ??
       false;
 
+  Future<void> clearNotification(String tag) async {
+    if (tag.isEmpty) return;
+    await channel.invokeMethod<void>('clearNotification', tag);
+  }
+
   Future<void> flashTaskbar() async {
     await channel.invokeMethod<void>('flashTaskbar');
   }

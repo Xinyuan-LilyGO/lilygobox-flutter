@@ -20,6 +20,7 @@ enum : UINT {
   kShowAfterFirstFrame,
   kBleDispatch,
   kWindowActionMessage,
+  kToastActivatedMessage,
 };
 }  // namespace messages
 }  // namespace lilygobox

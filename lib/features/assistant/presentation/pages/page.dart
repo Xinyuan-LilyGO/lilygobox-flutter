@@ -2649,31 +2649,32 @@ class _MessageViewState extends State<_MessageView> {
           alignment: AlignmentDirectional.centerStart,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Material(
-              type: MaterialType.transparency,
-              borderRadius: AppCornerRadius.settingsPanel,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: ValueKey('ai-response-details-${message.id}'),
-                onTap: () {
-                  final selection = context
-                      .findAncestorStateOfType<SelectionAreaState>();
-                  selection?.selectableRegion.clearSelection();
-                  selection?.selectableRegion.hideToolbar();
-                  setState(() => _detailsExpanded = !_detailsExpanded);
-                  PageStorage.maybeOf(context)?.writeState(
-                    context,
-                    _detailsExpanded,
-                    identifier: ValueKey('chat-details-${message.id}'),
-                  );
-                },
-                onHover: (hovered) => setState(() => _detailsHovered = hovered),
-                onFocusChange: (focused) =>
-                    setState(() => _detailsFocused = focused),
-                mouseCursor: SystemMouseCursors.click,
-                hoverColor: Colors.transparent,
-                borderRadius: AppCornerRadius.settingsPanel,
-                child: InteractionDecoration.color(
+            child: Focus(
+              onFocusChange: (focused) =>
+                  setState(() => _detailsFocused = focused),
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _detailsHovered = true),
+                onExit: (_) => setState(() => _detailsHovered = false),
+                child: MenuItemSurface(
+                  key: ValueKey('ai-response-details-${message.id}'),
+                  theme: widget.theme,
+                  backgroundColor: Colors.transparent,
+                  surfaceColor: widget.theme.primary,
+                  hoverColor: widget.theme.secondaryTextHoverColor,
+                  borderRadius: AppCornerRadius.settingsPanel,
+                  onPressed: () {
+                    final selection = context
+                        .findAncestorStateOfType<SelectionAreaState>();
+                    selection?.selectableRegion.clearSelection();
+                    selection?.selectableRegion.hideToolbar();
+                    setState(() => _detailsExpanded = !_detailsExpanded);
+                    PageStorage.maybeOf(context)?.writeState(
+                      context,
+                      _detailsExpanded,
+                      identifier: ValueKey('chat-details-${message.id}'),
+                    );
+                  },
+                  child: InteractionDecoration.color(
                   palette: widget.theme,
                   color: _detailsHovered || _detailsFocused
                       ? widget.theme.textColorPrimary
@@ -2737,6 +2738,7 @@ class _MessageViewState extends State<_MessageView> {
                     ),
                   ),
                 ),
+              ),
               ),
             ),
           ),

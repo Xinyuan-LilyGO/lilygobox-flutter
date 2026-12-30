@@ -4325,60 +4325,65 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
                     Positioned(
                       right: 12,
                       bottom: 8,
-                      child: Material(
-                        key: const ValueKey('topology-view-toolbar'),
-                        color: theme.primary,
+                      child: CardShadow(
+                        theme: theme,
+                        level: AppElevationLevel.floating,
                         borderRadius: AppCornerRadius.canvasViewToolbar,
-                        child: Padding(
-                          padding: const EdgeInsets.all(
-                            AppCornerRadius.canvasViewToolbarInset,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _viewButton(
-                                theme,
-                                l10n.aiTopologyZoomOut,
-                                Symbols.remove_rounded,
-                                () => _zoom(1 / 1.2),
-                              ),
-                              const SizedBox(width: 4),
-                              _CanvasZoomPercentage(
-                                transform: _transform,
-                                theme: theme,
-                                onZoom: _zoom,
-                              ),
-                              const SizedBox(width: 4),
-                              _viewButton(
-                                theme,
-                                l10n.aiTopologyZoomIn,
-                                Symbols.add_rounded,
-                                () => _zoom(1.2),
-                              ),
-                              const SizedBox(width: 4),
-                              _backgroundControl(theme, workspaces),
-                              const SizedBox(width: 4),
-                              KeyedSubtree(
-                                key: const ValueKey('topology-auto-layout'),
-                                child: _viewButton(
+                        child: Material(
+                          key: const ValueKey('topology-view-toolbar'),
+                          color: theme.primary,
+                          borderRadius: AppCornerRadius.canvasViewToolbar,
+                          child: Padding(
+                            padding: const EdgeInsets.all(
+                              AppCornerRadius.canvasViewToolbarInset,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _viewButton(
                                   theme,
-                                  l10n.aiTopologyAutoLayout,
-                                  Symbols.grid_view_rounded,
-                                  () => _autoLayout(sessions),
-                                  iconFill: 0,
+                                  l10n.aiTopologyZoomOut,
+                                  Symbols.remove_rounded,
+                                  () => _zoom(1 / 1.2),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              _viewButton(
-                                theme,
-                                l10n.aiTopologyReset,
-                                Symbols.fit_screen_rounded,
-                                () {
-                                  _fit(animate: true);
-                                  setState(() {});
-                                },
-                              ),
-                            ],
+                                const SizedBox(width: 4),
+                                _CanvasZoomPercentage(
+                                  transform: _transform,
+                                  theme: theme,
+                                  onZoom: _zoom,
+                                ),
+                                const SizedBox(width: 4),
+                                _viewButton(
+                                  theme,
+                                  l10n.aiTopologyZoomIn,
+                                  Symbols.add_rounded,
+                                  () => _zoom(1.2),
+                                ),
+                                const SizedBox(width: 4),
+                                _backgroundControl(theme, workspaces),
+                                const SizedBox(width: 4),
+                                KeyedSubtree(
+                                  key: const ValueKey('topology-auto-layout'),
+                                  child: _viewButton(
+                                    theme,
+                                    l10n.aiTopologyAutoLayout,
+                                    Symbols.grid_view_rounded,
+                                    () => _autoLayout(sessions),
+                                    iconFill: 0,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                _viewButton(
+                                  theme,
+                                  l10n.aiTopologyReset,
+                                  Symbols.fit_screen_rounded,
+                                  () {
+                                    _fit(animate: true);
+                                    setState(() {});
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -4488,36 +4493,41 @@ class _TaskTopologyPageState extends State<TaskTopologyPage>
     final showStatus = workspaces.restoreFailed || workspaces.saveDelayed;
     final title = IgnorePointer(
       ignoring: !showStatus,
-      child: DecoratedBox(
-        key: const ValueKey('topology-canvas-title'),
-        decoration: BoxDecoration(
-          color: theme.primary,
-          borderRadius: AppCornerRadius.full,
-        ),
-        child: Padding(
-          padding: _topologyHeaderTitlePadding,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showStatus)
-                const WorkspaceSaveStatus()
-              else
-                Icon(
-                  Symbols.blur_on,
-                  size: 18,
-                  fill: 0,
-                  color: theme.textColorPrimary,
-                ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  l10n.aiTopologyTitle,
-                  style: _topologyHeaderTitleStyle.copyWith(
+      child: CardShadow(
+        theme: theme,
+        level: AppElevationLevel.floating,
+        borderRadius: AppCornerRadius.full,
+        child: DecoratedBox(
+          key: const ValueKey('topology-canvas-title'),
+          decoration: BoxDecoration(
+            color: theme.primary,
+            borderRadius: AppCornerRadius.full,
+          ),
+          child: Padding(
+            padding: _topologyHeaderTitlePadding,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showStatus)
+                  const WorkspaceSaveStatus()
+                else
+                  Icon(
+                    Symbols.blur_on,
+                    size: 18,
+                    fill: 0,
                     color: theme.textColorPrimary,
                   ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    l10n.aiTopologyTitle,
+                    style: _topologyHeaderTitleStyle.copyWith(
+                      color: theme.textColorPrimary,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

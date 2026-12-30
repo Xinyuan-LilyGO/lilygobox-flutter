@@ -1769,6 +1769,7 @@ class _TaskFilterPillState extends State<_TaskFilterPill> {
     final hoverDuration = disabled
         ? Duration.zero
         : MenuItemSurface.animationDuration;
+    final stateColors = widget.theme.buttonColorsForSurface(widget.cardColor);
     return Material(
       type: MaterialType.transparency,
       borderRadius: AppCornerRadius.full,
@@ -1778,6 +1779,9 @@ class _TaskFilterPillState extends State<_TaskFilterPill> {
         mouseCursor: SystemMouseCursors.click,
         borderRadius: AppCornerRadius.full,
         hoverColor: Colors.transparent,
+        highlightColor: stateColors.pressed.withValues(alpha: .38),
+        splashColor: stateColors.pressed.withValues(alpha: .5),
+        splashFactory: InkRipple.splashFactory,
         onHover: (value) {
           if (_hovered != value) setState(() => _hovered = value);
         },

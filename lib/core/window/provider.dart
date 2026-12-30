@@ -99,6 +99,18 @@ class WindowProvider with ChangeNotifier {
     }
   }
 
+  Future<void> clearNotification(String tag) async {
+    final tray = _tray;
+    if (tray == null || _disposed || tag.isEmpty) return;
+    try {
+      await tray.clearNotification(tag);
+    } on MissingPluginException {
+      // 非 Windows 原生宿主忽略清除通知请求。
+    } on PlatformException catch (error) {
+      debugPrint('Clear notification failed: ${error.code}');
+    }
+  }
+
   Future<void> flashTaskbar() async {
     final tray = _tray;
     if (tray == null || _disposed) return;

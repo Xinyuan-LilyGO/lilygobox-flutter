@@ -12,6 +12,8 @@
 #include <memory>
 #include <string>
 
+class ToastNotificationHost;
+
 class TrayIcon {
  public:
   TrayIcon(HWND owner, flutter::BinaryMessenger* messenger,
@@ -26,6 +28,7 @@ class TrayIcon {
   void ClearBalloonFields();
   bool ShowNotification(const std::string& title, const std::string& body,
                         const std::string& tag);
+  void ClearNotification(const std::string& tag);
   void FlashTaskbar(bool stop);
   bool EnsureMenuProcess();
   bool SendMenuCommand(const std::string& command);
@@ -80,5 +83,6 @@ class TrayIcon {
   std::unique_ptr<flutter::FlutterViewController> menu_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> menu_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  std::unique_ptr<ToastNotificationHost> toast_host_;
 };
 #endif

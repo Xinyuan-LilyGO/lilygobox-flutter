@@ -7,6 +7,7 @@ import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/interaction_decoration.dart';
+import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../domain/chat_history_search.dart';
 import '../../domain/models.dart';
@@ -716,19 +717,21 @@ class _AiProcessEventViewState extends State<AiProcessEventView> {
               child: hasDetails
                   ? Semantics(
                       expanded: _expanded,
-                      child: Material(
-                        type: MaterialType.transparency,
-                        borderRadius: AppCornerRadius.settingsPanel,
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: _toggle,
-                          onHover: (value) => setState(() => _hovered = value),
-                          onFocusChange: (value) =>
-                              setState(() => _focused = value),
-                          mouseCursor: SystemMouseCursors.click,
-                          hoverColor: Colors.transparent,
-                          borderRadius: AppCornerRadius.settingsPanel,
-                          child: summary,
+                      child: Focus(
+                        onFocusChange: (value) =>
+                            setState(() => _focused = value),
+                        child: MouseRegion(
+                          onEnter: (_) => setState(() => _hovered = true),
+                          onExit: (_) => setState(() => _hovered = false),
+                          child: MenuItemSurface(
+                            theme: theme,
+                            backgroundColor: Colors.transparent,
+                            surfaceColor: theme.primary,
+                            hoverColor: theme.secondaryTextHoverColor,
+                            borderRadius: AppCornerRadius.settingsPanel,
+                            onPressed: _toggle,
+                            child: summary,
+                          ),
                         ),
                       ),
                     )

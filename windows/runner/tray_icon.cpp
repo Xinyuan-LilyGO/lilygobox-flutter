@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include "resource.h"
+#include "toast_notifications.h"
 #include "window_messages.h"
 
 namespace {
@@ -273,6 +274,7 @@ TrayIcon::TrayIcon(HWND owner, flutter::BinaryMessenger* messenger,
     is_menu_host_ = true;
     return;
   }
+  toast_host_ = std::make_unique<ToastNotificationHost>(owner_);
   icon_.cbSize = sizeof(icon_);
   icon_.hWnd = owner_;
   icon_.uID = 1;
@@ -329,6 +331,11 @@ TrayIcon::TrayIcon(HWND owner, flutter::BinaryMessenger* messenger,
       const auto tag = ReadStringArg(*args, "tag");
       result->Success(
           flutter::EncodableValue(ShowNotification(title, body, tag)));
+    } else if (call.method_name() == "clearNotification") {
+      const auto* tag = call.arguments()
+          ? std::get_if<std::string>(call.arguments()) : nullptr;
+      if (tag && !tag->empty()) ClearNotification(*tag);
+      result->Success();
     } else if (call.method_name() == "flashTaskbar") {
       FlashTaskbar(false);
       result->Success();
@@ -356,6 +363,8 @@ TrayIcon::~TrayIcon() {
   menu_channel_.reset();
   menu_controller_.reset();
   if (menu_) DestroyWindow(menu_);
+  channel_.reset();
+  toast_host_.reset();
   if (!is_menu_host_) Shell_NotifyIcon(NIM_DELETE, &icon_);
   if (icon_.hIcon) DestroyIcon(icon_.hIcon);
 }
@@ -377,6 +386,9 @@ void TrayIcon::ClearBalloonFields() {
 bool TrayIcon::ShowNotification(const std::string& title,
                                 const std::string& body,
                                 const std::string& tag) {
+  if (toast_host_ && toast_host_->Show(title, body, tag)) {
+    return true;
+  }
   if (!EnsureIcon()) return false;
   last_notification_tag_ = tag;
   icon_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO;
@@ -388,6 +400,10 @@ bool TrayIcon::ShowNotification(const std::string& title,
   // 立即清理气球字段，防止后续常规托盘刷新重复弹出旧通知。
   ClearBalloonFields();
   return shown;
+}
+
+void TrayIcon::ClearNotification(const std::string& tag) {
+  if (toast_host_) toast_host_->Remove(tag);
 }
 
 void TrayIcon::FlashTaskbar(bool stop) {
@@ -451,6 +467,19 @@ bool TrayIcon::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   }
   if (message == kMenuHostAction && reinterpret_cast<HWND>(lparam) == menu_host_window_) {
     channel_->InvokeMethod(wparam == 0 ? "show" : "exit", nullptr);
+    return true;
+  }
+  if (message == kToastActivatedMessage && toast_host_) {
+    const auto clicks = toast_host_->TakePendingClicks();
+    for (const auto& tag : clicks) {
+      if (channel_) {
+        channel_->InvokeMethod(
+            "notificationClicked",
+            std::make_unique<flutter::EncodableValue>(tag));
+      } else {
+        Activate(0);
+      }
+    }
     return true;
   }
   if (message == taskbar_created_ && configured_) {

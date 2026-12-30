@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/provider.dart';
+import '../../../../core/widgets/action_button.dart';
 import '../../../../core/widgets/app_tooltip.dart';
+import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
 import 'device_menu_actions.dart';
 
@@ -121,6 +124,13 @@ class _ConnectionHelpPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>().themeData;
     final l10n = context.l10n;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final panelBackground = AppDialogStyle.backgroundColor(theme);
+    final docsUri = Uri.parse(
+      zh
+          ? 'https://xinyuan-lilygo.github.io/lilygobox-flutter/docs/devices/connection.html'
+          : 'https://xinyuan-lilygo.github.io/lilygobox-flutter/docs/en/devices/connection.html',
+    );
     final sections = [
       (l10n.deviceHelpPreparation, l10n.deviceHelpPreparationDescription),
       (l10n.deviceHelpNetwork, l10n.deviceHelpNetworkDescription),
@@ -149,7 +159,7 @@ class _ConnectionHelpPanel extends StatelessWidget {
                       heightFactor: narrow ? .8 : 1,
                       child: Material(
                         key: const ValueKey('device-help-panel'),
-                        color: theme.primary,
+                        color: panelBackground,
                         borderRadius: AppCornerRadius.largeCard,
                         clipBehavior: Clip.antiAlias,
                         child: Column(
@@ -184,8 +194,8 @@ class _ConnectionHelpPanel extends StatelessWidget {
                                           'close-device-help',
                                         ),
                                         theme: theme,
-                                        backgroundColor: theme.primary,
-                                        surfaceColor: theme.primary,
+                                        backgroundColor: panelBackground,
+                                        surfaceColor: panelBackground,
                                         isFocused: true,
                                         icon: Symbols.close,
                                         size: 28,
@@ -233,6 +243,36 @@ class _ConnectionHelpPanel extends StatelessWidget {
                                       ),
                                     ],
                                   ],
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                22,
+                                8,
+                                22,
+                                20,
+                              ),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: AppActionButton(
+                                  key: const ValueKey(
+                                    'open-device-connection-docs',
+                                  ),
+                                  theme: theme,
+                                  label: zh
+                                      ? '查看连接文档'
+                                      : 'View connection docs',
+                                  icon: Symbols.open_in_new_rounded,
+                                  iconSize: 16,
+                                  iconSpacing: 6,
+                                  surfaceColor: panelBackground,
+                                  onPressed: () {
+                                    launchUrl(
+                                      docsUri,
+                                      mode: LaunchMode.externalApplication,
+                                    );
+                                  },
                                 ),
                               ),
                             ),

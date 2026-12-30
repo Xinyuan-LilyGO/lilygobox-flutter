@@ -29,12 +29,14 @@ void main() {
       body: 'Reply completed',
       tag: 'agent-1',
     );
+    await tray.clearNotification('agent-1');
     await tray.flashTaskbar();
     await tray.stopFlashTaskbar();
 
     expect(shown, isTrue);
     expect(calls.map((c) => c.method).toList(), [
       'notify',
+      'clearNotification',
       'flashTaskbar',
       'stopFlashTaskbar',
     ]);
@@ -43,6 +45,7 @@ void main() {
       'body': 'Reply completed',
       'tag': 'agent-1',
     });
+    expect(calls[1].arguments, 'agent-1');
 
     await messenger.handlePlatformMessage(
       WindowTray.channel.name,

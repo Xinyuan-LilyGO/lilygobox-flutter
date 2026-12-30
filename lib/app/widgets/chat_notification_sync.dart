@@ -45,6 +45,7 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
   final Map<String, AiAssistantProvider> _watchedAssistants = {};
   final Map<String, _AgentSnapshot> _snapshots = {};
   final Map<String, VoidCallback> _listeners = {};
+  final Set<String> _notifiedIds = {};
 
   @override
   void didChangeDependencies() {
@@ -58,10 +59,12 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
     }
     final nextWindow = context.read<WindowProvider?>();
     if (!identical(_window, nextWindow)) {
+      _window?.removeListener(_clearActiveIfVisible);
       if (_window?.onNotificationClicked == _handleNotificationClick) {
         _window?.onNotificationClicked = null;
       }
       _window = nextWindow;
+      _window?.addListener(_clearActiveIfVisible);
       _window?.onNotificationClicked = _handleNotificationClick;
     }
   }
@@ -69,6 +72,7 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
   @override
   void dispose() {
     _workspaces?.removeListener(_syncSessions);
+    _window?.removeListener(_clearActiveIfVisible);
     for (final entry in _listeners.entries) {
       _watchedAssistants[entry.key]?.removeListener(entry.value);
     }
@@ -81,9 +85,19 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
     super.dispose();
   }
 
+  void _clearActiveIfVisible() {
+    final activeId = _workspaces?.activeConversationId;
+    if (activeId != null &&
+        _window?.isInBackground == false &&
+        _notifiedIds.remove(activeId)) {
+      unawaited(_window?.clearNotification(activeId));
+    }
+  }
+
   void _syncSessions() {
     final workspaces = _workspaces;
     if (workspaces == null || !mounted) return;
+    _clearActiveIfVisible();
     final activeIds = <String>{};
     for (final session in workspaces.sessions) {
       if (session.closed) continue;
@@ -210,6 +224,7 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
     required String body,
     required String tag,
   }) {
+    if (tag.isNotEmpty) _notifiedIds.add(tag);
     if (flash) unawaited(window.flashTaskbar());
     unawaited(window.showNotification(title: title, body: body, tag: tag));
   }
@@ -225,6 +240,8 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
     context.read<AppNavigationProvider>().goHome();
     context.read<AppShellProvider>().openAssistant();
     if (tag.isNotEmpty) {
+      _notifiedIds.remove(tag);
+      unawaited(_window?.clearNotification(tag));
       _workspaces?.requestOpenConversation(tag);
     }
   }

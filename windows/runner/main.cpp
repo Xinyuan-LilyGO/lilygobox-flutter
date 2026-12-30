@@ -2,12 +2,14 @@
 #include <flutter/flutter_engine.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <shobjidl.h>
 #include <ole2.h>
 
 #include "flutter_window.h"
 #include "single_instance.h"
 #include "utils.h"
 #include "tray_icon.h"
+#include "toast_notifications.h"
 
 namespace {
 int RunSpeechWorker() {
@@ -46,6 +48,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // 重复启动只唤起已有主窗口，不重复加载 Flutter、配置与设备连接。
   lilygobox::SingleInstance single_instance;
   if (!single_instance.AcquireOrActivate()) return EXIT_SUCCESS;
+
+  // 与安装包快捷方式和 Toast 通知共用同一 AppUserModelID，确保 Win11 正确归组堆叠。
+  SetCurrentProcessExplicitAppUserModelID(
+      ToastNotificationHost::kAppUserModelId);
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.

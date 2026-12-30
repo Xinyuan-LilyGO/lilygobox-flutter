@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/l10n/language_provider.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
-import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../domain/models.dart';
 import 'task_navigation_scope.dart';
@@ -158,7 +157,7 @@ class AgentIdentityLine extends StatelessWidget {
                 theme: theme,
                 backgroundColor: Colors.transparent,
                 surfaceColor: theme.primary,
-                hoverColor: theme.interactionHoverColor(theme.primary),
+                hoverColor: theme.secondaryTextHoverColor,
                 borderRadius: AppCornerRadius.settingsPanel,
                 onPressed: () => navigation.openTask(id!),
                 child: Padding(
