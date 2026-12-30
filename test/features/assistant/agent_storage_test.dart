@@ -21,6 +21,48 @@ Future<void> waitForStorage(bool Function() condition) async {
 }
 
 void main() {
+  test('lazy conversation summary preserves interrupted replies', () async {
+    final store = AgentStorage(path: ':memory:');
+    addTearDown(store.close);
+    await store.saveWorkflow({
+      'sessions': [
+        for (final interrupted in [false, true])
+          {
+            'id': 'agent-$interrupted',
+            'conversation': {
+              'history': [],
+              'messages': [
+                ConversationCodec.message(
+                  AiMessage(
+                    id: 'reply',
+                    role: 'assistant',
+                    content: '',
+                    status: AiResponseStatus.stopped,
+                    interrupted: interrupted,
+                    finishedAt: DateTime(2026),
+                  ),
+                ),
+              ],
+            },
+          },
+      ],
+    });
+    final snapshot = await store.request('readWorkflowData', {
+      'isolateConversations': true,
+      'lazyConversations': true,
+    }) as Map;
+    final sessions = snapshot['sessions'] as List;
+    for (final session in sessions) {
+      final conversation = session['conversation'] as Map;
+      expect(conversation['lazy'], isTrue);
+      final message = ConversationCodec.read(
+        Map<String, Object?>.from(conversation['lastProcessMessage'] as Map),
+      );
+      expect(message.status, AiResponseStatus.stopped);
+      expect(message.interrupted, session['id'] == 'agent-true');
+    }
+  });
+
   test(
     'memory search ranks exact phrases and pages every matching row',
     () async {

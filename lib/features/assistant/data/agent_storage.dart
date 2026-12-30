@@ -478,6 +478,7 @@ void _databaseWorker(List<dynamic> initialization) {
           'role': role,
           'content': item['content'] is String ? item['content'] : '',
           'status': ?item['status'],
+          if (item['interrupted'] == true) 'interrupted': true,
           'toolName': ?item['toolName'],
           'createdAt': item['createdAt'],
           'finishedAt': item['finishedAt'],

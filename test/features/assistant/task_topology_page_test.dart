@@ -1072,6 +1072,60 @@ void main() {
     });
   }
 
+  for (final interrupted in [false, true]) {
+    testWidgets(
+      'child card distinguishes stopped and interrupted ($interrupted)',
+      (tester) async {
+        final root = (await tester.runAsync(
+          () => workspaces.createPrimary(title: 'Parent', task: ''),
+        ))!;
+        final child = (await tester.runAsync(
+          () => workspaces.create(
+            title: 'Child',
+            task: 'Review',
+            parentId: root.id,
+            startImmediately: false,
+          ),
+        ))!;
+        child.assistant.restoreWorkspaceConversation({
+          'history': [],
+          'messages': [
+            ConversationCodec.message(
+              AiMessage(
+                id: 'stopped',
+                role: 'assistant',
+                content: '',
+                status: AiResponseStatus.stopped,
+                interrupted: interrupted,
+                finishedAt: DateTime(2026),
+              ),
+            ),
+          ],
+        });
+        await tester.pumpWidget(app());
+        await tester.pumpAndSettle();
+        final card = find.byKey(ValueKey('topology-node-${child.id}'));
+        expect(child.status, 'stopped');
+        final label = find.descendant(
+          of: card,
+          matching: find.text(interrupted ? '运行中断' : '已停止'),
+        );
+        expect(label, findsOneWidget);
+        expect(child.unreadTurnResult, isNull);
+        final color = interrupted
+            ? theme.themeData.warningColor
+            : theme.themeData.textColorSecondary;
+        expect(tester.widget<Text>(label).style?.color, color);
+        final icon = find.descendant(
+          of: card,
+          matching: find.byIcon(Symbols.stop_circle_rounded),
+        );
+        expect(tester.widget<Icon>(icon).color, color);
+        await finish(tester);
+      },
+    );
+  }
+
   testWidgets('failed task card uses the theme error color', (tester) async {
     final session = (await tester.runAsync(
       () => workspaces.create(

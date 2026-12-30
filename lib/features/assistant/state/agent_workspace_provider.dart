@@ -2552,6 +2552,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
       assistant.pendingAgentReports.length,
       response?.id,
       response?.status,
+      response?.interrupted,
       event?.type,
       event?.status,
       event?.toolName,

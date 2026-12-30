@@ -5107,8 +5107,14 @@ class _TaskNode extends StatelessWidget {
     final failed =
         status.icon == Symbols.error_outline_rounded ||
         (status.icon == Symbols.error_rounded && session.status == 'failed');
-    final statusColor =
-        failed || (response != null && aiMessageShowsModelRetry(response))
+    final interrupted =
+        response?.interrupted == true &&
+        !session.closed &&
+        session.status != 'unavailable' &&
+        !session.assistant.stopRequested;
+    final statusColor = interrupted
+        ? theme.warningColor
+        : failed || (response != null && aiMessageShowsModelRetry(response))
         ? Theme.of(context).colorScheme.error
         : theme.textColorSecondary;
     final serviceName =
@@ -5491,7 +5497,9 @@ Color? _taskLampColor(
   }
   final response = session.latestProcessMessage;
   if (session.assistant.stopRequested ||
-      (session.status == 'stopped' && response?.role != 'compaction')) {
+      (session.status == 'stopped' &&
+          response?.role != 'compaction' &&
+          response?.interrupted != true)) {
     return (
       label: l10n.aiWorkspaceStopped,
       icon: Symbols.stop_circle_rounded,
