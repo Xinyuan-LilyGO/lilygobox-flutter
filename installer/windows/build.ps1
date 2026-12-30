@@ -43,13 +43,19 @@ try {
         & (Join-Path $projectRoot 'tool\build_aec3.ps1')
         if ($LASTEXITCODE -ne 0) { throw 'AEC3 static library build failed.' }
     }
+    $releaseDir = Join-Path $projectRoot 'build\windows\x64\runner\Release'
     if (-not $SkipFlutterBuild) {
+        # Clear stale asset and release outputs (e.g. debug kernel_blob.bin) while keeping C++ build caches.
+        foreach ($staleDir in @((Join-Path $projectRoot 'build\flutter_assets'), $releaseDir)) {
+            if (Test-Path -LiteralPath $staleDir) {
+                Remove-Item -LiteralPath $staleDir -Recurse -Force
+            }
+        }
         & $FlutterPath build windows --release `
             "--dart-define=LILYGOBOX_RELEASE_CHANNEL=$ReleaseChannel" `
             "--dart-define=LILYGOBOX_RELEASE_VERSION=$appVersion"
         if ($LASTEXITCODE -ne 0) { throw 'Flutter release build failed.' }
     }
-    $releaseDir = Join-Path $projectRoot 'build\windows\x64\runner\Release'
     $required = @('lilygobox-windows-x64.exe', 'flutter_windows.dll', 'data\icudtl.dat', 'data\flutter_assets')
     if (-not $SkipAec3) {
         $required += 'lilygo_aec3.dll'

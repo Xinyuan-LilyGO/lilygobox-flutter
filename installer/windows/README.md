@@ -43,6 +43,8 @@
 
 如果已有 Release 构建产物，可以添加 `-SkipFlutterBuild` 跳过 Flutter 构建。默认会自动检查并在缺少 `webrtc-audio-processing` 静态库时调用 `tool\build_aec3.ps1`，同时校验输出目录包含 `lilygo_aec3.dll`（临时跳过可加 `-SkipAec3`）。如果编译器安装在其他目录，请使用 `-IsccPath` 指定路径。
 
+未传 `-SkipFlutterBuild` 时，脚本会在执行 `flutter build windows --release` 前自动清理 `build/flutter_assets` 和 `build/windows/x64/runner/Release`，避免混入 Debug／测试残留（如 `kernel_blob.bin`）或已删除的旧资源／DLL，同时保留 C++ 编译缓存与 `webrtc-audio-processing/build`。`lilygobox.iss` 另通过 `Excludes: "kernel_blob.bin,*.pdb,*.ilk,*.exp,*.lib"` 兜底，防止使用 `-SkipFlutterBuild` 时误打入调试产物。
+
 脚本会从 `pubspec.yaml` 读取版本号，检查完整的 Release 输出，并将安装包写入 `build/installer/`。
 构建出来的安装程序文件名会在末尾带上软件版本，例如 `LilygoBox-windows-x64-setup-1.0.0-beta.0.exe`。这样便于区分本地构建产物和归档版本。上传 GitHub Release 时，可以按更新清单约定去掉文件名中的版本后缀；请确保清单中的 `fileName`、下载地址、文件大小和 SHA-256 与实际发布资产一致。
 

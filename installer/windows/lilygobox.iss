@@ -69,7 +69,7 @@ chinesesimplified.UninstallSucceededDataRemoved=LilygoBox 及其用户数据已�
 chinesesimplified.UninstallDataCleanupFailed=LilygoBox 已卸载，但部分用户数据未能删除。你可以手动清理以下目录：
 
 [Files]
-Source: "{#ReleaseDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#ReleaseDir}\*"; DestDir: "{app}"; Excludes: "kernel_blob.bin,*.pdb,*.ilk,*.exp,*.lib"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
