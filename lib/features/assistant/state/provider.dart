@@ -3544,7 +3544,8 @@ class AiAssistantProvider extends ChangeNotifier {
         (selection != null &&
             isModelSelectionAvailable(selection.serviceId, selection.model));
     return valid(approvalFollowsChat, auxiliaryModels.approval) &&
-        valid(memoryFollowsChat, auxiliaryModels.memory) &&
+        (!autoSaveMemory ||
+            valid(memoryFollowsChat, auxiliaryModels.memory)) &&
         valid(compactionFollowsChat, auxiliaryModels.compaction);
   }
 

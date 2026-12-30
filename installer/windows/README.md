@@ -41,7 +41,7 @@
 ./installer/windows/build.ps1 -FlutterPath 'D:\flutter sdk\bin\flutter.bat'
 ```
 
-如果已有 Release 构建产物，可以添加 `-SkipFlutterBuild` 跳过 Flutter 构建。如果编译器安装在其他目录，请使用 `-IsccPath` 指定路径。
+如果已有 Release 构建产物，可以添加 `-SkipFlutterBuild` 跳过 Flutter 构建。默认会自动检查并在缺少 `webrtc-audio-processing` 静态库时调用 `tool\build_aec3.ps1`，同时校验输出目录包含 `lilygo_aec3.dll`（临时跳过可加 `-SkipAec3`）。如果编译器安装在其他目录，请使用 `-IsccPath` 指定路径。
 
 脚本会从 `pubspec.yaml` 读取版本号，检查完整的 Release 输出，并将安装包写入 `build/installer/`。
 构建出来的安装程序文件名会在末尾带上软件版本，例如 `LilygoBox-windows-x64-setup-1.0.0-beta.0.exe`。这样便于区分本地构建产物和归档版本。上传 GitHub Release 时，可以按更新清单约定去掉文件名中的版本后缀；请确保清单中的 `fileName`、下载地址、文件大小和 SHA-256 与实际发布资产一致。
@@ -56,3 +56,12 @@
 5. 通过“Windows 设置 > 应用”卸载，分别检查默认保留数据和勾选删除数据两种情况；同时检查取消卸载不会清理数据。
 
 后续升级时请保持脚本中的 `AppId` 不变。此测试安装包没有签名，也没有捆绑 Microsoft Visual C++ 运行库；正式分发前请在干净的计算机上测试。构建脚本不会执行安装或卸载操作。
+
+## GitHub Actions 自动构建与草稿发版
+
+仓库已提供 [`.github/workflows/build.yml`](../../.github/workflows/build.yml)，在 `windows-latest` 上自动安装 Inno Setup 7 并调用 `installer/windows/build.ps1` 生成安装包：
+
+- **打版本 Tag（`v*`）触发**：自动识别版本号与通道（含 `-alpha` / `-beta` 时自动标记 `prerelease`），生成 `LilygoBox-windows-x64-setup-<版本>.exe` 与 `SHA256SUMS.txt`，并筛选上一个 tag 之后的 `feat` / `fix` 提交创建 **Draft 草稿 Release**。
+- **手动触发（`workflow_dispatch`）**：在 GitHub 网页 **Actions → Build & Release Windows → Run workflow** 选择 `channel`、可选 `version` 及是否构建 `AEC3` 库（默认开启并缓存 `third_party/webrtc-audio-processing/build` 与 `subprojects`），产物上传至 **Actions Artifacts**（保留 30 天，不创建 Release）。
+
+> 首次使用请确认 GitHub 仓库 `Settings → Actions → General → Workflow permissions` 已设为 **Read and write permissions**。

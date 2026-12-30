@@ -1,0 +1,311 @@
+name: Build & Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        required: true
+        type: choice
+        default: stable
+        options:
+          - stable
+          - beta
+          - alpha
+      version:
+        description: "Optional version override (e.g. 1.0.0 or 1.0.0-beta.1)"
+        required: false
+        type: string
+        default: ""
+      build_aec3:
+        description: "Build webrtc-audio-processing AEC3 library (lilygo_aec3.dll)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      build_aec3: ${{ steps.meta.outputs.build_aec3 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version, channel, and options
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_AEC3: ${{ inputs.build_aec3 }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          event_name = os.environ["EVENT_NAME"]
+          ref_name = os.environ["REF_NAME"]
+
+          if event_name == "push":
+              version = ref_name[1:] if ref_name.startswith("v") else ref_name
+              m = re.match(r"^\d+\.\d+\.\d+(?:-(alpha|beta)\.\d+)?$", version)
+              if not m:
+                  raise SystemExit(
+                      f"Tag '{ref_name}' must match v<major>.<minor>.<patch>[-alpha.N|-beta.N]."
+                  )
+              channel = m.group(1) if m.group(1) else "stable"
+              prerelease = "true" if channel in ("alpha", "beta") else "false"
+              build_aec3 = "true"
+          else:
+              channel = os.environ.get("INPUT_CHANNEL", "stable").strip() or "stable"
+              version = os.environ.get("INPUT_VERSION", "").strip()
+              if version:
+                  m = re.match(r"^\d+\.\d+\.\d+(?:-(alpha|beta)\.\d+)?$", version)
+                  if not m:
+                      raise SystemExit(
+                          f"Version '{version}' must match <major>.<minor>.<patch>[-alpha.N|-beta.N]."
+                      )
+                  ver_channel = m.group(1) if m.group(1) else "stable"
+                  if ver_channel != channel:
+                      raise SystemExit(
+                          f"Version suffix channel '{ver_channel}' does not match selected channel '{channel}'."
+                      )
+              prerelease = "true" if channel in ("alpha", "beta") else "false"
+              build_aec3 = "true" if os.environ.get("INPUT_BUILD_AEC3", "true").lower() == "true" else "false"
+
+          output_path = Path(os.environ["GITHUB_OUTPUT"])
+          with output_path.open("a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+              out.write(f"channel={channel}\n")
+              out.write(f"prerelease={prerelease}\n")
+              out.write(f"build_aec3={build_aec3}\n")
+          print(
+              f"Resolved version='{version}', channel={channel}, "
+              f"prerelease={prerelease}, build_aec3={build_aec3}"
+          )
+          PY
+
+  build-windows:
+    name: Build Windows x64 installer
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: ${{ needs.prepare.outputs.build_aec3 == 'true' && 'recursive' || false }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Flutter and Dart versions
+        shell: pwsh
+        run: flutter --version
+
+      - name: Cache Pub dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.LOCALAPPDATA }}\Pub\Cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Cache AEC3 build and Meson subprojects
+        id: aec3-cache
+        if: needs.prepare.outputs.build_aec3 == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/webrtc-audio-processing/build
+            third_party/webrtc-audio-processing/subprojects
+          key: aec3-${{ runner.os }}-${{ hashFiles('tool/build_aec3.ps1', 'windows/aec3/CMakeLists.txt', 'third_party/webrtc-audio-processing/meson.build') }}
+
+      - name: Install Meson and build AEC3 library (lilygo_aec3.dll)
+        if: needs.prepare.outputs.build_aec3 == 'true' && steps.aec3-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade meson ninja
+          .\tool\build_aec3.ps1
+
+      - name: Install Inno Setup 7
+        id: inno
+        shell: pwsh
+        run: |
+          winget install --id JRSoftware.InnoSetup.7 -e --silent --accept-package-agreements --accept-source-agreements
+          $candidates = @(
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+          )
+          $isccPath = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (-not $isccPath) {
+            throw "Inno Setup 7 ISCC.exe not found after winget install. Checked: $($candidates -join ', ')"
+          }
+          Write-Host "Found Inno Setup 7: $isccPath"
+          "iscc_path=$isccPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Fetch packages and generate localizations
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Build Windows release and installer
+        shell: pwsh
+        env:
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          ISCC_PATH: ${{ steps.inno.outputs.iscc_path }}
+        run: |
+          $argsList = @(
+            '-IsccPath', $env:ISCC_PATH,
+            '-ReleaseChannel', $env:RELEASE_CHANNEL
+          )
+          if ($env:RELEASE_VERSION) {
+            $argsList += @('-ReleaseVersion', $env:RELEASE_VERSION)
+          }
+          if ('${{ needs.prepare.outputs.build_aec3 }}' -ne 'true') {
+            $argsList += '-SkipAec3'
+          }
+          Write-Host "Running: .\installer\windows\build.ps1 $($argsList -join ' ')"
+          & .\installer\windows\build.ps1 @argsList
+          Get-ChildItem -Path build\installer\*.exe | Format-Table Name, Length
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lilygobox-windows-x64-installer
+          path: build/installer/LilygoBox-windows-x64-setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Create draft GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout git history for release notes
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Windows installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lilygobox-windows-x64-installer
+          path: release_assets
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release_assets
+          sha256sum *.exe | tee SHA256SUMS.txt
+
+      - name: Draft release notes from feat/fix commits
+        shell: bash
+        env:
+          CURRENT_TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          current_tag = os.environ["CURRENT_TAG"]
+          repo = os.environ["REPO"]
+
+          prev = subprocess.run(
+              ["git", "describe", "--tags", "--abbrev=0", "--match", "v*", f"{current_tag}^"],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          prev_tag = prev.stdout.strip() if prev.returncode == 0 else ""
+
+          rev_range = f"{prev_tag}..{current_tag}" if prev_tag else current_tag
+          log = subprocess.run(
+              ["git", "log", "--no-merges", "--pretty=format:%s", rev_range],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+
+          feats = []
+          fixes = []
+          for line in log.stdout.splitlines():
+              subject = line.strip()
+              if not subject:
+                  continue
+              if re.match(r"^feat(\([^)]+\))?!?:\s*", subject):
+                  feats.append(f"- {subject}")
+              elif re.match(r"^fix(\([^)]+\))?!?:\s*", subject):
+                  fixes.append(f"- {subject}")
+
+          sections = [
+              "<!-- Draft release generated by GitHub Actions. Please edit/summarize before publishing. -->",
+              "",
+          ]
+          if feats:
+              sections.extend(["### Features", "", *feats, ""])
+          if fixes:
+              sections.extend(["### Fixes", "", *fixes, ""])
+          if not feats and not fixes:
+              sections.extend([
+                  "### Changes",
+                  "",
+                  "- (Please summarize user-facing changes here before publishing.)",
+                  "",
+              ])
+
+          installers = sorted(p.name for p in Path("release_assets").glob("*.exe"))
+          if installers:
+              sections.extend(["### Installer Assets", ""])
+              for name in installers:
+                  sections.append(f"- `{name}`")
+              sections.append("- `SHA256SUMS.txt`")
+              sections.append("")
+
+          if prev_tag:
+              sections.append(
+                  f"**Full Changelog**: https://github.com/{repo}/compare/{prev_tag}...{current_tag}"
+              )
+
+          Path("release_notes.md").write_text("\n".join(sections) + "\n", encoding="utf-8")
+          print(Path("release_notes.md").read_text(encoding="utf-8"))
+          PY
+
+      - name: Create draft release with installer assets
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          name: ${{ github.ref_name }}
+          body_path: release_notes.md
+          files: release_assets/*

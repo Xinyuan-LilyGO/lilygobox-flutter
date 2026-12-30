@@ -8815,11 +8815,71 @@ abstract class AppLocalizations {
   /// **'Echo cancellation (AEC)'**
   String get speechEnableEchoCancellation;
 
+  /// No description provided for @speechEchoCancellationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancels speaker echo; enables WebRTC options below.'**
+  String get speechEchoCancellationDescription;
+
+  /// No description provided for @speechEchoCancellationMissingDll.
+  ///
+  /// In en, this message translates to:
+  /// **'lilygo_aec3.dll not found; desktop echo cancellation is unavailable.'**
+  String get speechEchoCancellationMissingDll;
+
+  /// No description provided for @speechRequiresAec3Dll.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires lilygo_aec3.dll.'**
+  String get speechRequiresAec3Dll;
+
+  /// No description provided for @speechEnableHpf.
+  ///
+  /// In en, this message translates to:
+  /// **'High-Pass Filter (HPF)'**
+  String get speechEnableHpf;
+
+  /// No description provided for @speechEnableHpfDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters low-frequency rumble and plosives.'**
+  String get speechEnableHpfDescription;
+
+  /// No description provided for @speechEnableAgc2.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Gain Control (AGC2)'**
+  String get speechEnableAgc2;
+
+  /// No description provided for @speechEnableAgc2Description.
+  ///
+  /// In en, this message translates to:
+  /// **'Balances speaking volume for steadier recognition.'**
+  String get speechEnableAgc2Description;
+
+  /// No description provided for @speechEnableWebRtcNs.
+  ///
+  /// In en, this message translates to:
+  /// **'Noise Suppression (WebRTC NS)'**
+  String get speechEnableWebRtcNs;
+
+  /// No description provided for @speechEnableWebRtcNsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic NS; keep off when GTCRN is enabled.'**
+  String get speechEnableWebRtcNsDescription;
+
   /// No description provided for @speechEnableDenoise.
   ///
   /// In en, this message translates to:
   /// **'Noise suppression (GTCRN)'**
   String get speechEnableDenoise;
+
+  /// No description provided for @speechEnableDenoiseDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Neural denoising for complex background noise.'**
+  String get speechEnableDenoiseDescription;
 
   /// No description provided for @speechContinuousRecognition.
   ///

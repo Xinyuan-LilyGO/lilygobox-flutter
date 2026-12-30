@@ -4,7 +4,8 @@ param(
     [ValidateSet('alpha', 'beta', 'stable')]
     [string]$ReleaseChannel = 'stable',
     [string]$ReleaseVersion,
-    [switch]$SkipFlutterBuild
+    [switch]$SkipFlutterBuild,
+    [switch]$SkipAec3
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +37,12 @@ try {
     if (-not $versionMatch.Success) { throw 'ReleaseVersion must follow major.minor.patch[-alpha.N|-beta.N].' }
     $versionChannel = if ($versionMatch.Groups[1].Success) { $versionMatch.Groups[1].Value } else { 'stable' }
     if ($versionChannel -ne $ReleaseChannel) { throw 'ReleaseVersion suffix must match ReleaseChannel.' }
+    $aec3StaticLib = Join-Path $projectRoot 'third_party\webrtc-audio-processing\build\webrtc\modules\audio_processing\libwebrtc-audio-processing-2.a'
+    if (-not $SkipFlutterBuild -and -not $SkipAec3 -and -not (Test-Path -LiteralPath $aec3StaticLib)) {
+        Write-Host 'Prebuilt webrtc-audio-processing v2.1 not found; running tool\build_aec3.ps1...'
+        & (Join-Path $projectRoot 'tool\build_aec3.ps1')
+        if ($LASTEXITCODE -ne 0) { throw 'AEC3 static library build failed.' }
+    }
     if (-not $SkipFlutterBuild) {
         & $FlutterPath build windows --release `
             "--dart-define=LILYGOBOX_RELEASE_CHANNEL=$ReleaseChannel" `
@@ -43,9 +50,13 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Flutter release build failed.' }
     }
     $releaseDir = Join-Path $projectRoot 'build\windows\x64\runner\Release'
-    foreach ($required in @('lilygobox-windows-x64.exe', 'flutter_windows.dll', 'data\icudtl.dat', 'data\flutter_assets')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $releaseDir $required))) {
-            throw "Release output is incomplete: $required"
+    $required = @('lilygobox-windows-x64.exe', 'flutter_windows.dll', 'data\icudtl.dat', 'data\flutter_assets')
+    if (-not $SkipAec3) {
+        $required += 'lilygo_aec3.dll'
+    }
+    foreach ($item in $required) {
+        if (-not (Test-Path -LiteralPath (Join-Path $releaseDir $item))) {
+            throw "Release output is incomplete: $item"
         }
     }
     $licenseText = Get-Content -LiteralPath 'LICENSE' -Raw

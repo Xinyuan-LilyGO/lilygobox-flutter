@@ -606,8 +606,12 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
 
   Widget _details(BuildContext context, SpeechModel model) {
     final l10n = context.l10n;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final voice = widget.bindings.voice?.voice ?? 0;
+    final aec3Available = WebRtcAec3Library.isAvailable;
+    final echoToggleEnabled = !widget.speech.busy && aec3Available;
+    final echoDescription = aec3Available
+        ? l10n.speechEchoCancellationDescription
+        : l10n.speechEchoCancellationMissingDll;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
@@ -634,11 +638,9 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
           _detailsToggleRow(
             controlKey: const ValueKey('speech-chat-toggle-echo-cancellation'),
             title: l10n.speechEnableEchoCancellation,
-            description: zh
-                ? '消除外放回声；下方增强项随此开关生效。'
-                : 'Cancels speaker echo; enables WebRTC options below.',
+            description: echoDescription,
             value: widget.bindings.recognitionEchoCancellation,
-            onChanged: !widget.speech.busy
+            onChanged: echoToggleEnabled
                 ? (enabled) => widget.onChanged(
                     widget.bindings.withRecognitionEchoCancellation(enabled),
                   )
@@ -650,9 +652,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
           _detailsToggleRow(
             controlKey: const ValueKey('speech-chat-toggle-denoise'),
             title: l10n.speechEnableDenoise,
-            description: zh
-                ? '神经人声降噪，适合键盘声等复杂背景噪声。'
-                : 'Neural denoising for complex background noise.',
+            description: l10n.speechEnableDenoiseDescription,
             value: widget.bindings.recognitionDenoise,
             onChanged: !widget.speech.busy
                 ? (enabled) => widget.onChanged(
@@ -714,7 +714,6 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
 
   List<Widget> _webrtcFeatureToggles(BuildContext context) {
     final prefs = context.watch<AppPreferences?>();
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final hpf =
         prefs?.boolValue(
           WebRtcAec3Library.prefHighPassFilter,
@@ -755,32 +754,30 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
       if (prefs == null) setState(() {});
     }
 
-    final enabled = !widget.speech.busy;
+    final l10n = context.l10n;
+    final aec3Available = WebRtcAec3Library.isAvailable;
+    final echoEnabled = widget.bindings.recognitionEchoCancellation;
+    final enabled = !widget.speech.busy && aec3Available && echoEnabled;
+    final missingSuffix = aec3Available ? '' : ' ${l10n.speechRequiresAec3Dll}';
     return [
       _detailsToggleRow(
         controlKey: const ValueKey('speech-chat-toggle-hpf'),
-        title: zh ? '高通滤波 (HPF)' : 'High-Pass Filter (HPF)',
-        description: zh
-            ? '滤除低频震动与喷麦，建议开启。'
-            : 'Filters low-frequency rumble and plosives.',
+        title: l10n.speechEnableHpf,
+        description: '${l10n.speechEnableHpfDescription}$missingSuffix',
         value: hpf,
         onChanged: enabled ? (v) => update(nextHpf: v) : null,
       ),
       _detailsToggleRow(
         controlKey: const ValueKey('speech-chat-toggle-agc2'),
-        title: zh ? '自动增益控制 (AGC2)' : 'Auto Gain Control (AGC2)',
-        description: zh
-            ? '自动均衡说话音量大小，提升识别稳定性。'
-            : 'Balances speaking volume for steadier recognition.',
+        title: l10n.speechEnableAgc2,
+        description: '${l10n.speechEnableAgc2Description}$missingSuffix',
         value: agc2,
         onChanged: enabled ? (v) => update(nextAgc2: v) : null,
       ),
       _detailsToggleRow(
         controlKey: const ValueKey('speech-chat-toggle-ns'),
-        title: zh ? '噪声抑制 (WebRTC NS)' : 'Noise Suppression (WebRTC NS)',
-        description: zh
-            ? '传统降噪；已开 GTCRN 时建议保持关闭。'
-            : 'Classic NS; keep off when GTCRN is enabled.',
+        title: l10n.speechEnableWebRtcNs,
+        description: '${l10n.speechEnableWebRtcNsDescription}$missingSuffix',
         value: ns,
         onChanged: enabled ? (v) => update(nextNs: v) : null,
       ),

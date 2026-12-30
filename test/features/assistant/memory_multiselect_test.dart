@@ -269,6 +269,48 @@ void main() {
       () => workspace.main.storage!.memories(owner),
     );
     expect(remaining, isEmpty);
+    final memoryFollow = find.byKey(
+      const ValueKey('storage-memory-follow-switch'),
+    );
+    final memoryModel = find.byKey(ValueKey('storage-memory-model-$owner'));
+    expect(tester.widget<Switch>(memoryFollow).onChanged, isNotNull);
+    await tester.tap(memoryFollow);
+    await settleStorage(tester);
+    expect(tester.widget<Switch>(memoryFollow).value, isFalse);
+    expect(memoryModel, findsOneWidget);
+    await tester.tap(automaticMemory);
+    await settleStorage(tester);
+    expect(tester.widget<Switch>(memoryFollow).onChanged, isNull);
+    expect(tester.widget<Switch>(memoryFollow).value, isFalse);
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: memoryModel, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      .5,
+    );
+    expect(
+      tester
+          .widget<IgnorePointer>(
+            find
+                .ancestor(of: memoryModel, matching: find.byType(IgnorePointer))
+                .first,
+          )
+          .ignoring,
+      isTrue,
+    );
+    await tester.tap(automaticMemory);
+    await settleStorage(tester);
+    expect(tester.widget<Switch>(memoryFollow).onChanged, isNotNull);
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: memoryModel, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      1,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

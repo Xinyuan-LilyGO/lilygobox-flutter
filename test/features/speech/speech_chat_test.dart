@@ -18,6 +18,7 @@ import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/pages/page.dart';
 import 'package:lilygobox/features/assistant/state/agent_workspace_provider.dart';
 import 'package:lilygobox/features/assistant/state/provider.dart';
+import 'package:lilygobox/features/speech/data/speech_aec3.dart';
 import 'package:lilygobox/features/speech/data/speech_audio_input.dart';
 import 'package:lilygobox/features/speech/data/speech_audio_output.dart';
 import 'package:lilygobox/features/speech/data/speech_engine.dart';
@@ -508,15 +509,43 @@ void main() {
     final echoCancellation = find.byKey(
       const ValueKey('speech-chat-toggle-echo-cancellation'),
     );
+    final hpf = find.byKey(const ValueKey('speech-chat-toggle-hpf'));
+    final agc2 = find.byKey(const ValueKey('speech-chat-toggle-agc2'));
+    final ns = find.byKey(const ValueKey('speech-chat-toggle-ns'));
     final denoise = find.byKey(const ValueKey('speech-chat-toggle-denoise'));
     expect(tester.widget<Switch>(echoCancellation).value, isTrue);
     expect(
       tester.getTopLeft(echoCancellation).dy,
       lessThan(tester.getTopLeft(denoise).dy),
     );
+    // Without lilygo_aec3.dll, desktop AEC and WebRTC toggles stay disabled
+    // while preserving the saved preference values.
+    expect(tester.widget<Switch>(echoCancellation).onChanged, isNull);
+    expect(tester.widget<Switch>(hpf).onChanged, isNull);
+    expect(tester.widget<Switch>(agc2).onChanged, isNull);
+    expect(tester.widget<Switch>(ns).onChanged, isNull);
+    expect(find.textContaining('lilygo_aec3.dll'), findsWidgets);
+
+    // Simulate lilygo_aec3.dll available and verify toggling works.
+    WebRtcAec3Library.debugAvailabilityOverride = true;
+    addTearDown(() => WebRtcAec3Library.debugAvailabilityOverride = null);
+    await tester.tap(recognitionMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(recognitionMenu);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(echoCancellation).onChanged, isNotNull);
+    expect(tester.widget<Switch>(hpf).onChanged, isNotNull);
     await tester.tap(echoCancellation);
     await tester.pumpAndSettle();
     expect(assistant.speechRecognitionEchoCancellation, isFalse);
+    // When AEC is off, dependent WebRTC toggles are disabled while keeping
+    // saved values; GTCRN denoise remains independent.
+    expect(tester.widget<Switch>(hpf).onChanged, isNull);
+    expect(tester.widget<Switch>(hpf).value, isTrue);
+    expect(tester.widget<Switch>(agc2).onChanged, isNull);
+    expect(tester.widget<Switch>(ns).onChanged, isNull);
+    expect(tester.widget<Switch>(denoise).onChanged, isNotNull);
+    WebRtcAec3Library.debugAvailabilityOverride = null;
     Future<void> waitFor(bool Function() ready) async {
       for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
         await tester.runAsync(

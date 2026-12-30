@@ -58,15 +58,19 @@ DLL 目录为对应架构的 `sherpa_onnx_windows` 插件目录，例如 Pub 缓
 
 若录不到声音，先在「Windows 设置 → 系统 → 声音 → 输入」确认有默认麦克风，并确认说话时输入音量有变化，再检查「隐私和安全性 → 麦克风」是否允许桌面应用访问。若听不到声音，检查默认输出设备及应用音量。文件推理、原生播放完成事件和聊天控件测试均不替代这次实机验收。
 
-## 局域网设备与回声消除（AEC）经验
+## 局域网设备与桌面端回声消除（AEC3）
 
-使用局域网硬件（如 ESP32-P4）进行全双工语音对话与外放打断时，遵循**“谁的链路能同时拿到麦与参考音，就只由一侧做一次 AEC”**，避免双层回声消除叠加把正常打断人声压掉：
+语音设置中的「回声消除 (AEC)」「高通滤波 (HPF)」「自动增益控制 (AGC2)」「噪声抑制 (WebRTC NS)」开关控制的是 **Windows 桌面端 `lilygo_aec3.dll`（WebRTC AEC3）**，不控制已连接硬件设备端的 `esp-sr` AFE。
 
-| 录音设备 | 播放设备 | 回声消除责任方 | 说明 |
-| --- | --- | --- | --- |
-| 板子麦 | 板子扬声器 | 仅 P4（`esp-sr` AFE） | 桌面端 `LanDeviceAudioBridge` 自动跳过本地 WebRTC AEC3，避免二次衰减。 |
-| 电脑麦 | 电脑扬声器 | 仅桌面端（WebRTC AEC3） | 由 `WebRtcAec3LiveCapture` 直接采集与回采。 |
-| 板子麦 | 电脑扬声器 | 桌面端 `LanDeviceAudioBridge` | 板子拿不到电脑扬声器输出，由桌面端在播放时实时将 16 kHz 单声道参考流喂给 `feedRenderPcm` 做对消。 |
-| 电脑麦 | 板子扬声器 | 桌面端 `LanDeviceAudioBridge` | 桌面端将发往板子的下行 PCM 同时喂给 `feedRenderPcm`，对本机麦采集流做对消。 |
+当前代码（[speech_audio_input.dart](../lib/features/speech/data/speech_audio_input.dart) · [lan_device_audio_bridge.dart](../lib/features/speech/data/lan_device_audio_bridge.dart)）实际行为如下：
 
-- **只按跨设备录音按需激活**：仅当跨设备录音开始时才调用 `LanDeviceAudioBridge.acquireAec3()`；同设备（板子麦 + 板子扬声器）下 `isAec3Active` 为 `false`，桌面端零额外开销。
+| 录音设备 | 播放设备 | 当前桌面端行为 |
+| --- | --- | --- |
+| 设备麦 | 设备扬声器 | `useBridgeAec3` 仍直接透传 `echoCancellation` 开关；开关开启且存在 `lilygo_aec3.dll` 时，会调用 `acquireAec3(hardwareId)`，并在 `playPcm` 期间将下行 PCM 喂给 `_feedRenderPcm` 做本地 AEC3 处理。 |
+| 电脑麦 | 电脑扬声器 | 开关开启时由 `WebRtcAec3LiveCapture` 直接采集与回采。 |
+| 设备麦 | 电脑扬声器 | 开关开启时由 `LanDeviceAudioBridge` 接收桌面端播放参考流并调用 `feedRenderPcm` 对消。 |
+| 电脑麦 | 设备扬声器 | 开关开启且 `WebRtcAec3LiveCapture` 启动成功时，调用 `_audioBridge.acquireAec3(captureDeviceId)`；`playPcm` 按 `hardwareId` 将下行 PCM 喂给 `_feedRenderPcm`。 |
+
+- **缺少 `lilygo_aec3.dll` 时**：`WebRtcAec3Library.isAvailable` 为 `false`，语音浮层会将「回声消除 (AEC)」「HPF」「AGC2」「WebRTC NS」四个开关统一置灰并提示不可用（保留已保存的开关值，补齐 DLL 后自动恢复）。
+- **关闭「回声消除 (AEC)」时**：`HPF`、`AGC2`、`WebRTC NS` 三个开关随之禁用（置灰并保留已保存的值），`GTCRN` 降噪保持独立可用。交互取舍见[依赖控件的禁用与隐藏](dialog-style.md#依赖控件的禁用与隐藏)。
+- **设计注意事项**：若后续需要避免设备端 `esp-sr` AFE 与桌面端 WebRTC AEC3 双层叠加衰减，需要在代码层按同设备链路显式跳过 `acquireAec3` / `_feedRenderPcm`（当前代码尚未实现该跳过逻辑）。

@@ -5110,7 +5110,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speechEnableEchoCancellation => 'Echo cancellation (AEC)';
 
   @override
+  String get speechEchoCancellationDescription =>
+      'Cancels speaker echo; enables WebRTC options below.';
+
+  @override
+  String get speechEchoCancellationMissingDll =>
+      'lilygo_aec3.dll not found; desktop echo cancellation is unavailable.';
+
+  @override
+  String get speechRequiresAec3Dll => 'Requires lilygo_aec3.dll.';
+
+  @override
+  String get speechEnableHpf => 'High-Pass Filter (HPF)';
+
+  @override
+  String get speechEnableHpfDescription =>
+      'Filters low-frequency rumble and plosives.';
+
+  @override
+  String get speechEnableAgc2 => 'Auto Gain Control (AGC2)';
+
+  @override
+  String get speechEnableAgc2Description =>
+      'Balances speaking volume for steadier recognition.';
+
+  @override
+  String get speechEnableWebRtcNs => 'Noise Suppression (WebRTC NS)';
+
+  @override
+  String get speechEnableWebRtcNsDescription =>
+      'Classic NS; keep off when GTCRN is enabled.';
+
+  @override
   String get speechEnableDenoise => 'Noise suppression (GTCRN)';
+
+  @override
+  String get speechEnableDenoiseDescription =>
+      'Neural denoising for complex background noise.';
 
   @override
   String get speechContinuousRecognition => 'Continuous conversation';

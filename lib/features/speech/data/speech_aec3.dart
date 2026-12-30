@@ -286,6 +286,13 @@ class WebRtcAec3Library {
   static bool _attempted = false;
   static bool _prewarmed = false;
 
+  /// 测试用覆盖值；为 null 时按实际加载 `lilygo_aec3.dll` 的结果判断。
+  static bool? debugAvailabilityOverride;
+
+  /// 当前运行环境是否已加载桌面端 `lilygo_aec3.dll` 动态库。
+  static bool get isAvailable =>
+      debugAvailabilityOverride ?? (tryLoad() != null);
+
   /// 在首帧渲染后的后台 isolate 中静默预热本机语音库与音频设备枚举，避免首次点击麦克风阻塞 UI。
   static Future<void> prewarm() async {
     if (!Platform.isWindows ||

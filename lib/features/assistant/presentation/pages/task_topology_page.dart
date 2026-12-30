@@ -6287,8 +6287,9 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     String title,
     String key,
     bool value,
-    ValueChanged<bool> onChanged,
-  ) => SettingsField(
+    ValueChanged<bool> onChanged, {
+    bool enabled = true,
+  }) => SettingsField(
     theme: theme,
     title: title,
     description: context.l10n.aiAuxiliaryFollowMain,
@@ -6299,7 +6300,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
         theme: theme,
         surface: AppDialogStyle.backgroundColor(theme),
         value: value,
-        onChanged: _working ? null : onChanged,
+        onChanged: _working || !enabled ? null : onChanged,
       ),
     ),
   );
@@ -6309,24 +6310,31 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
     String title,
     String key,
     AiModelSelection? selection,
-    ValueChanged<AiModelSelection> onSelected,
-  ) => SettingsField(
+    ValueChanged<AiModelSelection> onSelected, {
+    bool enabled = true,
+  }) => SettingsField(
     theme: theme,
     title: title,
     description: selection == null
         ? context.l10n.aiAuxiliarySelectRequired
         : '',
     trailing: Flexible(
-      child: IgnorePointer(
-        ignoring: _working,
-        child: ModelSelector(
-          key: ValueKey(key),
-          theme: theme,
-          assistant: _draft,
-          auxiliarySelection: selection,
-          auxiliaryFollowsChat: false,
-          fieldSurfaceColor: AppDialogStyle.backgroundColor(theme),
-          onAuxiliarySelected: onSelected,
+      child: ExcludeFocus(
+        excluding: !enabled,
+        child: IgnorePointer(
+          ignoring: _working || !enabled,
+          child: Opacity(
+            opacity: enabled ? 1 : .5,
+            child: ModelSelector(
+              key: ValueKey(key),
+              theme: theme,
+              assistant: _draft,
+              auxiliarySelection: selection,
+              auxiliaryFollowsChat: false,
+              fieldSurfaceColor: AppDialogStyle.backgroundColor(theme),
+              onAuxiliarySelected: onSelected,
+            ),
+          ),
         ),
       ),
     ),
@@ -6542,6 +6550,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                   'topology-memory-follow-switch',
                   _draft.memoryFollowsChat,
                   (value) => setState(() => _draft.memoryFollowsChat = value),
+                  enabled: _draft.autoSaveMemory,
                 ),
                 if (!_draft.memoryFollowsChat) ...[
                   const SizedBox(height: 12),
@@ -6551,6 +6560,7 @@ class _TopologyCreateDialogState extends State<_TopologyCreateDialog> {
                     'topology-memory-model',
                     _draft.auxiliaryModels.memory,
                     _draft.selectMemoryModel,
+                    enabled: _draft.autoSaveMemory,
                   ),
                 ],
                 const SizedBox(height: 16),

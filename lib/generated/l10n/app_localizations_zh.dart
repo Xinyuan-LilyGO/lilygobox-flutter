@@ -4752,7 +4752,38 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechEnableEchoCancellation => '回声消除 (AEC)';
 
   @override
+  String get speechEchoCancellationDescription => '消除外放回声；下方增强项随此开关生效。';
+
+  @override
+  String get speechEchoCancellationMissingDll =>
+      '未检测到 lilygo_aec3.dll，桌面端回声消除不可用。';
+
+  @override
+  String get speechRequiresAec3Dll => '需要 lilygo_aec3.dll。';
+
+  @override
+  String get speechEnableHpf => '高通滤波 (HPF)';
+
+  @override
+  String get speechEnableHpfDescription => '滤除低频震动与喷麦，建议开启。';
+
+  @override
+  String get speechEnableAgc2 => '自动增益控制 (AGC2)';
+
+  @override
+  String get speechEnableAgc2Description => '自动均衡说话音量大小，提升识别稳定性。';
+
+  @override
+  String get speechEnableWebRtcNs => '噪声抑制 (WebRTC NS)';
+
+  @override
+  String get speechEnableWebRtcNsDescription => '传统降噪；已开 GTCRN 时建议保持关闭。';
+
+  @override
   String get speechEnableDenoise => '语音降噪 (GTCRN)';
+
+  @override
+  String get speechEnableDenoiseDescription => '神经人声降噪，适合键盘声等复杂背景噪声。';
 
   @override
   String get speechContinuousRecognition => '连续对话';

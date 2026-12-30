@@ -1859,6 +1859,8 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                               listenable: selected.assistant,
                               builder: (context, _) {
                                 final assistant = selected.assistant;
+                                final autoMemoryEnabled =
+                                    assistant.autoSaveMemory;
                                 return Column(
                                   children: [
                                     SettingsField(
@@ -1871,8 +1873,11 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                                         ),
                                         label: l.aiAuxiliaryFollowMain,
                                         value: assistant.memoryFollowsChat,
-                                        onChanged: (value) =>
-                                            assistant.memoryFollowsChat = value,
+                                        onChanged: autoMemoryEnabled
+                                            ? (value) =>
+                                                  assistant.memoryFollowsChat =
+                                                      value
+                                            : null,
                                       ),
                                     ),
                                     if (!assistant.memoryFollowsChat) ...[
@@ -1886,22 +1891,33 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                                             ? l.aiAuxiliarySelectRequired
                                             : l.agentStorageMemoryModelHint,
                                         trailing: Flexible(
-                                          child: ModelSelector(
-                                            key: ValueKey(
-                                              'storage-memory-model-${selected.id}',
-                                            ),
-                                            theme: theme,
-                                            assistant: assistant,
-                                            auxiliarySelection: assistant
-                                                .auxiliaryModels
-                                                .memory,
-                                            auxiliaryFollowsChat: false,
-                                            fieldSurfaceColor:
-                                                AppDialogStyle.backgroundColor(
-                                                  theme,
+                                          child: ExcludeFocus(
+                                            excluding: !autoMemoryEnabled,
+                                            child: IgnorePointer(
+                                              ignoring: !autoMemoryEnabled,
+                                              child: Opacity(
+                                                opacity: autoMemoryEnabled
+                                                    ? 1
+                                                    : .5,
+                                                child: ModelSelector(
+                                                  key: ValueKey(
+                                                    'storage-memory-model-${selected.id}',
+                                                  ),
+                                                  theme: theme,
+                                                  assistant: assistant,
+                                                  auxiliarySelection: assistant
+                                                      .auxiliaryModels
+                                                      .memory,
+                                                  auxiliaryFollowsChat: false,
+                                                  fieldSurfaceColor:
+                                                      AppDialogStyle.backgroundColor(
+                                                        theme,
+                                                      ),
+                                                  onAuxiliarySelected: assistant
+                                                      .selectMemoryModel,
                                                 ),
-                                            onAuxiliarySelected:
-                                                assistant.selectMemoryModel,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),

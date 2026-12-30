@@ -981,8 +981,12 @@ void main() {
         final automaticMemory = find.byKey(
           const ValueKey('storage-auto-memory-switch'),
         );
+        final memoryFollow = find.byKey(
+          const ValueKey('storage-memory-follow-switch'),
+        );
         final memoryControl = tester.widget<Switch>(automaticMemory);
         expect(memoryControl.value, isTrue);
+        expect(tester.widget<Switch>(memoryFollow).onChanged, isNotNull);
         expect(
           memoryControl.activeThumbColor,
           palette.materialColors.onPrimary,
@@ -1008,6 +1012,8 @@ void main() {
               .snapshotWorkspaceConversation()['autoSaveMemory'],
           isFalse,
         );
+        expect(tester.widget<Switch>(memoryFollow).onChanged, isNull);
+        expect(tester.widget<Switch>(memoryFollow).value, isTrue);
         final useMemory = find.byKey(
           const ValueKey('storage-use-memory-switch'),
         );
@@ -1019,6 +1025,7 @@ void main() {
         await tester.tap(automaticMemory);
         await tick(tester);
         expect(workspaces.find(owner!)!.assistant.autoSaveMemory, isTrue);
+        expect(tester.widget<Switch>(memoryFollow).onChanged, isNotNull);
         await tester.tap(useMemory);
         await tick(tester);
         expect(tester.widget<Switch>(automaticMemory).onChanged, isNotNull);

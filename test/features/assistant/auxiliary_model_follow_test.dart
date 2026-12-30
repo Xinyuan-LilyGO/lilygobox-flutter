@@ -131,4 +131,29 @@ void main() {
     expect(copy.auxiliaryModels.memory, memory);
     expect(copy.auxiliaryModels.compaction, compaction);
   });
+
+  test(
+    'creationModelsAvailable ignores memory model when autoSaveMemory is off',
+    () async {
+      final p = scope.provider;
+      final id = await p.saveService(
+        name: 'Chat',
+        protocol: AiApiProtocol.openAiResponses,
+        baseUrl: 'https://api.example.test/v1',
+        models: ['gpt-6.2-sol'],
+        apiKey: 'test-key',
+      );
+      await p.selectModel(id, 'gpt-6.2-sol');
+      p.memoryFollowsChat = false;
+      p.selectMemoryModel((
+        serviceId: 'missing',
+        model: 'missing',
+        reasoningEffort: null,
+        processingSpeed: null,
+      ));
+      expect(p.creationModelsAvailable, isFalse);
+      p.autoSaveMemory = false;
+      expect(p.creationModelsAvailable, isTrue);
+    },
+  );
 }
