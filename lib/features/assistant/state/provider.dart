@@ -7039,6 +7039,7 @@ final _additionalTools = <Map<String, Object?>>[
   _tool(
     'run_command',
     'Run an executable in an existing absolute working_directory; give a short reason. '
+        'Prefer read_file, list_directory, glob, grep, edit_file and write_file over shell or Python scripts for routine file operations. '
         'Invoke a shell explicitly for scripts; use UTF-8 output in Windows PowerShell. '
         'Check get_execution_environment if unsure. Keep processes attached. '
         'Default timeout: 600s. For non-interactive jobs prefer wait_for_exit=true and yield_ms=0: the app waits without polling after this batch, then use read_process to collect results. Omit for interactive processes or when more work is ready.',
