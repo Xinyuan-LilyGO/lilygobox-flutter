@@ -175,7 +175,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
         if (state.running) {
           final isLive = widget.assistant.processSnapshot(entry.id, 0) != null;
           return isLive
-              ? MaterialPalette.terminalIndicatorGreen
+              ? theme.successColor
               : theme.textColorTertiary;
         }
         return theme.basePrimary;

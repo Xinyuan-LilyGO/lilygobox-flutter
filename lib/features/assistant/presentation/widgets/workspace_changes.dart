@@ -235,10 +235,10 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                             const SizedBox(width: 8),
                             Text(
                               '+$totalAdded',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF3FB950),
+                                color: theme.successColor,
                               ),
                             ),
                           ],
@@ -246,10 +246,10 @@ class _MessageChangesCardState extends State<MessageChangesCard> {
                             const SizedBox(width: 5),
                             Text(
                               '-$totalRemoved',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFFF85149),
+                                color: theme.errorColor,
                               ),
                             ),
                           ],
@@ -409,10 +409,10 @@ class _MessageFileRow extends StatelessWidget {
             if (change.added > 0)
               Text(
                 '+${change.added}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF3FB950),
+                  color: theme.successColor,
                 ),
               ),
             if (change.added > 0 && change.removed > 0)
@@ -420,10 +420,10 @@ class _MessageFileRow extends StatelessWidget {
             if (change.removed > 0)
               Text(
                 '-${change.removed}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFF85149),
+                  color: theme.errorColor,
                 ),
               ),
           ],
@@ -683,10 +683,10 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                 if (totalAdded > 0)
                   Text(
                     '+$totalAdded',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFF3FB950),
+                      color: theme.successColor,
                     ),
                   ),
                 if (totalAdded > 0 && totalRemoved > 0)
@@ -694,10 +694,10 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                 if (totalRemoved > 0)
                   Text(
                     '-$totalRemoved',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFFF85149),
+                      color: theme.errorColor,
                     ),
                   ),
               ],
@@ -962,7 +962,7 @@ class _ReviewFileCardState extends State<_ReviewFileCard> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: change.created
-                              ? const Color(0xFF3FB950)
+                              ? theme.successColor
                               : theme.basePrimary,
                         ),
                       ),
@@ -1000,10 +1000,10 @@ class _ReviewFileCardState extends State<_ReviewFileCard> {
                       if (change.added > 0)
                         Text(
                           '+${change.added}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF3FB950),
+                            color: theme.successColor,
                           ),
                         ),
                       if (change.added > 0 && change.removed > 0)
@@ -1011,10 +1011,10 @@ class _ReviewFileCardState extends State<_ReviewFileCard> {
                       if (change.removed > 0)
                         Text(
                           '-${change.removed}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFFF85149),
+                            color: theme.errorColor,
                           ),
                         ),
                       if (canJump) ...[
@@ -1213,13 +1213,13 @@ class _DiffPreviewState extends State<_DiffPreview> {
     TextStyle lineNoStyle,
   ) {
     final bg = switch (line.kind) {
-      _DiffKind.added => const Color(0x103FB950),
-      _DiffKind.removed => const Color(0x12F85149),
+      _DiffKind.added => theme.successColor.withValues(alpha: 0.065),
+      _DiffKind.removed => theme.errorColor.withValues(alpha: 0.075),
       _DiffKind.context => const Color(0x00000000),
     };
     final accentColor = switch (line.kind) {
-      _DiffKind.added => const Color(0xFF3FB950),
-      _DiffKind.removed => const Color(0xFFF85149),
+      _DiffKind.added => theme.successColor,
+      _DiffKind.removed => theme.errorColor,
       _DiffKind.context => theme.textColorTertiary,
     };
     final lineNo = '${line.newLine ?? line.oldLine ?? ''}';

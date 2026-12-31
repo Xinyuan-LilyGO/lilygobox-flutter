@@ -16,34 +16,21 @@ class DeviceBatteryColors {
   Color get foreground => theme.textColorPrimary;
   Color get muted => theme.textColorTertiary;
   Color get fill => theme.batteryFillColor;
-  static const lowBatteryFill = Color(0xFFDC4242);
 
-  /// 低于 20% 使用警告红色；20% 及以上保持正常绿色。
-  Color fillFor(double progress) => progress < .2 ? lowBatteryFill : fill;
+  /// 低于 20% 使用主题错误红色；20% 及以上保持正常绿色。
+  Color fillFor(double progress) => progress < .2 ? theme.errorColor : fill;
 
   Color get empty => theme.secondary;
 }
 
-/// 我的设备使用独立的特色配色；暗色背景与亮色背景分别维护。
+/// 我的设备卡片与同级控制卡保持统一表面层级与文字配色（符合 MD3）。
 class DeviceIdentityColors {
   const DeviceIdentityColors(this.theme);
 
   final AppTheme theme;
 
-  /// 离线底色从卡片自身配色降低对比度，保留独立色调。
-  Color get offlineBackground =>
-      Color.alphaBlend(foreground.withValues(alpha: .12), background);
-
-  Color get background => theme.adaptiveColor(
-    dark: const Color(0xFFE5ECF3),
-    light: const Color(0xFF151E25),
-  );
-  Color get foreground => theme.adaptiveColor(
-    dark: const Color(0xFF192632),
-    light: const Color(0xFFF5F8FA),
-  );
-  Color get muted => theme.adaptiveColor(
-    dark: const Color(0xFF43515E),
-    light: const Color(0xFFADB8C2),
-  );
+  Color get offlineBackground => background;
+  Color get background => theme.primary;
+  Color get foreground => theme.textColorPrimary;
+  Color get muted => theme.textColorTertiary;
 }

@@ -273,6 +273,7 @@ class ChatComposer extends StatelessWidget {
     required String label,
     String? hint,
     required IconData icon,
+    bool filled = false,
     double size = 32,
     required VoidCallback? onPressed,
   }) => AppTooltip(
@@ -285,6 +286,7 @@ class ChatComposer extends StatelessWidget {
         key: key,
         theme: theme,
         isFocused: true,
+        isActive: filled,
         icon: icon,
         size: size,
         iconSize: 20,
@@ -675,6 +677,7 @@ class ChatComposer extends StatelessWidget {
                                         key: const ValueKey('ai-stop-button'),
                                         label: l10n.aiStop,
                                         icon: Symbols.stop_rounded,
+                                        filled: true,
                                         size: _sendButtonSize,
                                         onPressed: assistant.busy
                                             ? assistant.stopGeneration
@@ -690,6 +693,7 @@ class ChatComposer extends StatelessWidget {
                                         ),
                                         label: l10n.aiContinue,
                                         icon: Symbols.play_arrow_rounded,
+                                        filled: true,
                                         size: _sendButtonSize,
                                         onPressed: voiceRecording
                                             ? null

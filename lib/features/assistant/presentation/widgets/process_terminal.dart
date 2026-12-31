@@ -470,7 +470,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                         : awaitingSnapshot
                         ? theme.warningColor
                         : running
-                        ? MaterialPalette.terminalIndicatorGreen
+                        ? theme.successColor
                         : theme.basePrimary,
                   ),
                 ),

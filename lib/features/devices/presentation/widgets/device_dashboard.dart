@@ -139,10 +139,7 @@ class DeviceDashboard extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: online
-                      ? theme.adaptiveColor(
-                          dark: const Color(0xFF83B69A),
-                          light: const Color(0xFF438063),
-                        )
+                      ? theme.successColor
                       : connecting
                       ? theme.baseTertiary
                       : theme.textColorTertiary,
@@ -343,7 +340,7 @@ class DeviceDashboard extends StatelessWidget {
       key: const ValueKey('device-card-information'),
       onTap: onInformation,
       color: online ? colors.background : colors.offlineBackground,
-      feedbackColor: foreground,
+      useDefaultFeedback: true,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.stretch,

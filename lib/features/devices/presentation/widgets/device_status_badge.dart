@@ -12,10 +12,7 @@ Color deviceStatusColor(
   required bool connected,
   required bool connecting,
 }) => connected
-    ? theme.adaptiveColor(
-        dark: const Color(0xFF83B69A),
-        light: const Color(0xFF438063),
-      )
+    ? theme.successColor
     : connecting
     ? theme.baseTertiary
     : theme.textColorTertiary;
