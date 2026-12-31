@@ -124,38 +124,85 @@ class ChatComposer extends StatelessWidget {
   readClipboardImages;
 
   Future<void> _pickImages(BuildContext context) async {
-    final files = await openFiles(
-      acceptedTypeGroups: [
-        XTypeGroup(
-          label: context.l10n.aiAttachFile,
-          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
-        ),
-      ],
-    );
+    final files = await openFiles();
     if (files.isEmpty) return;
     final selected = <AiImageAttachment>[...attachments];
+    final paths = <String>[];
+    var addedImage = false;
     for (final file in files) {
-      final extension = file.name.toLowerCase().split('.').last;
-      final mimeType = switch (extension) {
-        'jpg' || 'jpeg' => 'image/jpeg',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
-        'bmp' => 'image/bmp',
-        _ => 'image/png',
-      };
-      selected.add(
-        AiImageAttachment(
-          name: file.name,
-          bytes: await file.readAsBytes(),
-          mimeType: mimeType,
-        ),
-      );
+      final target = file.path.isNotEmpty ? file.path : file.name;
+      if (ImageClipboard.isSupportedImagePath(target)) {
+        final image = await ImageClipboard.readImageAttachment(
+          target,
+          await file.readAsBytes(),
+        );
+        selected.add(
+          AiImageAttachment(
+            name: image.name,
+            bytes: image.bytes,
+            mimeType: image.mimeType,
+          ),
+        );
+        addedImage = true;
+      } else if (file.path.isNotEmpty) {
+        paths.add(file.path);
+      }
     }
-    onAttachmentsChanged(selected);
+    if (addedImage) onAttachmentsChanged(selected);
+    if (paths.isNotEmpty) _insertPaths(paths);
+  }
+
+  void _insertText(String text) {
+    if (text.isEmpty) return;
+    final selection = input.selection;
+    final start = selection.isValid ? selection.start : input.text.length;
+    final end = selection.isValid ? selection.end : start;
+    if (focusNode.context case final editingContext?) {
+      if (editingContext.mounted) {
+        Actions.invoke(
+          editingContext,
+          ReplaceTextIntent(
+            input.value.copyWith(
+              selection: TextSelection.collapsed(offset: end),
+            ),
+            text,
+            TextRange(start: start, end: end),
+            SelectionChangedCause.keyboard,
+          ),
+        );
+        return;
+      }
+    }
+    final nextText = input.text.replaceRange(start, end, text);
+    input.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
+  }
+
+  void _insertPaths(List<String> paths) {
+    final cleaned = [
+      for (final path in paths)
+        if (path.isNotEmpty) path,
+    ];
+    if (cleaned.isEmpty) return;
+    final selection = input.selection;
+    final start = selection.isValid ? selection.start : input.text.length;
+    final previous = start > 0 ? input.text[start - 1] : '';
+    final needsSeparator =
+        previous.isNotEmpty &&
+        previous != ' ' &&
+        previous != '\n' &&
+        previous != '\r' &&
+        previous != '\t';
+    final separator = cleaned.length > 1 ? '\n' : ' ';
+    _insertText('${needsSeparator ? separator : ''}${cleaned.join('\n')}');
+    focusNode.requestFocus();
   }
 
   Future<void> _pasteImage(BuildContext context) async {
     var images = <({String name, Uint8List bytes, String mimeType})>[];
+    var paths = const <String>[];
     try {
       if (readClipboardImage case final singleReader?) {
         final single = await singleReader();
@@ -164,8 +211,12 @@ class ChatComposer extends StatelessWidget {
             (name: 'clipboard.png', bytes: single, mimeType: 'image/png'),
           ];
         }
-      } else {
+      } else if (readClipboardImages != ImageClipboard.readPngs) {
         images = await readClipboardImages();
+      } else {
+        final payload = await ImageClipboard.readImagesAndPaths();
+        images = payload.images;
+        paths = payload.paths;
       }
     } catch (error, stack) {
       developer.log(
@@ -182,35 +233,24 @@ class ChatComposer extends StatelessWidget {
       }
     }
     if (!context.mounted) return;
-    if (images.isNotEmpty) {
-      onAttachmentsChanged([
-        ...attachments,
-        for (final image in images)
-          AiImageAttachment(
-            name: image.name,
-            bytes: image.bytes,
-            mimeType: image.mimeType,
-          ),
-      ]);
+    if (images.isNotEmpty || paths.isNotEmpty) {
+      if (images.isNotEmpty) {
+        onAttachmentsChanged([
+          ...attachments,
+          for (final image in images)
+            AiImageAttachment(
+              name: image.name,
+              bytes: image.bytes,
+              mimeType: image.mimeType,
+            ),
+        ]);
+      }
+      if (paths.isNotEmpty) _insertPaths(paths);
       return;
     }
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
     if (text == null || text.isEmpty) return;
-    final selection = input.selection;
-    final start = selection.isValid ? selection.start : input.text.length;
-    final end = selection.isValid ? selection.end : start;
-    if (focusNode.context case final editingContext?) {
-      if (!editingContext.mounted) return;
-      Actions.invoke(
-        editingContext,
-        ReplaceTextIntent(
-          input.value.copyWith(selection: TextSelection.collapsed(offset: end)),
-          text,
-          TextRange(start: start, end: end),
-          SelectionChangedCause.keyboard,
-        ),
-      );
-    }
+    _insertText(text);
   }
 
   Widget _attachmentStrip(BuildContext context) {
@@ -457,6 +497,7 @@ class ChatComposer extends StatelessWidget {
       theme: theme,
       onDropImages: (dropped) =>
           onAttachmentsChanged([...attachments, ...dropped]),
+      onDropPaths: _insertPaths,
       child: Padding(
         padding: framePadding,
         child: Column(
@@ -2325,11 +2366,13 @@ class _ComposerDropTarget extends StatefulWidget {
   const _ComposerDropTarget({
     required this.theme,
     required this.onDropImages,
+    required this.onDropPaths,
     required this.child,
   });
 
   final AppTheme theme;
   final ValueChanged<List<AiImageAttachment>> onDropImages;
+  final ValueChanged<List<String>> onDropPaths;
   final Widget child;
 
   @override
@@ -2377,16 +2420,23 @@ class _ComposerDropTargetState extends State<_ComposerDropTarget> {
     if (_draggingOver) setState(() => _draggingOver = false);
     if (!mounted || !wasOver || paths.isEmpty) return;
     try {
-      final images = await ImageClipboard.readImagesFromFilePaths(paths);
-      if (!mounted || images.isEmpty) return;
-      widget.onDropImages([
-        for (final image in images)
-          AiImageAttachment(
-            name: image.name,
-            bytes: image.bytes,
-            mimeType: image.mimeType,
-          ),
-      ]);
+      final dropped = await ImageClipboard.readImagesAndPathsFromFilePaths(
+        paths,
+      );
+      if (!mounted) return;
+      if (dropped.images.isNotEmpty) {
+        widget.onDropImages([
+          for (final image in dropped.images)
+            AiImageAttachment(
+              name: image.name,
+              bytes: image.bytes,
+              mimeType: image.mimeType,
+            ),
+        ]);
+      }
+      if (dropped.paths.isNotEmpty) {
+        widget.onDropPaths(dropped.paths);
+      }
     } catch (error, stack) {
       developer.log(
         'Image drop failed',

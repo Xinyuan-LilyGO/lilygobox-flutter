@@ -118,6 +118,12 @@ class ImageClipboard {
     return dot > 0 ? '${name.substring(0, dot)}.png' : '$name.png';
   }
 
+  static bool isSupportedImagePath(String path) => _formatForPath(path) != null;
+
+  static Future<({String name, Uint8List bytes, String mimeType})>
+  readImageAttachment(String pathOrName, Uint8List bytes) =>
+      _attachmentFromBytes(pathOrName, bytes);
+
   static Future<({String name, Uint8List bytes, String mimeType})>
   _attachmentFromBytes(String pathOrName, Uint8List bytes) async {
     final directMime = _mimeTypeForPath(pathOrName);
@@ -135,43 +141,72 @@ class ImageClipboard {
     );
   }
 
-  /// 从本地文件路径列表读取图片；主流格式直接保留原字节与 MIME，避免大图转码卡顿。
-  static Future<List<({String name, Uint8List bytes, String mimeType})>>
-  readImagesFromFilePaths(Iterable<String> paths) async {
+  /// 从本地文件路径列表读取图片，并把非图片文件或目录保留为绝对路径。
+  static Future<
+    ({
+      List<({String name, Uint8List bytes, String mimeType})> images,
+      List<String> paths,
+    })
+  >
+  readImagesAndPathsFromFilePaths(Iterable<String> paths) async {
     final images = <({String name, Uint8List bytes, String mimeType})>[];
+    final otherPaths = <String>[];
     for (final path in paths) {
-      if (_formatForPath(path) == null) continue;
-      final file = File(path);
-      if (!await file.exists()) continue;
-      images.add(await _attachmentFromBytes(path, await file.readAsBytes()));
+      if (path.isEmpty) continue;
+      if (_formatForPath(path) != null) {
+        final file = File(path);
+        if (await file.exists()) {
+          images.add(await _attachmentFromBytes(path, await file.readAsBytes()));
+          continue;
+        }
+      }
+      otherPaths.add(path);
     }
-    return images;
+    return (images: images, paths: otherPaths);
   }
 
-  /// 读取剪贴板项中的所有图片；主流格式保留原字节与 MIME，避免粘贴大图重编码卡顿。
+  /// 从本地文件路径列表读取图片；主流格式直接保留原字节与 MIME，避免大图转码卡顿。
   static Future<List<({String name, Uint8List bytes, String mimeType})>>
-  readImagesFromItems(Iterable<DataReader> items) async {
+  readImagesFromFilePaths(Iterable<String> paths) async =>
+      (await readImagesAndPathsFromFilePaths(paths)).images;
+
+  /// 读取剪贴板项中的图片与非图片本地文件路径。
+  static Future<
+    ({
+      List<({String name, Uint8List bytes, String mimeType})> images,
+      List<String> paths,
+    })
+  >
+  readItems(Iterable<DataReader> items) async {
     final images = <({String name, Uint8List bytes, String mimeType})>[];
+    final otherPaths = <String>[];
     for (final item in items) {
       if (item.canProvide(Formats.fileUri)) {
         final uri = await _readUri(item);
-        if (uri != null && _formatForPath(uri.path) != null) {
-          if (uri.isScheme('file')) {
-            final file = File.fromUri(uri);
-            if (await file.exists()) {
-              images.add(
-                await _attachmentFromBytes(uri.path, await file.readAsBytes()),
-              );
-              continue;
+        if (uri != null) {
+          if (_formatForPath(uri.path) != null) {
+            if (uri.isScheme('file')) {
+              final file = File.fromUri(uri);
+              if (await file.exists()) {
+                images.add(
+                  await _attachmentFromBytes(uri.path, await file.readAsBytes()),
+                );
+                continue;
+              }
+            }
+            final format = _formatForPath(uri.path)!;
+            if (item.canProvide(format)) {
+              final bytes = await _readFile(item, format);
+              if (bytes != null) {
+                images.add(await _attachmentFromBytes(uri.path, bytes));
+                continue;
+              }
             }
           }
-          final format = _formatForPath(uri.path)!;
-          if (item.canProvide(format)) {
-            final bytes = await _readFile(item, format);
-            if (bytes != null) {
-              images.add(await _attachmentFromBytes(uri.path, bytes));
-              continue;
-            }
+          if (uri.isScheme('file')) {
+            otherPaths.add(File.fromUri(uri).path);
+            // 资源管理器可能同时附带缩略图位图，非图片文件只插入本地路径。
+            continue;
           }
         }
       }
@@ -203,22 +238,44 @@ class ImageClipboard {
         }
       }
     }
-    return images;
+    return (images: images, paths: otherPaths);
+  }
+
+  /// 读取剪贴板项中的所有图片；主流格式保留原字节与 MIME，避免粘贴大图重编码卡顿。
+  static Future<List<({String name, Uint8List bytes, String mimeType})>>
+  readImagesFromItems(Iterable<DataReader> items) async =>
+      (await readItems(items)).images;
+
+  /// 支持多选文件复制粘贴：图片作为附件，非图片保留为本地路径，未命中文件时回退单张位图。
+  static Future<
+    ({
+      List<({String name, Uint8List bytes, String mimeType})> images,
+      List<String> paths,
+    })
+  >
+  readImagesAndPaths() async {
+    final clipboard = SystemClipboard.instance;
+    if (clipboard != null) {
+      final reader = await clipboard.read();
+      final result = await readItems(reader.items);
+      if (result.images.isNotEmpty || result.paths.isNotEmpty) return result;
+    }
+    final single = await readPng();
+    if (single == null) {
+      return (
+        images: const <({String name, Uint8List bytes, String mimeType})>[],
+        paths: const <String>[],
+      );
+    }
+    return (
+      images: [(name: 'clipboard.png', bytes: single, mimeType: 'image/png')],
+      paths: const <String>[],
+    );
   }
 
   /// 支持多选图片文件复制粘贴，未命中文件列表时回退读取单张位图。
   static Future<List<({String name, Uint8List bytes, String mimeType})>>
-  readPngs() async {
-    final clipboard = SystemClipboard.instance;
-    if (clipboard != null) {
-      final reader = await clipboard.read();
-      final images = await readImagesFromItems(reader.items);
-      if (images.isNotEmpty) return images;
-    }
-    final single = await readPng();
-    if (single == null) return const [];
-    return [(name: 'clipboard.png', bytes: single, mimeType: 'image/png')];
-  }
+  readPngs() async => (await readImagesAndPaths()).images;
 
   static Future<Uint8List?> readPng() async {
     if (_isWindows) {

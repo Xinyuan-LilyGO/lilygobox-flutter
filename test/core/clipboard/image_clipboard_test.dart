@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -95,6 +96,31 @@ void main() {
         ImageClipboard.writeImage(bitmap()),
         throwsA(isA<PlatformException>()),
       );
+    },
+  );
+
+  test(
+    'dropped file paths split images from non-image files and directories',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('lilygobox-drop-test-');
+      addTearDown(() => dir.delete(recursive: true));
+      final pngFile = File('${dir.path}${Platform.pathSeparator}photo.png')
+        ..writeAsBytesSync([137, 80, 78, 71, 13, 10, 26, 10]);
+      final svgFile = File('${dir.path}${Platform.pathSeparator}icon_music.svg')
+        ..writeAsStringSync('<svg/>');
+      final pngDir = await Directory(
+        '${dir.path}${Platform.pathSeparator}folder.png',
+      ).create();
+
+      final result = await ImageClipboard.readImagesAndPathsFromFilePaths([
+        pngFile.path,
+        svgFile.path,
+        pngDir.path,
+      ]);
+
+      expect(result.images.map((item) => item.name), ['photo.png']);
+      expect(result.images.first.mimeType, 'image/png');
+      expect(result.paths, [svgFile.path, pngDir.path]);
     },
   );
 }
