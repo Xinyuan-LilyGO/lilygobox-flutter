@@ -1028,7 +1028,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeDeviceOffline => '离线';
 
   @override
-  String get homeDeviceConnecting => '连接中…';
+  String get homeDeviceConnecting => '连接中';
 
   @override
   String get homeDevicesNoResults => '没有找到符合条件的设备';

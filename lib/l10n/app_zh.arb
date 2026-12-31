@@ -463,7 +463,7 @@
   "homeClearSearch": "清除搜索",
   "homeDeviceOnline": "在线",
   "homeDeviceOffline": "离线",
-  "homeDeviceConnecting": "连接中…",
+  "homeDeviceConnecting": "连接中",
   "homeDevicesNoResults": "没有找到符合条件的设备",
   "back": "返回",
   "connectYourDevice": "连接你的设备",

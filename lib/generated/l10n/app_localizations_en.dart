@@ -1088,7 +1088,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeDeviceOffline => 'Offline';
 
   @override
-  String get homeDeviceConnecting => 'Connecting…';
+  String get homeDeviceConnecting => 'Connecting';
 
   @override
   String get homeDevicesNoResults => 'No matching devices';

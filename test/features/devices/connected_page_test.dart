@@ -13,6 +13,7 @@ import 'package:lilygobox/core/theme/app_corner_radius.dart';
 import 'package:lilygobox/core/theme/provider.dart';
 import 'package:lilygobox/core/widgets/card_shadow.dart';
 import 'package:lilygobox/core/widgets/menu_item_surface.dart';
+import 'package:lilygobox/core/widgets/update_status_button.dart';
 import 'package:lilygobox/features/devices/data/lan_discovery.dart';
 import 'package:lilygobox/features/devices/data/firmware_update_service.dart';
 import 'package:lilygobox/features/devices/domain/discovery_service.dart';
@@ -193,8 +194,14 @@ void main() {
     await tester.pumpWidget(app(language: 'zh'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('device-card-information')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Symbols.refresh));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(UpdateStatusButton),
+        matching: find.byType(MenuItemSurface),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
@@ -205,8 +212,8 @@ void main() {
       session.updateCheck = Completer<FirmwareRelease?>();
       await openUpdateCheck(tester);
       final button = tester.widget<MenuItemSurface>(
-        find.ancestor(
-          of: find.byIcon(Symbols.refresh),
+        find.descendant(
+          of: find.byType(UpdateStatusButton),
           matching: find.byType(MenuItemSurface),
         ),
       );
@@ -217,7 +224,7 @@ void main() {
           theme.themeData.primary,
         ),
       );
-      expect(button.foregroundColor, theme.themeData.iconColor);
+      expect(button.foregroundColor, theme.themeData.textColorSecondary);
       expect(find.text('正在检查更新…'), findsOneWidget);
       expect(find.text('取消'), findsOneWidget);
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -312,7 +319,8 @@ void main() {
     await openUpdateCheck(tester);
     expect(session.updateChecks, 1);
     await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(AlertDialog), findsNothing);
     session.updateCheck!.complete(null);
     await pending;

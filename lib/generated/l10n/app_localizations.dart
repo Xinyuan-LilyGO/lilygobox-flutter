@@ -1962,7 +1962,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeDeviceConnecting.
   ///
   /// In en, this message translates to:
-  /// **'Connecting…'**
+  /// **'Connecting'**
   String get homeDeviceConnecting;
 
   /// No description provided for @homeDevicesNoResults.

@@ -335,11 +335,11 @@ class DeviceDashboard extends StatelessWidget {
     final foreground = colors.foreground;
     final muted = colors.muted;
     return _surface(
-      enabled: online,
+      enabled: true,
       allowNavigationWhenDisabled: true,
       key: const ValueKey('device-card-information'),
       onTap: onInformation,
-      color: online ? colors.background : colors.offlineBackground,
+      color: colors.background,
       useDefaultFeedback: true,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -386,7 +386,6 @@ class DeviceDashboard extends StatelessWidget {
       enabled: online,
       key: const ValueKey('device-card-battery'),
       onTap: onBattery,
-      allowNavigationWhenDisabled: true,
       color: colors.background,
       useDefaultFeedback: true,
       inkAboveChild: true,
@@ -877,7 +876,7 @@ class DeviceDashboard extends StatelessWidget {
                         child: MenuItemSurface(
                           key: ValueKey('device-auto-lock-$seconds'),
                           theme: theme,
-                          isSelected: enabled && lockTimeoutSeconds == seconds,
+                          isSelected: lockTimeoutSeconds == seconds,
                           onPressed: enabled
                               ? () => onLockTimeout!(seconds)
                               : null,
@@ -886,7 +885,7 @@ class DeviceDashboard extends StatelessWidget {
                           selectedColor: theme.basePrimary,
                           borderRadius: AppCornerRadius.actionButton,
                           child: Semantics(
-                            selected: enabled && lockTimeoutSeconds == seconds,
+                            selected: lockTimeoutSeconds == seconds,
                             button: true,
                             enabled: enabled,
                             child: Padding(
@@ -904,10 +903,8 @@ class DeviceDashboard extends StatelessWidget {
                                           seconds ~/ 60,
                                         ),
                                   size: 12,
-                                  bold:
-                                      enabled && lockTimeoutSeconds == seconds,
-                                  color:
-                                      enabled && lockTimeoutSeconds == seconds
+                                  bold: lockTimeoutSeconds == seconds,
+                                  color: lockTimeoutSeconds == seconds
                                       ? theme.materialColors.onPrimary
                                       : theme.textColorTertiary,
                                 ),

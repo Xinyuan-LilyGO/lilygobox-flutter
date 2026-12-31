@@ -31,7 +31,7 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     this.discovery = const LanDiscovery(),
     this.approvalTimeout = const Duration(seconds: 60),
     this.heartbeatInterval = const Duration(seconds: 5),
-    this.heartbeatTimeout = const Duration(seconds: 15),
+    this.heartbeatTimeout = const Duration(seconds: 10),
     this.pairingStore,
     this.clientIdProvider,
     this.reconnectDelay = const Duration(seconds: 3),
