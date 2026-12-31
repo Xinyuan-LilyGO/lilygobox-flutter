@@ -2104,6 +2104,34 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get otaContinueInBackground => '后台继续';
+
+  @override
+  String otaStageDownloading(int percent) {
+    return '下载 $percent%';
+  }
+
+  @override
+  String get otaStageDownloadingIndeterminate => '下载中';
+
+  @override
+  String otaStageTransferring(int percent) {
+    return '传输 $percent%';
+  }
+
+  @override
+  String get otaStageTransferringIndeterminate => '传输中';
+
+  @override
+  String get otaStageVerifying => '校验中';
+
+  @override
+  String get otaStageInstalling => '安装中';
+
+  @override
+  String get otaStageFailed => '更新失败';
+
+  @override
   String otaTransferComplete(String component) {
     return '$component传输完成，等待设备校验结果…';
   }

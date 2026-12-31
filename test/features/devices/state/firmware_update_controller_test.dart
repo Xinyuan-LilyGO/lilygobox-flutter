@@ -614,17 +614,18 @@ void main() {
     },
   );
 
-  testWidgets('background dismiss cancels before downloading', (tester) async {
-    await openDialog(tester);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(find.textContaining('保留当前固件'), findsNothing);
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(controller.step, FirmwareUpdateStep.cancelled);
-    expect(client.requests, isEmpty);
-    expect(connection.starts, 0);
-  });
+  testWidgets(
+    'background dismiss closes without cancelling before downloading',
+    (tester) async {
+      await openDialog(tester);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(controller.step, FirmwareUpdateStep.awaitingConfirmation);
+      expect(client.requests, isEmpty);
+      expect(connection.starts, 0);
+    },
+  );
 
   for (final background in [false, true]) {
     testWidgets(
@@ -641,10 +642,15 @@ void main() {
         await openDialog(tester);
         expect(find.textContaining('设备联网更新'), findsOneWidget);
         expect(find.text('取消更新'), findsOneWidget);
+        expect(find.text('后台继续'), findsOneWidget);
+        expect(
+          tester.getCenter(find.text('后台继续')).dx,
+          greaterThan(tester.getCenter(find.text('取消更新')).dx),
+        );
         if (background) {
           await tester.tapAt(const Offset(10, 10));
         } else {
-          await tester.tap(find.text('关闭'));
+          await tester.tap(find.text('后台继续'));
         }
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
@@ -670,7 +676,7 @@ void main() {
       for (final stage in ['checking', 'waitingForNetwork']) {
         connection.report(stage);
         await tester.pump();
-        expect(find.text('关闭'), findsOneWidget);
+        expect(find.text('后台继续'), findsOneWidget);
         expect(find.text('取消更新'), findsNothing);
         expect(controller.canCancel, isFalse);
         await controller.cancel();
@@ -682,7 +688,7 @@ void main() {
       expect(controller.canCancel, isTrue);
       connection.report('checking');
       await tester.pump();
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.text('后台继续'));
       await tester.pumpAndSettle();
       expect(connection.taskCommands, 0);
       expect(find.byType(AlertDialog), findsNothing);
@@ -861,20 +867,85 @@ void main() {
     expect(find.text('正在取消更新…'), findsNothing);
   });
 
-  testWidgets('background dismiss cancels an active transfer', (tester) async {
+  testWidgets('background dismiss keeps an active transfer running', (
+    tester,
+  ) async {
     final release = controller.release;
     controller.dispose();
     controller = _DialogController(connection, release);
     await openDialog(tester);
     await tester.tap(find.text('下载更新'));
     await tester.pump();
+    expect(find.text('后台继续'), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(find.textContaining('保留当前固件'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
-    expect(controller.step, FirmwareUpdateStep.cancelled);
-    expect(connection.cancels, 1);
+    expect(controller.step, FirmwareUpdateStep.transferring);
+    expect(connection.cancels, 0);
+  });
+
+  testWidgets('background buttons close dialog without cancelling update', (
+    tester,
+  ) async {
+    controller.step = FirmwareUpdateStep.downloading;
+    await openDialog(tester);
+    expect(find.text('取消下载'), findsOneWidget);
+    expect(find.text('后台下载'), findsOneWidget);
+    await tester.tap(find.text('后台下载'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(controller.step, FirmwareUpdateStep.downloading);
+    expect(connection.cancels, 0);
+
+    controller.step = FirmwareUpdateStep.transferring;
+    await openDialog(tester);
+    expect(find.text('取消更新'), findsOneWidget);
+    expect(find.text('后台继续'), findsOneWidget);
+    await tester.tap(find.text('后台继续'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(controller.step, FirmwareUpdateStep.transferring);
+    expect(connection.cancels, 0);
+  });
+
+  testWidgets('reopening flow dialog reuses hosted active controller', (
+    tester,
+  ) async {
+    controller.step = FirmwareUpdateStep.downloading;
+    connection.hostFirmwareUpdate(controller);
+    final theme = ThemeProvider();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: appLocalizationDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                barrierDismissible: true,
+                builder: (_) => FirmwareUpdateFlowDialog(
+                  connection: connection,
+                  deviceId: connection.device!.id,
+                  theme: theme.themeData,
+                  checkForUpdate: true,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('后台下载'), findsOneWidget);
+    await tester.tap(find.text('后台下载'));
+    await tester.pumpAndSettle();
+    expect(identical(connection.activeFirmwareUpdate, controller), isTrue);
+    expect(controller.step, FirmwareUpdateStep.downloading);
+    theme.dispose();
   });
 
   test('cancelling the download prevents later transfer', () async {

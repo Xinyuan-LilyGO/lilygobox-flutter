@@ -14,6 +14,7 @@ import '../data/lan_discovery.dart';
 import '../data/pairing_store.dart';
 import '../domain/device_control.dart';
 import '../domain/discovery_service.dart';
+import 'firmware_update_controller.dart';
 
 enum LanConnectionPhase {
   offline,
@@ -278,6 +279,37 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
   String wirelessFirmware = '';
   FirmwareHardware? firmwareHardware;
   FirmwareRelease? firmwareRelease;
+  FirmwareUpdateController? _hostedFirmwareUpdate;
+  FirmwareUpdateController? get activeFirmwareUpdate => _hostedFirmwareUpdate;
+  bool get hasHostedFirmwareUpdate {
+    final active = _hostedFirmwareUpdate;
+    return active != null &&
+        active.step != FirmwareUpdateStep.awaitingConfirmation &&
+        active.step != FirmwareUpdateStep.cancelled &&
+        active.step != FirmwareUpdateStep.completed &&
+        active.step != FirmwareUpdateStep.restartRequested;
+  }
+
+  void hostFirmwareUpdate(FirmwareUpdateController controller) {
+    if (identical(_hostedFirmwareUpdate, controller)) return;
+    _hostedFirmwareUpdate?.dispose();
+    _hostedFirmwareUpdate = controller;
+    _notify();
+  }
+
+  void clearHostedFirmwareUpdate(
+    FirmwareUpdateController controller, {
+    bool dispose = true,
+  }) {
+    if (!identical(_hostedFirmwareUpdate, controller)) {
+      if (dispose) controller.dispose();
+      return;
+    }
+    _hostedFirmwareUpdate = null;
+    if (dispose) controller.dispose();
+    _notify();
+  }
+
   bool firmwareUpdateChecking = false;
   String? firmwareUpdateError;
   String firmwareUpdateStage = 'idle';
@@ -849,6 +881,15 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     firmwareHardware = null;
     firmwareUpdateChecking = false;
     firmwareRelease = null;
+    final staleUpdate = _hostedFirmwareUpdate;
+    if (staleUpdate != null &&
+        (staleUpdate.connection.device?.id != target.id ||
+            staleUpdate.step == FirmwareUpdateStep.completed ||
+            staleUpdate.step == FirmwareUpdateStep.restartRequested ||
+            staleUpdate.step == FirmwareUpdateStep.cancelled)) {
+      _hostedFirmwareUpdate = null;
+      staleUpdate.dispose();
+    }
     firmwareRestartRequested = false;
     firmwareUpdateError = null;
     lastDisconnectReason = null;
@@ -1687,6 +1728,9 @@ class LanConnection extends ChangeNotifier implements DeviceDiscoveryService {
     _disposed = true;
     _stopAutoScan();
     _close();
+    final hosted = _hostedFirmwareUpdate;
+    _hostedFirmwareUpdate = null;
+    hosted?.dispose();
     unawaited(_voiceUplink.close());
     unawaited(_voiceActions.close());
     super.dispose();

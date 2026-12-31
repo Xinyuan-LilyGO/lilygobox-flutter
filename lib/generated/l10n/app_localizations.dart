@@ -3981,6 +3981,54 @@ abstract class AppLocalizations {
   /// **'{component} failed verification. Download it again to continue. Other verified components will be kept.'**
   String otaIntegrityFailed(String component);
 
+  /// No description provided for @otaContinueInBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in background'**
+  String get otaContinueInBackground;
+
+  /// No description provided for @otaStageDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String otaStageDownloading(int percent);
+
+  /// No description provided for @otaStageDownloadingIndeterminate.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get otaStageDownloadingIndeterminate;
+
+  /// No description provided for @otaStageTransferring.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring {percent}%'**
+  String otaStageTransferring(int percent);
+
+  /// No description provided for @otaStageTransferringIndeterminate.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring'**
+  String get otaStageTransferringIndeterminate;
+
+  /// No description provided for @otaStageVerifying.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying'**
+  String get otaStageVerifying;
+
+  /// No description provided for @otaStageInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing'**
+  String get otaStageInstalling;
+
+  /// No description provided for @otaStageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed'**
+  String get otaStageFailed;
+
   /// Firmware update interface: otaTransferComplete
   ///
   /// In en, this message translates to:

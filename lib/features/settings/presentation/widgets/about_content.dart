@@ -5,7 +5,6 @@
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -13,12 +12,10 @@ import '../../../../core/app_info/app_update_provider.dart';
 import '../../../../core/app_info/app_update_service.dart';
 import '../../../../core/app_info/package_info_provider.dart';
 import '../../../../core/l10n/language_provider.dart';
-import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/widgets/action_button.dart';
-import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/widgets/menu_item_surface.dart';
+import '../../../../core/widgets/update_status_button.dart';
 import '../../../../core/window/provider.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import 'content_layout.dart';
@@ -568,111 +565,18 @@ class _UpdateStatusButton extends StatelessWidget {
         : available
         ? l10n.otaNewVersion
         : l10n.checkForUpdates;
-    return Semantics(
-      button: true,
-      label: l10n.appUpdateTitle,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppTooltip(
-            message: tooltip,
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child: MenuItemSurface(
-                theme: theme,
-                onPressed: checking ? null : onPressed,
-                borderRadius: BorderRadius.circular(14),
-                backgroundColor: available
-                    ? const Color(0xFF4B9AF5)
-                    : Color.alphaBlend(
-                        theme.secondary.withValues(alpha: .6),
-                        theme.primary,
-                      ),
-                foregroundColor: available
-                    ? Colors.white
-                    : theme.textColorSecondary,
-                hoverColor: available
-                    ? const Color(0xFF367FCF)
-                    : theme.secondaryTextHoverColor,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Center(
-                      child: checking
-                          ? SizedBox(
-                              width: 13,
-                              height: 13,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  available
-                                      ? Colors.white
-                                      : theme.textColorSecondary,
-                                ),
-                              ),
-                            )
-                          : Icon(
-                              readyToInstall
-                                  ? Symbols.download_done_rounded
-                                  : available
-                                  ? Symbols.download
-                                  : Symbols.refresh,
-                              size: downloading ? 14 : 18,
-                            ),
-                    ),
-                    if (downloading)
-                      IgnorePointer(
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: CircularProgressIndicator(
-                            value: downloadProgress,
-                            strokeWidth: 2,
-                            strokeCap: StrokeCap.round,
-                            backgroundColor: Colors.white.withValues(
-                              alpha: .28,
-                            ),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: available
-                  ? theme.adaptiveSurface(
-                      dark: const Color(0xFF1F3147),
-                      light: const Color(0xFFE8F1FF),
-                      paper: const Color(0xFFE3EBF5),
-                    )
-                  : theme.control,
-              borderRadius: AppCornerRadius.full,
-            ),
-            child: Text(
-              badgeText,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: available
-                    ? theme.adaptiveSurface(
-                        dark: const Color(0xFF7CB8FF),
-                        light: const Color(0xFF2878D4),
-                        paper: const Color(0xFF1F63B5),
-                      )
-                    : theme.textColorSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return UpdateStatusButton(
+      theme: theme,
+      semanticsLabel: l10n.appUpdateTitle,
+      tooltip: tooltip,
+      badgeText: badgeText,
+      highlighted: available,
+      checking: checking,
+      progressActive: downloading,
+      progress: downloadProgress,
+      readyToInstall: readyToInstall,
+      enabled: !checking,
+      onPressed: checking ? null : onPressed,
     );
   }
 }

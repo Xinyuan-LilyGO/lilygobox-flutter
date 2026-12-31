@@ -2253,6 +2253,34 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get otaContinueInBackground => 'Continue in background';
+
+  @override
+  String otaStageDownloading(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get otaStageDownloadingIndeterminate => 'Downloading';
+
+  @override
+  String otaStageTransferring(int percent) {
+    return 'Transferring $percent%';
+  }
+
+  @override
+  String get otaStageTransferringIndeterminate => 'Transferring';
+
+  @override
+  String get otaStageVerifying => 'Verifying';
+
+  @override
+  String get otaStageInstalling => 'Installing';
+
+  @override
+  String get otaStageFailed => 'Update failed';
+
+  @override
   String otaTransferComplete(String component) {
     return '$component transferred. Waiting for device verification…';
   }

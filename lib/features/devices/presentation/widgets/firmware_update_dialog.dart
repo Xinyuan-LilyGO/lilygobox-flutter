@@ -36,6 +36,9 @@ class FirmwareUpdateFlowDialog extends StatefulWidget {
 
 class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
   FirmwareUpdateController? _controller;
+  FirmwareUpdateController? _cancelledController;
+  Future<void>? _pendingCancel;
+  bool _releaseHostedOnClose = false;
   late final LanConnection? _connection;
   late final String? _deviceId;
   bool _checking = true;
@@ -68,7 +71,14 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
       return;
     }
     connection.addListener(_connectionChanged);
-    if (connection.firmwareTaskActive) {
+    final hosted = connection.activeFirmwareUpdate;
+    if (hosted != null &&
+        hosted.step != FirmwareUpdateStep.cancelled &&
+        hosted.step != FirmwareUpdateStep.completed &&
+        hosted.step != FirmwareUpdateStep.restartRequested) {
+      _controller = hosted;
+      _checking = false;
+    } else if (connection.firmwareTaskActive) {
       _controller = FirmwareUpdateController.observe(connection);
       _checking = false;
     } else if (!widget.checkForUpdate && connection.firmwareRelease != null) {
@@ -113,6 +123,13 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
     final connection = _connection;
     if (connection == null || !_sameDevice(connection)) {
       _finishCheck(error: (l10n) => l10n.otaCheckDisconnected);
+    } else if (connection.activeFirmwareUpdate != null &&
+        connection.hasHostedFirmwareUpdate) {
+      _timeout?.cancel();
+      setState(() {
+        _checking = false;
+        _controller = connection.activeFirmwareUpdate;
+      });
     } else if (connection.firmwareTaskActive) {
       _timeout?.cancel();
       setState(() {
@@ -172,6 +189,7 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
     AppLocalizations l10n,
   ) {
     final connection = controller.connection;
+    if (controller.observer) return '';
     final release = controller.release;
     String version(String value) => value.isEmpty
         ? l10n.otaUnknown
@@ -184,11 +202,40 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
     ].join('\n\n');
   }
 
+  void _hostActiveController(FirmwareUpdateController controller) {
+    final connection = _connection;
+    if (connection != null && !controller.observer && _sameDevice(connection)) {
+      connection.hostFirmwareUpdate(controller);
+    }
+  }
+
+  void _handleCancel(FirmwareUpdateController controller) {
+    _cancelledController = controller;
+    _controller = null;
+    _connection?.clearHostedFirmwareUpdate(controller, dispose: false);
+    _pendingCancel = controller.cancel();
+  }
+
   @override
   void dispose() {
     _timeout?.cancel();
     _connection?.removeListener(_connectionChanged);
-    _controller?.dispose();
+    final pendingCancel = _pendingCancel;
+    final cancelledController = _cancelledController;
+    if (pendingCancel != null && cancelledController != null) {
+      unawaited(pendingCancel.whenComplete(cancelledController.dispose));
+    } else if (_controller case final controller?) {
+      if (controller.observer) {
+        controller.dispose();
+      } else if (_releaseHostedOnClose ||
+          (!controller.shouldStayHosted &&
+              controller.step != FirmwareUpdateStep.failed)) {
+        _connection?.clearHostedFirmwareUpdate(controller, dispose: false);
+        controller.dispose();
+      } else {
+        _hostActiveController(controller);
+      }
+    }
     super.dispose();
   }
 
@@ -201,6 +248,13 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
         description: controller.observer
             ? ''
             : _description(controller, context.l10n),
+        onStart: controller.observer
+            ? null
+            : () => _hostActiveController(controller),
+        onCancel: controller.observer ? null : () => _handleCancel(controller),
+        onClose: controller.observer
+            ? null
+            : () => _releaseHostedOnClose = true,
         onRetry: controller.observer
             ? null
             : () {
@@ -209,9 +263,13 @@ class _FirmwareUpdateFlowDialogState extends State<FirmwareUpdateFlowDialog> {
                   return;
                 }
                 final release = controller.release;
-                controller.dispose();
+                connection.clearHostedFirmwareUpdate(controller, dispose: true);
                 final next = FirmwareUpdateController(connection, release);
-                setState(() => _controller = next);
+                connection.hostFirmwareUpdate(next);
+                setState(() {
+                  _releaseHostedOnClose = false;
+                  _controller = next;
+                });
                 unawaited(_retryUpdate(next));
               },
       );
@@ -299,12 +357,18 @@ class FirmwareUpdateDialog extends StatefulWidget {
     required this.theme,
     required this.description,
     this.onRetry,
+    this.onStart,
+    this.onCancel,
+    this.onClose,
   });
 
   final FirmwareUpdateController controller;
   final AppTheme theme;
   final String description;
   final VoidCallback? onRetry;
+  final VoidCallback? onStart;
+  final VoidCallback? onCancel;
+  final VoidCallback? onClose;
 
   @override
   State<FirmwareUpdateDialog> createState() => _FirmwareUpdateDialogState();
@@ -320,7 +384,12 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
     if (_cancelling || !controller.canCancel) return;
     setState(() => _cancelling = true);
     // 取消请求在后台等待设备确认，界面立即退出，避免阻塞用户等待超时。
-    unawaited(controller.cancel());
+    final onCancel = widget.onCancel;
+    if (onCancel != null) {
+      onCancel();
+    } else {
+      unawaited(controller.cancel());
+    }
     if (!mounted) return;
     setState(() => _dismissed = true);
     Navigator.of(context).pop();
@@ -344,11 +413,8 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
         canPop: !_cancelling,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) return;
-          // 退场动画期间不再绘制取消结果，避免看起来又弹出一层提示框。
+          // 退场动画期间不再绘制状态变化，避免关闭瞬间闪动；点击外部仅隐藏到后台，不取消任务。
           setState(() => _dismissed = true);
-          if (controller.cancelOnDismiss && controller.canCancel) {
-            unawaited(controller.cancel());
-          }
         },
         child: AppDialog(
           contentPadding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
@@ -444,12 +510,6 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
             ),
           ),
           actions: [
-            if (controller.observer && !controller.terminal && !installing)
-              _button(
-                context.l10n.otaClose,
-                () => Navigator.of(context).pop(),
-                id: 'close',
-              ),
             if (!installing &&
                 (_cancelling || !controller.terminal) &&
                 controller.canCancel)
@@ -464,6 +524,26 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
                     : null,
                 id: 'cancel',
               ),
+            if (!_cancelling &&
+                controller.observer &&
+                !controller.terminal &&
+                !installing)
+              _button(
+                context.l10n.otaContinueInBackground,
+                () => Navigator.of(context).pop(),
+                id: 'background',
+                primary: !(step == FirmwareUpdateStep.prepared &&
+                    controller.canControl),
+              ),
+            if (!_cancelling && controller.canBackground)
+              _button(
+                step == FirmwareUpdateStep.downloading
+                    ? context.l10n.downloadInBackground
+                    : context.l10n.otaContinueInBackground,
+                () => Navigator.of(context).pop(),
+                id: 'background',
+                primary: true,
+              ),
             if (awaiting)
               _button(
                 controller.deviceCacheAvailable
@@ -474,8 +554,14 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
                 controller.cacheChecking
                     ? null
                     : controller.deviceCacheAvailable
-                    ? () => controller.useDeviceCache()
-                    : () => controller.download(),
+                    ? () {
+                        widget.onStart?.call();
+                        unawaited(controller.useDeviceCache());
+                      }
+                    : () {
+                        widget.onStart?.call();
+                        unawaited(controller.download());
+                      },
                 id: 'download',
                 primary: true,
               ),
@@ -491,7 +577,10 @@ class _FirmwareUpdateDialogState extends State<FirmwareUpdateDialog> {
             if (!_cancelling && (installing || controller.terminal))
               _button(
                 context.l10n.otaClose,
-                () => Navigator.of(context).pop(),
+                () {
+                  if (controller.terminal) widget.onClose?.call();
+                  Navigator.of(context).pop();
+                },
                 id: 'close',
               ),
             if (step == FirmwareUpdateStep.failed &&

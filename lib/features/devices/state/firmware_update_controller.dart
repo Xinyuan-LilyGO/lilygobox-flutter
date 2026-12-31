@@ -133,7 +133,17 @@ class FirmwareUpdateController extends ChangeNotifier {
     }
   }
 
-  bool get cancelOnDismiss => !observer;
+  bool get cancelOnDismiss => false;
+  bool get canBackground =>
+      !observer &&
+      (step == FirmwareUpdateStep.downloading ||
+          step == FirmwareUpdateStep.transferring);
+  bool get shouldStayHosted =>
+      !observer &&
+      (step == FirmwareUpdateStep.downloading ||
+          step == FirmwareUpdateStep.transferring ||
+          step == FirmwareUpdateStep.prepared ||
+          step == FirmwareUpdateStep.installing);
   bool get canControl =>
       _sameDevice && (!observer || connection.canControlFirmwareTask);
   String get _cacheScope {

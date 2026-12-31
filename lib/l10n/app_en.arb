@@ -1244,6 +1244,28 @@
       }
     }
   },
+  "otaContinueInBackground": "Continue in background",
+  "otaStageDownloading": "Downloading {percent}%",
+  "@otaStageDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "otaStageDownloadingIndeterminate": "Downloading",
+  "otaStageTransferring": "Transferring {percent}%",
+  "@otaStageTransferring": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "otaStageTransferringIndeterminate": "Transferring",
+  "otaStageVerifying": "Verifying",
+  "otaStageInstalling": "Installing",
+  "otaStageFailed": "Update failed",
   "otaTransferComplete": "{component} transferred. Waiting for device verification…",
   "@otaTransferComplete": {
     "description": "Firmware update interface: otaTransferComplete",

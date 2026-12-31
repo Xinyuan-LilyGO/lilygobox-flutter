@@ -14,14 +14,15 @@ import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/material_palette.dart';
 import '../../../../core/theme/provider.dart';
 import '../../../../core/widgets/action_button.dart';
-import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/tilt_card.dart';
+import '../../../../core/widgets/update_status_button.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/lan_discovery.dart';
 import '../../domain/device_control.dart';
+import '../../state/firmware_update_controller.dart';
 import '../../state/lan_connection.dart';
 import '../../state/lan_connection_manager.dart';
 import '../../state/manager_provider.dart';
@@ -374,10 +375,6 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
   ) => LayoutBuilder(
     builder: (context, constraints) {
       final narrow = constraints.maxWidth < 760;
-      final checkBackground = Color.alphaBlend(
-        theme.secondary.withValues(alpha: .6),
-        theme.primary,
-      );
       final identity = _card(
         theme,
         enabled: online,
@@ -402,96 +399,7 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
                     !session.firmwareRestartRequested) ...[
                   const SizedBox(width: 8),
                   Flexible(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: session.firmwareRelease == null
-                                  ? checkBackground
-                                  : theme.adaptiveSurface(
-                                      dark: const Color(0xFF1F3147),
-                                      light: const Color(0xFFE8F1FF),
-                                      paper: const Color(0xFFE3EBF5),
-                                    ),
-                              borderRadius: AppCornerRadius.full,
-                            ),
-                            child: Text(
-                              session.firmwareTaskActive
-                                  ? context.l10n.otaUpdating
-                                  : session.firmwareRelease == null
-                                  ? context.l10n.otaCheck
-                                  : context.l10n.otaNewVersion,
-                              style: TextStyle(
-                                color: session.firmwareRelease == null
-                                    ? theme.textColorSecondary
-                                    : theme.adaptiveSurface(
-                                        dark: const Color(0xFF7CB8FF),
-                                        light: const Color(0xFF2878D4),
-                                        paper: const Color(0xFF1F63B5),
-                                      ),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        AppTooltip(
-                          message: session.firmwareTaskActive
-                              ? context.l10n.otaViewStatus
-                              : session.firmwareRelease == null
-                              ? context.l10n.otaCheckTitle
-                              : context.l10n.otaDeviceTitle,
-                          child: Semantics(
-                            button: true,
-                            enabled: !_firmwareDialogOpen,
-                            label: session.firmwareRelease == null
-                                ? context.l10n.otaCheckTitle
-                                : context.l10n.otaDeviceTitle,
-                            child: SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: MenuItemSurface(
-                                theme: theme,
-                                borderRadius: AppCornerRadius.actionButton,
-                                backgroundColor: session.firmwareRelease == null
-                                    ? checkBackground
-                                    : const Color(0xFF4B9AF5),
-                                foregroundColor: session.firmwareRelease == null
-                                    ? theme.iconColor
-                                    : Colors.white,
-                                hoverColor: session.firmwareRelease == null
-                                    ? theme.secondaryTextHoverColor
-                                    : const Color(0xFF367FCF),
-                                onPressed: _firmwareDialogOpen
-                                    ? null
-                                    : () => _showFirmwareUpdate(
-                                        theme,
-                                        checkForUpdate:
-                                            session.firmwareRelease == null,
-                                      ),
-                                child: Center(
-                                  child: Icon(
-                                    session.firmwareTaskActive
-                                        ? Symbols.sync
-                                        : session.firmwareRelease == null
-                                        ? Symbols.refresh
-                                        : Symbols.download,
-                                    size: 18,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: _deviceUpdateStatusButton(theme, l10n, session),
                   ),
                 ],
               ],
@@ -813,6 +721,163 @@ class _ConnectedDevicePageState extends State<ConnectedDevicePage>
     } finally {
       _rotationConfirmationOpen = false;
     }
+  }
+
+  Widget _deviceUpdateStatusButton(
+    AppTheme theme,
+    AppLocalizations l10n,
+    LanConnection session,
+  ) {
+    final hosted = session.activeFirmwareUpdate;
+    Widget buildFor(FirmwareUpdateController? active) {
+      var highlighted = session.firmwareRelease != null;
+      var checking = false;
+      var progressActive = false;
+      double? progress;
+      var readyToInstall = false;
+      var installing = false;
+      var badgeText = session.firmwareRelease == null
+          ? l10n.otaCheck
+          : l10n.otaNewVersion;
+      var tooltip = session.firmwareRelease == null
+          ? l10n.otaCheckTitle
+          : l10n.otaDeviceTitle;
+      final semanticsLabel = tooltip;
+
+      if (active != null &&
+          active.step != FirmwareUpdateStep.awaitingConfirmation &&
+          active.step != FirmwareUpdateStep.cancelled &&
+          active.step != FirmwareUpdateStep.completed &&
+          active.step != FirmwareUpdateStep.restartRequested) {
+        highlighted = true;
+        tooltip = active.message(l10n);
+        switch (active.step) {
+          case FirmwareUpdateStep.downloading:
+            progressActive = true;
+            progress = active.progress;
+            final percent = progress != null
+                ? (progress * 100).floor().clamp(0, 100)
+                : null;
+            badgeText = percent != null
+                ? l10n.otaStageDownloading(percent)
+                : l10n.otaStageDownloadingIndeterminate;
+          case FirmwareUpdateStep.transferring:
+            final stage = session.firmwareUpdateStage;
+            if (stage == 'verifyingMain' || stage == 'verifyingWireless') {
+              progressActive = true;
+              progress = null;
+              badgeText = l10n.otaStageVerifying;
+            } else if (stage == 'preparingInstall' ||
+                stage == 'checking' ||
+                stage == 'waitingForNetwork' ||
+                stage == 'paused') {
+              progressActive = true;
+              progress = null;
+              badgeText = l10n.otaUpdating;
+            } else {
+              progressActive = true;
+              progress = active.progress;
+              final percent = progress != null
+                  ? (progress * 100).floor().clamp(0, 100)
+                  : null;
+              badgeText = percent != null
+                  ? l10n.otaStageTransferring(percent)
+                  : l10n.otaStageTransferringIndeterminate;
+            }
+          case FirmwareUpdateStep.prepared:
+            readyToInstall = true;
+            badgeText = l10n.installAppUpdate;
+            tooltip = l10n.appUpdateReadyToInstall;
+          case FirmwareUpdateStep.installing:
+            installing = true;
+            badgeText = l10n.otaStageInstalling;
+          case FirmwareUpdateStep.failed:
+            badgeText = l10n.otaStageFailed;
+          case FirmwareUpdateStep.awaitingConfirmation:
+          case FirmwareUpdateStep.restartRequested:
+          case FirmwareUpdateStep.completed:
+          case FirmwareUpdateStep.cancelled:
+            break;
+        }
+      } else if (session.firmwareTaskActive) {
+        highlighted = true;
+        final stage = session.firmwareUpdateStage;
+        final remoteDownload = session.firmwareTaskSource == 'remote';
+        final total = session.firmwareTotalBytes;
+        final received = session.firmwareReceivedBytes;
+        final receivedAll = total > 0 && received >= total;
+        final ratio = total > 0 && !receivedAll
+            ? (received / total).clamp(0.0, 1.0)
+            : null;
+        final percent = ratio != null
+            ? (ratio * 100).floor().clamp(0, 100)
+            : null;
+        switch (stage) {
+          case 'readyToInstall':
+            readyToInstall = true;
+            badgeText = l10n.installAppUpdate;
+            tooltip = l10n.appUpdateReadyToInstall;
+          case 'installing':
+          case 'restarting':
+            installing = true;
+            badgeText = l10n.otaStageInstalling;
+            tooltip = l10n.otaInstalling;
+          case 'verifyingMain':
+          case 'verifyingWireless':
+            progressActive = true;
+            badgeText = l10n.otaStageVerifying;
+            tooltip = stage == 'verifyingMain'
+                ? l10n.otaVerifyingMain
+                : l10n.otaVerifyingWireless;
+          case 'downloadingMain':
+          case 'downloadingWireless':
+            progressActive = true;
+            progress = ratio;
+            badgeText = remoteDownload
+                ? (percent != null
+                      ? l10n.otaStageDownloading(percent)
+                      : l10n.otaStageDownloadingIndeterminate)
+                : (percent != null
+                      ? l10n.otaStageTransferring(percent)
+                      : l10n.otaStageTransferringIndeterminate);
+            tooltip = l10n.otaViewStatus;
+          default:
+            progressActive = true;
+            badgeText = l10n.otaUpdating;
+            tooltip = l10n.otaViewStatus;
+        }
+      } else if (session.firmwareUpdateChecking) {
+        checking = true;
+        tooltip = l10n.otaChecking;
+      }
+
+      return UpdateStatusButton(
+        theme: theme,
+        semanticsLabel: semanticsLabel,
+        tooltip: tooltip,
+        badgeText: badgeText,
+        highlighted: highlighted,
+        checking: checking,
+        progressActive: progressActive,
+        progress: progress,
+        readyToInstall: readyToInstall,
+        installing: installing,
+        badgeFirst: true,
+        enabled: !_firmwareDialogOpen,
+        onPressed: _firmwareDialogOpen
+            ? null
+            : () => _showFirmwareUpdate(
+                theme,
+                checkForUpdate: session.firmwareRelease == null && !highlighted,
+              ),
+      );
+    }
+
+    if (hosted == null) return buildFor(null);
+    return ListenableBuilder(
+      listenable: hosted,
+      builder: (_, _) => buildFor(hosted),
+    );
   }
 
   Future<void> _showFirmwareUpdate(
