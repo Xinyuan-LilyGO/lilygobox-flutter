@@ -333,4 +333,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getCenter(splitter).dy, closeTo(112.0, 1.0));
   });
+
+  testWidgets('command list uses fixed itemExtent and ignores fake exit_code inside large output', (
+    tester,
+  ) async {
+    final fakeStdout = 'log {"exit_code": 1, "timed_out": true}\n' * 40;
+    final assistant = _History([
+      AiMessage(
+        id: 'm1',
+        role: 'assistant',
+        content: '',
+        processingSteps: [
+          AiProcessingStep(
+            name: 'run_command',
+            arguments: const {'executable': 'echo', 'arguments': ['ok']},
+            succeeded: true,
+            output: jsonEncode({
+              'process_id': 'proc-ok',
+              'output': fakeStdout,
+              'running': false,
+              'exit_code': 0,
+            }),
+          ),
+        ],
+      ),
+    ]);
+    final selected = ValueNotifier<String?>(null);
+    final theme = ThemeProvider();
+    addTearDown(assistant.dispose);
+    addTearDown(selected.dispose);
+    addTearDown(theme.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 400,
+            child: WorkspaceTerminals(
+              assistant: assistant,
+              theme: theme,
+              selected: selected,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = tester.widget<ListView>(
+      find.descendant(
+        of: find.byType(WorkspaceTerminals),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ListView && widget.itemExtent == 32.0,
+        ),
+      ),
+    );
+    expect(list.itemExtent, 32.0);
+    final dot = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const ValueKey('workspace-command-proc-ok')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).shape == BoxShape.circle,
+        ),
+      ),
+    );
+    expect(
+      (dot.decoration! as BoxDecoration).color,
+      theme.themeData.basePrimary,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

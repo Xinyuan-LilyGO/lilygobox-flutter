@@ -466,6 +466,7 @@ class _ReviewViewState {
 
 class _WorkspaceChangesState extends State<WorkspaceChanges> {
   final _searchController = TextEditingController();
+  final _reviewScroll = ScrollController();
   late final _ReviewViewState _view;
   Set<String> get _expandedPaths => _view.expandedPaths;
 
@@ -487,6 +488,7 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
   @override
   void dispose() {
     _searchController.dispose();
+    _reviewScroll.dispose();
     super.dispose();
   }
 
@@ -728,38 +730,40 @@ class _WorkspaceChangesState extends State<WorkspaceChanges> {
                       ],
                     ),
                   )
-                : ListView(
-                    key: PageStorageKey((
+                : AppLazyListView(
+                    listKey: PageStorageKey((
                       'review-list',
                       widget.assistant,
                       widget.filterMessageId,
                       widget.showAll,
                     )),
+                    controller: _reviewScroll,
                     primary: false,
                     padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-                    children: [
-                      for (final change in changes)
-                        _ReviewFileCard(
-                          key: ValueKey('review-file-${change.path}'),
-                          diffListKey: PageStorageKey((
-                            'review-diff',
-                            widget.assistant,
-                            change.path,
-                            widget.filterMessageId,
-                            widget.showAll,
-                          )),
-                          change: change,
-                          expanded: _expandedPaths.contains(change.path),
-                          theme: theme,
-                          zh: zh,
-                          onJumpToMessage: widget.onJumpToMessage,
-                          onToggle: () => setState(() {
-                            if (!_expandedPaths.remove(change.path)) {
-                              _expandedPaths.add(change.path);
-                            }
-                          }),
-                        ),
-                    ],
+                    itemCount: changes.length,
+                    itemBuilder: (context, index) {
+                      final change = changes[index];
+                      return _ReviewFileCard(
+                        key: ValueKey('review-file-${change.path}'),
+                        diffListKey: PageStorageKey((
+                          'review-diff',
+                          widget.assistant,
+                          change.path,
+                          widget.filterMessageId,
+                          widget.showAll,
+                        )),
+                        change: change,
+                        expanded: _expandedPaths.contains(change.path),
+                        theme: theme,
+                        zh: zh,
+                        onJumpToMessage: widget.onJumpToMessage,
+                        onToggle: () => setState(() {
+                          if (!_expandedPaths.remove(change.path)) {
+                            _expandedPaths.add(change.path);
+                          }
+                        }),
+                      );
+                    },
                   ),
           ),
         ],

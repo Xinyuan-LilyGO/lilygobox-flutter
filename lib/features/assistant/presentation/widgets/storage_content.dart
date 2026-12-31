@@ -685,13 +685,31 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
     );
   }
 
-  Widget _panel(List<Widget> children) => SettingsPanel(
-    theme: widget.theme,
-    child: Column(
+  /// 多项分段采用 MD3 Expressive 独立圆角卡片：首尾外角复用 settingsPanel（16 px），
+  /// 组内相邻内角复用 formControl（4 px），项间留 2 px 缝隙替代分割线。
+  Widget _panel(List<Widget> children) {
+    if (children.length == 1) {
+      return SettingsPanel(theme: widget.theme, child: children.single);
+    }
+    final outer = AppCornerRadius.settingsPanel.topLeft;
+    final inner = AppCornerRadius.formControl.topLeft;
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
-  );
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(height: 2),
+          SettingsPanel(
+            theme: widget.theme,
+            borderRadius: BorderRadius.vertical(
+              top: i == 0 ? outer : inner,
+              bottom: i == children.length - 1 ? outer : inner,
+            ),
+            child: children[i],
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _managementRow({
     required String title,
@@ -2081,10 +2099,6 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                   label: l.agentStorageManageAction,
                   onPressed: () => _openManager(_StorageManager.memory),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Divider(height: 1, color: theme.dividerColor),
-                ),
                 _managementRow(
                   title: l.agentStorageContextTitle,
                   description: l.agentStorageContextManageHint,
@@ -2108,10 +2122,6 @@ class _AgentStorageContentState extends State<AgentStorageContent> {
                   description: l.agentStorageCleanHint,
                   label: l.agentStorageCleanAction,
                   onPressed: controller.busy ? null : _clean,
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Divider(height: 1, color: theme.dividerColor),
                 ),
                 _managementRow(
                   title: l.agentRecycleBin,

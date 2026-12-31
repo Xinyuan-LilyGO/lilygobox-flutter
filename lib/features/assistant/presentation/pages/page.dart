@@ -1551,6 +1551,9 @@ class _AssistantPageState extends State<AssistantPage> {
                 child: _ConversationMessages(
                   loading: widget.loadingMessages,
                   loadingDelay: widget.loadingDelay,
+                  bottomInset: messages.isNotEmpty
+                      ? _ConversationLayout.messageOverlap
+                      : 0,
                   child: messages.isEmpty
                       ? _Welcome(theme: theme)
                       : TextFieldTapRegion(
@@ -2033,11 +2036,13 @@ class _ConversationMessages extends StatefulWidget {
   const _ConversationMessages({
     required this.loading,
     required this.loadingDelay,
+    required this.bottomInset,
     required this.child,
   });
 
   final Widget? loading;
   final Duration loadingDelay;
+  final double bottomInset;
   final Widget child;
 
   @override
@@ -2106,10 +2111,18 @@ class _ConversationMessagesState extends State<_ConversationMessages>
           FadeTransition(opacity: _fade, child: widget.child),
         if (_animate)
           IgnorePointer(
-            child: AnimatedSwitcher(duration: _duration, child: _indicator),
+            child: Padding(
+              padding: EdgeInsets.only(bottom: widget.bottomInset),
+              child: AnimatedSwitcher(duration: _duration, child: _indicator),
+            ),
           )
         else if (widget.loading != null && _indicator != null)
-          IgnorePointer(child: _indicator),
+          IgnorePointer(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: widget.bottomInset),
+              child: _indicator,
+            ),
+          ),
       ],
     );
   }
@@ -2129,6 +2142,7 @@ enum _ConversationSlot { messages, composer, latest }
 class _ConversationLayout extends MultiChildLayoutDelegate {
   _ConversationLayout({required this.hasMessages});
 
+  static const messageOverlap = 16.0;
   final bool hasMessages;
 
   @override
@@ -2138,7 +2152,7 @@ class _ConversationLayout extends MultiChildLayoutDelegate {
       BoxConstraints(maxWidth: size.width, maxHeight: size.height),
     );
     final composerTop = size.height - composerSize.height;
-    final overlap = hasMessages ? 16.0 : 0.0;
+    final overlap = hasMessages ? messageOverlap : 0.0;
     layoutChild(
       _ConversationSlot.messages,
       BoxConstraints.tight(Size(size.width, composerTop + overlap)),

@@ -21,7 +21,8 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
   static const _listHeightKey = 'assistantTerminalListHeight';
   static const _defaultListHeight = 160.0;
 
-  final _ids = Expando<String>();
+  final _metas = Expando<_TerminalMeta>();
+  final _listScroll = ScrollController();
   List<_TerminalRecord> _records = const [];
   Timer? _refresh;
   double? _listHeight;
@@ -64,6 +65,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
   @override
   void dispose() {
     _refresh?.cancel();
+    _listScroll.dispose();
     widget.assistant.removeListener(_changed);
     super.dispose();
   }
@@ -98,7 +100,8 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
         }.contains(step.name)) {
           continue;
         }
-        final id = _ids[step] ??= _terminalId(step);
+        final meta = _metaFor(step);
+        final id = meta?.id ?? '';
         if (id.isEmpty) continue;
         // 旧版本每次启动都从 process-0 开始；遇到下一条同名启动记录必须另起一组。
         var record = records[id];
@@ -107,6 +110,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
             id,
             step,
             record == null ? id : '$id@${message.id}:${ordered.length}',
+            _metaFor,
           );
           records[id] = record;
           ordered.add(record);
@@ -117,11 +121,16 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
     return ordered.reversed.toList(growable: false);
   }
 
-  String _terminalId(AiProcessingStep step) {
-    final result = _decodeTerminal(step);
-    if (result == null) return '';
-    final id = result['process_id'] ?? step.arguments['process_id'];
-    return id is String ? id : '';
+  static final _invalidMeta = _TerminalMeta.invalid();
+
+  _TerminalMeta? _metaFor(AiProcessingStep step) {
+    final cached = _metas[step];
+    if (cached != null) {
+      return identical(cached, _invalidMeta) ? null : cached;
+    }
+    final parsed = _decodeTerminalMeta(step);
+    _metas[step] = parsed ?? _invalidMeta;
+    return parsed;
   }
 
   @override
@@ -158,12 +167,12 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
       Color statusDot(_TerminalRecord entry) {
         final state = entry.latestMeta;
         if (state == null) return errorColor;
-        final code = state['exit_code'];
-        if (state['timed_out'] == true || (code is int && code != 0)) {
+        final code = state.exitCode;
+        if (state.timedOut || (code != null && code != 0)) {
           return errorColor;
         }
-        if (state['stopped'] == true) return theme.textColorTertiary;
-        if (state['running'] == true) {
+        if (state.stopped) return theme.textColorTertiary;
+        if (state.running) {
           final isLive = widget.assistant.processSnapshot(entry.id, 0) != null;
           return isLive
               ? MaterialPalette.terminalIndicatorGreen
@@ -172,79 +181,83 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
         return theme.basePrimary;
       }
 
-      Widget buildCommandList(EdgeInsetsGeometry padding) => ListView.separated(
+      Widget buildCommandList(EdgeInsetsGeometry padding) => ListView.builder(
+        controller: _listScroll,
         primary: false,
         padding: padding,
         itemCount: _records.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 4),
+        itemExtent: AppCornerRadius.selectRowHeight + 4,
         itemBuilder: (context, index) {
           final entry = _records[index];
           final active = chosen.key == entry.key;
-          return MenuItemSurface(
-            key: ValueKey('workspace-command-${entry.key}'),
-            theme: theme,
-            isSelected: active,
-            onPressed: () =>
-                widget.selected.value = index == 0 ? null : entry.key,
-            backgroundColor: theme.primary,
-            surfaceColor: theme.primary,
-            selectedColor: theme.basePrimary,
-            selectedHoverColor: theme.baseTertiary,
-            hoverColor: theme.interactionHoverColor(theme.primary),
-            foregroundColor: active
-                ? theme.materialColors.onPrimary
-                : theme.textColorSecondary,
-            hoverForegroundColor: theme.textColorPrimary,
-            borderRadius: AppCornerRadius.selectRow,
-            child: Builder(
-              builder: (context) {
-                final hovered = MenuItemSurface.isHoveredOf(context);
-                final onHover = hovered && !active;
-                final fg = active
-                    ? theme.materialColors.onPrimary
-                    : onHover
-                    ? theme.textColorPrimary
-                    : theme.textColorSecondary;
-                final idFg = active
-                    ? theme.materialColors.onPrimary.withValues(alpha: 0.85)
-                    : theme.textColorTertiary;
-                return SizedBox(
-                  height: AppCornerRadius.selectRowHeight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: statusDot(entry),
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Text(
-                            entry.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w400,
-                              color: fg,
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: MenuItemSurface(
+              key: ValueKey('workspace-command-${entry.key}'),
+              theme: theme,
+              isSelected: active,
+              onPressed: () =>
+                  widget.selected.value = index == 0 ? null : entry.key,
+              backgroundColor: theme.primary,
+              surfaceColor: theme.primary,
+              selectedColor: theme.basePrimary,
+              selectedHoverColor: theme.baseTertiary,
+              hoverColor: theme.interactionHoverColor(theme.primary),
+              foregroundColor: active
+                  ? theme.materialColors.onPrimary
+                  : theme.textColorSecondary,
+              hoverForegroundColor: theme.textColorPrimary,
+              borderRadius: AppCornerRadius.selectRow,
+              child: Builder(
+                builder: (context) {
+                  final hovered = MenuItemSurface.isHoveredOf(context);
+                  final onHover = hovered && !active;
+                  final fg = active
+                      ? theme.materialColors.onPrimary
+                      : onHover
+                      ? theme.textColorPrimary
+                      : theme.textColorSecondary;
+                  final idFg = active
+                      ? theme.materialColors.onPrimary.withValues(alpha: 0.85)
+                      : theme.textColorTertiary;
+                  return SizedBox(
+                    height: AppCornerRadius.selectRowHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: statusDot(entry),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '#${_records.length - index}',
-                          style: TextStyle(fontSize: 10.5, color: idFg),
-                        ),
-                      ],
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              entry.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: fg,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '#${_records.length - index}',
+                            style: TextStyle(fontSize: 10.5, color: idFg),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           );
         },
@@ -299,11 +312,20 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
                     fit: StackFit.expand,
                     clipBehavior: Clip.none,
                     children: [
-                      ChatBottomFade(
-                        backgroundColor: theme.primary,
-                        fadeHeight: 16,
-                        child: buildCommandList(
-                          const EdgeInsets.fromLTRB(12, 8, 12, 12 - hitHalf),
+                      AppScrollbar(
+                        controller: _listScroll,
+                        interactive: true,
+                        child: ChatBottomFade(
+                          backgroundColor: theme.primary,
+                          fadeHeight: 16,
+                          child: buildCommandList(
+                            const EdgeInsets.fromLTRB(
+                              12,
+                              8,
+                              12,
+                              12 - hitHalf - 4,
+                            ),
+                          ),
                         ),
                       ),
                       // 跨过列表裁剪边界各一个物理像素，盖住分数缩放时露出的选中色。
@@ -393,6 +415,123 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
   );
 }
 
+class _TerminalMeta {
+  const _TerminalMeta({
+    required this.id,
+    required this.running,
+    required this.timedOut,
+    required this.stopped,
+    required this.exitCode,
+  });
+
+  const _TerminalMeta.invalid()
+    : id = '',
+      running = false,
+      timedOut = false,
+      stopped = false,
+      exitCode = null;
+
+  final String id;
+  final bool running;
+  final bool timedOut;
+  final bool stopped;
+  final int? exitCode;
+}
+
+/// 跳过大段 "output" 字符串字面量后只解析精简元数据，避免滚动 2k+ 条命令时在 UI 线程解压长输出。
+String _stripJsonOutputField(String source) {
+  var depth = 0;
+  var inString = false;
+  var escaped = false;
+  var i = 0;
+  while (i < source.length) {
+    final ch = source.codeUnitAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch == 0x5C /* \ */) {
+        escaped = true;
+      } else if (ch == 0x22 /* " */) {
+        inString = false;
+      }
+      i++;
+      continue;
+    }
+    if (ch == 0x7B /* { */) {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch == 0x7D /* } */) {
+      depth--;
+      i++;
+      continue;
+    }
+    if (ch == 0x22 /* " */) {
+      if (depth == 1 && source.startsWith('"output"', i)) {
+        var j = i + 8;
+        while (j < source.length) {
+          final ws = source.codeUnitAt(j);
+          if (ws != 0x20 && ws != 0x09 && ws != 0x0A && ws != 0x0D) break;
+          j++;
+        }
+        if (j < source.length && source.codeUnitAt(j) == 0x3A /* : */) {
+          j++;
+          while (j < source.length) {
+            final ws = source.codeUnitAt(j);
+            if (ws != 0x20 && ws != 0x09 && ws != 0x0A && ws != 0x0D) break;
+            j++;
+          }
+          if (j < source.length && source.codeUnitAt(j) == 0x22 /* " */) {
+            final valueStart = j;
+            j++;
+            var valueEscaped = false;
+            while (j < source.length) {
+              final vc = source.codeUnitAt(j);
+              if (valueEscaped) {
+                valueEscaped = false;
+              } else if (vc == 0x5C /* \ */) {
+                valueEscaped = true;
+              } else if (vc == 0x22 /* " */) {
+                return '${source.substring(0, valueStart)}""${source.substring(j + 1)}';
+              }
+              j++;
+            }
+          }
+        }
+      }
+      inString = true;
+    }
+    i++;
+  }
+  return source;
+}
+
+_TerminalMeta? _decodeTerminalMeta(AiProcessingStep step) {
+  final raw = step.output;
+  final compact = raw.length > 512 ? _stripJsonOutputField(raw) : raw;
+  try {
+    final data = jsonDecode(compact);
+    if (data is Map<String, Object?> &&
+        data['running'] is bool &&
+        (data['output'] == null || data['output'] is String) &&
+        (data['output_cursor'] == null || data['output_cursor'] is int)) {
+      final rawId = data['process_id'] ?? step.arguments['process_id'];
+      final exitCode = data['exit_code'];
+      return _TerminalMeta(
+        id: rawId is String ? rawId : '',
+        running: data['running'] == true,
+        timedOut: data['timed_out'] == true,
+        stopped: data['stopped'] == true,
+        exitCode: exitCode is int ? exitCode : null,
+      );
+    }
+  } on FormatException {
+    // 权限拒绝、启动失败和旧版纯文本错误不具有进程句柄。
+  }
+  return null;
+}
+
 Map<String, Object?>? _decodeTerminal(AiProcessingStep step) {
   try {
     final data = jsonDecode(step.output);
@@ -409,17 +548,20 @@ Map<String, Object?>? _decodeTerminal(AiProcessingStep step) {
 }
 
 class _TerminalRecord {
-  _TerminalRecord(this.id, this.command, this.key);
+  _TerminalRecord(this.id, this.command, this.key, this._readMeta);
+  static final _whitespace = RegExp(r'\s+');
+
   final String key;
   final String id;
   final AiProcessingStep command;
+  final _TerminalMeta? Function(AiProcessingStep) _readMeta;
   final steps = <AiProcessingStep>[];
   late final String? fullCommand =
       command.name == 'run_command' && command.arguments['executable'] is String
       ? formatAiCommand(command.arguments)
       : null;
-  late final label = fullCommand?.replaceAll(RegExp(r'\s+'), ' ') ?? id;
-  late final Map<String, Object?>? latestMeta = _decodeTerminal(steps.last);
+  late final label = fullCommand?.replaceAll(_whitespace, ' ') ?? id;
+  late final _TerminalMeta? latestMeta = _readMeta(steps.last);
   late final initial = _restore();
 
   bool matches(_TerminalRecord other) =>

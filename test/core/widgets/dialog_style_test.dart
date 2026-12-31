@@ -66,9 +66,7 @@ void main() {
         );
         expect(
           button('secondary').backgroundColor,
-          theme.isDark
-              ? theme.settingsControlBackgroundColor
-              : theme.buttonColorsForSurface(surface).background,
+          theme.buttonColorsForSurface(surface).background,
         );
         expect(
           button('disabled').backgroundColor,

@@ -283,6 +283,9 @@ void main() {
               light: theme.themeData.card,
             )
             .computeLuminance();
+        final dialogBgLuminance = AppDialogStyle.backgroundColor(
+          theme.themeData,
+        ).computeLuminance();
         final dialogButtonLuminance = AppDialogStyle.neutralButtonColor(
           theme.themeData,
           AppDialogStyle.backgroundColor(theme.themeData),
@@ -290,7 +293,11 @@ void main() {
         expect(
           (restoreSurface.backgroundColor!.computeLuminance() - cardLuminance)
               .abs(),
-          greaterThan((dialogButtonLuminance - cardLuminance).abs()),
+          greaterThan(0.02),
+        );
+        expect(
+          (dialogButtonLuminance - dialogBgLuminance).abs(),
+          greaterThan(0.02),
         );
         expect(tester.getSize(list), listSize);
         expect(tester.getSize(dialogSurface), dialogSize);

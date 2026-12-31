@@ -35,12 +35,9 @@ abstract final class AppDialogStyle {
   static TextStyle descriptionStyle(AppTheme theme) =>
       TextStyle(fontSize: 11, height: 1.4, color: theme.textColorTertiary);
 
-  /// 浅色/纸张表面按 HSL 仅降明度，保留底色色相避免混灰；深色保留现有层级。
+  /// 按所在表面自动派生中性按钮底色（浅色/纸张 HSL 降明度不混灰，深色相对底色提亮以防融底）。
   static Color neutralButtonColor(AppTheme theme, Color surface) =>
-      theme.adaptiveColor(
-        dark: theme.settingsControlBackgroundColor,
-        light: theme.buttonColorsForSurface(surface).background,
-      );
+      theme.buttonColorsForSurface(surface).background;
 }
 
 /// 让嵌入式提示与真正的对话框共用普通按钮的背景和交互规则。
