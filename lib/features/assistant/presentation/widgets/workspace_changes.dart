@@ -50,12 +50,25 @@ typedef _FileChange = ({
   String? messageId,
 });
 
+String _changePathKey(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  return Platform.isWindows ? normalized.toLowerCase() : normalized;
+}
+
 List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
   final ordered = <String>[];
+  final displayPath = <String, String>{};
   final firstBefore = <String, String?>{};
   final latestAfter = <String, String>{};
   final latestMessageId = <String, String>{};
   final isCreated = <String, bool>{};
+  final hasFullContent = <String, bool>{};
+
+  void touch(String key, String path) {
+    ordered.remove(key);
+    ordered.add(key);
+    displayPath[key] = path;
+  }
 
   for (final message in messages) {
     final steps = message.processingSteps.isNotEmpty
@@ -70,15 +83,21 @@ List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
         final path = step.arguments['path'];
         final after = step.arguments['content'];
         if (path is! String || path.isEmpty || after is! String) continue;
+        final key = _changePathKey(path);
         final hasExpected = step.arguments.containsKey('expected_content');
         final before = step.arguments['expected_content'];
-        if (!latestAfter.containsKey(path)) {
-          ordered.add(path);
-          firstBefore[path] = before is String ? before : null;
-          isCreated[path] = hasExpected && before == null;
+        if (!latestAfter.containsKey(key)) {
+          firstBefore[key] = before is String ? before : null;
+          isCreated[key] = hasExpected && before == null;
+          hasFullContent[key] = true;
+        } else if (hasFullContent[key] != true && before is String) {
+          // 之前仅记录了 edit_file 片段；整文件写入时切回真实整文件基线，避免片段对比整文件导致 diff 虚高。
+          firstBefore[key] = before;
+          hasFullContent[key] = true;
         }
-        latestAfter[path] = after;
-        latestMessageId[path] = message.id;
+        touch(key, path);
+        latestAfter[key] = after;
+        latestMessageId[key] = message.id;
       } else if (step.name == 'edit_file') {
         final path = step.arguments['path'];
         final oldStr = step.arguments['old_string'];
@@ -89,32 +108,34 @@ List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
             newStr is! String) {
           continue;
         }
+        final key = _changePathKey(path);
         final replaceAll = step.arguments['replace_all'] == true;
-        if (!latestAfter.containsKey(path)) {
-          ordered.add(path);
-          firstBefore[path] = oldStr;
-          latestAfter[path] = newStr;
-          isCreated[path] = false;
+        if (!latestAfter.containsKey(key)) {
+          firstBefore[key] = oldStr;
+          latestAfter[key] = newStr;
+          isCreated[key] = false;
+          hasFullContent[key] = false;
         } else {
-          final current = latestAfter[path]!;
+          final current = latestAfter[key]!;
           if (current.contains(oldStr)) {
-            latestAfter[path] = replaceAll
+            latestAfter[key] = replaceAll
                 ? current.replaceAll(oldStr, newStr)
                 : current.replaceFirst(oldStr, newStr);
           } else {
-            firstBefore[path] = '${firstBefore[path] ?? ''}\n$oldStr';
-            latestAfter[path] = '$current\n$newStr';
+            firstBefore[key] = '${firstBefore[key] ?? ''}\n$oldStr';
+            latestAfter[key] = '$current\n$newStr';
           }
         }
-        latestMessageId[path] = message.id;
+        touch(key, path);
+        latestMessageId[key] = message.id;
       }
     }
   }
 
   final changes = <_FileChange>[];
-  for (final path in ordered.reversed) {
-    final before = firstBefore[path] ?? '';
-    final after = latestAfter[path]!;
+  for (final key in ordered.reversed) {
+    final before = firstBefore[key] ?? '';
+    final after = latestAfter[key]!;
     final diff = _computeLineDiff(before, after);
     var added = 0;
     var removed = 0;
@@ -123,14 +144,14 @@ List<_FileChange> _collectMessageChanges(Iterable<AiMessage> messages) {
       if (line.kind == _DiffKind.removed) removed++;
     }
     changes.add((
-      path: path,
-      created: isCreated[path] == true,
+      path: displayPath[key]!,
+      created: isCreated[key] == true,
       before: before,
       after: after,
       added: added,
       removed: removed,
       lines: diff,
-      messageId: latestMessageId[path],
+      messageId: latestMessageId[key],
     ));
   }
   return changes;
