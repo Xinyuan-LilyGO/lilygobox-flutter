@@ -25,6 +25,9 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
   final _listScroll = ScrollController();
   List<_TerminalRecord> _records = const [];
   Timer? _refresh;
+  Timer? _liveTimer;
+  bool _visible = false;
+  final Map<String, (bool, bool, bool, int?)> _liveStatuses = {};
   double? _listHeight;
   double _dragOrigin = 0;
   bool _draggingSplitter = false;
@@ -42,7 +45,23 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
         0;
     if (saved > 0) _listHeight = saved;
     _records = _collect();
+    _refreshLiveStatuses(notify: false);
     widget.assistant.addListener(_changed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    if (visible) {
+      _refreshLiveStatuses(notify: true);
+      _scheduleLivePoll();
+    } else {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+    }
   }
 
   void _saveListHeight() => context.read<AppPreferences?>()?.setValue(
@@ -57,7 +76,12 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
     if (widget.assistant != oldWidget.assistant) {
       oldWidget.assistant.removeListener(_changed);
       _refresh?.cancel();
+      _liveTimer?.cancel();
+      _liveTimer = null;
+      _liveStatuses.clear();
       _records = _collect();
+      _refreshLiveStatuses(notify: false);
+      _scheduleLivePoll();
       widget.assistant.addListener(_changed);
     }
   }
@@ -65,20 +89,84 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
   @override
   void dispose() {
     _refresh?.cancel();
+    _liveTimer?.cancel();
     _listScroll.dispose();
     widget.assistant.removeListener(_changed);
     super.dispose();
   }
 
+  _TerminalMeta? _liveMetaFor(_TerminalRecord entry) {
+    final state = entry.latestMeta;
+    if (state == null || !state.running || state.stopped || state.failed) {
+      return null;
+    }
+    final snapshot = widget.assistant.processSnapshot(entry.id, 0);
+    if (snapshot == null || snapshot['process_id'] != entry.id) return null;
+    return _TerminalMeta(snapshot);
+  }
+
+  bool _refreshLiveStatuses({required bool notify}) {
+    final next = <String, (bool, bool, bool, int?)>{};
+    var hasRunning = false;
+    for (final entry in _records) {
+      final live = _liveMetaFor(entry);
+      if (live == null) continue;
+      if (live.running) hasRunning = true;
+      next[entry.key] = (live.running, live.stopped, live.timedOut, live.exitCode);
+    }
+    var changed = next.length != _liveStatuses.length;
+    if (!changed) {
+      for (final item in next.entries) {
+        if (_liveStatuses[item.key] != item.value) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) {
+      _liveStatuses
+        ..clear()
+        ..addAll(next);
+      if (notify && mounted) setState(() {});
+    }
+    if (!hasRunning) {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+    }
+    return hasRunning;
+  }
+
+  void _scheduleLivePoll() {
+    if (!_visible || _liveTimer?.isActive == true) return;
+    if (!_liveStatuses.values.any((status) => status.$1)) return;
+    // 仅在存在实时运行中命令时轮询快照，避免退出后列表圆点滞留绿色。
+    _liveTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted || !_visible) {
+        _liveTimer?.cancel();
+        _liveTimer = null;
+        return;
+      }
+      _refreshLiveStatuses(notify: true);
+    });
+  }
+
   void _changed() {
     if (_refresh?.isActive == true) return;
     _refresh = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
       final next = _collect();
-      if (next.length == _records.length &&
-          next.indexed.every((e) => e.$2.matches(_records[e.$1]))) {
+      final recordsChanged =
+          next.length != _records.length ||
+          next.indexed.any((e) => !e.$2.matches(_records[e.$1]));
+      if (recordsChanged) {
+        _records = next;
+        _refreshLiveStatuses(notify: false);
+        _scheduleLivePoll();
+        setState(() {});
         return;
       }
-      setState(() => _records = next);
+      _refreshLiveStatuses(notify: true);
+      _scheduleLivePoll();
     });
   }
 
@@ -167,12 +255,10 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
       Color statusDot(_TerminalRecord entry) {
         final state = entry.latestMeta;
         if (state == null) return errorColor;
-        if (state.running && !state.stopped && !state.failed) {
-          // 进程退出后仍可能保留快照，句柄存在不代表进程还在运行。
-          final snapshot = widget.assistant.processSnapshot(entry.id, 0);
-          if (snapshot != null && snapshot['process_id'] == entry.id) {
-            return _TerminalMeta(snapshot).dotColor(theme, errorColor, live: true);
-          }
+        // 进程退出后仍可能保留快照，句柄存在不代表进程还在运行。
+        final live = _liveMetaFor(entry);
+        if (live != null) {
+          return live.dotColor(theme, errorColor, live: true);
         }
         return state.dotColor(theme, errorColor, live: false);
       }

@@ -209,9 +209,7 @@ class SpeechModelStore {
         if (existing != null && await _hasFiles(_modelDirectory(id), format)) {
           continue;
         }
-        transfer?.report(
-          PackageProgress(.verifying, completed: index, total: models.length),
-        );
+        transfer?.report(const PackageProgress(.verifying));
         final int voiceCount;
         try {
           voiceCount = await check(format, source);
@@ -305,9 +303,7 @@ class SpeechModelStore {
     }
     final files = <String, String>{};
     for (final (index, model) in models.indexed) {
-      transfer?.report(
-        PackageProgress(.reading, completed: index, total: models.length),
-      );
+      transfer?.report(const PackageProgress(.reading));
       final modelFiles = await _modelFiles(
         _modelDirectory(model.id),
         model.format,

@@ -14,11 +14,12 @@ import 'package:provider/provider.dart';
 import 'assistant_test_scope.dart';
 
 class _History extends ChangeNotifier implements AiAssistantProvider {
-  _History(this.messages);
+  _History(this.messages, {this.snapshots = const {}});
   @override
   final List<AiMessage> messages;
+  final Map<String, Map<String, Object?>> snapshots;
   @override
-  Map<String, Object?>? processSnapshot(String id, int cursor) => null;
+  Map<String, Object?>? processSnapshot(String id, int cursor) => snapshots[id];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -405,6 +406,87 @@ void main() {
       (dot.decoration! as BoxDecoration).color,
       theme.themeData.basePrimary,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('command list dot updates automatically when a live process exits', (
+    tester,
+  ) async {
+    final snapshots = <String, Map<String, Object?>>{
+      'proc-live': {
+        'process_id': 'proc-live',
+        'output': 'running',
+        'output_cursor': 7,
+        'running': true,
+      },
+    };
+    final assistant = _History([
+      AiMessage(
+        id: 'm1',
+        role: 'assistant',
+        content: '',
+        processingSteps: [
+          AiProcessingStep(
+            name: 'run_command',
+            arguments: const {'executable': 'curl', 'arguments': []},
+            succeeded: true,
+            output: jsonEncode({
+              'process_id': 'proc-live',
+              'output': '',
+              'running': true,
+            }),
+          ),
+        ],
+      ),
+    ], snapshots: snapshots);
+    final selected = ValueNotifier<String?>(null);
+    final theme = ThemeProvider();
+    addTearDown(assistant.dispose);
+    addTearDown(selected.dispose);
+    addTearDown(theme.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 400,
+            child: WorkspaceTerminals(
+              assistant: assistant,
+              theme: theme,
+              selected: selected,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    Color listDotColor() {
+      final dot = tester.widget<Container>(
+        find.descendant(
+          of: find.byKey(const ValueKey('workspace-command-proc-live')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration! as BoxDecoration).shape == BoxShape.circle,
+          ),
+        ),
+      );
+      return (dot.decoration! as BoxDecoration).color!;
+    }
+
+    expect(listDotColor(), theme.themeData.successColor);
+    snapshots['proc-live'] = {
+      'process_id': 'proc-live',
+      'output': 'done',
+      'output_cursor': 4,
+      'running': false,
+      'exit_code': 0,
+    };
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(listDotColor(), theme.themeData.basePrimary);
     expect(tester.takeException(), isNull);
   });
 }
