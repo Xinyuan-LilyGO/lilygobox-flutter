@@ -724,15 +724,17 @@ void main() {
     await tester.pumpAndSettle();
     final bar = find.byType(Scrollbar);
     final scroll = tester.widget<Scrollbar>(bar).controller!;
-    final card = find.byKey(const ValueKey(('record', 'u24')));
     final initial = scroll.position.maxScrollExtent;
-    final collapsed = tester.getSize(card).height;
     await tester.tap(find.text('Request 24'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final midExpand = scroll.position.maxScrollExtent;
     await tester.pumpAndSettle();
-    final expanded = tester.getSize(card).height;
-    expect(expanded, greaterThan(scroll.position.viewportDimension * 2));
-    final expected = initial + expanded - collapsed;
-    final atTop = scroll.position.maxScrollExtent;
+    final afterExpand = scroll.position.maxScrollExtent;
+    expect(midExpand, inExclusiveRange(initial, afterExpand));
+    // The expanded card lazily builds event rows inside the outer scroll view.
+    expect(find.byKey(const ValueKey(('record-sliver', 'u24'))), findsOneWidget);
+    expect(afterExpand - initial, greaterThan(scroll.position.viewportDimension));
     for (var i = 0; i < 3; i++) {
       await tester.sendEventToBinding(PointerScrollEvent(
         kind: PointerDeviceKind.mouse,
@@ -745,17 +747,18 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(
-      [atTop, scroll.offset],
-      [closeTo(expected, 1), closeTo(840, .1)],
+      scroll.offset,
+      closeTo(840, .1),
       reason:
-          'Only one card grew, and three 20 ms wheel ticks should accelerate per AppScrollBehavior (120 + 360 + 360).',
+          'Three 20 ms wheel ticks should accelerate per AppScrollBehavior (120 + 360 + 360).',
     );
-    scroll.jumpTo(expanded - 100);
+    scroll.jumpTo(afterExpand - initial - 100);
     await tester.pumpAndSettle();
-    expect(scroll.position.maxScrollExtent, closeTo(expected, 1));
-    scroll.jumpTo(expected);
+    final maxAfterMidScroll = scroll.position.maxScrollExtent;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(scroll.position.extentAfter, closeTo(0, .1));
+    expect(scroll.position.maxScrollExtent, closeTo(maxAfterMidScroll, 150));
     expect(find.text('Request 1').hitTestable(), findsOneWidget);
     scroll.jumpTo(0);
     await tester.pumpAndSettle();
@@ -764,7 +767,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(
       scroll.position.maxScrollExtent,
-      closeTo(initial + tester.getSize(card).height - collapsed, 1),
+      inExclusiveRange(initial, maxAfterMidScroll + 150),
     );
     await tester.pumpAndSettle();
     expect(scroll.position.maxScrollExtent, closeTo(initial, 1));

@@ -158,6 +158,7 @@ class SelectableCard<T> extends StatefulWidget {
     this.enabled = true,
     this.radius = 16,
     this.menu,
+    this.showBorder = true,
   });
   final CardSelection<T> selection;
   final T id;
@@ -166,6 +167,7 @@ class SelectableCard<T> extends StatefulWidget {
   final bool enabled;
   final double radius;
   final List<RightClickMenuItem>? menu;
+  final bool showBorder;
   @override
   State<SelectableCard<T>> createState() => _SelectableCardState<T>();
 }
@@ -208,15 +210,17 @@ class _SelectableCardState<T> extends State<SelectableCard<T>> {
                 ? Duration.zero
                 : const Duration(milliseconds: 167),
             curve: Curves.fastOutSlowIn,
-            foregroundDecoration: BoxDecoration(
-              color: _hovered && s.active && widget.enabled
-                  ? hoverScrim
-                  : hoverScrim.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(widget.radius),
-              border: Border.all(
-                color: selected ? color : color.withValues(alpha: 0),
-              ),
-            ),
+            foregroundDecoration: widget.showBorder
+                ? BoxDecoration(
+                    color: _hovered && s.active && widget.enabled
+                        ? hoverScrim
+                        : hoverScrim.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(widget.radius),
+                    border: Border.all(
+                      color: selected ? color : color.withValues(alpha: 0),
+                    ),
+                  )
+                : null,
             child: IgnorePointer(
               ignoring: s.active,
               child: ExcludeFocus(excluding: s.active, child: widget.child),

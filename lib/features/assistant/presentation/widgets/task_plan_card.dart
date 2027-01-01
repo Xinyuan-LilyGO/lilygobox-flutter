@@ -420,7 +420,7 @@ class _TaskPlanDetailsState extends State<TaskPlanDetails> {
     );
     final hasNote = t.note.trim().isNotEmpty;
     final hasDragHandle = plan.tasks.length > 1 && !plan.finished;
-    final lineLeft = 6.0 + (hasDragHandle ? 28.0 : 0.0) + 9.0;
+    final lineLeft = (hasDragHandle ? 28.0 : 0.0) + 9.0;
     return Stack(
       key: ValueKey('task-${t.id}'),
       children: [
@@ -441,9 +441,7 @@ class _TaskPlanDetailsState extends State<TaskPlanDetails> {
                       onTap: () => remove(plan, t),
                     ),
                   ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
+            child: Row(
         children: [
           if (plan.tasks.length > 1 && !plan.finished)
             ReorderableDragStartListener(
@@ -567,7 +565,6 @@ class _TaskPlanDetailsState extends State<TaskPlanDetails> {
           ),
         ],
       ),
-            ),
           ),
         ),
         if (i + 1 < plan.tasks.length)

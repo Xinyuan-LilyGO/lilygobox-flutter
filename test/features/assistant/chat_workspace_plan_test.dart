@@ -6,7 +6,10 @@ import 'package:lilygobox/core/l10n/language_provider.dart';
 import 'package:lilygobox/core/layout/split_view_provider.dart';
 import 'package:lilygobox/core/theme/material_palette.dart';
 import 'package:lilygobox/core/theme/provider.dart';
+import 'package:lilygobox/core/widgets/app_scroll_behavior.dart';
+import 'package:lilygobox/features/assistant/domain/models.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/chat_workspace.dart';
+import 'package:lilygobox/features/assistant/presentation/widgets/process_event_view.dart';
 import 'package:lilygobox/features/assistant/presentation/widgets/task_flow_dialog.dart';
 import 'package:lilygobox/generated/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -204,6 +207,135 @@ void main() {
           colors.textColorSecondary,
         );
       }
+    },
+  );
+
+  testWidgets(
+    'reopening workspace keeps expanded long task card scroll position steady',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1500, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final theme = ThemeProvider();
+      final language = LanguageProvider();
+      final shell = AppShellProvider();
+      final split = SplitViewProvider();
+      final scope = await createAssistantTestScope(
+        theme: theme,
+        language: language,
+        shell: shell,
+        splitView: split,
+      );
+      addTearDown(() {
+        scope.dispose();
+        theme.dispose();
+        language.dispose();
+        shell.dispose();
+        split.dispose();
+      });
+      final owner = scope.provider;
+      await owner.initialized;
+
+      final events = [
+        for (var i = 0; i < 80; i++)
+          AiProcessEvent(
+            type: AiProcessEventType.reasoning,
+            elapsed: Duration(seconds: i + 1),
+            text: 'Thought $i',
+          ),
+      ];
+      final messages = <AiMessage>[];
+      for (var i = 0; i < 8; i++) {
+        final t = DateTime(2027, 1, 1, 10, i);
+        messages.add(
+          AiMessage(id: 'u$i', role: 'user', content: 'Task $i', createdAt: t),
+        );
+        messages.add(
+          AiMessage(
+            id: 'a$i',
+            role: 'assistant',
+            content: 'Done $i',
+            flowInputId: 'u$i',
+            status: AiResponseStatus.completed,
+            createdAt: t,
+            finishedAt: t.add(const Duration(seconds: 5)),
+            processEvents: i == 7 ? events : events.take(2).toList(),
+            processingSteps: [
+              AiProcessingStep(
+                name: 'read_file',
+                arguments: const {'path': 'a.dart'},
+                succeeded: true,
+                output: 'ok',
+              ),
+            ],
+          ),
+        );
+      }
+      owner.restoreDecodedConversation((
+        messages: messages,
+        history: const [],
+        metadata: const {},
+      ));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const AppScrollBehavior(),
+          theme: ThemeData(platform: TargetPlatform.windows),
+          localizationsDelegates: appLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: ChatWorkspace(
+              assistant: owner,
+              theme: theme.themeData,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('workspace-open')));
+      await tester.pumpAndSettle();
+
+      final card7Header = find.text('Task 7');
+      await tester.tap(card7Header);
+      await tester.pumpAndSettle();
+
+      final scrollFinder = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      );
+      final beforePos = tester.state<ScrollableState>(scrollFinder).position;
+      beforePos.jumpTo(beforePos.maxScrollExtent - 100);
+      await tester.pumpAndSettle();
+      final savedOffset = beforePos.pixels;
+      final savedMax = beforePos.maxScrollExtent;
+      // The expanded card is now lazily virtualized, so track an on-screen event row.
+      final visibleEvent = find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(AiProcessEventView),
+          )
+          .first;
+      final savedEventKey = tester.widget<AiProcessEventView>(visibleEvent).key!;
+      final savedEventTop = tester.getTopLeft(visibleEvent).dy;
+      final trackedEvent = find.byKey(savedEventKey);
+
+      await tester.tap(find.byKey(const ValueKey('workspace-close')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('workspace-open')));
+      for (final ms in [0, 16, 50, 110, 220]) {
+        await tester.pump(Duration(milliseconds: ms));
+        final pos = tester.state<ScrollableState>(scrollFinder).position;
+        expect(pos.pixels, closeTo(savedOffset, 0.5));
+        expect(pos.maxScrollExtent, closeTo(savedMax, 0.5));
+        expect(tester.getTopLeft(trackedEvent).dy, closeTo(savedEventTop, 0.5));
+      }
+      await tester.pumpAndSettle();
+      final settled = tester.state<ScrollableState>(scrollFinder).position;
+      expect(settled.pixels, closeTo(savedOffset, 0.5));
+      expect(tester.getTopLeft(trackedEvent).dy, closeTo(savedEventTop, 0.5));
     },
   );
 }
