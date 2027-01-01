@@ -352,6 +352,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
           id: chosen.id,
           initial: chosen.initial,
           read: widget.assistant.processSnapshot,
+          onStop: widget.assistant.stopProcess,
           theme: theme,
           large: true,
           embedded: true,

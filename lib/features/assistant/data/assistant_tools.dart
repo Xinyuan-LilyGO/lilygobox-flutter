@@ -49,8 +49,16 @@ class AssistantTools {
   Map<String, Object?>? processSnapshot(String id, int cursor) =>
       _processes.processSnapshot(id, cursor);
 
-  Future<void> stopFlowProcess(String id) async {
-    await _processes.stop(id);
+  set onRunningProcessesChanged(void Function()? callback) {
+    _processes.onRunningChanged = callback;
+  }
+
+  List<LocalRunningProcess> runningProcesses() => _processes.runningProcesses();
+
+  String? processStoppedBy(String id) => _processes.processStoppedBy(id);
+
+  Future<void> stopFlowProcess(String id, {String? stoppedBy}) async {
+    await _processes.stop(id, stoppedBy: stoppedBy);
   }
 
   Future<void> waitForProcessExit(String id) =>

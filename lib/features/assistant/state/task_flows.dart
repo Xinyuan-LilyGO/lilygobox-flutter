@@ -110,6 +110,9 @@ extension _TaskSwitching on AiAssistantProvider {
   String? get _flowInstruction {
     final flow = _flows.current;
     if (flow == null) return null;
+    final userStopped = flow.exited
+        .where((id) => _tools.processStoppedBy(id) == 'user')
+        .toList();
 
     return [
       if (flow.resumed)
@@ -118,6 +121,8 @@ extension _TaskSwitching on AiAssistantProvider {
         'Respond only to the new independent question. Earlier unfinished tasks will resume automatically. Do not continue or change them as part of this reply.',
       if (flow.exited.isNotEmpty)
         'Exit notification: ${flow.exited.join(', ')}. Use read_process with the previous cursor to check output and exit status before reporting results.',
+      if (userStopped.isNotEmpty)
+        'Processes manually stopped by the user: ${userStopped.join(', ')}. Do not automatically restart or retry them unless the user explicitly asks.',
       if (flow.schedule case final schedule? when schedule.active != null) ...[
         if (flow.resumed)
           'The current execution is bound to groupId=${jsonEncode(schedule.group)}, '

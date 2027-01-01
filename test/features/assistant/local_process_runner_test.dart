@@ -578,4 +578,58 @@ void main() {
       );
     },
   );
+
+  test(
+    'stop records stopped_by user when stopped manually and omits it otherwise',
+    () async {
+      final runner = LocalProcessRunner();
+      addTearDown(runner.dispose);
+      final script = Platform.isWindows
+          ? r'$null = [Console]::ReadLine()'
+          : 'read value';
+      final manual = await runner.start(
+        command(script, root.path, yieldMs: 0),
+      );
+      final manualId = manual['process_id'] as String;
+      final manualStopped = await runner.stop(manualId, stoppedBy: 'user');
+      expect(manualStopped['stopped'], isTrue);
+      expect(manualStopped['stopped_by'], 'user');
+      expect(runner.processStoppedBy(manualId), 'user');
+      expect(runner.processSnapshot(manualId, 0)?['stopped_by'], 'user');
+
+      final regular = await runner.start(
+        command(script, root.path, yieldMs: 0),
+      );
+      final regularId = regular['process_id'] as String;
+      final regularStopped = await runner.stop(regularId);
+      expect(regularStopped['stopped'], isTrue);
+      expect(regularStopped.containsKey('stopped_by'), isFalse);
+      expect(runner.processStoppedBy(regularId), isNull);
+    },
+  );
+
+  test(
+    'runningProcesses and onRunningChanged track launch, stop and exit',
+    () async {
+      final runner = LocalProcessRunner();
+      addTearDown(runner.dispose);
+      var changes = 0;
+      runner.onRunningChanged = () => changes++;
+      final script = Platform.isWindows
+          ? r'$null = [Console]::ReadLine()'
+          : 'read value';
+      final started = await runner.start(
+        command(script, root.path, yieldMs: 0),
+      );
+      final id = started['process_id'] as String;
+      expect(changes, greaterThanOrEqualTo(1));
+      expect(runner.runningProcesses().single.id, id);
+      expect(runner.runningProcesses().single.stopped, isFalse);
+
+      final beforeStop = changes;
+      await runner.stop(id, stoppedBy: 'user');
+      expect(changes, greaterThan(beforeStop));
+      expect(runner.runningProcesses(), isEmpty);
+    },
+  );
 }

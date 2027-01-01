@@ -1596,6 +1596,7 @@ class _FlowPanelState extends State<_FlowPanel> with TickerProviderStateMixin {
         identical(e.event, segment.processEvents.lastOrNull),
     theme: theme,
     processSnapshot: r.owner.processSnapshot,
+    onStopProcess: r.owner.stopProcess,
   );
 
   Widget _buildFlowFooter(

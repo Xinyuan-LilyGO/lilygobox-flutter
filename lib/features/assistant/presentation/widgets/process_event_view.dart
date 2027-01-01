@@ -394,6 +394,7 @@ class AiProcessEventView extends StatefulWidget {
     required this.event,
     required this.theme,
     this.processSnapshot,
+    this.onStopProcess,
     this.isThinking = false,
     this.liveElapsed,
     this.reasoningEnd,
@@ -410,6 +411,7 @@ class AiProcessEventView extends StatefulWidget {
     this.standalone = false,
   }) : input = message,
        processSnapshot = null,
+       onStopProcess = null,
        isThinking = false,
        liveElapsed = null,
        reasoningEnd = null,
@@ -426,6 +428,7 @@ class AiProcessEventView extends StatefulWidget {
        super(key: ValueKey('agent-incoming-${message.id}'));
 
   final ProcessSnapshotReader? processSnapshot;
+  final ProcessStopper? onStopProcess;
   final AiMessage? input;
   final bool standalone;
 
@@ -1025,6 +1028,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView>
                               workingDirectory:
                                   args['working_directory'] as String?,
                               read: widget.processSnapshot!,
+                              onStop: widget.onStopProcess,
                               theme: theme,
                             ),
                         ],

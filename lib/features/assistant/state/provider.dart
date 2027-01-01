@@ -21,6 +21,7 @@ import '../data/conversation_codec.dart';
 import '../data/credential_store.dart';
 import '../data/image_generation_client.dart';
 import '../data/image_generation_preferences.dart';
+import '../data/local_process_runner.dart' show LocalRunningProcess;
 import '../data/media_image_store.dart';
 import '../data/model_request_scheduler.dart';
 import '../data/model_service_repository.dart';
@@ -289,6 +290,7 @@ class AiAssistantProvider extends ChangeNotifier {
        _repository = ModelServiceRepository(preferences, credentialStore),
        _tools = tools ?? AssistantTools(),
        _client = client ?? ChatCompletionClient() {
+    _tools.onRunningProcessesChanged = _onRunningProcessesChanged;
     _initializing = _restoreServices();
   }
 
@@ -305,6 +307,7 @@ class AiAssistantProvider extends ChangeNotifier {
       _workspaceApiKey = parent._apiKeyForSelectedService,
       _workspaceEffort = parent.reasoningEffort,
       _workspaceSpeed = parent.processingSpeed {
+    _tools.onRunningProcessesChanged = _onRunningProcessesChanged;
     _permissions = parent.permissions;
     _auxiliaryModels = parent.auxiliaryModels;
     _approvalFollowsChat = parent.approvalFollowsChat;
@@ -3585,8 +3588,76 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   final _flows = _TaskFlows();
+  /// 会话级后台进程退出监听：跨回合保留，避免未传 wait_for_exit 或引导后丢失退出通知。
+  final Set<String> _watchedProcesses = {};
+  final List<String> _pendingProcessExits = [];
+  bool _processExitTurn = false;
+  final _runningProcessesRevision = ValueNotifier<int>(0);
+  ValueListenable<int> get runningProcessesRevision =>
+      _runningProcessesRevision;
+
+  void _onRunningProcessesChanged() {
+    if (_disposed) return;
+    _runningProcessesRevision.value++;
+  }
+
+  List<LocalRunningProcess> get runningProcesses =>
+      _disposed ? const [] : _tools.runningProcesses();
+
   Map<String, Object?>? processSnapshot(String id, int cursor) =>
       _disposed ? null : _tools.processSnapshot(id, cursor);
+
+  Future<void> stopProcess(String id) async {
+    if (_disposed || id.isEmpty) return;
+    try {
+      await _tools.stopFlowProcess(id, stoppedBy: 'user');
+    } on StateError {
+      // 已结束或从短期缓存回收的进程无需再次停止。
+    }
+  }
+
+  void _watchSessionProcess(String id) {
+    if (_disposed || !_watchedProcesses.add(id)) return;
+    unawaited(
+      _tools.waitForProcessExit(id).then((_) {
+        if (_disposed || !_watchedProcesses.remove(id)) return;
+        // 空闲时用户亲自点了停止按钮，不必再多发一轮提醒浪费 token。
+        if (!_busy && _tools.processStoppedBy(id) == 'user') return;
+        if (_flows.current?.waiting.contains(id) == true ||
+            _flows.current?.exited.contains(id) == true ||
+            _flows.parked.any(
+              (flow) => flow.waiting.contains(id) || flow.exited.contains(id),
+            )) {
+          return;
+        }
+        if (!_pendingProcessExits.contains(id)) {
+          _pendingProcessExits.add(id);
+        }
+        if (!_busy &&
+            !_manuallyPaused &&
+            !_stopRequested &&
+            canSendMessage &&
+            workspaceTurnAllowed?.call() != false &&
+            hasApiKey) {
+          unawaited(sendMessage(''));
+        }
+      }),
+    );
+  }
+
+  String? _takeProcessExitInstruction() {
+    if (_pendingProcessExits.isEmpty) return null;
+    final exited = List<String>.of(_pendingProcessExits);
+    _pendingProcessExits.clear();
+    final userStopped = exited
+        .where((id) => _tools.processStoppedBy(id) == 'user')
+        .toList();
+    return [
+      'Background process exit notification: ${exited.join(', ')}. Use read_process with the previous cursor to check output and exit status, then briefly report the result to the user.',
+      if (userStopped.isNotEmpty)
+        'Processes manually stopped by the user: ${userStopped.join(', ')}. Do not automatically restart or retry them unless the user explicitly asks.',
+    ].join('\n');
+  }
 
   bool isIndependentPending(String id) => _flows.priority.containsKey(id);
   // Keep a single FIFO. This UI flag lives only as long as the pending input.
@@ -3995,7 +4066,17 @@ class AiAssistantProvider extends ChangeNotifier {
         queuedMessageId == null &&
         text.isEmpty &&
         attachments.isEmpty;
+    final processExitOnly =
+        !_busy &&
+        !_manuallyPaused &&
+        _pendingProcessExits.isNotEmpty &&
+        !_reports.isNotEmpty &&
+        _pendingGuidance.isEmpty &&
+        queuedMessageId == null &&
+        text.isEmpty &&
+        attachments.isEmpty;
     if ((!reportsOnly &&
+            !processExitOnly &&
             text.isEmpty &&
             attachments.isEmpty &&
             (_busy || _pendingGuidance.isEmpty)) ||
@@ -4017,7 +4098,7 @@ class AiAssistantProvider extends ChangeNotifier {
               (message) => message.id == queuedMessageId,
             );
       if (index >= 0) queuedInput = _pendingGuidance[index];
-      if (queuedInput == null && !reportsOnly) return;
+      if (queuedInput == null && !reportsOnly && !processExitOnly) return;
     }
     if ((attachments.isNotEmpty ||
             (queuedInput?.attachments.isNotEmpty ?? false)) &&
@@ -4084,6 +4165,7 @@ class AiAssistantProvider extends ChangeNotifier {
         : null;
     _deferReportWake = false;
     _reportTurn = reportsOnly;
+    _processExitTurn = processExitOnly;
     _silentReport = false;
     _stoppedMessageId = null;
     _stoppedFlow = null;
@@ -4158,6 +4240,9 @@ class AiAssistantProvider extends ChangeNotifier {
     if (pause != null && !humanStopped) _workspacePause = pause;
     _approvalGeneration++;
     _latestHumanApprovalInput = null;
+    _watchedProcesses.clear();
+    _pendingProcessExits.clear();
+    _processExitTurn = false;
     onWorkspaceStopped?.call();
     _cancelApprovals();
     unawaited(
@@ -4301,8 +4386,12 @@ class AiAssistantProvider extends ChangeNotifier {
     _flows.clear();
     _pendingGuidance.clear();
     _reports.clear();
+    _watchedProcesses.clear();
+    _pendingProcessExits.clear();
+    _processExitTurn = false;
     _deferReportWake = false;
     _reportTurn = false;
+    _processExitTurn = false;
     _silentReport = false;
     _stoppedMessageId = null;
     _stoppedFlow = null;
@@ -4326,6 +4415,8 @@ class AiAssistantProvider extends ChangeNotifier {
     _clearLiveReplySpeed();
     _liveReplySpeed.dispose();
     _compacting.dispose();
+    _tools.onRunningProcessesChanged = null;
+    _runningProcessesRevision.dispose();
     unawaited(_tools.dispose().catchError((Object _, StackTrace _) {}));
     unawaited(_client.close().catchError((Object _, StackTrace _) {}));
     super.dispose();
@@ -4463,6 +4554,7 @@ class AiAssistantProvider extends ChangeNotifier {
       _delegatedApprovals[previous] = null;
     }
     _reportTurn = false;
+    _processExitTurn = false;
     _silentReport = false;
     _recordQueuedInput(message);
     _attemptedTurnCompaction = false;
@@ -4608,6 +4700,11 @@ class AiAssistantProvider extends ChangeNotifier {
           break;
         }
         if (_applyPendingTurnSteer()) continue;
+        if (_flows.current?.waiting.isNotEmpty == true) {
+          await _dispatchFlow();
+          _applyPendingTurnSteer();
+          continue;
+        }
         if (_flows.parked.isEmpty) {
           final priority = _pendingGuidance.indexWhere(
             (m) => _flows.priority.containsKey(m.id),
@@ -4642,7 +4739,9 @@ class AiAssistantProvider extends ChangeNotifier {
         !_manuallyPaused &&
         (_activeStatus == AiResponseStatus.completed ||
             (stoppedSingleFlow && _pendingGuidance.isNotEmpty)) &&
-        (_pendingGuidance.isNotEmpty || _reports.isNotEmpty)) {
+        (_pendingGuidance.isNotEmpty ||
+            _reports.isNotEmpty ||
+            _pendingProcessExits.isNotEmpty)) {
       try {
         await sendMessage('');
       } catch (error) {
@@ -5008,8 +5107,10 @@ class AiAssistantProvider extends ChangeNotifier {
           _flows.parked.isNotEmpty &&
           _flows.current?.input.toolName != 'agent_message';
       modelEventStart = _activeProcessEvents.length;
+      final processExitInstruction = _takeProcessExitInstruction();
       final request = ModelRequestScheduler.runWithPriority(
         (_reportTurn ||
+                _processExitTurn ||
                 _flows.current?.input.toolName == 'agent_message' ||
                 _flows.current?.resumed == true)
             ? ModelRequestPriority.background
@@ -5058,6 +5159,8 @@ class AiAssistantProvider extends ChangeNotifier {
             if (_flowInstruction case final instruction?
                 when instruction.isNotEmpty)
               {'role': 'system', 'content': instruction},
+            if (processExitInstruction != null)
+              {'role': 'system', 'content': processExitInstruction},
             if (historyDirection case final direction?)
               {'role': 'system', 'content': direction},
             if (speechVoice != null && !_reportTurn)
@@ -5974,7 +6077,11 @@ class AiAssistantProvider extends ChangeNotifier {
               'stop_process',
             }.contains(call.name)) {
               final snapshot = jsonDecode(result) as Map;
-              succeeded = snapshot['ok'] != false;
+              succeeded = call.name == 'read_process' &&
+                      snapshot['stopped'] == true &&
+                      snapshot['timed_out'] != true
+                  ? true
+                  : snapshot['ok'] != false;
               if (snapshot['process_id'] case final String id
                   when call.name == 'run_command' &&
                       snapshot['running'] == true) {
@@ -5983,6 +6090,7 @@ class AiAssistantProvider extends ChangeNotifier {
                   unawaited(_stopOwnedProcess(id));
                 } else {
                   flow?.processes.add(id);
+                  _watchSessionProcess(id);
                 }
               }
               if (call.arguments['wait_for_exit'] == true &&
@@ -6369,6 +6477,7 @@ class AiAssistantProvider extends ChangeNotifier {
       );
     }
     _resetTurnMemory();
+    _processExitTurn = false;
     if (_activeMessageId != null) {
       _appendStatusEvent(_activeStatus);
     }
@@ -7147,7 +7256,7 @@ final _additionalTools = <Map<String, Object?>>[
         'Prefer read_file, list_directory, glob, grep, edit_file and write_file over shell or Python scripts for routine file operations. '
         'Invoke a shell explicitly for scripts; use UTF-8 output in Windows PowerShell. '
         'Check get_execution_environment if unsure. Keep processes attached. '
-        'Default timeout: 600s. For non-interactive jobs prefer wait_for_exit=true and yield_ms=0: the app waits without polling after this batch, then use read_process to collect results. Omit for interactive processes or when more work is ready.',
+        'Default timeout: 600s. For non-interactive jobs prefer wait_for_exit=true and yield_ms=0: the app waits without polling after this batch, then use read_process to collect results. Even if wait_for_exit is false or omitted, the app still notifies you when the process exits so you can briefly report the result.',
     {
       'executable': {'type': 'string'},
       'arguments': {

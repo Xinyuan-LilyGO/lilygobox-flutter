@@ -55,6 +55,8 @@ class _ProcessSlot {
 }
 
 /// 管理 AI 启动的进程；不把命令参数检查当作操作系统沙箱。
+typedef LocalRunningProcess = ({String id, String label, bool stopped});
+
 class LocalProcessRunner {
   LocalProcessRunner({LocalProcessPool? pool})
     : _pool = pool ?? LocalProcessPool.shared;
@@ -63,6 +65,19 @@ class LocalProcessRunner {
   final Set<_ProcessSlot> _waiting = {};
   static const maxOutputCharacters = 65536;
   final Map<String, _LocalSession> _sessions = {};
+  void Function()? onRunningChanged;
+
+  void _notifyRunningChanged() => onRunningChanged?.call();
+
+  List<LocalRunningProcess> runningProcesses() => [
+    for (final entry in _sessions.entries)
+      if (!entry.value.finished)
+        (
+          id: entry.key,
+          label: entry.value.label,
+          stopped: entry.value.stopped,
+        ),
+  ];
   // 每个运行器使用独立的随机命名空间，重启或切换智能体后旧记录不会复用新句柄。
   static final _random = Random.secure();
   final _namespace = base64Url.encode(
@@ -122,19 +137,32 @@ class LocalProcessRunner {
         runInShell: false,
       );
       final id = 'process-$_namespace-${_nextId++}';
+      final executable = args['executable'] as String;
+      final segments = executable.split(RegExp(r'[\\/]'));
+      final label = segments.lastWhere(
+        (part) => part.isNotEmpty,
+        orElse: () => executable,
+      );
       final session = _LocalSession(
         process,
         args['timeout_seconds'] as int,
-        () => _pool._release(slot),
+        () {
+          _pool._release(slot);
+          _notifyRunningChanged();
+        },
+        label: label,
+        onStateChanged: _notifyRunningChanged,
       );
       handedOff = true;
       _sessions[id] = session;
+      _notifyRunningChanged();
       if (aborted ||
           _disposed ||
           generation != _generation ||
           isCancelled?.call() == true) {
         await session.stop();
         _sessions.remove(id)?.disposeOutput();
+        _notifyRunningChanged();
         throw StateError('Command cancelled during launch');
       }
       await session.wait(args['yield_ms'] as int);
@@ -149,6 +177,8 @@ class LocalProcessRunner {
   /// 界面只读快照，不等待进程，也不消耗工具调用的输出游标。
   Map<String, Object?>? processSnapshot(String id, int cursor) =>
       _sessions[id]?.snapshot(id, cursor < 0 ? 0 : cursor);
+
+  String? processStoppedBy(String id) => _sessions[id]?.stoppedBy;
 
   /// 仅订阅会话结束，不读取输出。已清理或不存在的句柄无需等待。
   Future<void> waitForProcessExit(String id) =>
@@ -170,9 +200,9 @@ class LocalProcessRunner {
     return {'ok': true, 'process_id': id};
   }
 
-  Future<Map<String, Object?>> stop(String id) async {
+  Future<Map<String, Object?>> stop(String id, {String? stoppedBy}) async {
     final session = _find(id);
-    await session.stop();
+    await session.stop(stoppedBy: stoppedBy);
     return {...session.snapshot(id, 0, paged: true), 'ok': session.finished};
   }
 
@@ -185,7 +215,10 @@ class LocalProcessRunner {
       _pool._cancel(slot);
     }
     final sessions = _sessions.values.toList();
-    if (forget) _sessions.clear();
+    if (forget) {
+      _sessions.clear();
+      _notifyRunningChanged();
+    }
     await Future.wait(sessions.map((session) => session.stop()));
     if (forget) {
       for (final session in sessions) {
@@ -201,7 +234,13 @@ class LocalProcessRunner {
 }
 
 class _LocalSession {
-  _LocalSession(this.process, int timeoutSeconds, this._release) {
+  _LocalSession(
+    this.process,
+    int timeoutSeconds,
+    this._release, {
+    required this.label,
+    required this.onStateChanged,
+  }) {
     final outputDone = Future.wait([
       _capture(process.stdout),
       _capture(process.stderr),
@@ -224,6 +263,8 @@ class _LocalSession {
   }
 
   final Process process;
+  final String label;
+  final void Function() onStateChanged;
   final void Function() _release;
 
   void _finish() {
@@ -240,6 +281,7 @@ class _LocalSession {
   int? exitCode;
   bool timedOut = false;
   bool stopped = false;
+  String? stoppedBy;
   final _finished = Completer<void>();
   bool get finished => _finished.isCompleted;
   final _output = _ProcessOutput();
@@ -281,6 +323,7 @@ class _LocalSession {
       'exit_code': exitCode,
       'timed_out': timedOut,
       'stopped': stopped,
+      if (stoppedBy != null) 'stopped_by': stoppedBy,
       'output': output,
       'output_cursor': next,
       'output_end': _output.end,
@@ -289,11 +332,17 @@ class _LocalSession {
     };
   }
 
-  Future<void> stop() => _stopping ??= _stop();
+  Future<void> stop({String? stoppedBy}) {
+    if (!finished && this.stoppedBy == null && stoppedBy != null) {
+      this.stoppedBy = stoppedBy;
+    }
+    return _stopping ??= _stop();
+  }
 
   Future<void> _stop() async {
     if (finished) return;
     stopped = true;
+    onStateChanged();
     _timeout.cancel();
     if (exitCode == null) {
       if (Platform.isWindows) {

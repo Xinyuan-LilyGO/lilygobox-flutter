@@ -38,6 +38,7 @@ typedef ProcessSnapshotReader = Map<String, Object?>? Function(
   String id,
   int cursor,
 );
+typedef ProcessStopper = Future<void> Function(String id);
 
 /// 游标对应原始输出；显示缓冲独立处理跨快照的转义序列和覆盖式进度行。
 class ProcessTerminalBuffer {
@@ -192,6 +193,7 @@ class ProcessTerminal extends StatefulWidget {
     required this.id,
     required this.initial,
     required this.read,
+    this.onStop,
     required this.theme,
     this.large = false,
     this.embedded = false,
@@ -202,6 +204,7 @@ class ProcessTerminal extends StatefulWidget {
   final String id;
   final Map<String, Object?> initial;
   final ProcessSnapshotReader read;
+  final ProcessStopper? onStop;
   final AppTheme theme;
   final bool large;
   final bool embedded;
@@ -226,6 +229,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
   bool _copied = false;
   bool _commandCopied = false;
   bool _softWrap = false;
+  bool _stopping = false;
   Timer? _copyReset;
   Timer? _commandReset;
   Map<String, Object?>? _snapshot;
@@ -332,6 +336,22 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
     if (!paused) _follow();
   }
 
+  Future<void> _stop() async {
+    final stop = widget.onStop;
+    if (stop == null || _stopping || !_live) return;
+    setState(() => _stopping = true);
+    try {
+      final pending = stop(widget.id);
+      if (mounted && _read()) setState(() {});
+      await pending;
+    } finally {
+      if (mounted) {
+        _read();
+        setState(() => _stopping = false);
+      }
+    }
+  }
+
   Future<void> _expand() async {
     final request = WorkspaceOpenTerminal(widget.id)..dispatch(context);
     if (request._accepted || !mounted) return;
@@ -349,6 +369,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
               id: source.id,
               initial: source.initial,
               read: source.read,
+              onStop: source.onStop,
               theme: source.theme,
               workingDirectory: source.workingDirectory,
               large: true,
@@ -529,6 +550,15 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                     ],
                   ),
                 ),
+                if (_live && !state.stopped && widget.onStop != null)
+                  button(
+                    'stop',
+                    _stopping
+                        ? (zh ? '正在停止' : 'Stopping')
+                        : (zh ? '停止命令' : 'Stop command'),
+                    Symbols.stop_rounded,
+                    _stopping ? null : _stop,
+                  ),
                 if (_live)
                   button(
                     'pause',

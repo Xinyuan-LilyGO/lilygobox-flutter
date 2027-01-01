@@ -32,6 +32,7 @@ import '../../../../core/widgets/menu_item_surface.dart';
 import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../../../core/widgets/popup_menu_transition.dart';
 import '../../../../core/widgets/title_bar_icon_button.dart';
+import '../../data/local_process_runner.dart' show LocalRunningProcess;
 import '../../domain/models.dart';
 import '../../state/agent_workspace_provider.dart';
 import '../../state/provider.dart';
@@ -42,6 +43,7 @@ import 'composer_metric_style.dart';
 import 'image_generation_button.dart';
 import 'model_selector.dart';
 import 'permissions_button.dart';
+import 'process_terminal.dart';
 import 'queue_reorder.dart';
 import 'task_plan_card.dart';
 import 'usage_chart_colors.dart';
@@ -254,56 +256,84 @@ class ChatComposer extends StatelessWidget {
   }
 
   Widget _attachmentStrip(BuildContext context) {
-    final child = attachments.isEmpty && assistant.pendingGuidance.isEmpty
-        ? const SizedBox.shrink()
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (assistant.pendingGuidance.isNotEmpty)
-                _PendingGuidance(
-                  bottomInset: attachments.isNotEmpty ? 0 : 7,
-                  theme: theme,
-                  assistant: assistant,
-                  onEdit: (id) => editQueuedMessage(
-                    id,
-                    assistant,
-                    input,
-                    focusNode,
-                    attachments,
-                    onAttachmentsChanged,
-                  ),
-                ),
-              if (attachments.isNotEmpty &&
-                  assistant.pendingGuidance.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Divider(
-                    key: const ValueKey('ai-queue-attachments-divider'),
-                    height: 1,
-                    thickness: 1,
-                    color: theme.dividerColor,
-                  ),
-                ),
-              if (attachments.isNotEmpty)
-                _ComposerAttachments(
-                  topInset: assistant.pendingGuidance.isNotEmpty ? 0 : 7,
-                  attachments: attachments,
-                  theme: theme,
-                  onAttachmentsChanged: onAttachmentsChanged,
-                ),
-            ],
-          );
-    // 零时长 AnimatedSize 在附件改变尺寸时可能在布局中再次标记自身。
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.bottomCenter,
-      child: child,
+    return ValueListenableBuilder<int>(
+      valueListenable: assistant.runningProcessesRevision,
+      builder: (context, _, _) {
+        final running = assistant.runningProcesses;
+        final hasRunning = running.isNotEmpty;
+        final hasQueue = assistant.pendingGuidance.isNotEmpty;
+        final hasFiles = attachments.isNotEmpty;
+        final child = !hasRunning && !hasQueue && !hasFiles
+            ? const SizedBox.shrink()
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasRunning)
+                    _RunningProcessesStrip(
+                      bottomInset: hasQueue || hasFiles ? 0 : 7,
+                      theme: theme,
+                      assistant: assistant,
+                      processes: running,
+                    ),
+                  if (hasRunning && (hasQueue || hasFiles))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Divider(
+                        key: const ValueKey('ai-running-processes-divider'),
+                        height: 1,
+                        thickness: 1,
+                        color: theme.dividerColor,
+                      ),
+                    ),
+                  if (hasQueue)
+                    _PendingGuidance(
+                      bottomInset: hasFiles ? 0 : 7,
+                      theme: theme,
+                      assistant: assistant,
+                      onEdit: (id) => editQueuedMessage(
+                        id,
+                        assistant,
+                        input,
+                        focusNode,
+                        attachments,
+                        onAttachmentsChanged,
+                      ),
+                    ),
+                  if (hasFiles && hasQueue)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Divider(
+                        key: const ValueKey('ai-queue-attachments-divider'),
+                        height: 1,
+                        thickness: 1,
+                        color: theme.dividerColor,
+                      ),
+                    ),
+                  if (hasFiles)
+                    _ComposerAttachments(
+                      topInset: hasQueue || hasRunning ? 0 : 7,
+                      attachments: attachments,
+                      theme: theme,
+                      onAttachmentsChanged: onAttachmentsChanged,
+                    ),
+                ],
+              );
+        // 零时长 AnimatedSize 在附件改变尺寸时可能在布局中再次标记自身。
+        if (MediaQuery.disableAnimationsOf(context)) return child;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: child,
+        );
+      },
     );
   }
 
@@ -1885,6 +1915,148 @@ Future<void> _compactContext(
 }
 
 /// 待发送队列与附件共用后层，编辑时将内容取回主输入框。
+class _RunningProcessesStrip extends StatelessWidget {
+  const _RunningProcessesStrip({
+    required this.theme,
+    required this.assistant,
+    required this.processes,
+    required this.bottomInset,
+  });
+
+  final AppTheme theme;
+  final AiAssistantProvider assistant;
+  final List<LocalRunningProcess> processes;
+  final double bottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final surface = theme.assistantQueueSurfaceColor;
+    final hover = theme.interactionHoverColor(surface);
+    final radius = capsuleRadiusForHeight(30);
+    return Padding(
+      key: const ValueKey('ai-running-processes'),
+      padding: EdgeInsets.only(top: 7, bottom: bottomInset),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 112),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 5),
+              child: Text(
+                zh
+                    ? '后台运行中 (${processes.length})'
+                    : 'Running in background (${processes.length})',
+                key: const ValueKey('ai-running-processes-heading'),
+                style: TextStyle(color: theme.textColorTertiary, fontSize: 11),
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < processes.length; i++)
+                      Padding(
+                        key: ValueKey('ai-running-process-${processes[i].id}'),
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surface,
+                            borderRadius: radius,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: processes[i].stopped
+                                        ? theme.textColorTertiary
+                                        : theme.successColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Expanded(
+                                  child: Text(
+                                    processes[i].stopped
+                                        ? (zh
+                                              ? '${processes[i].label} · 正在停止'
+                                              : '${processes[i].label} · Stopping')
+                                        : processes[i].label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: theme.textColorPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                AppTooltip(
+                                  message: zh ? '查看终端' : 'View terminal',
+                                  child: TitleBarIconButton(
+                                    key: ValueKey(
+                                      'ai-running-process-open-${processes[i].id}',
+                                    ),
+                                    theme: theme,
+                                    isFocused: true,
+                                    onPressed: () => WorkspaceOpenTerminal(
+                                      processes[i].id,
+                                    ).dispatch(context),
+                                    icon: Symbols.terminal_rounded,
+                                    size: 24,
+                                    iconSize: 15,
+                                    surfaceColor: surface,
+                                    backgroundColor: surface,
+                                    hoverColor: hover,
+                                    iconColor: theme.textColorSecondary,
+                                  ),
+                                ),
+                                if (!processes[i].stopped)
+                                  AppTooltip(
+                                    message: zh ? '停止命令' : 'Stop command',
+                                    child: TitleBarIconButton(
+                                      key: ValueKey(
+                                        'ai-running-process-stop-${processes[i].id}',
+                                      ),
+                                      theme: theme,
+                                      isFocused: true,
+                                      onPressed: () => unawaited(
+                                        assistant.stopProcess(processes[i].id),
+                                      ),
+                                      icon: Symbols.stop_rounded,
+                                      size: 24,
+                                      iconSize: 15,
+                                      surfaceColor: surface,
+                                      backgroundColor: surface,
+                                      hoverColor: hover,
+                                      iconColor: theme.textColorSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PendingGuidance extends StatefulWidget {
   const _PendingGuidance({
     this.bottomInset = 7,

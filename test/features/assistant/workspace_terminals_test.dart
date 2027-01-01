@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -14,12 +15,15 @@ import 'package:provider/provider.dart';
 import 'assistant_test_scope.dart';
 
 class _History extends ChangeNotifier implements AiAssistantProvider {
-  _History(this.messages, {this.snapshots = const {}});
+  _History(this.messages, {this.snapshots = const {}, this.onStop});
   @override
   final List<AiMessage> messages;
   final Map<String, Map<String, Object?>> snapshots;
+  final Future<void> Function(String id)? onStop;
   @override
   Map<String, Object?>? processSnapshot(String id, int cursor) => snapshots[id];
+  @override
+  Future<void> stopProcess(String id) async => await onStop?.call(id);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -487,6 +491,98 @@ void main() {
     };
     await tester.pump(const Duration(milliseconds: 260));
     expect(listDotColor(), theme.themeData.basePrimary);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stop button terminates a live command and updates status', (
+    tester,
+  ) async {
+    final stopCompleter = Completer<void>();
+    final stoppedIds = <String>[];
+    final snapshots = <String, Map<String, Object?>>{
+      'proc-live': {
+        'process_id': 'proc-live',
+        'output': 'building...',
+        'output_cursor': 11,
+        'running': true,
+      },
+    };
+    final assistant = _History(
+      [
+        AiMessage(
+          id: 'm1',
+          role: 'assistant',
+          content: '',
+          processingSteps: [
+            AiProcessingStep(
+              name: 'run_command',
+              arguments: const {'executable': 'flutter', 'arguments': ['build']},
+              succeeded: true,
+              output: jsonEncode({
+                'process_id': 'proc-live',
+                'output': '',
+                'running': true,
+              }),
+            ),
+          ],
+        ),
+      ],
+      snapshots: snapshots,
+      onStop: (id) async {
+        stoppedIds.add(id);
+        snapshots[id] = {
+          'process_id': id,
+          'output': '',
+          'output_cursor': 11,
+          'running': true,
+          'stopped': true,
+        };
+        await stopCompleter.future;
+        snapshots[id] = {
+          'process_id': id,
+          'output': '',
+          'output_cursor': 11,
+          'running': false,
+          'stopped': true,
+        };
+      },
+    );
+    final selected = ValueNotifier<String?>(null);
+    final theme = ThemeProvider();
+    addTearDown(assistant.dispose);
+    addTearDown(selected.dispose);
+    addTearDown(theme.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 400,
+            child: WorkspaceTerminals(
+              assistant: assistant,
+              theme: theme,
+              selected: selected,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final stopButton = find.byKey(const ValueKey('terminal-stop'));
+    expect(stopButton, findsOneWidget);
+
+    await tester.tap(stopButton);
+    await tester.pump();
+    expect(stoppedIds, ['proc-live']);
+    expect(find.textContaining('Stopping'), findsOneWidget);
+    expect(stopButton, findsNothing);
+
+    stopCompleter.complete();
+    await tester.pump();
+    expect(find.textContaining('Stopped'), findsOneWidget);
+    expect(stopButton, findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

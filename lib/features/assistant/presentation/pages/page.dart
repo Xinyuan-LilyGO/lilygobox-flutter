@@ -2831,6 +2831,9 @@ class _MessageViewState extends State<_MessageView> {
                                         processSnapshot: context
                                             .read<AiAssistantProvider>()
                                             .processSnapshot,
+                                        onStopProcess: context
+                                            .read<AiAssistantProvider>()
+                                            .stopProcess,
                                         theme: widget.theme,
                                         operationEvents: entry.events,
                                         reasoningEnd: entry.reasoningEnd,
