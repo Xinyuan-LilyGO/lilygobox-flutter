@@ -221,6 +221,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
   /// UI sets this only while an active agent conversation is being viewed.
   String? _activeConversationId;
   String? get activeConversationId => _activeConversationId;
+  final _activeConversation = ValueNotifier<String?>(null);
+  ValueListenable<String?> get activeConversation => _activeConversation;
 
   String? _pendingOpenConversationId;
   String? get pendingOpenConversationId => _pendingOpenConversationId;
@@ -237,7 +239,14 @@ class AiWorkspaceProvider extends ChangeNotifier {
     return id;
   }
   set activeConversationId(String? id) {
+    final changed = _activeConversationId != id;
     _activeConversationId = id;
+    if (changed) {
+      // 对话可见性也会在构建期间同步，避免在构建中通知监听者。
+      scheduleMicrotask(() {
+        if (!_disposed) _activeConversation.value = _activeConversationId;
+      });
+    }
     final session = find(id);
     if (session == null || session.unreadTurnResult == null) return;
     session.unreadTurnResult = null;
@@ -4218,6 +4227,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     _transferTimers.clear();
     _transfers.dispose();
     _restoreProgress.dispose();
+    _activeConversation.dispose();
     notifyListeners();
     main.workspaceToolDefinitions = const [];
     main.workspaceToolHandler = null;

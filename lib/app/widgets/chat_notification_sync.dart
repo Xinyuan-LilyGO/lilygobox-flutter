@@ -53,8 +53,10 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
     final nextWorkspaces = context.read<AiWorkspaceProvider?>();
     if (!identical(_workspaces, nextWorkspaces)) {
       _workspaces?.removeListener(_syncSessions);
+      _workspaces?.activeConversation.removeListener(_clearActiveIfVisible);
       _workspaces = nextWorkspaces;
       _workspaces?.addListener(_syncSessions);
+      _workspaces?.activeConversation.addListener(_clearActiveIfVisible);
       _syncSessions();
     }
     final nextWindow = context.read<WindowProvider?>();
@@ -72,6 +74,7 @@ class _ChatNotificationSyncState extends State<ChatNotificationSync> {
   @override
   void dispose() {
     _workspaces?.removeListener(_syncSessions);
+    _workspaces?.activeConversation.removeListener(_clearActiveIfVisible);
     _window?.removeListener(_clearActiveIfVisible);
     for (final entry in _listeners.entries) {
       _watchedAssistants[entry.key]?.removeListener(entry.value);
