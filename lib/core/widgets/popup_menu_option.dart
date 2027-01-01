@@ -8,7 +8,6 @@ import 'menu_item_surface.dart';
 
 const popupMenuOptionSpacing = 6.0;
 const popupMenuOptionsTrailingInset = 18.0;
-const popupMenuOptionPanelInset = 8.0;
 const _optionPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 6);
 const _optionLineGap = 4.0;
 

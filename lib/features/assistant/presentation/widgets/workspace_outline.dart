@@ -10,6 +10,7 @@ import '../../../../core/theme/material_palette.dart';
 import '../../../../core/widgets/card_shadow.dart';
 import '../../../../core/widgets/dialog_style.dart';
 import '../../../../core/widgets/menu_item_surface.dart';
+import '../../../../core/widgets/popup_menu_surface.dart';
 import '../../../../core/widgets/popup_menu_transition.dart';
 import '../../domain/models.dart';
 import '../../state/provider.dart';
@@ -680,7 +681,9 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
         borderRadius: AppCornerRadius.settingsPanel,
         onPressed: () => _jumpToTurn(segIndex, turn.jumpId),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          padding: const EdgeInsets.fromLTRB(
+            14, 12, 14, PopupMenuSurface.panelInset,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -741,16 +744,13 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
     required _TurnSegment segment,
     required String activeId,
     required AppTheme theme,
-  }) => Container(
-    key: const ValueKey('workspace-turn-popover'),
+  }) => SizedBox(
     width: 296,
-    constraints: const BoxConstraints(maxHeight: 320),
-    decoration: BoxDecoration(
-      color: theme.popupSurfaceColor,
-      borderRadius: AppCornerRadius.settingsPanel,
-      boxShadow: AppElevation.overlay(theme),
-    ),
-    child: Column(
+    child: PopupMenuSurface.panel(
+      key: const ValueKey('workspace-turn-popover'),
+      theme: theme,
+      maxHeight: 320,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -791,7 +791,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
           child: ListView.separated(
             primary: false,
             shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             itemCount: segment.turns.length,
             separatorBuilder: (_, _) => const SizedBox(height: 4),
             itemBuilder: (context, index) {
@@ -857,6 +857,7 @@ class _ConversationTurnRailState extends State<ConversationTurnRail> {
           ),
         ),
       ],
+      ),
     ),
   );
 }

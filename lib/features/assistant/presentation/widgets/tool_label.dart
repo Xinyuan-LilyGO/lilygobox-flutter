@@ -11,7 +11,19 @@ String? planToolLabel(
   Map<String, Object?>? args,
 }) {
   final zh = l10n.localeName.startsWith('zh');
+  final activating = switch (args?['operations']) {
+    [{'op': 'activate'}] => true,
+    _ => false,
+  };
   final labels = switch (name) {
+    'manage_tasks' when activating =>
+      zh
+          ? ('正在接续任务计划', '已接续任务计划', '无法接续任务计划')
+          : (
+              'Activating task plan',
+              'Task plan activated',
+              'Could not activate task plan',
+            ),
     'manage_tasks'
         when args?['newGroupTitle'] != null ||
             (args?['revision'] == 0 && args?['operations'] is List) =>

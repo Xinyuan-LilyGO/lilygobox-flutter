@@ -768,10 +768,7 @@ class _ModelSelectorState extends State<ModelSelector> {
                                 controller: _scroll,
                                 primary: false,
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
+                                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -927,7 +924,7 @@ class _ModelSelectorState extends State<ModelSelector> {
         ),
         if (_error case final error?)
           Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
             child: Text(
               aiErrorText(l10n, error),
               style: TextStyle(
@@ -1071,15 +1068,12 @@ class _ModelSelectorState extends State<ModelSelector> {
               key: const ValueKey('ai-model-menu-surface'),
               width: menuWidth,
               child: _dismissRegion(
-                PopupMenuSurface(
+                PopupMenuSurface.panel(
                   theme: theme,
-                  borderRadius: AppCornerRadius.settingsPanel,
-                  padding: showsReasoning
-                      ? const EdgeInsets.all(_reasoningPanelInset)
-                      : const EdgeInsets.fromLTRB(0, _modelListInset, 0, 8),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: menuMaxHeight),
-                    child: ListenableBuilder(
+                  maxHeight: menuMaxHeight,
+                  topInset: showsReasoning ? _reasoningPanelInset : _modelListInset,
+                  horizontalInset: showsReasoning ? _reasoningPanelInset : 0,
+                  child: ListenableBuilder(
                       listenable: assistant,
                       builder: (context, _) => AnimatedSize(
                         key: const ValueKey('ai-model-menu-size-transition'),
@@ -1107,7 +1101,6 @@ class _ModelSelectorState extends State<ModelSelector> {
                                 ),
                               ),
                       ),
-                    ),
                   ),
                 ),
               ),

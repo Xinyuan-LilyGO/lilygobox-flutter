@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show Selectable, SelectionRegistrar;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -207,7 +208,7 @@ String? aiResponseStatusLabel(
         : toolName != null
         ? _toolIcon(toolName)
         : modelNote
-        ? (isThinking ? Symbols.neurology_rounded : Symbols.blur_on)
+        ? Symbols.neurology_rounded
         : statusIcon,
     fill: 0,
   );
@@ -338,6 +339,52 @@ aiMessageProcessSummary(BuildContext context, AiMessage message) {
     fill: summary.fill,
     highlight: highlight,
   );
+}
+
+/// 收起时只禁用交互和刷新，直到动画结束才卸载详情，保留终端快照、输出和滚动位置。
+class ProcessDetailsInteraction extends StatelessWidget {
+  const ProcessDetailsInteraction({
+    super.key,
+    required this.enabled,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final registrar = SelectionContainer.maybeOf(context);
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: ExcludeFocus(
+        excluding: !enabled,
+        child: ExcludeSemantics(
+          excluding: !enabled,
+          child: TickerMode(
+            enabled: enabled,
+            child: registrar == null
+                ? child
+                : SelectionRegistrarScope(
+                    registrar: enabled ? registrar : const _InactiveRegistrar(),
+                    child: child,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 淡出内容不参与外层全选。切换注册器而非临时插入 SelectionContainer，保持子树结构不变。
+class _InactiveRegistrar implements SelectionRegistrar {
+  const _InactiveRegistrar();
+
+  @override
+  void add(Selectable selectable) {}
+
+  @override
+  void remove(Selectable selectable) {}
 }
 
 /// 用时中的单条记录：简短阶段直接展示，思考和操作详情按需展开。
@@ -987,6 +1034,7 @@ class _AiProcessEventViewState extends State<AiProcessEventView>
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           row,
@@ -997,20 +1045,10 @@ class _AiProcessEventViewState extends State<AiProcessEventView>
                 alignment: Alignment.topCenter,
                 child: FadeTransition(
                   opacity: _expandAnimation!,
-                  child: _expanded
-                      ? expandedContent
-                      : IgnorePointer(
-                          child: ExcludeFocus(
-                            child: ExcludeSemantics(
-                              child: TickerMode(
-                                enabled: false,
-                                child: SelectionContainer.disabled(
-                                  child: expandedContent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                  child: ProcessDetailsInteraction(
+                    enabled: _expanded,
+                    child: expandedContent,
+                  ),
                 ),
               ),
             ),
@@ -1044,6 +1082,7 @@ class _AgentReportDetails extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AgentIdentityLine(
@@ -1139,9 +1178,13 @@ String taskPlanErrorText(AppLocalizations l10n, String output) {
     if (!output.startsWith('{')) return output;
     try {
       final receipt = jsonDecode(output);
-      if (receipt is! Map || receipt['error'] != 'missing_dependency') {
-        return output;
+      if (receipt is! Map) return output;
+      if (receipt['applied'] == false && receipt['requestedGroupId'] is String) {
+        return l10n.localeName.startsWith('zh')
+            ? '未切换任务组。请核对当前执行的步骤、目标计划的状态和最新版本。'
+            : 'No group change. Check the active step, target plan status and latest revision.';
       }
+      if (receipt['error'] != 'missing_dependency') return output;
     } on FormatException {
       return output;
     }

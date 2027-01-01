@@ -91,6 +91,45 @@ void main() {
       );
     }
   });
+  testWidgets('plan activation and rejection use distinct bilingual labels', (
+    tester,
+  ) async {
+    const args = {
+      'groupId': 'g1',
+      'operations': [
+        {'op': 'activate'},
+      ],
+    };
+    const rejection = '{"applied":false,"requestedGroupId":"g1"}';
+    for (final locale in ['zh', 'en']) {
+      final zh = locale == 'zh';
+      for (final ok in [true, false]) {
+        final event = AiProcessEvent(
+          type: AiProcessEventType.action,
+          elapsed: Duration.zero,
+          action: AiProcessingStep(
+            name: 'manage_tasks',
+            arguments: args,
+            succeeded: ok,
+            output: ok ? '{}' : rejection,
+          ),
+        );
+        await tester.pumpWidget(host(event, locale: locale));
+        final context = tester.element(find.byType(AiProcessEventView));
+        expect(
+          aiProcessEventSummary(context, event).label,
+          ok
+              ? (zh ? '已接续任务计划' : 'Task plan activated')
+              : (zh ? '无法接续任务计划' : 'Could not activate task plan'),
+        );
+        expect(
+          taskPlanErrorText(AppLocalizations.of(context), rejection),
+          startsWith(zh ? '未切换任务组' : 'No group change'),
+        );
+      }
+    }
+  });
+
   test('dependency errors are readable in old and new task records', () async {
     final zh = await AppLocalizations.delegate.load(const Locale('zh'));
     final en = await AppLocalizations.delegate.load(const Locale('en'));
@@ -1579,7 +1618,7 @@ void main() {
               );
         await tester.pumpWidget(host(event));
         await tester.pumpAndSettle();
-        final view = find.byType(AnimatedSwitcher);
+        final view = find.byType(AiProcessEventView);
         final collapsedHeight = tester.getSize(view).height;
         await tester.tap(find.byType(InkWell).first);
         await tester.pump();

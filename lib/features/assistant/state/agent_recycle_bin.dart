@@ -640,6 +640,9 @@ extension AiAgentRecycleBin on AiWorkspaceProvider {
       }
       assistant.setPermissions(AiPermissions.fromJson(raw['permissions']));
       assistant.restoreWorkspaceConversation(conversation);
+      if (raw.containsKey('workspacePause')) {
+        assistant.restoreWorkspacePauseState(raw['workspacePause']);
+      }
       for (final kind in SpeechModelKind.values) {
         final deviceId = assistant.speechBindings.hardwareIdFor(kind);
         if (deviceId != null && speechHardwareOwner(kind, deviceId) != null) {

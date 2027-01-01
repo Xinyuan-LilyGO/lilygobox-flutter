@@ -212,10 +212,11 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
                   onTapOutside: (_) {
                     if (_menu.isOpen) _menu.close();
                   },
-                  child: PopupMenuSurface(
+                  child: PopupMenuSurface.panel(
                     theme: theme,
-                    borderRadius: AppCornerRadius.settingsPanel,
-                    padding: const EdgeInsets.all(14),
+                    maxHeight: math.max(0.0, available.height - _edgeGap * 4),
+                    topInset: 14,
+                    horizontalInset: 14,
                     child: _maybeAnimateSize(
                       context,
                       alignment: Alignment.bottomRight,
@@ -331,10 +332,11 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
             child: PopupMenuTransition(
               key: ValueKey(_openRevision),
               alignment: opensAbove ? Alignment.bottomLeft : Alignment.topLeft,
-              child: PopupMenuSurface(
+              child: PopupMenuSurface.panel(
                 theme: theme,
-                borderRadius: AppCornerRadius.settingsPanel,
-                padding: const EdgeInsets.all(14),
+                maxHeight: opensAbove ? above : below,
+                topInset: 14,
+                horizontalInset: 14,
                 child: _maybeAnimateSize(
                   context,
                   alignment: opensAbove
@@ -363,14 +365,16 @@ class _ImageGenerationButtonState extends State<ImageGenerationButton> {
     BuildContext context, {
     required Alignment alignment,
     required Widget child,
-  }) => MediaQuery.disableAnimationsOf(context)
-      ? child
-      : AnimatedSize(
-          duration: PopupMenuTransition.duration,
-          curve: InteractionDecoration.animationCurve,
-          alignment: alignment,
-          child: child,
-        );
+  }) {
+    final content = SingleChildScrollView(primary: false, child: child);
+    if (MediaQuery.disableAnimationsOf(context)) return content;
+    return AnimatedSize(
+      duration: PopupMenuTransition.duration,
+      curve: InteractionDecoration.animationCurve,
+      alignment: alignment,
+      child: content,
+    );
+  }
 
   Widget _buildPanel(
     BuildContext context, {

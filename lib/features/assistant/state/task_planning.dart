@@ -3,8 +3,9 @@ part of 'provider.dart';
 const _planningInstruction =
     'For complex work, explicitly requested plans or multiple requirements, maintain a concise checklist with manage_tasks. Skip it for simple chat. '
     'Group steps by independent user goal, not by turn. For a new goal set newGroupTitle to a short title in the user language. For follow-ups use the matching unfinished groupId. After completion, start a fresh group for new steps even for the same goal. Never append new steps to legacy; use newGroupTitle. When manualOrder is true follow nextReady and do not override the user order. Never mix goals in one batch. '
+    'If the current request covers multiple groups, finish one before switching. To continue an existing ready plan without editing it, use manage_tasks with its groupId, current revision and only [{"op":"activate"}]. Reading a group does not activate it. Never start unrelated groups. '
     'Use the latest task snapshot, not older tool results. Reconcile new requests and corrections; respect user ordering, dependencies, pauses and cancellations. '
-    'A paused, blocked or failed earlier goal does not stop a new question or investigation. Answer directly or use newGroupTitle for separate work. Do not retry earlier work unless the user asks to resume it. If the user asks to continue an interrupted plan, use retry on its interrupted step with the existing groupId and current revision, preserving completed steps. A user-paused step requires the user to resume it first. '
+    'A paused, blocked or failed earlier goal does not stop a new question or investigation. Answer directly or use newGroupTitle for separate work. For delegated work within this request, resolve blocked, failed or interrupted steps without waiting for a user retry. Use a separate retry batch with the existing groupId and current revision when a safe correction is possible. Preserve completed work. Never reopen an unrelated earlier goal. A user-paused step requires the user to resume it first. '
     'Default: create pending tasks only. The scheduler selects and starts one step. Never report without an activeTaskId bound to this execution. For the active task send op report, its id, status completed/blocked/failed/cancelled (cancelled ends execution only on user request) and a concise result or verification in note. Do not set status manually. Use planOnly:true ONLY when the user wants a plan without execution. End with text only when no step is active. '
     'If a different tool already produced the required result, complete the step with recoveries mapping each unresolved failedTool to a successful operationId from the active step and explain the verified result in note. Cite only results that satisfy the step. Wait for pending processes. '
     'Work on the next ready item within the active request only. Before finishing, verify outstanding items, report blockers and summarize related results together. '
@@ -30,12 +31,12 @@ List<Map<String, dynamic>> _planTools({required bool canReport}) => [
   ),
   _tool(
     'manage_tasks',
-    'Atomically edit this checklist using its current revision (initially 0). One batch per response. Create with title and optional unique id. For dependencies within a batch explicitly set the prerequisite id (e.g. id="build", then dependencies=["build"]). Never guess generated IDs. Otherwise use IDs from list_tasks; update by id; move to zero-based index. Priority 0 normal, 1 high, 2 urgent. Split id into titles; merge ids into first. Retry failed, blocked or interrupted items when resuming the existing goal. Cancel user requests only when asked. No execution or permission changes.',
+    'Atomically edit this checklist using its current revision (initially 0). One batch per response. Create with title and optional unique id. For dependencies within a batch explicitly set the prerequisite id (e.g. id="build", then dependencies=["build"]). Never guess generated IDs. Otherwise use IDs from list_tasks; update by id; move to zero-based index. Priority 0 normal, 1 high, 2 urgent. Split id into titles; merge ids into first. Use retry alone to resume the blocker of a delegated goal within this request. Do not retry user-paused or cancelled items. Cancel user requests only when asked. No execution or permission changes.',
     {
       'revision': {'type': 'integer', 'minimum': 0},
       'answered': {
         'type': 'boolean',
-        'description': 'Set true only when this response includes the complete user-facing answer alongside the sole final completed report. Never for progress text or another question.',
+        'description': 'Set true only with the sole final completed report and the full answer for the entire request. Omit it if another requested group remains.',
       },
       'planOnly': {
         'type': 'boolean',
@@ -49,7 +50,12 @@ List<Map<String, dynamic>> _planTools({required bool canReport}) => [
       },
       'groupId': {
         'type': 'string',
-        'description': 'Continue an existing group. Mutually exclusive with newGroupTitle.',
+        'description': canReport
+            ? 'Use the current execution group only. Finish it before switching.'
+            : 'Continue an existing group. Mutually exclusive with newGroupTitle. '
+                  'To start its next ready step without edits, pass this ID and '
+                  'only [{"op":"activate"}] in a separate response. Do not take '
+                  'over another execution or resume a paused group.',
       },
       'operations': {
         'type': 'array',
@@ -62,7 +68,7 @@ List<Map<String, dynamic>> _planTools({required bool canReport}) => [
           'properties': {
             'op': _string([
               'create',
-              if (canReport) 'report',
+              if (canReport) 'report' else 'activate',
               'update',
               'move',
               'split',
@@ -137,6 +143,24 @@ TaskPlan _applyModelPlan(
   if ((id != null && id is! String) || (title != null && title is! String)) {
     throw const FormatException('Invalid group selection');
   }
+  // 接续只选择已有计划，不伪造一次备注编辑。状态由调度器检查归属后推进。
+  if (raw.any((op) => op['op'] == 'activate')) {
+    if (continuing ||
+        id is! String ||
+        title != null ||
+        args['planOnly'] == true ||
+        args['answered'] == true ||
+        raw.length != 1 ||
+        (raw.single as Map).length != 1) {
+      throw const FormatException(
+        'Use only [{"op":"activate"}] with an existing groupId and no active step.',
+      );
+    }
+    if (revision != plan.revision) {
+      throw FormatException('Revision conflict: current revision ${plan.revision}');
+    }
+    return plan.selectGroup(id);
+  }
   // A fresh turn may name the old group even for a separate investigation.
   // Never attach new execution to a dormant blocker or a user breakpoint.
   final createsOnly = !continuing &&
@@ -198,7 +222,9 @@ String _listPlanTasks(TaskPlan book, Map<String, Object?> args, {_TaskSchedule? 
     ..._groupDirectory(book, groupOffset),
     'executionGroupId': schedule?.group,
     'activeTaskId': schedule?.active,
+    if (schedule?.canHandOff(book) == true) 'canHandOff': true,
     'groupId': plan.groupId,
+    'finished': plan.finished,
     'manualOrder': plan.manualOrder,
     'revision': plan.revision,
     'nextReady': plan.nextReady?.id,

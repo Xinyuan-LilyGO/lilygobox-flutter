@@ -839,7 +839,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
   void _detachForEdit(AiAgentWorkspace task) {
     _topologyAgents.remove(task.id);
     _removeSessionListener(task.assistant);
-    task.assistant.closeWorkspaceRuntime();
+    task.assistant.stopWorkspaceRuntime();
     if (_editReferences.containsKey(task)) {
       _detachedEditTasks[task.id] = task;
     } else {
@@ -1393,6 +1393,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
       if (!lazy) {
         assistant.restoreWorkspaceConversation(conversation);
       }
+      if (raw.containsKey('workspacePause')) {
+        assistant.restoreWorkspacePauseState(raw['workspacePause']);
+      }
       final session = AiAgentWorkspace(
         id: raw['id'] as String,
         title: raw['title'] as String,
@@ -1469,6 +1472,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
         final record = _protectedRecord(_unavailable[key]!);
         session.parentId = record['parentId'] as String?;
         session.kind = AiWorkspaceKind.values.byName(record['kind'] as String);
+        if (record.containsKey('workspacePause')) {
+          session.assistant.restoreWorkspacePauseState(record['workspacePause']);
+        }
         _register(session, synchronize: false);
         _unavailable.remove(key);
         _retryFailedAgents.remove(key);
@@ -1741,11 +1747,20 @@ class AiWorkspaceProvider extends ChangeNotifier {
       final current = find(id);
       if (current == null || !identical(current, session) || current.conversationLoaded) return;
       if (!current.assistant.busy && current.assistant.messages.isEmpty) {
-        current.assistant.restoreDecodedConversation(conversation);
+        // The card owns its live pause marker and metadata even if the older body just loaded.
+        current.assistant.restoreDecodedConversation(
+          conversation,
+          restorePause: false,
+          restoreMetadata: false,
+        );
       }
       current.conversationLoaded = true;
       current.lazyLastProcessMessage = null;
-      _dirtyConversations.remove(id);
+      if (_dirtyMetadata.remove(id)) {
+        _dirtyConversations.add(id);
+      } else {
+        _dirtyConversations.remove(id);
+      }
       _notify();
     }();
     _loadingConversations[id] = future;
@@ -1759,6 +1774,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
   }
 
   final Set<String> _dirtyConversations = {};
+  final Set<String> _dirtyMetadata = {};
   Map<String, Object?> _conversationForSave(
     AiAgentWorkspace session, {
     required bool retainDirty,
@@ -1791,6 +1807,8 @@ class AiWorkspaceProvider extends ChangeNotifier {
     'task': session.task,
     'kind': session.kind.name,
     'closed': session.closed,
+    // Keep this even when the conversation is still stored by reference.
+    'workspacePause': session.assistant.workspacePauseState,
     'parentId': session.parentId,
     'createdAt': session.createdAt.toIso8601String(),
     'conversation': conversation,
@@ -2278,6 +2296,9 @@ class AiWorkspaceProvider extends ChangeNotifier {
         }
         assistant.setPermissions(AiPermissions.fromJson(raw['permissions']));
         assistant.restoreWorkspaceConversation(conversation);
+        if (raw.containsKey('workspacePause')) {
+          assistant.restoreWorkspacePauseState(raw['workspacePause']);
+        }
         if (speechLibrary != null) {
           assistant.setSpeechBindings(
             sanitizeSpeechBindings(assistant.speechBindings, speechLibrary),
@@ -2499,7 +2520,11 @@ class AiWorkspaceProvider extends ChangeNotifier {
         roleplay = binding;
         if (binding != null) _rememberRoleplayTemplate(binding);
       }
-      if (session.conversationLoaded) _dirtyConversations.add(session.id);
+      if (session.conversationLoaded) {
+        _dirtyConversations.add(session.id);
+      } else {
+        _dirtyMetadata.add(session.id);
+      }
       final busy = session.busy;
       if (busy && !wasBusy) session.unreadTurnResult = null;
       if (!busy) {
@@ -2932,15 +2957,23 @@ class AiWorkspaceProvider extends ChangeNotifier {
   }
 
   void stop(String id) {
-    find(id)?.assistant.closeWorkspaceRuntime();
+    find(id)?.assistant.stopGeneration();
+    if (_unavailable[id] case final record?) {
+      record['workspacePause'] = 'human';
+      _scheduleSave();
+    }
     _notify();
   }
 
   void stopAll() {
     _stopTimers(null);
     for (final session in _sessions) {
-      session.assistant.closeWorkspaceRuntime();
+      session.assistant.stopGeneration();
     }
+    for (final record in _unavailable.values) {
+      record['workspacePause'] = 'human';
+    }
+    _scheduleSave();
     _notify();
   }
 
@@ -3205,6 +3238,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
         _sessions.remove(copy);
         _detachForEdit(copy);
         _dirtyConversations.remove(copy.id);
+        _dirtyMetadata.remove(copy.id);
         canvasPositions.remove(copy.id);
       }
       _pruneConnections();
@@ -3378,6 +3412,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
     for (final item in removing) {
       _detachForEdit(item);
       _dirtyConversations.remove(item.id);
+      _dirtyMetadata.remove(item.id);
       _deliveredMessages.remove(item.id);
     }
     _pruneConnections();
@@ -3693,7 +3728,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
       case 'stop_agents':
         final targets = batchTargets();
         for (final target in targets) {
-          target.assistant.stopGeneration();
+          target.assistant.stopWorkspaceRuntime();
         }
         _notify();
         return {
@@ -3983,14 +4018,22 @@ class AiWorkspaceProvider extends ChangeNotifier {
         if (sourceId == null || !managed(target)) {
           throw StateError('Only a managed child agent may be resumed');
         }
-        if (target.closed) {
-          throw StateError('The target agent is closed');
+        void checkResumable() {
+          if (target.closed) throw StateError('The target agent is closed');
+          if (target.assistant.humanStopped) {
+            throw StateError('The target agent was stopped by the user');
+          }
         }
+
+        checkResumable();
         if (!target.conversationLoaded) {
+          final cancelled = (source?.assistant ?? main)
+              .captureWorkspaceCancellation();
           await loadTarget(target);
-          if (!managed(target)) {
+          if (cancelled() || !managed(target)) {
             throw StateError('Agent access changed while loading conversation');
           }
+          checkResumable();
         }
         if (target.assistant.busy) {
           throw StateError('The target agent is busy');
@@ -4040,7 +4083,7 @@ class AiWorkspaceProvider extends ChangeNotifier {
         if (!managed(target)) {
           throw StateError('Only a managed child agent may be stopped');
         }
-        stop(target.id);
+        target.assistant.stopWorkspaceRuntime();
         return target.toToolResult();
       case 'delete_agent':
         final target = checked(args['agent_id'] as String);

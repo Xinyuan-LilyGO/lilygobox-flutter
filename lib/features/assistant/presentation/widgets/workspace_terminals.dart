@@ -121,7 +121,7 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
     return ordered.reversed.toList(growable: false);
   }
 
-  static final _invalidMeta = _TerminalMeta.invalid();
+  static final _invalidMeta = _TerminalMeta(const {});
 
   _TerminalMeta? _metaFor(AiProcessingStep step) {
     final cached = _metas[step];
@@ -167,18 +167,14 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
       Color statusDot(_TerminalRecord entry) {
         final state = entry.latestMeta;
         if (state == null) return errorColor;
-        final code = state.exitCode;
-        if (state.timedOut || (code != null && code != 0)) {
-          return errorColor;
+        if (state.running && !state.stopped && !state.failed) {
+          // 进程退出后仍可能保留快照，句柄存在不代表进程还在运行。
+          final snapshot = widget.assistant.processSnapshot(entry.id, 0);
+          if (snapshot != null && snapshot['process_id'] == entry.id) {
+            return _TerminalMeta(snapshot).dotColor(theme, errorColor, live: true);
+          }
         }
-        if (state.stopped) return theme.textColorTertiary;
-        if (state.running) {
-          final isLive = widget.assistant.processSnapshot(entry.id, 0) != null;
-          return isLive
-              ? theme.successColor
-              : theme.textColorTertiary;
-        }
-        return theme.basePrimary;
+        return state.dotColor(theme, errorColor, live: false);
       }
 
       Widget buildCommandList(EdgeInsetsGeometry padding) => ListView.builder(
@@ -415,29 +411,6 @@ class _WorkspaceTerminalsState extends State<WorkspaceTerminals> {
   );
 }
 
-class _TerminalMeta {
-  const _TerminalMeta({
-    required this.id,
-    required this.running,
-    required this.timedOut,
-    required this.stopped,
-    required this.exitCode,
-  });
-
-  const _TerminalMeta.invalid()
-    : id = '',
-      running = false,
-      timedOut = false,
-      stopped = false,
-      exitCode = null;
-
-  final String id;
-  final bool running;
-  final bool timedOut;
-  final bool stopped;
-  final int? exitCode;
-}
-
 /// 跳过大段 "output" 字符串字面量后只解析精简元数据，避免滚动 2k+ 条命令时在 UI 线程解压长输出。
 String _stripJsonOutputField(String source) {
   var depth = 0;
@@ -516,15 +489,7 @@ _TerminalMeta? _decodeTerminalMeta(AiProcessingStep step) {
         data['running'] is bool &&
         (data['output'] == null || data['output'] is String) &&
         (data['output_cursor'] == null || data['output_cursor'] is int)) {
-      final rawId = data['process_id'] ?? step.arguments['process_id'];
-      final exitCode = data['exit_code'];
-      return _TerminalMeta(
-        id: rawId is String ? rawId : '',
-        running: data['running'] == true,
-        timedOut: data['timed_out'] == true,
-        stopped: data['stopped'] == true,
-        exitCode: exitCode is int ? exitCode : null,
-      );
+      return _TerminalMeta(data, fallbackId: step.arguments['process_id']);
     }
   } on FormatException {
     // 权限拒绝、启动失败和旧版纯文本错误不具有进程句柄。

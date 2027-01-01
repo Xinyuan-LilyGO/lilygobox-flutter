@@ -330,10 +330,9 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
           },
           child: PopupMenuTransition(
             alignment: opensAbove ? Alignment.bottomLeft : Alignment.topLeft,
-            child: _RoleplayMenuPanel(
+            child: PopupMenuSurface.panel(
               key: const ValueKey('roleplay-template-panel'),
               theme: widget.theme,
-              width: width,
               maxHeight: maxHeight,
               child: PopupMenuPageTransition(
                 child: _buildPage(context, detail, templates, maxHeight),
@@ -353,7 +352,7 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
   ) {
     final l10n = context.l10n;
     final theme = widget.theme;
-    final leadingInset = binding == null ? 8.0 : 12.0;
+    final leadingInset = binding == null ? PopupMenuSurface.panelInset : 12.0;
     final query = _search.text.trim().toLowerCase();
     final results = query.isEmpty
         ? templates
@@ -403,12 +402,7 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
                 scrollBehavior: const AppScrollBehavior(),
                 slivers: [
                   SliverPadding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      leadingInset,
-                      0,
-                      leadingInset,
-                      8,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: leadingInset),
                     sliver: binding != null
                         ? SliverToBoxAdapter(
                             child: _managementPanel(context, binding),
@@ -427,7 +421,12 @@ class _RoleplayTemplateMenuState extends State<RoleplayTemplateMenu> {
                   if (binding == null && results.isEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                        padding: const EdgeInsets.fromLTRB(
+                          12,
+                          popupMenuOptionSpacing,
+                          12,
+                          0,
+                        ),
                         child: Text(
                           query.isEmpty
                               ? l10n.aiNoRoleplayCards
@@ -625,35 +624,6 @@ class RoleplayFieldButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _RoleplayMenuPanel extends StatelessWidget {
-  const _RoleplayMenuPanel({
-    super.key,
-    required this.theme,
-    required this.width,
-    required this.maxHeight,
-    required this.child,
-  });
-
-  final AppTheme theme;
-  final double width;
-  final double maxHeight;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => PopupMenuSurface(
-    theme: theme,
-    borderRadius: AppCornerRadius.settingsPanel,
-    padding: EdgeInsets.zero,
-    child: SizedBox(
-      width: width,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: child,
-      ),
-    ),
-  );
 }
 
 class _RoleplayMenuAction extends StatelessWidget {

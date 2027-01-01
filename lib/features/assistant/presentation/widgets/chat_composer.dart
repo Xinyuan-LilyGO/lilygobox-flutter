@@ -1161,21 +1161,14 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                 alignment: opensAbove
                     ? Alignment.bottomRight
                     : Alignment.topRight,
-                child: PopupMenuSurface(
+                child: PopupMenuSurface.panel(
                   key: ValueKey('${widget.key}-details'),
                   theme: theme,
-                  padding: EdgeInsets.zero,
-                  borderRadius: AppCornerRadius.settingsPanel,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: opensAbove ? above : below,
-                    ),
-                    child: SingleChildScrollView(
-                      primary: false,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
+                  maxHeight: opensAbove ? above : below,
+                  topInset: 10,
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: _MetricDetailsFrame(
                         theme: theme,
                         title: widget.detailTitle,
@@ -1193,7 +1186,6 @@ class _ComposerMetricState extends State<_ComposerMetric> {
                         barColor: widget.detailBarColor ?? theme.basePrimary,
                         child: widget.details,
                       ),
-                    ),
                   ),
                 ),
               ),
@@ -1361,21 +1353,14 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                 alignment: opensAbove
                     ? Alignment.bottomRight
                     : Alignment.topRight,
-                child: PopupMenuSurface(
+                child: PopupMenuSurface.panel(
                   key: ValueKey('${widget.key}-details'),
                   theme: theme,
-                  padding: EdgeInsets.zero,
-                  borderRadius: AppCornerRadius.settingsPanel,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: opensAbove ? above : below,
-                    ),
-                    child: SingleChildScrollView(
-                      primary: false,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
+                  maxHeight: opensAbove ? above : below,
+                  topInset: 10,
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: FutureBuilder<int>(
                         future: _countFuture,
                         builder: (context, snapshot) {
@@ -1430,7 +1415,6 @@ class _MemoryMetricState extends State<_MemoryMetric> {
                           );
                         },
                       ),
-                    ),
                   ),
                 ),
               ),

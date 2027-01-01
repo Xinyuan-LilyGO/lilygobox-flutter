@@ -2771,15 +2771,12 @@ class _MessageViewState extends State<_MessageView> {
           layoutBuilder: (currentChild, previousChildren) => Stack(
             alignment: Alignment.topCenter,
             children: [
-              for (final child in previousChildren)
-                IgnorePointer(
-                  child: ExcludeFocus(
-                    child: ExcludeSemantics(
-                      child: SelectionContainer.disabled(child: child),
-                    ),
-                  ),
+              for (final child in [...previousChildren, ?currentChild])
+                ProcessDetailsInteraction(
+                  key: child.key,
+                  enabled: identical(child, currentChild),
+                  child: child,
                 ),
-              ?currentChild,
             ],
           ),
           child: _detailsExpanded

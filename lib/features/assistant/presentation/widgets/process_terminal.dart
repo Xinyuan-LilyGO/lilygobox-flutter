@@ -155,6 +155,37 @@ class ProcessTerminalBuffer {
   }
 }
 
+/// 终端正文和工作区命令列表共用状态判定。启动记录不能证明进程仍在运行。
+class _TerminalMeta {
+  _TerminalMeta(Map<String, Object?> data, {Object? fallbackId})
+    : id = switch (data['process_id'] ?? fallbackId) {
+        String id => id,
+        _ => '',
+      },
+      running = data['running'] == true,
+      timedOut = data['timed_out'] == true,
+      stopped = data['stopped'] == true,
+      exitCode = switch (data['exit_code']) {
+        int code => code,
+        _ => null,
+      };
+
+  final String id;
+  final bool running;
+  final bool timedOut;
+  final bool stopped;
+  final int? exitCode;
+
+  bool get failed => timedOut || (exitCode != null && exitCode != 0);
+
+  Color dotColor(AppTheme theme, Color errorColor, {required bool live}) {
+    if (failed) return errorColor;
+    // 等待首次读取与历史快照均为中性色，不把尚未确认的状态画成警告或运行中。
+    if (stopped || (running && !live)) return theme.textColorTertiary;
+    return running ? theme.successColor : theme.basePrimary;
+  }
+}
+
 class ProcessTerminal extends StatefulWidget {
   const ProcessTerminal({
     super.key,
@@ -198,8 +229,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
   Timer? _copyReset;
   Timer? _commandReset;
   Map<String, Object?>? _snapshot;
-  bool get _live =>
-      !_history && (_snapshot == null || _snapshot!['running'] == true);
+  bool get _live => !_history && _snapshot?['running'] == true;
 
   @override
   void didChangeDependencies() {
@@ -222,7 +252,9 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
 
   void _schedule() {
     _timer?.cancel();
-    if (!_visible || _paused || _dialog || !_live) return;
+    if (!_visible || _paused || _dialog || (_snapshot != null && !_live)) {
+      return;
+    }
     // 先完成布局，再检查过程详情和聊天记录两层视口；离屏时不读快照、不触发重建。
     void refresh() {
       if (!_inViewport()) return;
@@ -336,22 +368,19 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final zh = Localizations.localeOf(context).languageCode == 'zh';
-    final state = _snapshot ?? widget.initial;
-    final code = state['exit_code'];
-    final running = state['running'] == true;
-    // 启动事件只表示当时在运行，展开后等可见性检查和首次读取再显示实时状态。
-    final awaitingSnapshot = running && _snapshot == null;
+    final state = _TerminalMeta(_snapshot ?? widget.initial);
+    final code = state.exitCode;
+    final running = state.running;
     final status = switch (state) {
-      _ when awaitingSnapshot => '…',
-      {'timed_out': true} => zh ? '已超时' : 'Timed out',
-      {'stopped': true} =>
+      _TerminalMeta(timedOut: true) => zh ? '已超时' : 'Timed out',
+      _TerminalMeta(stopped: true) =>
         running ? (zh ? '正在停止' : 'Stopping') : (zh ? '已停止' : 'Stopped'),
+      _ when running && _snapshot == null => '…',
       _ when _history && running => zh ? '历史快照' : 'Saved snapshot',
       _ when _paused => zh ? '已暂停刷新' : 'Updates paused',
       _ when running => zh ? '运行中' : 'Running',
       _ => zh ? '已退出' : 'Exited',
     };
-    final error = state['timed_out'] == true || (code is int && code != 0);
     final surface = widget.surfaceColor ?? theme.primary;
     final fgPrimary = theme.textColorPrimary;
     final fgSecondary = theme.textColorSecondary;
@@ -459,19 +488,12 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
             child: Row(
               children: [
                 Container(
+                  key: const ValueKey('terminal-status-dot'),
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: error
-                        ? errorFg
-                        : state['stopped'] == true || (_history && running)
-                        ? theme.textColorTertiary
-                        : awaitingSnapshot
-                        ? theme.warningColor
-                        : running
-                        ? theme.successColor
-                        : theme.basePrimary,
+                    color: state.dotColor(theme, errorFg, live: _live),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -491,7 +513,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: error ? errorFg : fgSecondary,
+                            color: state.failed ? errorFg : fgSecondary,
                           ),
                         ),
                       ),
@@ -507,7 +529,7 @@ class _ProcessTerminalState extends State<ProcessTerminal> {
                     ],
                   ),
                 ),
-                if (_live && !awaitingSnapshot)
+                if (_live)
                   button(
                     'pause',
                     _paused

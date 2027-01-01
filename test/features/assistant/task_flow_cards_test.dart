@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kSecondaryMouseButton;
+    show PointerDeviceKind, PointerScrollEvent, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lilygobox/app/shell/state/provider.dart';
@@ -669,6 +669,108 @@ void main() {
       expect(owner.messages.length, 4);
     },
   );
+  testWidgets('long task details do not multiply the scrollbar range or wheel distance', (
+    tester,
+  ) async {
+    final theme = ThemeProvider();
+    final language = LanguageProvider();
+    final shell = AppShellProvider();
+    final split = SplitViewProvider();
+    final scope = await createAssistantTestScope(
+      theme: theme,
+      language: language,
+      shell: shell,
+      splitView: split,
+    );
+    addTearDown(() {
+      scope.dispose();
+      theme.dispose();
+      language.dispose();
+      shell.dispose();
+      split.dispose();
+    });
+    final owner = scope.provider;
+    await owner.initialized;
+    final latest = turn(24);
+    owner.restoreDecodedConversation((
+      metadata: {},
+      messages: [
+        for (var n = 1; n < 24; n++) ...turn(n),
+        latest.first,
+        latest.last.copyWith(
+          processEvents: [
+            for (var i = 0; i < 64; i++)
+              AiProcessEvent(
+                type: AiProcessEventType.reasoning,
+                elapsed: Duration(seconds: i),
+                text: 'Event $i',
+              ),
+          ],
+        ),
+      ],
+      history: [],
+    ));
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.windows),
+      localizationsDelegates: appLocalizationDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          width: 360,
+          child: WorkspaceTasks(assistant: owner, theme: theme.themeData),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final bar = find.byType(Scrollbar);
+    final scroll = tester.widget<Scrollbar>(bar).controller!;
+    final card = find.byKey(const ValueKey(('record', 'u24')));
+    final initial = scroll.position.maxScrollExtent;
+    final collapsed = tester.getSize(card).height;
+    await tester.tap(find.text('Request 24'));
+    await tester.pumpAndSettle();
+    final expanded = tester.getSize(card).height;
+    expect(expanded, greaterThan(scroll.position.viewportDimension * 2));
+    final expected = initial + expanded - collapsed;
+    final atTop = scroll.position.maxScrollExtent;
+    for (var i = 0; i < 3; i++) {
+      await tester.sendEventToBinding(PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: tester.getCenter(bar),
+        scrollDelta: const Offset(0, 120),
+        timeStamp: Duration(milliseconds: 1000 + 20 * i),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+    expect(
+      [atTop, scroll.offset],
+      [closeTo(expected, 1), closeTo(840, .1)],
+      reason:
+          'Only one card grew, and three 20 ms wheel ticks should accelerate per AppScrollBehavior (120 + 360 + 360).',
+    );
+    scroll.jumpTo(expanded - 100);
+    await tester.pumpAndSettle();
+    expect(scroll.position.maxScrollExtent, closeTo(expected, 1));
+    scroll.jumpTo(expected);
+    await tester.pumpAndSettle();
+    expect(scroll.position.extentAfter, closeTo(0, .1));
+    expect(find.text('Request 1').hitTestable(), findsOneWidget);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Request 24'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      scroll.position.maxScrollExtent,
+      closeTo(initial + tester.getSize(card).height - collapsed, 1),
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.position.maxScrollExtent, closeTo(initial, 1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('mouse drags the scrollbar in records, plans and linked plans', (
     tester,
   ) async {
@@ -710,7 +812,15 @@ void main() {
 
     owner.restoreDecodedConversation((
       metadata: <String, dynamic>{},
-      messages: [for (var n = 1; n <= 24; n++) ...turn(n)],
+      messages: [
+        for (var n = 1; n <= 60; n++) ...[
+          // A block of two-line headings enters the viewport during the drag.
+          turn(n).first.copyWith(
+            content: n >= 30 && n < 50 ? 'Long request $n ' * 16 : 'Request $n',
+          ),
+          turn(n).last,
+        ],
+      ],
       history: <Map<String, Object?>>[],
     ));
     for (var n = 1; n <= 20; n++) {
@@ -745,10 +855,20 @@ void main() {
       await tester.pump();
       await mouse.down(start);
       await tester.pump(const Duration(milliseconds: 150));
-      await mouse.moveBy(const Offset(0, 30));
-      await tester.pump();
-      await mouse.moveBy(const Offset(0, 60));
-      await tester.pump();
+      for (var step = 0; step < 9; step++) {
+        final previous = controller.offset;
+        final oldExtent = controller.position.maxScrollExtent;
+        await mouse.moveBy(const Offset(0, 20));
+        await tester.pump();
+        expect(controller.offset, greaterThanOrEqualTo(previous));
+        if (!plans) {
+          expect(
+            (controller.position.maxScrollExtent - oldExtent).abs(),
+            lessThan(100),
+            reason: 'Entering taller headings must not reprice the whole tail.',
+          );
+        }
+      }
       expect(
         controller.offset,
         greaterThan(10),

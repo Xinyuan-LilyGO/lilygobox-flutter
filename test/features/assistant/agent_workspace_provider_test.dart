@@ -191,6 +191,7 @@ void main() {
           AiRoleplayLibraryDeleteResult.deleted,
         );
         expect(assistant.roleplayBinding, isNull);
+        await restored.ensureConversationLoaded(agent.id);
         expect(assistant.messages.single.content, 'Welcome to the library.');
         expect(restored.roleplayTemplates, isEmpty);
         restored.addRoleplayTemplate(imported);
@@ -1911,7 +1912,10 @@ void main() {
       final result = await pending.timeout(const Duration(seconds: 2));
       expect((result['agents'] as List).single['status'], 'running');
       expect(child.busy, isTrue);
-      expect(root.assistant.pendingGuidance.single.content, 'Question');
+      final question = root.assistant.queuedTasks.single;
+      expect(question.content, 'Question');
+      expect(root.assistant.isIndependentPending(question.id), isTrue);
+      expect(root.assistant.pendingGuidance, isEmpty);
     } finally {
       root.assistant.stopGeneration();
       child.assistant.stopGeneration();
@@ -2663,6 +2667,7 @@ void main() {
       workspaces = AiWorkspaceProvider(scope.provider);
       await workspaces.initialized;
       final restored = workspaces.find(copy.id)!;
+      await workspaces.ensureConversationLoaded(copy.id);
       expect(restored.task, 'Original instructions');
       expect(
         restored.assistant.messages.map((m) => m.content),
@@ -2844,6 +2849,7 @@ void main() {
       workspaces = AiWorkspaceProvider(scope.provider);
       await workspaces.initialized;
       final restored = workspaces.find(child.id)!;
+      await workspaces.ensureConversationLoaded(child.id);
       expect(restored.title, 'New name');
       expect(restored.parentId, rootTask.id);
       expect(restored.result, 'Done: Keep history');
@@ -3294,21 +3300,21 @@ void main() {
       },
     );
 
-    test('resume starts an idle restored child after workspace restart', () async {
+    test('resume starts a manager-stopped child after workspace restart', () async {
       final root = await workspaces.create(
         title: 'Root', task: 'Plan', startImmediately: false,
       );
       final child = await workspaces.create(
         title: 'Child', task: 'Work', parentId: root.id, startImmediately: false,
       );
-      child.assistant.stopGeneration();
+      await root.assistant.workspaceToolHandler!('stop_agent', {'agent_id': child.id});
       await workspaces.flush();
       workspaces.dispose();
       workspaces = AiWorkspaceProvider(scope.provider);
       await workspaces.initialized;
       final restoredRoot = workspaces.find(root.id)!;
       final restoredChild = workspaces.find(child.id)!;
-      expect(restoredChild.assistant.manuallyPaused, isFalse);
+      expect(restoredChild.assistant.humanStopped, isFalse);
       final result = await restoredRoot.assistant.workspaceToolHandler!(
         'resume_agent', {'agent_id': child.id, 'message': 'Continue after restart'},
       );
@@ -3321,7 +3327,7 @@ void main() {
       ), isTrue);
     });
 
-    test('managed agents can explicitly resume user-stopped descendants', () async {
+    test('managed agents cannot resume user-stopped descendants', () async {
       final root = await workspaces.create(title: 'Root', task: 'Plan', startImmediately: false);
       final child = await workspaces.create(title: 'Child', task: 'Work', parentId: root.id, startImmediately: false);
       final leaf = await workspaces.create(title: 'Leaf', task: 'Work', parentId: child.id, startImmediately: false);
@@ -3329,13 +3335,17 @@ void main() {
       leaf.assistant.stopGeneration();
       expect(leaf.assistant.manuallyPaused, isTrue);
       await expectLater(outsider.assistant.workspaceToolHandler!('resume_agent', {'agent_id': leaf.id, 'message': 'Continue'}), throwsStateError);
-      final result = await root.assistant.workspaceToolHandler!('resume_agent', {'agent_id': leaf.id, 'message': 'Continue safely'});
-      expect(result['resumed'], isTrue);
-      for (var i = 0; i < 100 && leaf.busy; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(leaf.assistant.manuallyPaused, isFalse);
-      expect(leaf.assistant.messages.any((message) => message.content == 'Continue safely'), isTrue);
+      await root.assistant.workspaceToolHandler!('stop_agent', {'agent_id': leaf.id});
+      await expectLater(
+        root.assistant.workspaceToolHandler!('resume_agent', {
+          'agent_id': leaf.id, 'message': 'Continue without permission',
+        }),
+        throwsStateError,
+      );
+      expect(leaf.assistant.humanStopped, isTrue);
+      expect(leaf.assistant.messages, isEmpty);
+      await workspaces.send(leaf.id, 'Continue by user');
+      expect(leaf.assistant.humanStopped, isFalse);
       child.assistant.stopGeneration();
       await expectLater(leaf.assistant.workspaceToolHandler!('resume_agent', {'agent_id': child.id, 'message': 'Continue'}), throwsStateError);
     });
@@ -4326,6 +4336,7 @@ void main() {
     workspaces = AiWorkspaceProvider(scope.provider);
     await workspaces.initialized;
     final restored = workspaces.find(primary.id)!;
+    await workspaces.ensureConversationLoaded(primary.id);
     expect(restored.status, 'unavailable');
     expect(restored.serviceId, originalId);
     expect(restored.result, 'Done: Keep my context');

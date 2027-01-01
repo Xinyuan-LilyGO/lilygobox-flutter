@@ -10,7 +10,9 @@ class _TaskFlow {
   String? planGroup;
   _TaskSchedule? schedule;
   // Local to this execution, never persisted or shared with another flow.
-  final reportGuard = _ReportGuard();
+  final scheduleGuard = _ScheduleGuard();
+  // 只统计同一执行流、同一计划版本中连续被拒绝的纯文字回复，不限制工具批次。
+  ({int revision, int count})? missingAction;
   String replyId;
   final segments = <String>{};
   final processes = <String>{};
@@ -116,6 +118,19 @@ extension _TaskSwitching on AiAssistantProvider {
         'Respond only to the new independent question. Earlier unfinished tasks will resume automatically. Do not continue or change them as part of this reply.',
       if (flow.exited.isNotEmpty)
         'Exit notification: ${flow.exited.join(', ')}. Use read_process with the previous cursor to check output and exit status before reporting results.',
+      if (flow.schedule case final schedule? when schedule.active != null) ...[
+        if (flow.resumed)
+          'The current execution is bound to groupId=${jsonEncode(schedule.group)}, '
+              'activeTaskId=${jsonEncode(schedule.active)}. Other tasks’ tool receipts '
+              'and answers do not change this binding.',
+        if (flow.missingAction case final missed?
+            when missed.revision == _taskPlan.revision)
+          'The last ${missed.count} text-only responses did not advance this step '
+              'and were not delivered. Do not repeat them. Use a relevant tool '
+              'within existing permissions, or call manage_tasks with op=report '
+              'for the active step. Report blocked if unable to proceed; do not '
+              'claim completion without evidence.',
+      ],
     ].join('\n');
   }
 

@@ -3,12 +3,12 @@ import 'dart:convert';
 
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../../../../core/context_menu/right_click_menu.dart';
 import '../../../../core/theme/app_corner_radius.dart';
 import '../../../../core/theme/definition.dart';
 import '../../../../core/theme/material_palette.dart';
-import '../../../../core/widgets/app_lazy_list_view.dart';
 import '../../../../core/widgets/app_scroll_behavior.dart';
 import '../../../../core/widgets/card_selection.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
@@ -509,11 +509,7 @@ class _FlowPanelState extends State<_FlowPanel> {
               ? _focusedPlans(context, theme, zh, labels, plans)
               : !widget.plansOnly
               ? _records(theme, zh, labels, visible)
-              : AppLazyListView(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-                  primary: false,
-                  listKey: PageStorageKey(('task-list', widget.plansOnly)),
+              : _cardList(
                   itemCount: plans.length,
                   itemBuilder: (context, position) => _buildPlanCard(
                     context,
@@ -527,6 +523,31 @@ class _FlowPanelState extends State<_FlowPanel> {
       ],
     );
   }
+
+  static double _estimateCardExtent(int? index, double crossAxisExtent) => 59;
+
+  Widget _cardList({
+    required int itemCount,
+    required IndexedWidgetBuilder itemBuilder,
+  }) => AppScrollbar(
+    controller: _scrollController,
+    interactive: true,
+    child: CustomScrollView(
+      key: PageStorageKey(('task-list', widget.plansOnly)),
+      controller: _scrollController,
+      primary: false,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+          sliver: SuperSliverList.builder(
+            extentEstimation: _estimateCardExtent,
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _records(
     AppTheme theme,
@@ -564,10 +585,7 @@ class _FlowPanelState extends State<_FlowPanel> {
     }
 
     if (movable.length < 2) {
-      return AppLazyListView(
-        controller: _scrollController,
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-        listKey: const PageStorageKey(('task-list', false)),
+      return _cardList(
         itemCount: rows.length,
         itemBuilder: card,
       );
@@ -584,7 +602,11 @@ class _FlowPanelState extends State<_FlowPanel> {
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
             sliver: SliverMainAxisGroup(
               slivers: [
-                SliverList.builder(itemCount: start, itemBuilder: card),
+                SuperSliverList.builder(
+                  extentEstimation: _estimateCardExtent,
+                  itemCount: start,
+                  itemBuilder: card,
+                ),
                 SliverReorderableList(
                   // 更换队列或搜索结果时结束旧拖动，避免旧下标指向新任务。
                   key: ValueKey((
@@ -601,7 +623,8 @@ class _FlowPanelState extends State<_FlowPanel> {
                     setState(() {});
                   },
                 ),
-                SliverList.builder(
+                SuperSliverList.builder(
+                  extentEstimation: _estimateCardExtent,
                   itemCount: rows.length - end,
                   itemBuilder: (context, i) => card(context, end + i),
                 ),
@@ -635,12 +658,14 @@ class _FlowPanelState extends State<_FlowPanel> {
         key: PageStorageKey(('linked-plan', _focus)),
         center: center,
         slivers: [
-          SliverList.builder(
+          SuperSliverList.builder(
+            extentEstimation: _estimateCardExtent,
             itemCount: start,
             itemBuilder: (_, i) => card(start - i - 1),
           ),
-          SliverList.builder(
+          SuperSliverList.builder(
             key: center,
+            extentEstimation: _estimateCardExtent,
             itemCount: plans.length - start,
             itemBuilder: (_, i) => card(start + i),
           ),

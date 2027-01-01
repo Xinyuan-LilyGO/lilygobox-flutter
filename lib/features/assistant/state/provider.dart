@@ -66,6 +66,8 @@ enum _AssistantStepResult {
 
 enum _AutoCompactionPhase { beforeRequest, interruptedReply, afterReply }
 
+enum _WorkspacePause { human, resumable }
+
 typedef _StoppedCompaction = ({
   String id,
   _AutoCompactionPhase phase,
@@ -538,7 +540,7 @@ class AiAssistantProvider extends ChangeNotifier {
       if (service == null ||
           !service.models.contains(model) ||
           _repository.keyFor(serviceId)?.isNotEmpty != true) {
-        stopGeneration();
+        stopWorkspaceRuntime();
         markWorkspaceSelectionUnavailable(serviceId: serviceId, model: model);
         return;
       }
@@ -683,8 +685,20 @@ class AiAssistantProvider extends ChangeNotifier {
   String? _turnMemoryOwner;
   int _turnMemoryRevision = -1;
   String? _turnMemoryQuery;
-  bool _manuallyPaused = false;
+  _WorkspacePause? _workspacePause;
+  bool get _manuallyPaused => _workspacePause != null;
   bool get manuallyPaused => _manuallyPaused;
+  bool get humanStopped => _workspacePause == _WorkspacePause.human;
+  String? get workspacePauseState => _workspacePause?.name;
+
+  /// Restore only the pause marker, never suspended work or authorizations.
+  void restoreWorkspacePauseState(Object? value) {
+    _workspacePause = switch (value) {
+      'human' => _WorkspacePause.human,
+      'resumable' => _WorkspacePause.resumable,
+      _ => null,
+    };
+  }
 
   bool Function() captureWorkspaceCancellation() {
     final abort = _abortRequest;
@@ -1206,6 +1220,7 @@ class AiAssistantProvider extends ChangeNotifier {
   }
 
   Map<String, Object?> snapshotWorkspaceConversation() => {
+    'workspacePause': ?workspacePauseState,
     'serviceId': selectedService?.id ?? _unavailableServiceId ?? '',
     'model': selectedModel ?? _unavailableModel ?? '',
     'effort': reasoningEffort?.name,
@@ -1315,13 +1330,26 @@ class AiAssistantProvider extends ChangeNotifier {
     _restoreConversation(ConversationCodec.decodeSnapshot(snapshot));
   }
 
-  void restoreDecodedConversation(DecodedConversation conversation) {
+  void restoreDecodedConversation(
+    DecodedConversation conversation, {
+    bool restorePause = true,
+    bool restoreMetadata = true,
+  }) {
     _checkConversationEmpty();
-    _restoreConversation(conversation);
+    _restoreConversation(
+      conversation,
+      restorePause: restorePause,
+      restoreMetadata: restoreMetadata,
+    );
   }
 
-  void _restoreConversation(DecodedConversation conversation) {
+  void _restoreConversation(
+    DecodedConversation conversation, {
+    bool restorePause = true,
+    bool restoreMetadata = true,
+  }) {
     final snapshot = conversation.metadata;
+    if (restorePause) restoreWorkspacePauseState(snapshot['workspacePause']);
     final messages = conversation.messages;
     _reports.restore(snapshot['agentReports']);
     _taskPlan = _restorePlan(snapshot['taskPlan']);
@@ -1364,8 +1392,10 @@ class AiAssistantProvider extends ChangeNotifier {
         }),
       }, owner: _historyOwners.lastOrNull);
     }
-    _setContextSummary(snapshot['summary'] as String? ?? '');
-    restoreWorkspaceMetadata(snapshot, notify: false);
+    if (restoreMetadata) {
+      _setContextSummary(snapshot['summary'] as String? ?? '');
+      restoreWorkspaceMetadata(snapshot, notify: false);
+    }
     _notify();
   }
 
@@ -2797,7 +2827,12 @@ class AiAssistantProvider extends ChangeNotifier {
     }
   }
 
-  void closeWorkspaceRuntime() => stopGeneration();
+  /// Cleanup does not record a stop decision or erase a previous one.
+  void closeWorkspaceRuntime() => _stopGeneration();
+
+  /// A manager or internal shutdown may pause, but never downgrade a user stop.
+  void stopWorkspaceRuntime() =>
+      _stopGeneration(pause: _WorkspacePause.resumable);
 
   final ModelServiceRepository _repository;
   final SettingsToolHandler _settings;
@@ -3940,6 +3975,18 @@ class AiAssistantProvider extends ChangeNotifier {
       throw const FormatException('Invalid or duplicate agent message ID');
     }
     final text = content.trim();
+    final hasInput = text.isNotEmpty || attachments.isNotEmpty;
+    // Empty internal dispatches can drain the queue, but cannot wake an agent.
+    final humanAction =
+        sourceAgentId == null && (hasInput || queuedMessageId != null);
+    final managerResume = sourceAgentId != null && resumePaused;
+    if (managerResume && humanStopped) {
+      throw StateError('The target agent was stopped by the user');
+    }
+    if (_manuallyPaused && sourceAgentId == null && !humanAction) return;
+    if (sourceAgentId != null && steer && _manuallyPaused) {
+      throw StateError('A stopped agent cannot accept guidance');
+    }
     final reportsOnly =
         !_busy &&
         !_manuallyPaused &&
@@ -3970,6 +4017,7 @@ class AiAssistantProvider extends ChangeNotifier {
               (message) => message.id == queuedMessageId,
             );
       if (index >= 0) queuedInput = _pendingGuidance[index];
+      if (queuedInput == null && !reportsOnly) return;
     }
     if ((attachments.isNotEmpty ||
             (queuedInput?.attachments.isNotEmpty ?? false)) &&
@@ -3979,11 +4027,8 @@ class AiAssistantProvider extends ChangeNotifier {
       return;
     }
     _error = null;
-    if (sourceAgentId == null || (resumePaused && !_busy)) {
-      _manuallyPaused = false;
-    }
-    if (sourceAgentId != null && steer && _manuallyPaused) {
-      throw StateError('User-paused agent requires explicit user resumption');
+    if (!_busy && (humanAction || managerResume)) {
+      _workspacePause = null;
     }
     if (sourceAgentId == null && (text.isNotEmpty || attachments.isNotEmpty)) {
       onWorkspaceHumanMessage?.call();
@@ -4029,7 +4074,6 @@ class AiAssistantProvider extends ChangeNotifier {
       }
       return;
     }
-    final hasInput = text.isNotEmpty || attachments.isNotEmpty;
     final queuedIndex = queuedMessageId == null
         ? (_pendingGuidance.isEmpty ? -1 : 0)
         : _pendingGuidance.indexWhere(
@@ -4106,11 +4150,14 @@ class AiAssistantProvider extends ChangeNotifier {
     await _requestAssistant();
   }
 
-  void stopGeneration() {
+  void stopGeneration() => _stopGeneration(pause: _WorkspacePause.human);
+
+  void _stopGeneration({_WorkspacePause? pause}) {
     if (_disposed) return;
+    final previousPause = _workspacePause;
+    if (pause != null && !humanStopped) _workspacePause = pause;
     _approvalGeneration++;
     _latestHumanApprovalInput = null;
-    _manuallyPaused = true;
     onWorkspaceStopped?.call();
     _cancelApprovals();
     unawaited(
@@ -4122,7 +4169,10 @@ class AiAssistantProvider extends ChangeNotifier {
       abort.complete();
     }
     _cancelMemoryConsolidation();
-    if (!_busy || _stopRequested) return;
+    if (!_busy || _stopRequested) {
+      if (previousPause != _workspacePause) _notify();
+      return;
+    }
     _stopRequested = true;
     _flows.wake();
     _clearLiveReplySpeed();
@@ -4138,13 +4188,13 @@ class AiAssistantProvider extends ChangeNotifier {
   /// 继续通过新请求接续上下文，不恢复已取消的 HTTP 连接。
   Future<void> continueGeneration({String? queuedMessageId}) async {
     if (!canContinue || workspaceTurnAllowed?.call() == false) return;
-    _manuallyPaused = false;
-    _resetTurnMemory();
     if (!hasApiKey) {
       _error = const AiConfigurationException(AiProblem.noService);
       _notify();
       return;
     }
+    _workspacePause = null;
+    _resetTurnMemory();
     _activeMessageId = _stoppedMessageId;
     _stoppedMessageId = null;
     final stoppedCompaction = _stoppedCompaction;
@@ -4264,7 +4314,7 @@ class AiAssistantProvider extends ChangeNotifier {
   @override
   void dispose() {
     if (_isWorkspace) _repository.removeListener(_serviceCatalogChanged);
-    stopGeneration();
+    closeWorkspaceRuntime();
     _requestCountdown.dispose();
     _compactionElapsedTimer?.cancel();
     _processNotifyTimer?.cancel();
@@ -4362,8 +4412,7 @@ class AiAssistantProvider extends ChangeNotifier {
     final index = _pendingGuidance.indexWhere((item) => item.id == id);
     if (index < 0) return;
     if (!_busy) {
-      _manuallyPaused = false;
-      await sendMessage('', queuedMessageId: id);
+      if (manual) await sendMessage('', queuedMessageId: id);
       return;
     }
     _beginSteer(_pendingGuidance[index], manual: manual);
@@ -5002,7 +5051,8 @@ class AiAssistantProvider extends ChangeNotifier {
             if (canControlFlow) {'role': 'system', 'content': _parkedSnapshot},
             if (planning && requestPlan.revision > 0)
               {'role': 'system', 'content': _planSnapshot(requestPlan)},
-            if(schedule!=null) {'role':'system','content':schedule.instruction},
+            if (schedule != null)
+              {'role': 'system', 'content': schedule.instruction(requestPlan)},
             ...context,
             ?batch?.input,
             if (_flowInstruction case final instruction?
@@ -5195,11 +5245,19 @@ class AiAssistantProvider extends ChangeNotifier {
         return _AssistantStepResult.followUp;
       }
       var finalText = completion.text;
-      if (schedule != null && !_pendingSteerOrStop && completion.toolCalls.isEmpty) {
-        // 只根据当前步骤的实际状态继续调度，不按请求次数判定受阻。
-        if (schedule.active != null) return _AssistantStepResult.followUp;
-        if (_scheduledPlan(schedule)?.finished == false) {
-          finalText='${_unfinishedMessage(schedule)}\n\n$finalText';
+      if (schedule != null && !_pendingSteerOrStop) {
+        if (completion.toolCalls.isNotEmpty) {
+          planFlow!.missingAction = null;
+        } else if (schedule.active != null) {
+          // 纯文字不能代替执行结果。只在同一步连续缺少动作时纠偏，不把草稿写入历史。
+          if (requestPlan.revision != _taskPlan.revision) {
+            return _AssistantStepResult.followUp;
+          }
+          final warning = _handleMissingAction(planFlow!, schedule);
+          if (warning == null) return _AssistantStepResult.followUp;
+          finalText = warning;
+        } else if (_scheduledPlan(schedule)?.finished == false) {
+          finalText = '${_unfinishedMessage(schedule)}\n\n$finalText';
         }
       }
       // 正文与工具调用可以在同一个响应中返回，二者都必须完整保留。
@@ -5256,11 +5314,22 @@ class AiAssistantProvider extends ChangeNotifier {
             },
         ],
       });
-      bool scheduledWorkAllowed(){
-        if(!planning || planFlow?.schedule==null) return true;
-        final current=planFlow!.schedule!;
-        final latest=_scheduledPlan(current);
-        return !planFlow.paused && !planFlow.cancelled && current.active!=null && latest!=null && latest.blocker == null && latest.revision==requestPlan.revision && latest.tasks.any((t)=>t.id==current.active && t.status=='running');
+      bool scheduledWorkAllowed() {
+        if (!planning) return true;
+        final current = planFlow?.schedule;
+        // 同批次的工作不能借用刚切换到的新组，必须等模型收到新组和步骤的回执。
+        if (!identical(current, schedule)) return false;
+        if (current == null) return true;
+        final latest = _scheduledPlan(current);
+        return !planFlow!.paused &&
+            !planFlow.cancelled &&
+            current.active != null &&
+            latest != null &&
+            latest.blocker == null &&
+            latest.revision == requestPlan.revision &&
+            latest.tasks.any(
+              (t) => t.id == current.active && t.status == 'running',
+            );
       }
       final capturedImages = <AiImageAttachment>[];
       // Preserve wire order in history; prioritize naming only for execution.
@@ -5271,9 +5340,12 @@ class AiAssistantProvider extends ChangeNotifier {
             ]
           : calls;
       for (final call in executionOrder) {
-        if (planFlow?.reportGuard.stopped == true) {
-          _appendHistory({'role':'tool', 'tool_call_id':call.id,
-            'content':'Skipped after repeated task report conflicts.'});
+        if (planFlow?.scheduleGuard.stopped == true) {
+          _appendHistory({
+            'role': 'tool',
+            'tool_call_id': call.id,
+            'content': 'Skipped after repeated scheduling conflicts.',
+          });
           continue;
         }
         if (_stopRequested || _disposed || _flows.current?.cancelled == true) {
@@ -5309,7 +5381,9 @@ class AiAssistantProvider extends ChangeNotifier {
                   'groupId': bound?.group,
                   'activeTaskId': bound?.active,
                   'instruction': bound?.active == null
-                      ? 'No report is required. Do not retry or replay work. Reply to the user directly.'
+                      ? 'No report is required. Do not replay work. If the user '
+                            'requested another ready group, use its groupId and '
+                            'only [{"op":"activate"}]. Otherwise reply directly.'
                       : 'Already recorded. Do not repeat this report. Continue only the active task.',
                 }),
               });
@@ -5330,8 +5404,22 @@ class AiAssistantProvider extends ChangeNotifier {
         var succeeded = true;
         AiWebFailure? webFailure;
         try {
-          if(!const {'manage_tasks','list_tasks','control_task_flow'}.contains(call.name) && !scheduledWorkAllowed()){
-            _appendHistory({'role':'tool','tool_call_id':call.id,'content':'Schedule changed or inactive. Not executed. Reload before continuing.'});
+          if (!const {
+                'manage_tasks',
+                'list_tasks',
+                'control_task_flow',
+              }.contains(call.name) &&
+              !scheduledWorkAllowed()) {
+            final finished = planFlow?.schedule?.canHandOff(requestPlan) == true;
+            _appendHistory({
+              'role': 'tool',
+              'tool_call_id': call.id,
+              'content': finished
+                  ? 'Not executed: the group is finished. For another requested '
+                        'ready plan, call manage_tasks with its groupId and only '
+                        '[{"op":"activate"}] first. Otherwise reply directly.'
+                  : 'Schedule changed or inactive. Not executed. Reload before continuing.',
+            });
             continue;
           }
           final naming = offerName && call.name == 'first_auto_name';
@@ -5449,8 +5537,10 @@ class AiAssistantProvider extends ChangeNotifier {
                   'Previous group removed. Specify groupId or newGroupTitle.',
                 );
               }
-              if(planFlow==null) throw const FormatException('No active request');
-              _scheduleEdit(planFlow,requestPlan,call.arguments);
+              if (planFlow == null) {
+                throw const FormatException('No active request');
+              }
+              _scheduleEdit(planFlow, requestPlan, call.arguments);
               // 只认本轮已展示的正文和成功提交的最后一次上报，不借用插问的回复。
               answeredWithReport = calls.length == 1 &&
                   call.arguments['answered'] == true &&
@@ -5467,8 +5557,11 @@ class AiAssistantProvider extends ChangeNotifier {
               result = jsonEncode({
                 'revision': _taskPlan.revision,
                 'groupId': _taskPlan.groupId,
-                'activeTaskId':planFlow.schedule?.active,
+                'activeTaskId': planFlow.schedule?.active,
                 'nextReady': _taskPlan.nextReady?.id,
+                'finished': _taskPlan.finished,
+                if (planFlow.schedule?.canHandOff(_taskPlan) == true)
+                  'canHandOff': true,
               });
               _notify();
             }
@@ -5913,10 +6006,16 @@ class AiAssistantProvider extends ChangeNotifier {
                 'denied': true,
               'instruction': 'No user response was received. Continue only with work that does not depend on this response. Do not retry the same request without a new user message.',
             });
-          } else if (error is FormatException && call.name == 'manage_tasks' &&
-              planFlow != null && call.arguments['operations'] is List &&
-              (call.arguments['operations'] as List).any((op) => op is Map && op['op'] == 'report')) {
-            result = planFlow.reportGuard.reject(_taskPlan.revision, planFlow.schedule, error.message);
+          } else if (error is FormatException &&
+              call.name == 'manage_tasks' &&
+              planFlow != null &&
+              _ScheduleGuard.handles(call.arguments)) {
+            result = planFlow.scheduleGuard.reject(
+              _taskPlan.revision,
+              planFlow.schedule,
+              error.message,
+              call.arguments,
+            );
           } else if (call.name == 'manage_tasks' &&
               error is FormatException &&
               error.message.startsWith('Missing dependency: ')) {
@@ -5999,16 +6098,22 @@ class AiAssistantProvider extends ChangeNotifier {
         return _AssistantStepResult.completed;
       }
       final blocker = bound == null ? null : _scheduledPlan(bound)?.blocker;
-      final conflict = planFlow?.reportGuard.stopped == true;
-      if (!_pendingSteerOrStop && (conflict || blocker != null)) {
+      final conflict = planFlow?.scheduleGuard.stopped == true;
+      final exhausted = blocker != null && bound!.recoveryExhausted(blocker);
+      if (!_pendingSteerOrStop && (conflict || exhausted)) {
         if (conflict && bound != null) _setScheduledStatus(bound, 'blocked');
         final zh = (_settings.language.locale?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) == 'zh';
-        final warning = blocker != null
+        final warning = exhausted
             ? (zh
-                ? '计划已停止在「${blocker.title}」。${blocker.note}\n处理后请重试该步骤。'
-                : 'Plan stopped at “${blocker.title}”. ${blocker.note}\nRetry this step when ready.')
-            : (zh ? '任务上报连续冲突，已停止重试。请核对任务组和当前步骤。'
+                ? '计划已停止在「${blocker.title}」。${blocker.note}\n已达到自动恢复上限。'
+                : 'Plan stopped at “${blocker.title}”. ${blocker.note}\nAutomatic recovery limit reached.')
+            : planFlow?.scheduleGuard.activationConflict == true
+            ? (zh
+                ? '连续 3 次未能接续同一任务组，已停止重试。请检查目标组是否有可执行步骤或已由其他任务接管。'
+                : 'Stopped after 3 failed attempts to activate the same plan. Check for a ready step and whether another flow owns it.')
+            : (zh
+                ? '任务上报连续冲突，已停止重试。请核对任务组和当前步骤。'
                 : 'Repeated task report conflict. Check the group and active step before retrying.');
         _appendHistory({'role':'assistant','content':warning});
         final index = _messages.indexWhere((m) => m.id == _activeMessageId);

@@ -370,16 +370,12 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
           },
           child: PopupMenuTransition(
             alignment: above ? Alignment.bottomLeft : Alignment.topLeft,
-            child: PopupMenuSurface(
+            child: PopupMenuSurface.panel(
               key: const ValueKey('speech-chat-panel'),
               theme: _theme,
-              borderRadius: AppCornerRadius.settingsPanel,
-              padding: EdgeInsets.zero,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: height),
-                child: PopupMenuPageTransition(
-                  child: _buildPage(context, kind, model),
-                ),
+              maxHeight: height,
+              child: PopupMenuPageTransition(
+                child: _buildPage(context, kind, model),
               ),
             ),
           ),
@@ -395,18 +391,14 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
   ) {
     final l10n = context.l10n;
     final query = _search.text.trim().toLowerCase();
+    final inset = model == null ? PopupMenuSurface.panelInset : 12.0;
     return Column(
       key: ValueKey(model?.id),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            model == null ? popupMenuOptionPanelInset : 12,
-            8,
-            model == null ? popupMenuOptionPanelInset : 12,
-            8,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: inset, vertical: 8),
           child: Row(
             spacing: 8,
             children: [
@@ -462,12 +454,7 @@ class _SpeechChatControlsState extends State<SpeechChatControls> {
               child: SingleChildScrollView(
                 key: ValueKey((model?.id, query)),
                 primary: false,
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  model == null ? popupMenuOptionPanelInset : 12,
-                  0,
-                  model == null ? popupMenuOptionPanelInset : 12,
-                  8,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: inset),
                 child: model == null
                     ? _choices(context, kind, query)
                     : _details(context, model),

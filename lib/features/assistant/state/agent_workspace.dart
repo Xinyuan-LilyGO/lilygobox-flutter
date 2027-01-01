@@ -128,7 +128,7 @@ class AiAgentWorkspace implements AiCanvasNode {
       ? 'closed'
       : assistant.workspaceSelectionUnavailable
       ? 'unavailable'
-      : assistant.stopRequested
+      : assistant.stopRequested || assistant.manuallyPaused
       ? 'stopped'
       : needsAttention
       ? 'waiting'
