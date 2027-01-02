@@ -141,6 +141,8 @@
   "aiPromptLanguage": "Change the app language",
   "aiInputHint": "Ask a question, or describe a setting to change…",
   "aiAttachFile": "Attach files",
+  "aiAttachFilesOption": "Choose files",
+  "aiAttachFolderOption": "Choose folders",
   "aiStop": "Stop generating",
   "aiContinue": "Continue generating",
   "aiIndependentTurn": "Insert task",

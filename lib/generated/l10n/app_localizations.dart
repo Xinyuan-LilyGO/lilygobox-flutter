@@ -885,6 +885,18 @@ abstract class AppLocalizations {
   /// **'Attach files'**
   String get aiAttachFile;
 
+  /// No description provided for @aiAttachFilesOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose files'**
+  String get aiAttachFilesOption;
+
+  /// No description provided for @aiAttachFolderOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folders'**
+  String get aiAttachFolderOption;
+
   /// No description provided for @aiStop.
   ///
   /// In en, this message translates to:

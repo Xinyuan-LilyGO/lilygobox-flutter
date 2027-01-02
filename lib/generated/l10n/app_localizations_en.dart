@@ -444,6 +444,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiAttachFile => 'Attach files';
 
   @override
+  String get aiAttachFilesOption => 'Choose files';
+
+  @override
+  String get aiAttachFolderOption => 'Choose folders';
+
+  @override
   String get aiStop => 'Stop generating';
 
   @override

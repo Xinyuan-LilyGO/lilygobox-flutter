@@ -184,6 +184,10 @@ class ImageClipboard {
       if (item.canProvide(Formats.fileUri)) {
         final uri = await _readUri(item);
         if (uri != null) {
+          if (uri.isScheme('file') && await Directory.fromUri(uri).exists()) {
+            otherPaths.add(Directory.fromUri(uri).path);
+            continue;
+          }
           if (_formatForPath(uri.path) != null) {
             if (uri.isScheme('file')) {
               final file = File.fromUri(uri);

@@ -423,6 +423,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiAttachFile => '添加附件';
 
   @override
+  String get aiAttachFilesOption => '选择文件';
+
+  @override
+  String get aiAttachFolderOption => '选择文件夹';
+
+  @override
   String get aiStop => '停止生成';
 
   @override

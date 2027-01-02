@@ -125,7 +125,7 @@ class ChatComposer extends StatelessWidget {
   Function()
   readClipboardImages;
 
-  Future<void> _pickImages(BuildContext context) async {
+  Future<void> _pickFiles(BuildContext context) async {
     final files = await openFiles();
     if (files.isEmpty) return;
     final selected = <AiImageAttachment>[...attachments];
@@ -152,6 +152,25 @@ class ChatComposer extends StatelessWidget {
     }
     if (addedImage) onAttachmentsChanged(selected);
     if (paths.isNotEmpty) _insertPaths(paths);
+  }
+
+  Future<void> _pickFolders(BuildContext context) async {
+    try {
+      final selected = await getDirectoryPaths();
+      if (!context.mounted) return;
+      final paths = [
+        for (final path in selected.whereType<String>())
+          if (path.isNotEmpty) path,
+      ];
+      if (paths.isNotEmpty) _insertPaths(paths);
+    } catch (_) {
+      if (context.mounted) {
+        showAppNotice(
+          ScaffoldMessenger.of(context),
+          context.l10n.aiPermissionFolderFailed,
+        );
+      }
+    }
   }
 
   void _insertText(String text) {
@@ -670,38 +689,11 @@ class ChatComposer extends StatelessWidget {
                               _toolbarLayout(context, constraints.maxWidth);
                           return Row(
                             children: [
-                              AppTooltip(
-                                message: l10n.aiAttachFile,
-                                child: Semantics(
-                                  label: l10n.aiAttachFile,
-                                  button: true,
-                                  child: MenuItemSurface(
-                                    key: const ValueKey(
-                                      'ai-attach-file-button',
-                                    ),
-                                    theme: theme,
-                                    surfaceColor:
-                                        theme.assistantQueueSurfaceColor,
-                                    backgroundColor:
-                                        theme.assistantQueueSurfaceColor,
-                                    onPressed: () => _pickImages(context),
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: SizedBox(
-                                      width: _attachmentButtonSize,
-                                      height: _attachmentButtonSize,
-                                      child: Center(
-                                        child: Transform.rotate(
-                                          angle: math.pi / 4,
-                                          child: Icon(
-                                            Symbols.attach_file_rounded,
-                                            size: 16,
-                                            color: theme.textColorSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                              _AttachMenuButton(
+                                theme: theme,
+                                size: _attachmentButtonSize,
+                                onPickFiles: () => _pickFiles(context),
+                                onPickFolders: () => _pickFolders(context),
                               ),
                               const SizedBox(width: _toolGap),
                               AssistantPermissionsButton(
@@ -2000,26 +1992,6 @@ class _RunningProcessesStrip extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 4),
-                                AppTooltip(
-                                  message: zh ? '查看终端' : 'View terminal',
-                                  child: TitleBarIconButton(
-                                    key: ValueKey(
-                                      'ai-running-process-open-${processes[i].id}',
-                                    ),
-                                    theme: theme,
-                                    isFocused: true,
-                                    onPressed: () => WorkspaceOpenTerminal(
-                                      processes[i].id,
-                                    ).dispatch(context),
-                                    icon: Symbols.terminal_rounded,
-                                    size: 24,
-                                    iconSize: 15,
-                                    surfaceColor: surface,
-                                    backgroundColor: surface,
-                                    hoverColor: hover,
-                                    iconColor: theme.textColorSecondary,
-                                  ),
-                                ),
                                 if (!processes[i].stopped)
                                   AppTooltip(
                                     message: zh ? '停止命令' : 'Stop command',
@@ -2041,6 +2013,28 @@ class _RunningProcessesStrip extends StatelessWidget {
                                       iconColor: theme.textColorSecondary,
                                     ),
                                   ),
+                                AppTooltip(
+                                  message: zh
+                                      ? '在终端面板中查看'
+                                      : 'View in terminal panel',
+                                  child: TitleBarIconButton(
+                                    key: ValueKey(
+                                      'ai-running-process-open-${processes[i].id}',
+                                    ),
+                                    theme: theme,
+                                    isFocused: true,
+                                    onPressed: () => WorkspaceOpenTerminal(
+                                      processes[i].id,
+                                    ).dispatch(context),
+                                    icon: Symbols.dock_to_left,
+                                    size: 24,
+                                    iconSize: 15,
+                                    surfaceColor: surface,
+                                    backgroundColor: surface,
+                                    hoverColor: hover,
+                                    iconColor: theme.textColorSecondary,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -2516,6 +2510,138 @@ class _AttachmentThumbnailState extends State<_AttachmentThumbnail> {
       ),
     ),
   );
+}
+
+class _AttachMenuButton extends StatefulWidget {
+  const _AttachMenuButton({
+    required this.theme,
+    required this.size,
+    required this.onPickFiles,
+    required this.onPickFolders,
+  });
+
+  final AppTheme theme;
+  final double size;
+  final VoidCallback onPickFiles;
+  final VoidCallback onPickFolders;
+
+  @override
+  State<_AttachMenuButton> createState() => _AttachMenuButtonState();
+}
+
+class _AttachMenuButtonState extends State<_AttachMenuButton> {
+  final _menu = MenuController();
+  var _openRevision = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = widget.theme;
+    return RawMenuAnchor(
+      controller: _menu,
+      onOpen: () {
+        if (mounted) setState(() => _openRevision++);
+      },
+      onClose: () {
+        if (mounted) setState(() {});
+      },
+      overlayBuilder: (context, info) {
+        const inset = 8.0;
+        const menuWidth = 156.0;
+        final size = info.overlaySize;
+        final anchor = info.anchorRect;
+        final width = math.min(menuWidth, math.max(0.0, size.width - inset * 2));
+        final left = anchor.left
+            .clamp(inset, math.max(inset, size.width - width - inset))
+            .toDouble();
+        final above = math.max(0.0, anchor.top - inset * 2);
+        final below = math.max(0.0, size.height - anchor.bottom - inset * 2);
+        final opensAbove = above >= 100 || above >= below;
+        return Positioned(
+          left: left,
+          width: width,
+          top: opensAbove ? null : anchor.bottom + inset,
+          bottom: opensAbove ? size.height - anchor.top + inset : null,
+          child: TapRegion(
+            groupId: info.tapRegionGroupId,
+            onTapOutside: (_) => _menu.close(),
+            child: Focus(
+              autofocus: true,
+              onKeyEvent: (_, event) {
+                if (event.logicalKey != LogicalKeyboardKey.escape) {
+                  return KeyEventResult.ignored;
+                }
+                if (event is KeyDownEvent) _menu.close();
+                return KeyEventResult.handled;
+              },
+              child: PopupMenuTransition(
+                key: ValueKey(_openRevision),
+                alignment: opensAbove
+                    ? Alignment.bottomLeft
+                    : Alignment.topLeft,
+                child: RightClickMenuBuilder.buildMenuPanel(
+                  key: const ValueKey('ai-attach-menu'),
+                  theme: theme,
+                  width: width,
+                  menuItems: [
+                    RightClickMenuItem(
+                      key: const ValueKey('ai-attach-files-option'),
+                      label: l10n.aiAttachFilesOption,
+                      icon: Symbols.description_rounded,
+                      onTap: () {
+                        _menu.close();
+                        widget.onPickFiles();
+                      },
+                    ),
+                    RightClickMenuItem(
+                      key: const ValueKey('ai-attach-folders-option'),
+                      label: l10n.aiAttachFolderOption,
+                      icon: Symbols.folder_open_rounded,
+                      onTap: () {
+                        _menu.close();
+                        widget.onPickFolders();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      builder: (context, controller, _) => AppTooltip(
+        message: l10n.aiAttachFile,
+        child: Semantics(
+          label: l10n.aiAttachFile,
+          button: true,
+          expanded: controller.isOpen,
+          child: MenuItemSurface(
+            key: const ValueKey('ai-attach-file-button'),
+            theme: theme,
+            surfaceColor: theme.assistantQueueSurfaceColor,
+            backgroundColor: theme.assistantQueueSurfaceColor,
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              width: widget.size,
+              height: widget.size,
+              child: Center(
+                child: Transform.rotate(
+                  angle: math.pi / 4,
+                  child: Icon(
+                    Symbols.attach_file_rounded,
+                    size: 16,
+                    color: theme.textColorSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ComposerDropTarget extends StatefulWidget {
